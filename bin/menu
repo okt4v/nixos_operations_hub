@@ -79,9 +79,14 @@ case ${1:-} in
   theme) exec settings ;;
   apps) exec kitty apps ;;
   power)
-    case $(printf '%s\n' lock suspend logout reboot poweroff | pick power) in
+    can() { busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager "Can$1" 2>/dev/null | grep -q '"yes"'; }
+    sleep=suspend
+    can SuspendThenHibernate && sleep=suspend-then-hibernate # `hibernate` feature
+    hib=; can Hibernate && hib=hibernate
+    case $(printf '%s\n' lock suspend $hib logout reboot poweroff | pick power) in
       lock) loginctl lock-session ;;
-      suspend) systemctl suspend ;;
+      suspend) systemctl "$sleep" ;;
+      hibernate) systemctl hibernate ;;
       logout) swaymsg exit ;;
       reboot) systemctl reboot ;;
       poweroff) systemctl poweroff ;;

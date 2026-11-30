@@ -20,6 +20,7 @@ in
     ./boot.nix
     ./ai.nix
     ./extras.nix
+    ./disk-health.nix
   ]
   ++ on f.keyboard ./keyboard.nix
   ++ on f.dev ./dev.nix
@@ -30,6 +31,7 @@ in
   ++ on f.minutes ./minutes.nix
   ++ on f.snapshots ./snapshots.nix
   ++ on f.power ./power.nix
+  ++ on f.hibernate ./hibernate.nix
   ++ on f.phone ./phone.nix
   ++ on f.mail ./mail.nix
   ++ on f.freshRoot ./fresh-root.nix

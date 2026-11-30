@@ -76,6 +76,7 @@ Everything optional is a flag in `hosts/<host>/features.nix`, one per line.
 | `play` | Steam and games |
 | `meetings`, `minutes` | Noise-suppressed mic and OBS; call recording with transcript |
 | `snapshots`, `power` | `/home` snapshots; charge cap and power profiles |
+| `hibernate` | A swapfile: suspend becomes hibernate after 2 hours, a critical battery hibernates; `menu power` gains `hibernate` |
 | `firmware` | `hub firmware`: BIOS and device firmware updates |
 | `oom` | A runaway process is stopped before the machine freezes |
 | `batteryAlert` | Notifications for low battery and charger changes |
@@ -131,7 +132,7 @@ audio, wifi, bluetooth, vpn, night, wall, kill, pass, theme, power. The less obv
 - `qr` shows the clipboard as a QR code, to get a link onto your phone (`qr <text>` in a terminal).
 - `pw` puts a new 24-character password in the clipboard, for one paste.
 - `vpn` connects, disconnects or picks a country; `wall` picks the wallpaper from `~/med/img/wall` (for the current palette);
-  `kill` stops a process, heaviest first.
+  `kill` stops a process, heaviest first. `power`'s suspend hibernates after 2 hours when the `hibernate` feature is on.
 
 **Scratchpads** toggle a floating window and start the app on first use:
 `` Super+` `` terminal, `Super+Ctrl+N` note, `Super+Ctrl+C` calculator, `Super+Ctrl+A` agenda,
@@ -245,6 +246,8 @@ most commands (carapace) in a fuzzy menu. `ls`/`la` list with lsd (git status co
 - `hub bak` runs every enabled backup now. Backups are off until you switch on `backupExternal`,
   `backupHomelab` or `backupCloud`. The cloud target reads its repository and credentials from the
   secrets `restic-cloud-repo` and `restic-cloud-env` (see `modules/backup.nix`).
+- The disk checks itself: a monthly btrfs scrub reads every block back against its checksum, and
+  smartd watches the SSD. Errors from either show in `hub health` and the bar; smartd also notifies.
 - `hub drill` restores a random file from a snapshot and from each backup and compares it.
 - `hub sec` edits the encrypted secrets.
 - **Fresh root** (feature `freshRoot`, off by default): `/` becomes a RAM disk that starts empty at

@@ -75,6 +75,7 @@ in
   services.libinput.enable = true;
 
   services.printing.enable = true;
+  services.gvfs.enable = true; # Nautilus: trash, phones (MTP), network shares
 
   # AirPlay receiver (`uxplay`) needs avahi to publish its services and these
   # fixed ports. Phone and laptop must be on the same LAN.

@@ -37,6 +37,7 @@ let
         mullvad connect || true
         systemctl stop avahi-daemon.socket avahi-daemon.service || true
         pkill -x kdeconnectd || true # phone link: no pairing offers to strangers
+        pkill -x uxplay || true # AirPlay: its firewall ports stay open, nothing listens
       fi
       echo "$state" > /run/net-trust
     '';

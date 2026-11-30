@@ -8,7 +8,7 @@ Flake for the user's machines. Lives at `~/tec/nix` on an installed host (`hub.d
 
 - `flake.nix` — every directory in `hosts/` is a `nixosConfiguration`
 - `hosts/<host>/default.nix` — imports `modules/workstation.nix` (the shared desktop: modules by feature flag, wifi, `hub vm`) with its `features.nix`, plus hardware quirks only; `features.nix` — on/off flags (`hub feature`); `apps.nix` — optional apps (`hub apps`, catalog in `home/apps.nix`); `hardware.nix` generated
-- `modules/` — system modules, one concern each (core, desktop, keyboard, dev, lab, play, network, snapshots, backup, secrets, boot, power, meetings, minutes, mail, phone, fresh-root, extras (small flags), ai, hack, disk (whole disk or `hub.dualBoot`), remote-unlock, home-manager, workstation)
+- `modules/` — system modules, one concern each (core, desktop, keyboard, dev, lab, play, network, snapshots, backup, secrets, boot, power, meetings, minutes, mail, phone, fresh-root, hibernate, disk-health (scrub, SMART), extras (small flags), ai, hack, disk (whole disk or `hub.dualBoot`), remote-unlock, home-manager, workstation)
 - `home/` — Home Manager (shell, desktop, dev, apps, dirs, palette, calendar, finance)
 - `config/` — dotfiles, **linked live** into `~/.config` (edit + reload, no rebuild). Exception: `config/kanata` needs a rebuild
 - `bin/` — scripts, live on PATH; `hub` is a fuzzy menu over the `justfile`
