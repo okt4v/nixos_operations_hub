@@ -10,15 +10,16 @@
 
 let
   cfg = config.hub.backup;
+  home = config.hub.user.home;
   common = {
-    paths = [ "/home/oktav" ];
+    paths = [ home ];
     exclude = [
-      "/home/oktav/.cache"
-      "/home/oktav/dl"
-      "/home/oktav/tec/vm"
-      "/home/oktav/vlt" # the mounted vault; its ciphertext in dat/vlt IS backed up
-      "/home/oktav/.local/share/Steam"
-      "/home/oktav/.local/share/containers"
+      "${home}/.cache"
+      "${home}/dl"
+      "${home}/tec/vm"
+      "${home}/vlt" # the mounted vault; its ciphertext in dat/vlt IS backed up
+      "${home}/.local/share/Steam"
+      "${home}/.local/share/containers"
       "**/node_modules"
       "**/.venv"
       "**/.direnv"
@@ -39,7 +40,8 @@ in
       enable = lib.mkEnableOption "restic backup to an external drive";
       repo = lib.mkOption {
         type = lib.types.str;
-        default = "/run/media/oktav/bak/restic";
+        default = "/run/media/${config.hub.user.name}/bak/restic";
+        defaultText = "/run/media/<user>/bak/restic";
         description = "Repository path on the mounted drive (label the filesystem `bak`).";
       };
     };

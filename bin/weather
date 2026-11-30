@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # weather — current conditions and three days, for the location in
-# config/eww/weather.conf. Cached for 30 minutes; shows the old data offline.
+# ~/.config/hub/weather.conf (from users/<name>.nix: weather). Cached for 30 minutes; shows the old data offline.
 set -u
 
-hub=$(dirname "$(dirname "$(readlink -f "$0")")")
 lat=48.21 lon=16.37 name= # defaults, overridden by the file
 # shellcheck source=/dev/null
-. "$hub/config/eww/weather.conf"
+. "${XDG_CONFIG_HOME:-$HOME/.config}/hub/weather.conf" 2>/dev/null || true
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/hub-weather.json
 
 if [ ! -s "$cache" ] || [ -n "$(find "$cache" -mmin +30)" ]; then

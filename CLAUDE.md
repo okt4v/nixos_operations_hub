@@ -8,10 +8,11 @@ Flake for the user's machines. Lives at `~/tec/nix` on an installed host (`hub.d
 
 - `flake.nix` — every directory in `hosts/` is a `nixosConfiguration`
 - `hosts/<host>/default.nix` — imports `modules/workstation.nix` (the shared desktop: modules by feature flag, wifi, `hub vm`) with its `features.nix`, plus hardware quirks only; `features.nix` — on/off flags (`hub feature`); `apps.nix` — optional apps (`hub apps`, catalog in `home/apps.nix`); `hardware.nix` generated
-- `modules/` — system modules, one concern each (core, desktop, keyboard, dev, lab, play, network, snapshots, backup, secrets, boot, power, meetings, minutes, mail, phone, fresh-root, hibernate, disk-health (scrub, SMART), extras (small flags), ai, hack, disk (whole disk or `hub.dualBoot`), remote-unlock, home-manager, workstation)
+- `modules/` — system modules, one concern each (core, desktop, keyboard, dev, lab, play, network, snapshots, backup, secrets, boot, power, meetings, minutes, mail, phone, fresh-root, user (`hub.user`), hibernate, disk-health (scrub, SMART), extras (small flags), ai, hack, disk (whole disk or `hub.dualBoot`), remote-unlock, home-manager, workstation)
 - `home/` — Home Manager (shell, desktop, dev, apps, dirs, palette, calendar, finance)
 - `config/` — dotfiles, **linked live** into `~/.config` (edit + reload, no rebuild). Exception: `config/kanata` needs a rebuild
 - `bin/` — scripts, live on PATH; `hub` is a fuzzy menu over the `justfile`
+- `users/<login>.nix` — everything personal (login, name, email, git, ssh keys, mail servers, weather); a host picks one with `hub.user = import ../../users/<login>.nix;` (fields: `modules/user.nix`). Never hardcode a user name, home path or personal value elsewhere: read `config.hub.user` (`osConfig.hub.user` in home/)
 - `templates/` — project templates for `hub new`; `secrets/` — sops secrets; `docs/INSTALL.md`
 
 ## Conventions
@@ -38,5 +39,5 @@ Flake for the user's machines. Lives at `~/tec/nix` on an installed host (`hub.d
 - `pj` jump to a project, `pj -s <plan|wip|paused|done>` set its status, `pj -l` list
 - `hub check` — evaluates all hosts and shellchecks `bin/` and sway scripts
 - `hub iso` / `bin/build-iso` (also on non-NixOS), `hub flash` (to USB), `hub test-install [whole|dual|replace|tui|fresh]` (installer end to end in a VM, ~10 min; also tests remote unlock; `tui` drives the menus with tmux, `fresh` the freshRoot feature), `hub test-tools` (dev-hub VM + `hub selftest`), `hub test-configs` (evaluates every feature/app/disk/keyboard combination the installer can write; run it after touching modules or the installer's feature list); the installer itself is the TUI `hosts/iso/hub-install.sh` (dialog; `--yes` + flags for no questions)
-- `hub vm [host]` — boot a host in a throwaway VM (ssh -p 2222 oktav@localhost, password `test`); the repo is shared at `hub.dir`. The session locks after 10 idle minutes
+- `hub vm [host]` — boot a host in a throwaway VM (ssh -p 2222 <user>@localhost, password `test`); the repo is shared at `hub.dir`. The session locks after 10 idle minutes
 - New files must be `git add`ed before nix sees them

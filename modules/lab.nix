@@ -1,5 +1,5 @@
 # Virtual machines and network/security tooling.
-{ pkgs, ... }:
+{ config, pkgs, ... }:
 
 {
   virtualisation.libvirtd = {
@@ -13,7 +13,7 @@
   programs.virt-manager.enable = true;
   programs.wireshark.enable = true;
 
-  users.users.oktav.extraGroups = [
+  users.users.${config.hub.user.name}.extraGroups = [
     "libvirtd"
     "wireshark"
   ];

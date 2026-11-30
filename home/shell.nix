@@ -98,8 +98,8 @@ in
       }
     ];
     settings = {
-      user.name = "okt4v";
-      user.email = "oktavianmayer@icloud.com";
+      user.name = osConfig.hub.user.git.name;
+      user.email = osConfig.hub.user.git.email;
       init.defaultBranch = "main";
       # Commits are signed with the SSH key (served by KeePassXC's agent).
       gpg.format = "ssh";

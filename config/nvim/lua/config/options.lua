@@ -1,5 +1,5 @@
 -- Pin to the nix-managed Python that has pynvim, so project venvs on PATH do not shadow it
-vim.g.python3_host_prog = "/etc/profiles/per-user/oktav/bin/python3"
+vim.g.python3_host_prog = "/etc/profiles/per-user/" .. vim.env.USER .. "/bin/python3"
 
 local opt = vim.opt
 

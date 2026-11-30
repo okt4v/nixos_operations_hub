@@ -2,7 +2,8 @@
 # hub-install — the ophub NixOS installer. Starts by itself on the ISO's first
 # console (a TUI; "Shell" leaves it, `hub-install` starts it again).
 #
-# Asks for: keyboard layout, network, host (or a new one, with its features), time zone, disk,
+# Asks for: keyboard layout, network, host (or a new one, with its features,
+# apps and user: users/<name>.nix, or a new one), time zone, disk,
 # how much of it (whole disk / free space next to Windows or another system /
 # replace one partition / reinstall over a previous ophub), disk passphrase,
 # login password. Then shows a summary, and installs only after you agree.
@@ -22,7 +23,9 @@ hub=/tmp/hub
 esp_type=c12a7328-f81f-11d2-ba4b-00a0c93ec93b
 msr_type=e3c9e316-0b5c-4db8-817d-f92df00215ae
 default_tz=Europe/Vienna
-host='' disk='' layout='' pass='' upass='' tz='' size='' kb='' hdr='' new='' tui=1
+# where the installed machine clones the repo from (a fork: its own URL)
+repo_url=https://github.com/okt4v/nixos_operations_hub
+host='' user='' newuser='' disk='' layout='' pass='' upass='' tz='' size='' kb='' hdr='' new='' tui=1
 
 while [ $# -gt 0 ]; do
   case $1 in
@@ -212,14 +215,14 @@ if [ "$host" = "+new" ]; then
   # the kanata layer (config/kanata) is written for the German layout: off elsewhere
   # these need your secrets (or keys, or a server) first, so they cannot work
   # on a fresh install: not offered here, switched on later with hub feature
-  later=" mail calendar backupExternal backupHomelab backupCloud secureBoot "
+  later=" mail calendar backupExternal backupHomelab backupCloud secureBoot remoteUnlock "
   while read -r n v c; do
     [[ $later != *" $n "* ]] || continue
     [ "$n" != keyboard ] || [ "$kbl" = de ] || v=false
     items+=("$n" "$c" "$([ "$v" = true ] && echo on || echo off)")
   done \
     < <(sed -nE 's/^  ([a-zA-Z]+) = (true|false); # (.*)/\1 \2 \3/p' "$hub/hosts/$host/features.nix")
-  note="Space switches a feature. Change them later with: hub feature\nMail, calendar, backups and Secure Boot need your secrets or keys first: hub feature on <name> after the install (docs/INSTALL.md)."
+  note="Space switches a feature. Change them later with: hub feature\nMail, calendar, backups, Secure Boot and remote unlock need your secrets or keys first: hub feature on <name> after the install (docs/INSTALL.md)."
   [ "$kbl" = de ] || note+="\nkeyboard starts off: its layer is made for the German layout."
   on=$(d --title " Features " --separate-output --checklist "$note" 0 90 0 "${items[@]}")
   sed -i -E 's/^(  [a-zA-Z]+ = )true;/\1false;/' "$hub/hosts/$host/features.nix"
@@ -231,6 +234,29 @@ if [ "$host" = "+new" ]; then
     < <(sed -nE 's/^  ([a-zA-Z]+) = (true|false); # (.*)/\1 \3/p' "$hub/hosts/$host/apps.nix")
   on=$(d --title " Apps " --separate-output --checklist "Apps to install. Add or remove any later with: hub apps" 0 90 0 "${items[@]}")
   for n in $on; do sed -i -E "s/^(  $n = )false;/\1true;/" "$hub/hosts/$host/apps.nix"; done
+  # user: an existing users/<name>.nix, or a new one with the basics
+  items=()
+  for f in "$hub"/users/*.nix; do items+=("$(basename "$f" .nix)" "$(sed -nE 's/^  fullName = "(.*)";/\1/p' "$f")"); done
+  user=$(d --title " User " --menu "Who uses this machine. Their file in users/ holds name, email, keys, mail servers, weather location." 0 76 0 \
+    "${items[@]}" "+new" "someone new")
+  if [ "$user" = "+new" ]; then
+    user=
+    until [[ $user =~ ^[a-z_][a-z0-9_-]*$ ]] && [ ! -e "$hub/users/$user.nix" ] && [ "$user" != root ]; do
+      user=$(d --title " New user " --inputbox "Login name: lowercase letters, digits, - and _." 9 60 "$user")
+    done
+    fullname=$(d --title " New user " --inputbox "Full name (for git and mail; may stay empty):" 9 60)
+    email=$(d --title " New user " --inputbox "Email address (git, mail; may stay empty):" 9 60)
+    {
+      echo "# $user. Every field and its default: modules/user.nix."
+      echo "{"
+      echo "  name = \"$user\";"
+      [ -z "$fullname" ] || echo "  fullName = \"${fullname//[\"\\\$]/}\";"
+      [ -z "$email" ] || echo "  email = \"${email//[\"\\\$]/}\";"
+      echo "  sshKeys = [ ];"
+      echo "}"
+    } >"$hub/users/$user.nix"
+    newuser=1
+  fi
   cat >"$hub/hosts/$host/default.nix" <<EOF
 # $host. The shared setup is modules/workstation.nix; this machine's quirks go here.
 {
@@ -239,6 +265,7 @@ if [ "$host" = "+new" ]; then
     (import ../../modules/workstation.nix (import ./features.nix))
   ];
 
+  hub.user = import ../../users/$user.nix;
   hub.disk = "/dev/sda";
   hub.apps = import ./apps.nix;
 }
@@ -249,6 +276,9 @@ EOF
   } >"$hub/hosts/$host/hardware.nix"
 fi
 [ -f "$hub/hosts/$host/default.nix" ] || die "No host $host in hosts/."
+# the host's user (hub.user): the password and the home directory are theirs
+user=$(nix eval --raw "$hub#nixosConfigurations.$host.config.hub.user.name" 2>>"$log") || die "Host $host has no user: set hub.user in hosts/$host/default.nix."
+home=$(nix eval --raw "$hub#nixosConfigurations.$host.config.hub.user.home" 2>>"$log")
 
 # --- 4. time zone ---------------------------------------------------------------------
 [ -n "$tui" ] || tz=${tz:-$default_tz}
@@ -334,7 +364,7 @@ while [ -z "$pass" ]; do
   if [ -z "$a" ]; then msg "The passphrase cannot be empty."; elif [ "$a" != "$b" ]; then msg "They do not match."; else pass=$a; fi
 done
 while [ -n "$tui" ] && [ -z "$upass" ]; do
-  a=$(d --title " Login password " --insecure --passwordbox "Password for the user oktav (also for sudo). Empty: changeme" 10 70)
+  a=$(d --title " Login password " --insecure --passwordbox "Password for the user $user (also for sudo). Empty: changeme" 10 70)
   b=$(d --title " Login password " --insecure --passwordbox "Once more:" 8 70)
   if [ "$a" = "$b" ]; then upass=${a:-changeme}; else msg "They do not match."; fi
 done
@@ -356,7 +386,7 @@ Time zone:  $tz
 Keyboard:   $kb
 Disk:       $what
 Layout:     $shared
-User:       oktav$warn"
+User:       $user${newuser:+ (new)}$warn"
 if [ -n "$tui" ]; then
   if [ "$layout" = free ]; then
     dialog "${dopts[@]}" --title " Ready " --defaultno --yes-label Install --yesno "$summary" 0 0 || { clear; exit 0; }
@@ -405,14 +435,15 @@ run "Installing (downloads and builds; takes a while)" nixos-install --flake "$h
 # the repo at hub.dir, so dotfiles resolve and `hub switch` works at first login
 dir=$(nix eval --raw "$hub#nixosConfigurations.$host.config.hub.dir")
 mkdir -p "/mnt$dir"
-if run "Getting the repo" git clone -q https://github.com/okt4v/nixos_operations_hub "/mnt$dir"; then
+if run "Getting the repo" git clone -q "$repo_url" "/mnt$dir"; then
   cp -r "$hub/hosts/$host" "/mnt$dir/hosts/" # new host, disk, time zone: shows in git status
+  [ -z "$newuser" ] || cp "$hub/users/$user.nix" "/mnt$dir/users/"
 else
   cp -r "$hub/." "/mnt$dir/"
   echo "No git clone (offline?): $dir is a plain copy, connect it with git later." >>"$log"
 fi
-nixos-enter --root /mnt -c "chown -R oktav:users /home/oktav" >>"$log" 2>&1
-printf 'oktav:%s\n' "$upass" | nixos-enter --root /mnt -c chpasswd >>"$log" 2>&1
+nixos-enter --root /mnt -c "chown -R $user:users $home" >>"$log" 2>&1
+printf '%s:%s\n' "$user" "$upass" | nixos-enter --root /mnt -c chpasswd >>"$log" 2>&1
 # freshRoot (modules/fresh-root.nix) reads the password from /persist/etc,
 # and /persist is the root subvolume, which is /mnt now
 ! grep -qsE '^  freshRoot = true;' "$hub/hosts/$host/features.nix" ||
@@ -443,8 +474,8 @@ umount -R /mnt # writes everything out: safe to power off from here
 
 done_msg="Installed. Remove the stick and reboot.
 
-At boot: the disk passphrase. Then log in as oktav.
-The repo is at $dir$([ -z "$new" ] || echo "; commit hosts/$host there").
+At boot: the disk passphrase. Then log in as $user.
+The repo is at $dir$([ -z "$new" ] || echo "; commit hosts/$host${newuser:+ and users/$user.nix} there").
 The install log is /var/log/hub-install.log."
 [ "$upass" != changeme ] || done_msg+="\nThe password is changeme: change it with passwd."
 if [ -n "$tui" ]; then

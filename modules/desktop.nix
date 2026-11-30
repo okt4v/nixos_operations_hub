@@ -1,5 +1,5 @@
 # Graphical session: swayfx, login, audio, bluetooth, fonts, sharing.
-{ pkgs, ... }:
+{ config, pkgs, ... }:
 
 let
   shareTechMono = pkgs.runCommand "share-tech-mono" { } ''
@@ -64,7 +64,7 @@ in
     settings = {
       initial_session = {
         command = session;
-        user = "oktav";
+        user = config.hub.user.name;
       };
       default_session.command = "${pkgs.tuigreet}/bin/tuigreet --time --cmd '${session}'";
     };

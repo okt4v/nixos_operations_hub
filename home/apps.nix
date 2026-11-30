@@ -118,10 +118,28 @@ in
     fi
   '';
 
-  # Feature `mail`: aerc's config, linked live like the rest of config/.
-  xdg.configFile."aerc" = lib.mkIf (osConfig.hub.features.mail or false) {
-    source = config.lib.file.mkOutOfStoreSymlink "${osConfig.hub.dir}/config/aerc";
-  };
+  # Feature `mail`: aerc's settings linked live like the rest of config/; the
+  # account is written from the user file (no password in it: it comes from
+  # the secret, so aerc.conf allows a readable accounts.conf).
+  xdg.configFile = lib.mkIf (osConfig.hub.features.mail or false) (
+    let
+      u = osConfig.hub.user;
+      login = lib.replaceStrings [ "@" ] [ "%40" ] u.email;
+    in
+    {
+      "aerc/aerc.conf".source = config.lib.file.mkOutOfStoreSymlink "${osConfig.hub.dir}/config/aerc/aerc.conf";
+      "aerc/accounts.conf".text = ''
+        [mail]
+        source = imaps://${login}@${u.mail.imap}
+        source-cred-cmd = cat /run/secrets/icloud
+        outgoing = smtp://${login}@${u.mail.smtp}
+        outgoing-cred-cmd = cat /run/secrets/icloud
+        default = INBOX
+        from = ${u.fullName} <${u.email}>
+        copy-to = ${u.mail.sent}
+      '';
+    }
+  );
 
   home.sessionVariables.BROWSER = "zen-beta";
 }

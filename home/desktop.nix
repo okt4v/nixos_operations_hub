@@ -91,7 +91,7 @@ in
     Unit.Description = "Check for system updates";
     Service = {
       Type = "oneshot";
-      Environment = "PATH=/run/wrappers/bin:/etc/profiles/per-user/oktav/bin:/run/current-system/sw/bin";
+      Environment = "PATH=/run/wrappers/bin:/etc/profiles/per-user/${config.home.username}/bin:/run/current-system/sw/bin";
       ExecStart = "${osConfig.hub.dir}/bin/upd-check";
     };
   };

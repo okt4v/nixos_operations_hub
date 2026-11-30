@@ -39,6 +39,7 @@ in
       networking.hostName = "test";
       system.nixos.distroName = "ophub NixOS";
       hub.disk = "/dev/vda";
+      hub.user = { name = "tester"; sshKeys = [ ]; }; # not the repo owner: nothing may assume one
       hub.apps = lib.mapAttrs (_: _: "$3" == "all") apps;
       $4
     })
@@ -63,7 +64,7 @@ one() { # one "<name>|<features>|<apps>|<extra>"
   out=$tmp/${name//[^a-zA-Z0-9]/_}
   if nix eval --impure --raw --expr "$(expr "$name" "$feats" "$apps" "$extra")" >"$out" 2>&1; then
     echo "ok    $name"
-  elif [[ $name == later* ]] && grep -qE "hub sec|set hub.backup.homelab.repo" "$out"; then
+  elif [[ $name == later* ]] && grep -qE "hub sec|set hub.backup.homelab.repo|in users/" "$out"; then
     echo "ok    $name (says what to set up first)"
   else
     echo "FAIL  $name"; grep -E "error|assert" "$out" | grep -v "^warning" | head -5 | sed 's/^/      /'

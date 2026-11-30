@@ -1,8 +1,13 @@
 # Local snapshots of /home (btrfs + snapper). The system itself needs none:
 # NixOS generations already roll it back.
 #   snapper -c home list          browse
-#   /home/.snapshots/<n>/snapshot/oktav/...   copy a file back
-{ lib, ... }:
+#   /home/.snapshots/<n>/snapshot/<user>/...   copy a file back
+{ config, lib, ... }:
+
+let
+  u = config.hub.user.name;
+  h = config.hub.user.home;
+in
 
 {
   services.snapper = {
@@ -10,7 +15,7 @@
     cleanupInterval = "1d";
     configs.home = {
       SUBVOLUME = "/home";
-      ALLOW_USERS = [ "oktav" ];
+      ALLOW_USERS = [ u ];
       TIMELINE_CREATE = true;
       TIMELINE_CLEANUP = true;
       TIMELINE_LIMIT_HOURLY = 24;
@@ -26,15 +31,15 @@
   # out. VM images additionally skip copy-on-write ("+C").
   systemd.tmpfiles.rules = [
     # First, so the rules below cannot create the home directory as root.
-    "d /home/oktav 0700 oktav users -"
-    "d /home/oktav/tec 0755 oktav users -"
-    "v /home/oktav/tec/vm 0755 oktav users -"
-    "h /home/oktav/tec/vm - - - - +C"
-    "v /home/oktav/dl 0755 oktav users -"
-    "v /home/oktav/.cache 0755 oktav users -"
-    "d /home/oktav/.local 0755 oktav users -"
-    "d /home/oktav/.local/share 0755 oktav users -"
-    "v /home/oktav/.local/share/Steam 0755 oktav users -"
+    "d ${h} 0700 ${u} users -"
+    "d ${h}/tec 0755 ${u} users -"
+    "v ${h}/tec/vm 0755 ${u} users -"
+    "h ${h}/tec/vm - - - - +C"
+    "v ${h}/dl 0755 ${u} users -"
+    "v ${h}/.cache 0755 ${u} users -"
+    "d ${h}/.local 0755 ${u} users -"
+    "d ${h}/.local/share 0755 ${u} users -"
+    "v ${h}/.local/share/Steam 0755 ${u} users -"
   ];
 
   # The plain test VM has no btrfs.

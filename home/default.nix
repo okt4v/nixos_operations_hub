@@ -1,4 +1,4 @@
-{ ... }:
+{ osConfig, ... }:
 
 {
   imports = [
@@ -12,7 +12,13 @@
     ./finance.nix
   ];
 
-  home.username = "oktav";
-  home.homeDirectory = "/home/oktav";
+  home.username = osConfig.hub.user.name;
+  home.homeDirectory = osConfig.hub.user.home;
+  # weather and night read this (users/<name>.nix: weather)
+  xdg.configFile."hub/weather.conf".text = with osConfig.hub.user.weather; ''
+    lat=${lat}
+    lon=${lon}
+    name=${city}
+  '';
   home.stateVersion = "26.05";
 }

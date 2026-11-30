@@ -1,5 +1,10 @@
 # Home Manager for the user, wired in as a NixOS module.
-{ inputs, pkgs, ... }:
+{
+  config,
+  inputs,
+  pkgs,
+  ...
+}:
 
 {
   imports = [ inputs.home-manager.nixosModules.home-manager ];
@@ -16,6 +21,6 @@
         config.allowUnfree = true;
       };
     };
-    users.oktav = import ../home;
+    users.${config.hub.user.name} = import ../home;
   };
 }

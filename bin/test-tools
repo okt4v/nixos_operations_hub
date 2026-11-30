@@ -28,9 +28,10 @@ HUB_SRC=$repo NIX_DISK_IMAGE=$tmp/disk.qcow2 QEMU_OPTS="-display $display -pidfi
   setsid "$vm/bin/run-$host-vm" >"$tmp/vm.log" 2>&1 &
 
 sshpass=$(nix build --no-link --print-out-paths nixpkgs#sshpass)/bin/sshpass
+user=$(nix eval --raw "$repo#nixosConfigurations.$host.config.hub.user.name")
 in_vm() {
   "$sshpass" -p test ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-    -o LogLevel=ERROR -o ConnectTimeout=3 -p 2222 oktav@localhost "$@" </dev/null
+    -o LogLevel=ERROR -o ConnectTimeout=3 -p 2222 "$user@localhost" "$@" </dev/null
 }
 # up once ssh works and home-manager has put the user's PATH in place
 for i in $(seq 120); do

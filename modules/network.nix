@@ -110,7 +110,7 @@ in
     # `mode travel` may flip the policy without a password.
     security.sudo.extraRules = [
       {
-        users = [ "oktav" ];
+        users = [ config.hub.user.name ];
         commands = [
           {
             command = "${trust}/bin/net-trust";

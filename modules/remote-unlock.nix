@@ -5,9 +5,15 @@
 # The initrd's host key is /var/lib/initrd-ssh/ssh_host_ed25519_key; the
 # installer creates it, otherwise `hub doctor` says how. Wifi does not work
 # this early, so this is for machines on a cable (desktop, homelab server).
-{ ... }:
+{ config, ... }:
 
 {
+  assertions = [
+    {
+      assertion = config.boot.initrd.network.ssh.authorizedKeys != [ ] || config.hub.user.sshKeys != [ ];
+      message = "Feature remoteUnlock: add your public key to sshKeys in users/${config.hub.user.name}.nix.";
+    }
+  ];
   boot.initrd = {
     # ponytail: common wired NIC drivers; add yours if `ip link` in the
     # initrd shows nothing (driver: readlink /sys/class/net/<if>/device/driver)
@@ -32,7 +38,7 @@
       enable = true;
       port = 2222;
       hostKeys = [ "/var/lib/initrd-ssh/ssh_host_ed25519_key" ];
-      authorizedKeyFiles = [ ../secrets/oktav.pub ];
+      authorizedKeyFiles = config.hub.user.sshKeys;
     };
     # logging in goes straight to the passphrase prompt
     systemd.users.root.shell = "/bin/systemd-tty-ask-password-agent";

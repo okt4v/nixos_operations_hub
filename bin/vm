@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # vm [host] — boot a host's config in a throwaway VM window (default: this
 # machine's). The repo is shared live at hub.dir inside the VM.
-#   login: automatic; sudo/lock password: test; ssh -p 2222 oktav@localhost
+#   login: automatic; sudo/lock password: test; ssh -p 2222 <user>@localhost (the host's hub.user)
 # While the VM runs, the host's sway shortcuts are switched off so Super+...
 # reaches the VM. Super+Shift+Escape gives them back; closing the VM does too.
 set -eu

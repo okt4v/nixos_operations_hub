@@ -36,6 +36,6 @@ in
     (lib.mkIf (on "boxes") { environment.systemPackages = [ pkgs.distrobox ]; })
 
     # Notifications when the battery is low or the charger changes
-    (lib.mkIf (on "batteryAlert") { home-manager.users.oktav.services.poweralertd.enable = true; })
+    (lib.mkIf (on "batteryAlert") { home-manager.users.${config.hub.user.name}.services.poweralertd.enable = true; })
   ];
 }

@@ -39,10 +39,12 @@ anything). It asks, in order:
    layout) starts off.
 2. **Welcome**, then **network**: a cable works by itself; for wifi it opens `nmtui`.
 3. **Host**: one from `hosts/`, or **a new host** for this machine: a name, then a checklist of
-   its features (dev-hub's as the start) and one of apps to install (none ticked; `hub apps` later).
-   Mail, calendar, the backups and Secure Boot are not in the list: they need your secrets or keys,
+   its features (dev-hub's as the start) and one of apps to install (none ticked; `hub apps` later),
+   then its **user**: one from `users/`, or someone new (login name, full name, email: a new
+   `users/<login>.nix`; add the rest later, see `modules/user.nix`).
+   Mail, calendar, the backups, Secure Boot and remote unlock are not in the list: they need your secrets or keys,
    so switch them on after the install (the table below). It gets the shared desktop and this machine's `hardware.nix`;
-   commit `hosts/<name>/` after the first login.
+   commit `hosts/<name>/` (and a new `users/<login>.nix`) after the first login.
 4. **Time zone**, e.g. `Europe/Vienna` (anything else is written into the host file).
 5. **Disk**: each one with what is on it now (`ntfs 200G, EFI 0G, ...`). The stick itself is not offered.
 6. **How much of it**:
@@ -51,7 +53,7 @@ anything). It asks, in order:
    - **replace one partition** (e.g. an old D: drive or another Linux): only that one is erased.
    - **reinstall over the previous ophub NixOS**: replaces its two partitions, keeps the rest.
    The last three need an EFI partition on that disk (Windows installed in UEFI mode).
-7. **Disk passphrase** (twice) and the **login password** for `oktav` (empty: `changeme`).
+7. **Disk passphrase** (twice) and the **login password** for the host's user (empty: `changeme`).
 8. **Summary**, then it installs, with the output live in a box.
 
    **The install log** records everything with times: your choices (never passwords), the disks
@@ -86,7 +88,7 @@ the boot menu by itself. (Secure Boot via lanzaboote is not set up for this layo
 
 ## 3. First boot
 
-Disk passphrase, then log in as `oktav` with the password you chose (or `changeme`).
+Disk passphrase, then log in as the host's user with the password you chose (or `changeme`).
 
 ```sh
 passwd                                     # if it is still changeme
@@ -109,7 +111,7 @@ exists, `git commit` fails because commits are signed.
 | Mullvad | `mullvad account login <number>` |
 | Features | `hub feature`: switch on or off what this machine should have |
 | Trusted wifi | `hub.net.trusted = [ "ssid" ];` in `hosts/dev-hub/default.nix` |
-| Calendar, mail | secret `icloud` (app-specific password), `hub feature on calendar` and/or `mail`, `hub switch`; for the calendar once `vdirsyncer discover` |
+| Calendar, mail | servers in your user file (`email`, `mail.imap`/`smtp`/`caldav`; iCloud's are in `users/oktav.nix`), secret `icloud` (the app password, whichever provider), `hub feature on calendar` and/or `mail`, `hub switch`; for the calendar once `vdirsyncer discover` |
 | Git identities | `~/.config/git/work` and `~/.config/git/school`, each a `[user]` section |
 | Backups | label the drive's filesystem `bak`, `hub feature on backupExternal`, `hub switch`, `hub bak`, `hub drill` |
 | Monitors | `hub mon`, arrange, `hub mon save <name>` |
@@ -140,6 +142,7 @@ before, `hub doctor` prints the command. Wifi is not up that early.
    `hosts/<name>/` (default.nix, features.nix, hardware.nix) and installs it.
 2. By hand: `mkdir hosts/<name>` with a `default.nix` that imports `./hardware.nix` and
    `(import ../../modules/workstation.nix (import ./features.nix))` (a desktop; copy dev-hub's
-   `features.nix`), or only `core.nix`, `disk.nix`, `secrets.nix` for a server, and sets `hub.disk`.
+   `features.nix`), or only `core.nix`, `disk.nix`, `secrets.nix` for a server, and sets `hub.disk`
+   and `hub.user = import ../../users/<login>.nix;`.
    `hardware.nix`: `nixos-generate-config --no-filesystems --show-hardware-config` on the machine.
 3. Or from here: `hub install <name> <ip>`; later `hub deploy <name>`. Try it first with `hub vm <name>`.

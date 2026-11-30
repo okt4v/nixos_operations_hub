@@ -72,7 +72,7 @@ in
 
   # The password hash `hub passwd` stores. Without the file the account
   # falls back to the initial password.
-  users.users.oktav.hashedPasswordFile = "/persist/etc/hub-password";
+  users.users.${config.hub.user.name}.hashedPasswordFile = "/persist/etc/hub-password";
 
   # nix builds need more room than the RAM disk has
   systemd.services.nix-daemon.environment.TMPDIR = "/var/tmp";

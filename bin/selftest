@@ -6,7 +6,7 @@
 set -u
 
 hub=$(dirname "$(dirname "$(readlink -f "$0")")")
-fails=0 n=0
+fails=0 n=0 failed=()
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 # not switched to this repo yet: every check would fail for the same reason
@@ -23,7 +23,7 @@ ok() {
   if timeout 60 "$@" >"$tmp/out" 2>&1 </dev/null && ! grep -qiE "command not found|No such file or directory: '?/nix" "$tmp/out"; then
     printf 'ok    %s\n' "$name"
   else
-    printf 'FAIL  %s\n' "$name"; sed 's/^/      /' "$tmp/out" | tail -5
+    failed+=("$name"); printf 'FAIL  %s\n' "$name"; sed 's/^/      /' "$tmp/out" | tail -5
     fails=$((fails + 1))
   fi
 }
@@ -36,7 +36,7 @@ runs() {
   if [ $? -ne 127 ] && ! grep -qiE "command not found|not found in PATH" "$tmp/out"; then
     printf 'ok    %s\n' "$name"
   else
-    printf 'FAIL  %s\n' "$name"; sed 's/^/      /' "$tmp/out" | tail -5
+    failed+=("$name"); printf 'FAIL  %s\n' "$name"; sed 's/^/      /' "$tmp/out" | tail -5
     fails=$((fails + 1))
   fi
 }
@@ -45,7 +45,7 @@ has() { # has <tool> <program...>: every program a tool needs is installed
   for p in "$@"; do command -v "$p" >/dev/null || miss+=("$p"); done
   n=$((n + 1))
   if [ ${#miss[@]} -eq 0 ]; then printf 'ok    %s needs %s\n' "$tool" "$*"
-  else printf 'FAIL  %s needs %s: missing %s\n' "$tool" "$*" "${miss[*]}"; fails=$((fails + 1)); fi
+  else failed+=("$tool"); printf 'FAIL  %s needs %s: missing %s\n' "$tool" "$*" "${miss[*]}"; fails=$((fails + 1)); fi
 }
 on() { grep -qE "^  $1 = true;" "$hub/hosts/$(hostname)/features.nix" 2>/dev/null; }
 app() { grep -qE "^  $1 = true;" "$hub/hosts/$(hostname)/apps.nix" 2>/dev/null; }
@@ -53,8 +53,8 @@ app() { grep -qE "^  $1 = true;" "$hub/hosts/$(hostname)/apps.nix" 2>/dev/null; 
 echo "== bin/ is on PATH, scripts are executable"
 for f in "$hub"/bin/*; do
   name=${f##*/}
-  [ "$(command -v "$name")" = "$f" ] || { n=$((n + 1)); fails=$((fails + 1)); echo "FAIL  $name is not the one on PATH ($(command -v "$name" || echo none))"; }
-  [ -x "$f" ] || { n=$((n + 1)); fails=$((fails + 1)); echo "FAIL  $name is not executable"; }
+  [ "$(command -v "$name")" = "$f" ] || { n=$((n + 1)); failed+=("$name"); fails=$((fails + 1)); echo "FAIL  $name is not the one on PATH ($(command -v "$name" || echo none))"; }
+  [ -x "$f" ] || { n=$((n + 1)); failed+=("$name"); fails=$((fails + 1)); echo "FAIL  $name is not executable"; }
 done
 
 echo "== read-only commands"
@@ -120,4 +120,4 @@ app obsidian && has "mode school" obsidian
 app zotero && has "mode school" zotero
 
 echo
-if [ "$fails" -eq 0 ]; then echo "all $n checks passed"; else echo "$fails of $n checks FAILED"; exit 1; fi
+if [ "$fails" -eq 0 ]; then echo "all $n checks passed"; else echo "$fails of $n checks FAILED: ${failed[*]}"; exit 1; fi

@@ -8,13 +8,17 @@
 }:
 
 {
-  imports = [ inputs.nix-index-database.nixosModules.nix-index ];
+  imports = [
+    inputs.nix-index-database.nixosModules.nix-index
+    ./user.nix
+  ];
 
   # Where this repo lives on an installed machine. Live-linked dotfiles and
   # `hub` resolve against it, so it is the one place to change the location.
   options.hub.dir = lib.mkOption {
     type = lib.types.str;
-    default = "/home/oktav/tec/nix";
+    default = "${config.hub.user.home}/tec/nix";
+    defaultText = "<hub.user.home>/tec/nix";
     description = "Absolute path of the checked-out flake.";
   };
 
@@ -108,21 +112,6 @@
     };
 
     zramSwap.enable = true;
-
-    programs.zsh.enable = true;
-    users.users.oktav = {
-      isNormalUser = true;
-      shell = pkgs.zsh;
-      extraGroups = [
-        "wheel"
-        "video"
-        "render"
-        "input"
-      ];
-      # ponytail: first-boot password, change with `passwd`. Replaced by a
-      # sops-managed hash once secrets land (modules/sec).
-      initialPassword = "changeme";
-    };
 
     environment.systemPackages = with pkgs; [
       git

@@ -14,6 +14,9 @@
 }:
 
 let
+  userKeys = lib.concatMap (f: (import ../../users/${f}).sshKeys or [ ]) (
+    builtins.attrNames (builtins.readDir ../../users)
+  );
   # The installer TUI is hub-install.sh. disko formats, nixos-install builds
   # straight onto the target disk (disko-install would build the whole system
   # into the stick's RAM first).
@@ -54,8 +57,9 @@ in
   console.keyMap = "de-latin1-nodeadkeys";
 
   services.openssh.enable = true;
-  users.users.root.openssh.authorizedKeys.keyFiles = [ ../../secrets/oktav.pub ];
-  users.users.nixos.openssh.authorizedKeys.keyFiles = [ ../../secrets/oktav.pub ];
+  # every user's keys (users/*.nix: sshKeys) may log in to install remotely
+  users.users.root.openssh.authorizedKeys.keyFiles = userKeys;
+  users.users.nixos.openssh.authorizedKeys.keyFiles = userKeys;
 
   environment.etc."hub".source = ../..;
   environment.systemPackages = [

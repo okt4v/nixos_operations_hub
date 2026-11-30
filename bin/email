@@ -7,7 +7,7 @@ command -v aerc >/dev/null || { [ "${1:-}" = --bar ] || echo "email: the feature
 [ "${1:-}" = --bar ] || exec aerc
 
 # --bar: ask the server directly; prints nothing when there is no unread mail
-conf=$(dirname "$(dirname "$(readlink -f "$0")")")/config/aerc/accounts.conf
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/aerc/accounts.conf # written from users/<name>.nix
 url=$(sed -nE 's/^source *= *imaps:\/\/(.*)$/\1/p' "$conf" | head -1) # user@host:port
 user=${url%@*} host=${url##*@}
 user=${user//%40/@}

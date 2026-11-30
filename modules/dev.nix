@@ -1,5 +1,6 @@
 # System side of development: containers and running foreign binaries.
 {
+  config,
   pkgs,
   options,
   ...
@@ -7,7 +8,7 @@
 
 {
   virtualisation.docker.enable = true;
-  users.users.oktav.extraGroups = [ "docker" ];
+  users.users.${config.hub.user.name}.extraGroups = [ "docker" ];
 
   # Excalidraw on demand: `excalidraw-start` / `excalidraw-stop`.
   virtualisation.oci-containers = {

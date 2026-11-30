@@ -14,6 +14,10 @@ set -eu
 hub=$(dirname "$(dirname "$(readlink -f "$0")")")
 src=$hub/config/palette
 dir=${XDG_CONFIG_HOME:-$HOME/.config}/pal
+# eww and waybar import the colours from beside their config (paths in CSS
+# cannot name the home directory); the links are per machine, not in git
+ln -sfn "$dir/current/eww.scss" "$hub/config/eww/pal.scss" 2>/dev/null || true
+ln -sfn "$dir/current/bar.css" "$hub/config/waybar/pal.css" 2>/dev/null || true
 
 gen() { # gen <name>: write every app's colour file for one palette
   # shellcheck disable=SC2034 # the colours are read through ${!k} below

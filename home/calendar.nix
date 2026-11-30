@@ -1,4 +1,4 @@
-# Calendar (iCloud -> local, khal) and time tracking.
+# Calendar (CalDAV from the user file -> local, khal) and time tracking.
 {
   config,
   osConfig,
@@ -18,7 +18,28 @@ in
   ];
 
   xdg.configFile = {
-    "vdirsyncer/config".source = live "config/calendar/vdirsyncer.conf";
+    # the calendar account from the user file (users/<name>.nix: email, mail.caldav)
+    "vdirsyncer/config".text = ''
+      [general]
+      status_path = "~/.local/state/vdirsyncer/"
+
+      [pair cal]
+      a = "local"
+      b = "remote"
+      collections = ["from b"]
+      conflict_resolution = "b wins"
+
+      [storage local]
+      type = "filesystem"
+      path = "~/.local/share/cal/"
+      fileext = ".ics"
+
+      [storage remote]
+      type = "caldav"
+      url = "${osConfig.hub.user.mail.caldav}"
+      username = "${osConfig.hub.user.email}"
+      password.fetch = ["command", "cat", "/run/secrets/icloud"]
+    '';
     "khal/config".source = live "config/calendar/khal.conf";
     # An existing config stops timewarrior's interactive first-run question.
     "timewarrior/timewarrior.cfg".text = "";

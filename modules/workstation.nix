@@ -60,7 +60,7 @@ in
   # Not part of the installed system. Shares this checkout at hub.dir so the
   # live-linked dotfiles resolve, and opens SSH on localhost:2222 for checks.
   virtualisation.vmVariant = {
-    users.users.oktav.initialPassword = lib.mkForce "test";
+    users.users.${config.hub.user.name}.initialPassword = lib.mkForce "test";
     services.openssh.enable = true;
     # QEMU draws the guest's hardware cursor upside down with GL; let sway
     # draw it instead.

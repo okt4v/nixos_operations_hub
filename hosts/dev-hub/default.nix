@@ -7,6 +7,7 @@
     (import ../../modules/workstation.nix (import ./features.nix))
   ];
 
+  hub.user = import ../../users/oktav.nix;
   hub.disk = "/dev/nvme0n1";
   hub.apps = import ./apps.nix;
 

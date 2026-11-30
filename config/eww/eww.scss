@@ -1,6 +1,6 @@
 // Terminal look: square panels, monospace, an inverted amber header per panel.
 // Colours ($bg $fg $sel $mute $acc $ok $warn $crit) come from the palette.
-@import '/home/oktav/.config/pal/current/eww.scss';
+@import 'pal.scss'; // a link to the current palette, made by `theme`
 
 * { all: unset; font-family: "Share Tech Mono"; font-size: 13px; color: $fg; }
 .dash { margin: 0; }

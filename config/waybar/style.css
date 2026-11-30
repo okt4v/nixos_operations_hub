@@ -1,5 +1,5 @@
 /* Colours: bg fg sel mute acc ok warn crit, from the active palette. */
-@import url("file:///home/oktav/.config/pal/current/bar.css");
+@import url("pal.css"); /* a link to the current palette, made by `theme` */
 
 * {
     font-family: "Share Tech Mono", monospace;

@@ -32,12 +32,17 @@ The repo lives at `~/tec/nix`.
   `hub test` activates until the next reboot only; `hub rollback` returns to the previous generation.
 - `hub diff` shows which packages a switch would change. `hub check` evaluates all hosts and lints the scripts.
 - **Tests** (local, need KVM): `hub test-install [whole|dual|replace|tui|fresh]` installs with the real
-  installer in a VM (`tui` through its menus by keystroke); `hub test-tools` runs `hub selftest`
-  inside a dev-hub VM; `hub test-configs` evaluates every configuration the installer can write.
+  installer in a VM (`tui` through its menus by keystroke); `whole` also hibernates and resumes the installed system; `hub test-tools` runs `hub selftest`
+  inside a dev-hub VM (a failure is named again in the summary); `hub test-configs` evaluates every configuration the installer can write.
 - **Disk space**: when a build leaves less than 5 GB free, Nix deletes unused store paths until 20 GB
   are free (your generations stay). Old generations are pruned on their own (the newest 10, and
   all from the last 14 days, stay).
 - New files must be `git add`ed before nix sees them.
+- **You** are a file: `users/<login>.nix` holds everything personal (login, full name, email, git
+  identity, SSH keys, mail and calendar servers, weather location; every field is listed in
+  `modules/user.nix`). A host names its user with `hub.user = import ../../users/<login>.nix;`.
+  Someone else on this repo: copy your file to `users/<their login>.nix`, change it, point their host
+  at it (the installer does this for a new host). Change a value, then `hub switch`.
 - **Updates:** a weekly timer prepares an update on the branch `upd` and notifies you. `hub update` applies it.
 - `hub gc` deletes old generations (keeps 5). `hub search <words>` searches nixpkgs. `, <program>` runs a program once without installing it.
 - `hub vm [host]` boots a host's config in a throwaway VM window (password `test`). `Super+Shift+Escape` gives your shortcuts back to the host.
@@ -84,7 +89,7 @@ Everything optional is a flag in `hosts/<host>/features.nix`, one per line.
 | `timezone` | The clock follows your location |
 | `boxes` | distrobox: other Linux distributions as containers sharing your home |
 | `phone` | KDE Connect |
-| `mail`, `calendar` | Terminal mail; iCloud calendar. Both need the secret `icloud` |
+| `mail`, `calendar` | Terminal mail; calendar sync (CalDAV). Servers from your user file (`mail.*`), password from the secret `icloud` |
 | `browser` | Zen with extensions and privacy settings from the repo |
 | `ai` | Local LLM |
 | `backupExternal`, `backupHomelab`, `backupCloud` | The three backup targets |
@@ -156,7 +161,7 @@ as a profile that is applied automatically when those monitors are connected.
 inbox, month, services. They show only on empty workspaces. Switch them, the whole dashboard and
 its position by click in the settings window (`Super+Shift+W`), from the menu (`widgets`), or with
 `widgets on|off <name>`, `widgets show|hide`, `widgets pos top|bottom`.
-Location for the weather: `config/eww/weather.conf`.
+Location for the weather (and the night light): `weather` in your user file.
 
 **Keyboard layout**: `hub.keyboard = { layout = "us"; variant = ""; };` in the host's `default.nix`
 (default German, no dead keys), then `hub switch`. It sets the console, the passphrase prompt at
@@ -218,7 +223,7 @@ most commands (carapace) in a fuzzy menu. `ls`/`la` list with lsd (git status co
   time logged. `focus stop` ends it early. The blocked sites are `hub.focus.sites` in the host file.
 - Calendar (feature `calendar`): `Super+Ctrl+A`; the next event shows in the bar.
 - **Mail** (feature `mail`): `Super+Ctrl+E` or `email` opens aerc; the bar shows the unread count.
-  Accounts are in `config/aerc/accounts.conf`.
+  The account comes from your user file (`email`, `mail.imap`, `mail.smtp`).
 - **Flashcards:** copy the answer (a selection, or a formula with `grab tex`), press `Super+Ctrl+F`
   and type the question. Cards collect in `~/doc/school/cards.tsv`; in Anki use File → Import.
 - **Meeting notes** (feature `minutes`): `Super+F10` starts recording your microphone and what you

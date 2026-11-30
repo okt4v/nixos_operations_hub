@@ -5,9 +5,10 @@
 # on the disk; dual installs into the free space after it, replace over D:.
 # whole/dual/replace use the installer's no-questions mode; tui goes through
 # its menus by keystroke like a person (tmux): first a new host with its
-# feature and app lists up to the summary (cancelled), then a real install
+# feature and app lists and a new user up to the summary (cancelled), then a real install
 # into the free space. fresh: whole disk with the freshRoot feature (/ is a RAM
-# disk; the password must come from /persist). About 10 minutes each; needs KVM.
+# disk; the password must come from /persist). whole also hibernates the
+# installed system and checks it resumes (same boot, RAM contents kept). About 10 minutes each; needs KVM.
 #   bin/test-install [mode]    (hub test-install)
 set -euo pipefail
 mode=${1:-whole}
@@ -33,9 +34,10 @@ iso=$(nix build --no-link --print-out-paths --impure --expr "
     fresh = \"$mode\" == \"fresh\";
     smoke = pkgs.writeText \"smoke.nix\" ''
       { modulesPath, ... }: {
-        imports = [ (modulesPath + \"/profiles/qemu-guest.nix\") ../../modules/core.nix ../../modules/disk.nix ../../modules/boot.nix ../../modules/remote-unlock.nix \${pkgs.lib.optionalString fresh \"../../modules/fresh-root.nix\"} ];
+        imports = [ (modulesPath + \"/profiles/qemu-guest.nix\") ../../modules/core.nix ../../modules/disk.nix ../../modules/boot.nix ../../modules/remote-unlock.nix ../../modules/hibernate.nix \${pkgs.lib.optionalString fresh \"../../modules/fresh-root.nix\"} ];
         nixpkgs.hostPlatform = \"x86_64-linux\";
         hub.disk = \"/dev/nvme0n1\";
+        hub.user.name = \"tester\"; # not the repo owner: nothing may assume one
         services.openssh.enable = true;
         users.users.root.openssh.authorizedKeys.keys = [ \"\${key}\" ];
         boot.initrd.network.ssh.authorizedKeys = [ \"\${key}\" ];
@@ -111,8 +113,12 @@ if [ "$mode" = tui ]; then
   see " New host "; type_ tui-test
   see " Features "; key Space; key Enter
   see " Apps "; key Space; key Enter
+  see " User "; key End; key Enter # someone new
+  see " New user "; type_ tui-user
+  see "Full name"; type_ "Tui Tester"
+  see "Email address"; type_ ""
   answers
-  for t in "tui-test (new)" "America/New_York" "Keyboard:   us" "Uses 35 GiB"; do
+  for t in "tui-test (new)" "tui-user (new)" "America/New_York" "Keyboard:   us" "Uses 35 GiB"; do
     shown "$t" || { cat tui.txt; echo "FAIL: summary lacks: $t" >&2; exit 1; }
   done
   key Enter # the default is No: nothing is installed
@@ -134,8 +140,6 @@ s 'cryptsetup luksDump /tmp/hdr.img >/dev/null' || { echo "FAIL: no LUKS header 
 fi
 kill "$(cat qemu.pid)"; sleep 2
 
-echo "booting the installed disk, unlocking over SSH"
-vm
 cat > unlock.exp <<EXP
 set timeout 60
 spawn ssh ${opts[*]} -tt -p 2225 root@localhost
@@ -146,21 +150,26 @@ expect {
 }
 expect eof
 EXP
-# the initrd's ssh logs straight into the passphrase prompt; retry until it is up
-ok=
-for _ in $(seq 40); do "$expect" unlock.exp > unlock.log 2>&1 && { ok=1; break; }; sleep 5; done
-[ -n "$ok" ] || { tail -20 unlock.log; echo "FAIL: remote unlock" >&2; exit 1; }
-up 2224
+boot() { # start the installed disk and unlock it over SSH
+  vm
+  # the initrd's ssh logs straight into the passphrase prompt; retry until it is up
+  local ok=
+  for _ in $(seq 40); do "$expect" unlock.exp > unlock.log 2>&1 && { ok=1; break; }; sleep 5; done
+  [ -n "$ok" ] || { tail -20 unlock.log; echo "FAIL: remote unlock" >&2; exit 1; }
+  up 2224
+}
+echo "booting the installed disk, unlocking over SSH"
+boot
 # shellcheck disable=SC2016 # runs in the VM
-s 'grep -q "ophub NixOS" /etc/os-release && [ "$(stat -c %U /home/oktav/tec/nix/flake.nix)" = oktav ] &&
+s 'grep -q "ophub NixOS" /etc/os-release && [ "$(stat -c %U /home/tester/tec/nix/flake.nix)" = tester ] &&
    grep -q -- "--- choices" /var/log/hub-install.log && grep -q -- "--- done" /var/log/hub-install.log &&
    readlink /etc/localtime | grep -q New_York && grep -q "XKB_DEFAULT_LAYOUT=\"us\"" /etc/set-environment' \
   || { echo "FAIL: installed system" >&2; exit 1; }
 if [ "$mode" = fresh ]; then
   # shellcheck disable=SC2016 # runs in the VM
   # / is in RAM (tmpfs or rootfs), /persist on disk; the login hash is the one the installer stored in /persist, not the initial password
-  s '[ "$(findmnt -no FSTYPE /)" != btrfs ] && [ "$(findmnt -no FSTYPE /persist)" = btrfs ] && [ "$(getent shadow oktav | cut -d: -f2)" = "$(cat /persist/etc/hub-password)" ]' \
-    || { s 'findmnt -no FSTYPE /; ls -l /persist/etc/hub-password; getent shadow oktav | cut -c1-20' >&2
+  s '[ "$(findmnt -no FSTYPE /)" != btrfs ] && [ "$(findmnt -no FSTYPE /persist)" = btrfs ] && [ "$(getent shadow tester | cut -d: -f2)" = "$(cat /persist/etc/hub-password)" ]' \
+    || { s 'findmnt -no FSTYPE /; ls -l /persist/etc/hub-password; getent shadow tester | cut -c1-20' >&2
          echo "FAIL: fresh root, or the password is not the installer's" >&2; exit 1; }
 elif [ "$mode" != whole ]; then
   # shellcheck disable=SC2016 # runs in the VM
@@ -172,4 +181,18 @@ elif [ "$mode" != whole ]; then
   [ "$mode" = replace ] || s '[ "$(lsblk -no PARTTYPE /dev/vda3)" = ebd0a0a2-b9e5-4433-87c0-68b6b72699c7 ]' \
     || { echo "FAIL: D: is gone" >&2; exit 1; }
 fi
-echo "PASS ($mode): installed, booted, unlocked over SSH, repo at hub.dir"
+if [ "$mode" = whole ]; then
+  echo "hibernating, then booting again: it must resume, not start fresh"
+  # /dev/shm is RAM only: the marker survives a resume, never a fresh boot
+  before=$(s 'swapon --show=NAME --noheadings | grep -q /var/lib/swapfile && echo hib > /dev/shm/hub-test && cat /proc/sys/kernel/random/boot_id') \
+    || { s 'swapon --show; journalctl -b -u mkswap-var-lib-swapfile -o cat | tail' >&2; echo "FAIL: no swapfile" >&2; exit 1; }
+  s 'systemctl hibernate --no-block' || true
+  for _ in $(seq 60); do kill -0 "$(cat qemu.pid 2>/dev/null)" 2>/dev/null || break; sleep 2; done
+  kill -0 "$(cat qemu.pid 2>/dev/null)" 2>/dev/null && { echo "FAIL: the VM did not power off to hibernate" >&2; exit 1; }
+  boot
+  # shellcheck disable=SC2016 # runs in the VM
+  s "[ \"\$(cat /proc/sys/kernel/random/boot_id)\" = $before ] && [ -f /dev/shm/hub-test ]" \
+    || { s 'journalctl -b -o cat | grep -iE "hibernat|resume" | tail' >&2; echo "FAIL: did not resume from hibernation" >&2; exit 1; }
+  extra=", hibernated and resumed"
+fi
+echo "PASS ($mode): installed, booted, unlocked over SSH, repo at hub.dir${extra:-}"

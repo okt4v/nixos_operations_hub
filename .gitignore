@@ -6,3 +6,6 @@ result-*
 config/sway/outputs
 config/sway/workspaces
 /iso/
+# made by bin/theme: the current palette for eww and waybar
+config/eww/pal.scss
+config/waybar/pal.css
