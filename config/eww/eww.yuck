@@ -68,9 +68,9 @@
   :geometry (geometry :y "36px" :width "94%" :anchor "top center")
   (dash))
 
-;; Settings window (`settings`, Super+Shift+W): palette and widgets by click.
+;; Settings window (`settings`, Super+Shift+W): look, apps, features, setup by click.
 ;; Its state comes from `settings json`; a click runs `settings do ...`.
-(defvar settings '{"palettes":[],"walls":[],"widgets":[],"apps":[],"pending":false,"hidden":false,"pos":"bottom"}')
+(defvar settings '{"palettes":[],"walls":[],"widgets":[],"apps":[],"features":[],"setup":[],"pending":false,"hidden":false,"pos":"bottom"}')
 
 (defwidget settings-panel []
   (box :class "settings" :orientation "v" :space-evenly false :spacing 10
@@ -80,7 +80,19 @@
     ;; everything below scrolls; the window is at most 90% of the screen high
     (scroll :vscroll true :hscroll false :vexpand true
     (box :orientation "v" :space-evenly false :spacing 10
-    (label :class "head" :xalign 0 :text "THEME   every app follows, instantly")
+    (box :class "body" :spacing 4
+      (button :class "row" :tooltip "this guide, every key and command, in the browser (Super+F1)" :onclick "docs &" "docs")
+      (button :class "row" :tooltip "search every key binding (Alt+Ctrl+K)" :onclick "kitty --app-id keys keys &" "keys")
+      (button :class "row" :tooltip "problems: failed units, disk, backups (hub health)" :onclick "settings do term 'hub health; hub status'" "health")
+      (button :class "row" :tooltip "apply the prepared update (hub update)" :onclick "settings do term 'hub update'" "update"))
+    (label :class "head" :xalign 0 :visible {arraylength(settings.setup) > 0}
+      :text "SETUP   ${arraylength(settings.setup)} step${arraylength(settings.setup) == 1 ? '' : 's'} open (hub doctor)")
+    (box :class "body" :orientation "v" :spacing 4 :space-evenly false :visible {arraylength(settings.setup) > 0}
+      (for t in {settings.setup}
+        (box :space-evenly false :spacing 4
+          (label :class "row" :hexpand true :xalign 0 :limit-width 34 :tooltip {t.fix} :text "○ ${t.step}")
+          (button :class "row ${t.run ? 'on' : ''}" :visible {t.run} :tooltip {t.fix} :onclick "settings do fix '${t.step}'" "fix")))
+      (button :class "row" :onclick "settings do term 'hub setup'" "guided setup: go through all of them"))
     (box :class "body" :orientation "v" :spacing 4 :space-evenly false
       (for p in {settings.palettes}
         (button :class "row ${p.current ? 'on' : ''}" :onclick "settings do theme ${p.name} &"
@@ -120,7 +132,14 @@
             (label :xalign 0 :limit-width 44 :text "${a.on ? '[x]' : '[ ]'} ${a.name}   ${a.desc}"))))
       (button :class "row apply ${settings.pending ? 'on' : ''}" :onclick "settings apply &"
         "${settings.pending ? '● Apply: install / remove now' : 'Apply (nothing changed)'}"))
-    (label :class "dim" :xalign 0 :text "same as: theme <name>, widgets on|off <name>, apps on|off <name>")))))
+    (label :class "head" :xalign 0 :text "FEATURES   applied by Apply (hub switch)")
+    (box :class "body" :orientation "v" :spacing 4 :space-evenly false
+      (for f in {settings.features}
+        (button :class "row ${f.on ? 'on' : ''}" :tooltip {f.desc} :onclick "settings do feature ${f.on ? 'off' : 'on'} ${f.name}"
+          (label :xalign 0 :limit-width 44 :text "${f.on ? '[x]' : '[ ]'} ${f.name}   ${f.desc}")))
+      (button :class "row apply ${settings.pending ? 'on' : ''}" :onclick "settings apply &"
+        "${settings.pending ? '● Apply: switch now' : 'Apply (nothing changed)'}"))
+    (label :class "dim" :xalign 0 :text "same as: theme, widgets, apps, hub feature, hub setup")))))
 
 (defwindow settings
   :monitor 0 :stacking "overlay" :exclusive false :focusable false

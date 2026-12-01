@@ -102,6 +102,9 @@ exists, `git commit` fails because commits are signed.
 
 ## 4. One-time setup, in this order
 
+`hub setup` walks through these steps (it is `hub doctor` with an offer to run each fix); the
+settings window (`Super+Shift+W`) lists the open ones with a **fix** button.
+
 | What | How |
 |---|---|
 | KeePassXC | Not started automatically: open it with `Super+Ctrl+P` when you need it. Open your database. For the SSH key entry: *SSH Agent → add key to agent when database is opened*. Then delete the private key from `~/.ssh`, keep the `.pub`. |

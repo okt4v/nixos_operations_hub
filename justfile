@@ -39,6 +39,18 @@ status:
 doctor:
     @bin/doctor
 
+# guided setup: each open step of `hub doctor`, with an offer to run its fix
+setup:
+    @bin/doctor --fix
+
+# this guide, every key binding and command, as one page in the browser: hub docs [guide|keys|commands|install]
+docs page="":
+    @bin/docs {{page}}
+
+# the settings window: look, apps, features, setup steps (Super+Shift+W)
+settings:
+    @bin/settings
+
 # network: wifi, address, VPN, tailnet
 net:
     @bin/net

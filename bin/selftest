@@ -73,6 +73,8 @@ on lab && runs "lab list" lab list
 ok "vault status" sh -c 'vault status; true'
 runs "status" status
 runs "doctor" doctor
+ok "doctor --tsv" sh -c 'doctor --tsv | grep -qE "^(ok|todo)	"'
+ok "docs --build" sh -c 'docs --build | grep -q index.html'
 runs "health" health
 runs "net" net
 runs "probe" probe
@@ -83,6 +85,9 @@ ok "waybar config is JSON" sh -c 'sed "s|//.*||" "$1/config/waybar/config.jsonc"
 # the running sway re-reads its config and says if anything in it is wrong
 sock=${SWAYSOCK:-$(ls "/run/user/$(id -u)"/sway-ipc.*.sock 2>/dev/null | head -1)}
 [ -z "$sock" ] || ok "sway config loads" env SWAYSOCK="$sock" swaymsg reload
+# eww parses its config when a window opens: the settings window (the biggest) must
+[ -z "$sock" ] || ok "settings window opens" env SWAYSOCK="$sock" WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}" \
+  sh -c 'eww open settings && sleep 1 && eww active-windows | grep -q "^settings" && eww close settings'
 
 echo "== programs the tools call"
 has cap fuzzel task
@@ -91,6 +96,8 @@ has hp tailscale fzf
 has card wl-paste
 has grab grim slurp tesseract zbarimg wl-copy hyprpicker uvx
 has keys fzf python3
+has docs pandoc just xdg-open
+has settings kitty
 has menu fuzzel bemoji qalc wl-copy cliphist
 has theme gsettings swaymsg makoctl
 has widgets eww jq swaymsg

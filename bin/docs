@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# docs [page] — this repo's documentation as one page in the browser: the
+#   guide, every key binding, every hub command, the install notes, all
+#   searchable with Ctrl+F. Built fresh from the live files on each call
+#   (so it is never out of date), in the current palette's colours.
+#   docs            open it (Super+F1)
+#   docs keys       open it at the key bindings (also: guide, commands, install)
+#   docs --build    only write it; prints the file
+set -eu
+
+hub=$(dirname "$(dirname "$(readlink -f "$0")")")
+out=${XDG_CACHE_HOME:-$HOME/.cache}/hub/docs
+mkdir -p "$out"
+
+# colours from the current palette (config/palette/<name>)
+pal=$(readlink "${XDG_CONFIG_HOME:-$HOME/.config}/pal/current" 2>/dev/null || echo dark)
+pal=$(basename "$pal")
+[ -f "$hub/config/palette/$pal" ] || pal=dark
+# shellcheck disable=SC2034 # read through the heredoc below
+kind=dark bg=000000 fg=e6e6e6 sel=2a2a2a mute=808080 acc=ff9900
+# shellcheck source=/dev/null
+. "$hub/config/palette/$pal"
+cat >"$out/style.css" <<EOF
+:root { color-scheme: $kind; }
+body { background: #$bg; color: #$fg; font: 15px/1.55 "Share Tech Mono", monospace; margin: 0; }
+nav { position: fixed; top: 0; bottom: 0; left: 0; width: 260px; overflow-y: auto; padding: 16px; border-right: 1px solid #$sel; }
+nav a { color: #$mute; text-decoration: none; display: block; padding: 1px 0; }
+nav a:hover, a { color: #$acc; }
+nav ul { list-style: none; padding-left: 12px; margin: 0; }
+nav > ul { padding-left: 0; }
+main { margin-left: 300px; max-width: 960px; padding: 16px 32px 30vh; }
+h1 { background: #$acc; color: #$bg; padding: 2px 10px; font-size: 1.3em; margin-top: 2.5em; }
+h2, h3 { color: #$acc; }
+code, pre { background: #$sel; padding: 0 4px; }
+pre { padding: 10px; overflow-x: auto; }
+table { border-collapse: collapse; }
+td, th { border: 1px solid #$sel; padding: 3px 8px; text-align: left; vertical-align: top; }
+.keys td:first-child { color: #$acc; white-space: nowrap; }
+EOF
+
+# key bindings and hub commands as markdown tables, from the live config
+md() { # "##<TAB>section" -> heading + table head; "key<TAB>what" -> row; text -> row
+  awk -F'\t' -v h="$1" '
+    $1 == "##" { printf "\n## %s\n\n| %s | What |\n|---|---|\n", $2, h; next }
+    { gsub(/\|/, "\\|") }
+    NF > 1 { printf "| `%s` | %s |\n", $1, $2; next }
+    { printf "| | %s |\n", $0 }'
+}
+{
+  echo "# Key bindings"
+  echo
+  echo "Read from the live config files. In a terminal: \`keys\` (Alt+Ctrl+K), searchable."
+  "$hub/bin/keys" --tsv 2>/dev/null | md Key
+  echo
+  echo "# Commands"
+  echo
+  echo "Every \`hub <recipe>\`; \`hub\` alone is a menu of them."
+  just --justfile "$hub/justfile" --list --list-heading '' |
+    sed -nE 's/^\s+(\S+[^#]*\S)\s+# (.*)/hub \1\t\2/p; s/^\s+(\S+[^#]*\S)\s*$/hub \1\t-/p' |
+    { printf '##\tAll\n'; cat; } | md Command
+} >"$out/reference.md"
+
+pandoc --standalone --toc --toc-depth=2 --metadata title="ophub NixOS" --css style.css \
+  --template=<(cat <<'EOF'
+<!doctype html><html><head><meta charset="utf-8"><title>$title$</title>
+$for(css)$<link rel="stylesheet" href="$css$">$endfor$</head>
+<body><nav><b>ophub NixOS</b>$table-of-contents$</nav><main>$body$</main></body></html>
+EOF
+) \
+  -f gfm-tex_math_dollars-tex_math_gfm -t html5 \
+  <(sed '1s/^# .*/# Guide/' "$hub/docs/GUIDE.md") "$out/reference.md" \
+  <(sed '1s/^# .*/# Install/' "$hub/docs/INSTALL.md") \
+  -o "$out/index.html"
+# pandoc's ids are lowercase titles: key-bindings, commands, guide, install
+sed -i 's/<table>/<table class="keys">/g' "$out/index.html"
+
+case ${1:-} in
+  --build) echo "$out/index.html" ;;
+  "") exec xdg-open "$out/index.html" >/dev/null 2>&1 ;;
+  keys) exec xdg-open "file://$out/index.html#key-bindings" >/dev/null 2>&1 ;;
+  guide | commands | install) exec xdg-open "file://$out/index.html#$1" >/dev/null 2>&1 ;;
+  *) echo "usage: docs [guide|keys|commands|install|--build]" >&2; exit 1 ;;
+esac

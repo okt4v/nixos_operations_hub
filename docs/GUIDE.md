@@ -2,6 +2,9 @@
 
 How to use an ophub NixOS machine (ophub = operations hub) installed from this repo. Installing is in [INSTALL.md](INSTALL.md).
 
+**This guide in the browser:** `Super+F1` (or `hub docs`) opens it as one page, together with every
+key binding and every `hub` command, all read from the live files and searchable with `Ctrl+F`.
+
 `Super` is the Windows key. Every key binding on the machine is searchable with `Alt+Ctrl+K`
 (or `hub keys`); that list is read from the live config, so it is the reference. This guide
 only names the bindings you need daily.
@@ -16,6 +19,9 @@ only names the bindings you need daily.
 
 | `hub feature` | Switch features on and off. |
 | `hub apps` | Install or remove optional apps (Anki, Spotify, GIMP, Signal, ...). |
+
+**Setting up** a new machine: `hub setup` goes through every open one-time step and offers to run its
+fix; the settings window (`Super+Shift+W`) shows the same steps with a **fix** button each.
 
 If something looks wrong: `hub status` (overview), `hub health` (problems), `hub doctor`
 (one-time setup steps still open, plus: disk space, unpushed repo changes, programs in
@@ -66,6 +72,9 @@ one in each host's `apps.nix`; a name there that the catalog does not know stops
 its name. New hosts from the installer start with none and pick in a checklist.
 
 ## Features
+
+Switch them with `hub feature`, or click them in the settings window (`Super+Shift+W`, section
+FEATURES), then **Apply** (`hub switch`).
 
 Everything optional is a flag in `hosts/<host>/features.nix`, one per line.
 
@@ -126,12 +135,13 @@ new palette. The settings window also picks the **wallpaper** from `~/med/img/wa
 | `Super+R` / `Super+Shift+R` | Resize / move mode (`Esc` leaves) |
 | `Super+C` | Clipboard history |
 | `Super+T` | Toggle the dark and light palette, everywhere, instantly |
-| `Super+Shift+W` | Settings window: palette and wallpaper widgets by click |
+| `Super+Shift+W` | Settings window: palette, wallpaper, widgets, apps, features, open setup steps; buttons for docs, keys, health, update |
+| `Super+F1` | These docs in the browser, with every key binding and command |
 | `Alt+Ctrl+L` | Lock |
 
 **The menu** (`Super+Shift+Space`) has these sections: windows, projects, modes, widgets, hosts,
 services, notes, links, snip, card, minutes, mail, grab, qr, focus, clipboard, calc, emoji, pw,
-audio, wifi, bluetooth, vpn, night, wall, kill, pass, theme, power. The less obvious ones:
+audio, wifi, bluetooth, vpn, night, wall, kill, pass, theme, apps, settings, setup, docs, keys, power. The less obvious ones:
 
 - `links` opens a bookmark from `config/links`; `snip` copies a text snippet from `config/snippets`.
 - `qr` shows the clipboard as a QR code, to get a link onto your phone (`qr <text>` in a terminal).

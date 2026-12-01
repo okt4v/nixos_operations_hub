@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# settings — a window to click the look together: palette (theme), wallpaper
-# (~/med/img/wall, remembered per palette), the wallpaper widgets and the
-# optional apps (`apps`; installed by `hub switch`, the Apply button).
+# settings — the machine by click: palette (theme), wallpaper (~/med/img/wall,
+# remembered per palette), the wallpaper widgets, optional apps and features
+# (both applied by `hub switch`, the Apply button), the setup steps still open
+# (`hub doctor`, each with a Fix button), and docs, keys, health, update.
 # Super+Shift+W opens and closes it.
 #   settings            open/close the window (eww, config/eww/eww.yuck)
-#   settings json       its state as JSON (palettes, walls, widgets, dashboard)
-#   settings do <cmd>   what a click runs: `theme <name>`, `widgets ...`, `apps on|off <name>`
-#   settings apply      run `hub switch` in a terminal, for the apps picked here
-# Every change is the same as the command line: `theme`, `widgets`.
+#   settings json       its state as JSON
+#   settings do <cmd>   what a click runs: `theme <name>`, `widgets ...`,
+#                       `apps|feature on|off <name>`, `fix <step>`, `term <cmd>`
+#   settings doctor     re-check the setup steps (runs in the background on open)
+#   settings apply      run `hub switch` in a terminal, for the apps and features picked here
+# Every change is the same as the command line: `theme`, `widgets`, `apps`, `feature`, `hub doctor --fix`.
 set -eu
 
 pal=${XDG_CONFIG_HOME:-$HOME/.config}/pal
@@ -40,6 +43,8 @@ json() {
     jq -Rnc --arg dir "$walls" --arg cur "$(readlink "$walls/current" 2>/dev/null)" \
       '[inputs | {name: ., path: ($dir + "/" + .), current: ($dir + "/" + . == $cur)}]')"
   printf ',"apps":%s' "$(apps list 2>/dev/null | jq -Rnc '[inputs | capture("^(?<st>\\S+)\\s+(?<name>\\S+)\\s+(?<desc>.*)$") | {name, desc, on: (.st == "on")}]')"
+  printf ',"features":%s' "$(feature list 2>/dev/null | jq -Rnc '[inputs | capture("^(?<st>\\S+)\\s+(?<name>\\S+)\\s+(?<desc>.*)$") | {name, desc, on: (.st == "on")}]')"
+  printf ',"setup":%s' "$(jq -Rnc '[inputs | split("\t") | select(.[0] == "todo") | {step: .[1], fix: .[2], run: (.[3] != "")}]' <"$state/doctor.tsv" 2>/dev/null || echo '[]')"
   printf ',"pending":%s' "$([ -e "$state/apps-pending" ] && echo true || echo false)"
   printf ',"hidden":%s,"pos":"%s"}\n' "$([ -e "$state/widgets-hidden" ] && echo true || echo false)" \
     "$(cat "$state/widgets-pos" 2>/dev/null || echo bottom)"
@@ -52,20 +57,35 @@ case ${1:-} in
     shift
     case ${1:-} in
       theme | widgets) "$@" >/dev/null ;;
-      apps) "$@" >/dev/null && touch "$state/apps-pending" ;; # installed by the next switch
-      *) echo "settings: do theme|widgets|apps ..." >&2; exit 1 ;;
+      apps | feature) "$@" >/dev/null && touch "$state/apps-pending" ;; # applied by the next switch
+      fix) # one setup step, guided, in a terminal; then check again
+        (kitty --app-id settings-term sh -c "doctor --fix '$2'; printf '\nEnter closes this.'; read -r _"; "$0" doctor) >/dev/null 2>&1 &
+        exit 0 ;;
+      term) # a command in a terminal that stays open
+        shift; (kitty --app-id settings-term --hold sh -c "$*"; "$0" doctor) >/dev/null 2>&1 &
+        exit 0 ;;
+      *) echo "settings: do theme|widgets|apps|feature|fix|term ..." >&2; exit 1 ;;
     esac
     # `theme` reloads eww, which closes this window and resets its state
     [ "$1 ${2:-}" = "theme wall" ] || [ "$1" != theme ] || eww open settings >/dev/null 2>&1
     refresh
     ;;
+  doctor)
+    mkdir -p "$state"
+    doctor --tsv >"$state/doctor.tsv.new" 2>/dev/null && mv "$state/doctor.tsv.new" "$state/doctor.tsv"
+    eww active-windows 2>/dev/null | grep -q '^settings' && refresh || true
+    ;;
   apply) # install/remove the apps picked here: hub switch in a terminal (it asks for sudo)
     eww close settings 2>/dev/null || true
-    exec kitty --hold sh -c "hub switch && rm -f '$state/apps-pending' && echo && echo 'Apps are in place.'"
+    exec kitty --hold sh -c "hub switch && rm -f '$state/apps-pending' && echo && echo 'Apps and features are in place.'"
     ;;
   '')
     eww daemon >/dev/null 2>&1 || true
-    if eww active-windows 2>/dev/null | grep -q '^settings'; then eww close settings; else refresh; eww open settings; fi
+    if eww active-windows 2>/dev/null | grep -q '^settings'; then eww close settings; else
+      refresh
+      eww open settings
+      ("$0" doctor &) # the setup steps take a moment; they fill in when ready
+    fi
     ;;
-  *) echo "usage: settings [json|do <cmd>|apply]" >&2; exit 1 ;;
+  *) echo "usage: settings [json|do <cmd>|doctor|apply]" >&2; exit 1 ;;
 esac
