@@ -94,7 +94,8 @@ the boot menu by itself. (Secure Boot via lanzaboote is not set up for this layo
 ## 3. First boot
 
 Disk passphrase. The **first boot finishes the install**: it builds the full system from the disk (a few GB
-of downloads, needs the network) with its progress on the screen, then restarts by itself. Another console
+of downloads, needs the network; a temporary 8 GB swapfile on the disk gives it the memory it needs)
+with its progress on the screen, then restarts by itself. Another console
 meanwhile: `Alt+F2`; if it fails, it says why and the next boot tries again (`sudo systemctl start hub-finish`).
 
 Then log in as the host's user with the password you chose (or `changeme`).

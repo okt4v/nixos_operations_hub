@@ -21,6 +21,8 @@ in
       pkgs.git
       pkgs.curl
       pkgs.systemd
+      pkgs.btrfs-progs
+      pkgs.util-linux
     ];
     serviceConfig = {
       Type = "oneshot";
@@ -37,10 +39,17 @@ in
       echo "takes a while; the machine restarts by itself when it is done."
       echo "Another console meanwhile: Alt+F2. Progress there: journalctl -fu hub-finish"
       echo
+      # Building a whole desktop needs ~8 GB of memory (evaluation and
+      # unpacking downloads); zram alone ran out in a 6 GB machine. A
+      # temporary swapfile on the disk makes memory pressure slow, not fatal.
+      swap=/var/lib/hub-finish.swap
+      [ -e $swap ] || btrfs filesystem mkswapfile --size 8g $swap >/dev/null || true
+      swapon $swap 2>/dev/null || true
       for _ in $(seq 90); do curl -sfI --max-time 5 https://cache.nixos.org >/dev/null && break; echo "waiting for the network..."; sleep 2; done
       # path: also sees the installer's files that git does not track yet (a new host)
       if nixos-rebuild boot --flake "path:${dir}#${host}" \
-          --option max-substitution-jobs 4 --option http-connections 8 -L; then
+          --option max-substitution-jobs 2 --option http-connections 4 -L; then
+        swapoff $swap 2>/dev/null; rm -f $swap
         echo
         echo "Done. Restarting into the full system..."
         sleep 5
