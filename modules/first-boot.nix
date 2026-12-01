@@ -17,7 +17,6 @@ in
     before = [ "getty@tty1.service" ]; # the login prompt waits until this is done
     path = [
       config.nix.package
-      config.system.build.nixos-rebuild
       pkgs.git
       pkgs.curl
       pkgs.systemd
@@ -35,7 +34,7 @@ in
     script = ''
       printf '\033c' # clear the console (no ncurses in a service's PATH)
       echo "ophub NixOS: finishing the install."
-      echo "Building the full system ($host) from ${dir}. This downloads a few GB and"
+      echo "Building the full system (${host}) from ${dir}. This downloads a few GB and"
       echo "takes a while; the machine restarts by itself when it is done."
       echo "Another console meanwhile: Alt+F2. Progress there: journalctl -fu hub-finish"
       echo
@@ -46,9 +45,14 @@ in
       [ -e $swap ] || btrfs filesystem mkswapfile --size 8g $swap >/dev/null || true
       swapon $swap 2>/dev/null || true
       for _ in $(seq 90); do curl -sfI --max-time 5 https://cache.nixos.org >/dev/null && break; echo "waiting for the network..."; sleep 2; done
-      # path: also sees the installer's files that git does not track yet (a new host)
-      if nixos-rebuild boot --flake "path:${dir}#${host}" \
-          --option max-substitution-jobs 2 --option http-connections 4 -L; then
+      # Evaluate first, in its own process, then build what it gave: nixos-rebuild
+      # does both in one process and keeps the evaluation's ~4 GB through all the
+      # downloads. path: also sees the installer's files git does not track yet.
+      if drv=$(nix eval --raw "path:${dir}#nixosConfigurations.${host}.config.system.build.toplevel.drvPath") &&
+        out=$(nix build --no-link --print-out-paths -L \
+          --option max-substitution-jobs 2 --option http-connections 4 "$drv^*") &&
+        nix-env -p /nix/var/nix/profiles/system --set "$out" &&
+        "$out/bin/switch-to-configuration" boot; then
         swapoff $swap 2>/dev/null; rm -f $swap
         echo
         echo "Done. Restarting into the full system..."
