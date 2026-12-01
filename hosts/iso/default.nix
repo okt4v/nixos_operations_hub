@@ -36,6 +36,8 @@ let
       pkgs.ckbcomp
       pkgs.kbd
       pkgs.cryptsetup
+      pkgs.btrfs-progs # the temporary swapfile during the install
+      pkgs.procps # free, for the log
       inputs.disko.packages.x86_64-linux.disko
     ];
     runtimeEnv.XKB_DIR = "${pkgs.xkeyboard_config}/etc/X11/xkb"; # for ckbcomp
@@ -54,6 +56,8 @@ in
     "nix-command"
     "flakes"
   ];
+  # the live system is all in RAM: compressed swap gives small machines room
+  zramSwap.enable = true;
   console.keyMap = "de-latin1-nodeadkeys";
 
   services.openssh.enable = true;

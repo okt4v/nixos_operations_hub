@@ -25,6 +25,9 @@ On a machine without NixOS (another Linux, macOS), run `./bin/build-iso` from th
 It uses Nix if installed (Linux), otherwise Docker; on Apple Silicon the Docker build is emulated and slow.
 
 Boot it. The stick carries this flake at `/etc/hub` and accepts your SSH key.
+A Ventoy stick works too (copy the ISO onto it): the installer recognises the stick and never offers it
+as a target. If an install fails, the failure screen saves the full log (with the kernel's messages,
+disks and mounts) to a USB stick.
 
 ## 2. The installer
 

@@ -59,6 +59,8 @@ msg() { if [ -n "$tui" ]; then dialog "${dopts[@]}" --msgbox "$1" 0 0; else echo
 die() { echo "[$(date +%T)] STOPPED: $1" >>"$log"; msg "$1"; handled=1; exit 1; }
 
 note() { echo "[$(date +%T)] $*" >>"$log"; } # a line in the log
+# wait_msg <text>: a box that stays up while a silent step runs
+wait_msg() { [ -z "$tui" ] || dialog "${dopts[@]}" --infobox "$1\n\nPlease wait..." 6 70 >/dev/tty; }
 # run <title> <cmd...>: output goes to the log and, live, into a box
 step=''
 run() {
@@ -75,6 +77,14 @@ failed() {
   local rc=$1 line=$2 cmd=$3
   handled=1
   note "FAILED (exit $rc)${step:+ in the step \"$step\"}${line:+, hub-install line $line: $cmd}"
+  [ "$rc" != 137 ] || note "exit 137: the command was killed (SIGKILL), by the kernel or another process"
+  # what the machine looked like at the failure: disks, mounts, memory, the kernel's last words
+  {
+    echo "--- disks"; lsblk -o NAME,SIZE,TYPE,FSTYPE,PARTLABEL,LABEL,MOUNTPOINTS
+    echo "--- mounts under /mnt"; findmnt -R /mnt
+    echo "--- memory"; free -m; swapon --show
+    echo "--- kernel (last 40 lines)"; dmesg | tail -n 40
+  } >>"$log" 2>&1
   [ -n "$tui" ] || { { tail -n 20 "$log"; echo "FAILED, full log: $log"; } >&"$( { true >&4; } 2>/dev/null && echo 4 || echo 2)"; exit "$rc"; }
   local saved=''
   while true; do
@@ -94,11 +104,18 @@ Saved to: $saved}" 0 0 3 \
     esac
   done
 }
+# stick: the disk the installer booted from (sdb), also when the ISO sits on it
+# as a file behind device-mapper (Ventoy: /iso -> dm-0 -> sda1 -> sda)
+stick() {
+  local src
+  src=$(findmnt -no SOURCE /iso 2>/dev/null) || return 0
+  lsblk -nsro NAME,TYPE "$src" 2>/dev/null | awk '$2 == "disk" { print $1; exit }'
+}
 # usb_mount: pick a partition on a USB stick (not the installer's) and mount it
 # at /run/hub-usb; fails when there is none or the user cancels
 usb_mount() {
   local boot items name bytes fs type pk dev p
-  boot=$(lsblk -no PKNAME "$(findmnt -no SOURCE /iso)" 2>/dev/null || true)
+  boot=$(stick)
   while true; do
     items=()
     # a filesystem on a USB disk: on a partition, or on the whole stick
@@ -270,15 +287,23 @@ if [ "$host" = "+new" ]; then
   hub.apps = import ./apps.nix;
 }
 EOF
+  wait_msg "Detecting this machine's hardware for hosts/$host/hardware.nix."
   {
     echo "# $host. Filesystems come from modules/disk.nix, not from here."
     nixos-generate-config --no-filesystems --show-hardware-config 2>/dev/null
   } >"$hub/hosts/$host/hardware.nix"
 fi
 [ -f "$hub/hosts/$host/default.nix" ] || die "No host $host in hosts/."
-# the host's user (hub.user): the password and the home directory are theirs
-user=$(nix eval --raw "$hub#nixosConfigurations.$host.config.hub.user.name" 2>>"$log") || die "Host $host has no user: set hub.user in hosts/$host/default.nix."
-home=$(nix eval --raw "$hub#nixosConfigurations.$host.config.hub.user.home" 2>>"$log")
+# the host's user (hub.user): the password and the home directory are theirs.
+# Read from the files (instant); only an unusual host file needs the slow evaluation.
+ufile=$(sed -nE 's|^\s*hub\.user = import \.\./\.\./users/([a-z0-9_-]+)\.nix;.*|\1|p' "$hub/hosts/$host/default.nix")
+user=
+[ ! -f "$hub/users/$ufile.nix" ] || user=$(sed -nE 's/^\s*name = "([a-z0-9_-]+)";.*/\1/p' "$hub/users/$ufile.nix" | head -1)
+if [ -z "$user" ]; then
+  wait_msg "Reading the user of $host from its configuration."
+  user=$(nix eval --raw "$hub#nixosConfigurations.$host.config.hub.user.name" 2>>"$log") || die "Host $host has no user: set hub.user in hosts/$host/default.nix."
+fi
+home=/home/$user # modules/user.nix: always /home/<name>
 
 # --- 4. time zone ---------------------------------------------------------------------
 [ -n "$tui" ] || tz=${tz:-$default_tz}
@@ -289,16 +314,18 @@ done
 
 # --- 5. disk ------------------------------------------------------------------------
 if [ -z "$disk" ]; then
-  boot=$(lsblk -no PKNAME "$(findmnt -no SOURCE /iso)" 2>/dev/null || true) # the stick
+  boot=$(stick) # never offered: the installer runs from it
   items=()
-  while read -r name bytes model; do
-    [[ $name == /dev/zram* || $name == "/dev/$boot" ]] && continue
+  # real disks only: not zram, not device-mapper (Ventoy's view of the ISO, open LUKS)
+  while read -r name bytes type model; do
+    [[ $type == disk && $name != /dev/zram* && $name != "/dev/$boot" ]] || continue
     items+=("$name" "$(numfmt --to=iec "$bytes") ${model:-disk}: $(describe "$name")")
-  done < <(lsblk -dpnbo NAME,SIZE,MODEL -e 2,7,11)
+  done < <(lsblk -dpnbo NAME,SIZE,TYPE,MODEL -e 2,7,11)
   [ ${#items[@]} -gt 0 ] || die "No disk found to install on."
   disk=$(d --title " Disk " --menu "Install onto which disk? After the size: what is on it now." 0 90 $(( ${#items[@]} / 2 )) "${items[@]}")
 fi
 [ -b "$disk" ] || die "$disk is not a disk."
+[ "${disk##*/}" != "$(stick)" ] || die "$disk is the stick the installer runs from."
 
 # --- 6. how much of it ----------------------------------------------------------------
 esp=$(parts "$disk" | awk -v t="$esp_type" '$2 == t { print $1; exit }')
@@ -399,6 +426,7 @@ fi
 # from here on every error message goes to the log (the screens use /dev/tty)
 exec 4>&2 2>>"$log" # 4: the real stderr, for the no-questions mode
 note "--- choices"
+note "installer stick: /dev/$(stick)$([ ! -e /dev/mapper/ventoy ] || echo ", booted through Ventoy")"
 echo "${summary//\\n/ }" >>"$log"
 note "--- disks before"
 lsblk -o NAME,SIZE,TYPE,FSTYPE,PARTLABEL,LABEL,MOUNTPOINT >>"$log"
@@ -430,9 +458,22 @@ fi
 # host key for remote unlock (modules/remote-unlock.nix); unused otherwise
 mkdir -p /mnt/var/lib/initrd-ssh
 ssh-keygen -q -t ed25519 -N "" -f /mnt/var/lib/initrd-ssh/ssh_host_ed25519_key
-run "Installing (downloads and builds; takes a while)" nixos-install --flake "$hub#$host" --no-root-passwd --no-channel-copy
+# The live system runs in RAM: without swap, and with nix building in /tmp
+# (also RAM), a machine with little memory gets the install killed (exit 137).
+# So: a temporary swapfile on the new disk, and nix's temporary files there too.
+mkdir -p /mnt/var/tmp
+if btrfs filesystem mkswapfile --size 4g /mnt/.hub-install-swap >>"$log" 2>&1 && swapon /mnt/.hub-install-swap; then
+  note "temporary swap: 4 GiB on the new disk"
+else
+  note "no temporary swap (continuing without)"
+fi
+note "memory before installing:"; free -m >>"$log"
+TMPDIR=/mnt/var/tmp run "Installing (downloads and builds; takes a while)" nixos-install --flake "$hub#$host" --no-root-passwd --no-channel-copy
+swapoff /mnt/.hub-install-swap 2>/dev/null || true
+rm -f /mnt/.hub-install-swap
 
 # the repo at hub.dir, so dotfiles resolve and `hub switch` works at first login
+wait_msg "Installed. Putting the repo in place and setting the password."
 dir=$(nix eval --raw "$hub#nixosConfigurations.$host.config.hub.dir")
 mkdir -p "/mnt$dir"
 if run "Getting the repo" git clone -q "$repo_url" "/mnt$dir"; then
