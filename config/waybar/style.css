@@ -96,7 +96,7 @@ tooltip label { color: @fg; padding: 4px; }
 
 #cpu, #memory, #temperature,
 #pulseaudio, #bluetooth, #network,
-#battery, #custom-power-profile,
+#custom-energy, #custom-power-profile,
 #custom-dwt, #custom-hosts, #custom-mail, #idle_inhibitor {
     color: alpha(@fg, 0.75);
     font-weight: normal;
@@ -106,8 +106,8 @@ tooltip label { color: @fg; padding: 4px; }
 #cpu.warning, #memory.warning, #temperature.warning { color: @warn; }
 #cpu.critical, #memory.critical, #temperature.critical { color: @crit; }
 
-#battery.warning  { color: @warn; }
-#battery.critical { color: @crit; }
+#custom-energy.warning  { color: @warn; }
+#custom-energy.critical { color: @crit; }
 
 #network.disconnected { color: @crit; }
 #network.linked       { color: @warn; }

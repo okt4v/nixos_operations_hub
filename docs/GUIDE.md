@@ -89,7 +89,7 @@ Everything optional is a flag in `hosts/<host>/features.nix`, one per line.
 | `lab`, `hack` | Lab VMs; the `hack` boot profile |
 | `play` | Steam and games |
 | `meetings`, `minutes` | Noise-suppressed mic and OBS; call recording with transcript |
-| `snapshots`, `power` | `/home` snapshots; charge cap and power profiles |
+| `snapshots`, `power` | `/home` snapshots; charge cap, power profiles, measured battery estimates (`hub energy`) |
 | `hibernate` | A swapfile: suspend becomes hibernate after 2 hours, a critical battery hibernates; `menu power` gains `hibernate` |
 | `firmware` | `hub firmware`: BIOS and device firmware updates |
 | `oom` | A runaway process is stopped before the machine freezes |
@@ -254,6 +254,24 @@ most commands (carapace) in a fuzzy menu. `ls`/`la` list with lsd (git status co
 - `hub fava` opens the vault and the accounting dashboard (ledger in `~/fin/ledger`).
 - `hub mkt` prints quotes for `config/market/watchlist`; `hub mkt hist <symbol>` stores daily history as parquet in `~/dat/mkt`.
 - `hub new quant <name>` creates a research project (polars, duckdb, numba, jupyter).
+
+## Battery and performance
+
+`hub energy` (or click the battery in the bar; menu `energy`) shows the charge, the draw, the time left
+(or to full, up to the charge cap), the battery's health, the processes using the most CPU (measured
+over 3 seconds) and RAM, and what could be saved right now. The time left is measured: the energy the
+battery really lost over the last 15 minutes (one sample a minute, feature `power`), so it settles a
+few minutes after unplugging; before that it uses the momentary draw.
+
+| Command | What it does |
+|---|---|
+| `energy saver` | Power-saver profile, screen at 30%, bluetooth off when nothing is connected, idle Docker, ollama and libvirt stopped |
+| `energy balanced` | The default; undoes everything saver did |
+| `energy performance` | Full speed for builds and games; also undoes saver |
+| `energy top` | The process list, refreshed every 5 seconds (right-click the battery) |
+
+`mode battery` is `energy saver` until you leave the mode. On battery the profile drops to power-saver by
+itself, and back to balanced on the charger.
 
 ## Safety
 

@@ -1,10 +1,4 @@
-# battery — stretch a charge.
-up() {
-  pp power-saver
-  brightnessctl -q -s set 30% || true # -s saves the old level
-  bluetoothctl power off >/dev/null 2>&1 || true
-}
-down() {
-  pp balanced
-  brightnessctl -q -r || true # restore it
-}
+# battery — stretch a charge: `energy saver` (power-saver profile, screen at
+# 30%, unused bluetooth and idle heavy services off). Leaving restores them.
+up() { energy saver >/dev/null; }
+down() { energy balanced >/dev/null; }

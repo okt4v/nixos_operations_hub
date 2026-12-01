@@ -35,7 +35,7 @@
         "bluetooth",
         "network",
         "custom/power-profile",
-        "battery",
+        "custom/energy",
         "tray"
     ],
 
@@ -228,14 +228,12 @@
         "on-click": "~/.config/sway/scripts/power-profile-pick.sh",
         "tooltip": false
     },
-    "battery": {
-        "bat": "BAT0",
-        "states": { "warning": 20, "critical": 10 },
-        "format": "bat {capacity}%",
-        "format-charging": "bat+ {capacity}%",
-        "format-full": "bat full",
+    "custom/energy": {
+        "exec": "energy --bar",
+        "return-type": "json",
         "interval": 30,
-        "tooltip-format": "{timeTo}\n{power:.1f} W"
+        "on-click": "kitty --app-id settings-term --hold energy",
+        "on-click-right": "kitty --app-id settings-term energy top"
     },
     "tray": {
         "spacing": 8,

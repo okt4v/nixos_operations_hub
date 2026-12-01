@@ -1,0 +1,52 @@
+---
+name: ophub
+description: What to know about ophub NixOS — what it is, where things live, the rules, how to test and apply changes. Use for any change to the ophub repo (modules/, home/, hosts/, config/, bin/, users/, installer, docs), and on a machine running ophub for any request to install, configure or fix something on the system (apps, features, services, settings, key bindings).
+---
+
+# ophub NixOS in short
+
+A NixOS distribution as a flake. **First check which machine you are on:**
+`grep -q "ophub NixOS" /etc/os-release`.
+
+- **Yes: this machine runs ophub.** The repo is at `hub.dir` (`~/tec/nix`) and *is* this system.
+  Every system change goes into the repo, never imperatively (`nix-env`, `nix profile`, editing
+  `/etc`): an app is a line in `hosts/<host>/apps.nix` (catalog `home/apps.nix`, `hub apps on <name>`),
+  an optional part a feature flag (`hub feature on <name>`), anything else a module or the host file.
+  Dotfiles in `config/` are live: edit and reload, no rebuild. Then apply: `hub test` (until the
+  next reboot) to try, `hub switch` to keep, `hub rollback` if it went wrong; `hub diff` shows what
+  a switch would change. `hub health`, `hub doctor`, `hub status` tell you how the machine is.
+- **No: this is only the workbench** for developing ophub. Never `nixos-rebuild`/`hub switch` it,
+  and do not read its `/etc/nixos`, services or packages as facts about ophub. Try changes in VMs (below).
+
+## Where things are
+- `flake.nix`: every `hosts/<host>/` is a system. `hosts/<host>/default.nix` imports
+  `modules/workstation.nix` with `features.nix` (on/off flags), sets `hub.user`, `hub.disk`, hardware quirks.
+- `modules/` one concern each; `workstation.nix` maps feature flags to modules. `home/` Home Manager.
+- `users/<login>.nix`: everything personal (fields in `modules/user.nix`). Read `config.hub.user`
+  (`osConfig.hub.user` in home/); never hardcode a user name, home path, email or server.
+- `config/` dotfiles linked live (no rebuild); `bin/` scripts on PATH; `justfile` = `hub <recipe>`.
+- `hosts/iso/` the installer ISO; `hosts/iso/hub-install.sh` the installer TUI.
+- `docs/GUIDE.md` (user guide; `hub docs` renders it with every key and command), `docs/INSTALL.md`.
+
+## Rules
+- New optional thing: a flag line in `hosts/dev-hub/features.nix` (`name = false; # description`,
+  sed edits that shape), a module, a row in the GUIDE features table. Needs secrets/keys at
+  first boot? Add it to the installer's `later=` list.
+- New script: `bin/`, shellcheck-clean, a `justfile` recipe if it is an operation, a `has`/`ok` line in `bin/selftest`.
+- Colours only from `config/palette/<name>`. Update `docs/GUIDE.md` in the same change.
+- `git add` new files (nix ignores untracked ones). Commit and push every change; never an AI as (co-)author.
+- `ponytail:` comments mark deliberate shortcuts with their upgrade path.
+
+## Testing (VMs; need KVM)
+- `hub check` (eval + shellcheck), `hub test-configs` (every config the installer can write; after
+  touching modules or the feature list), `hub test-tools` (dev-hub VM + `hub selftest`; after
+  touching bin/ or config/), `hub test-install [whole|dual|replace|tui|fresh]` (real installer,
+  remote unlock, `whole` also hibernate; after touching the installer, disk, boot).
+- On an ophub machine, `hub test` then `hub switch` applies the change for real (after the checks above that fit).
+- `hub iso` builds the installer image into `iso/`.
+- Tools like `just`, `pandoc`, `shellcheck` may be missing on the workbench: `nix run nixpkgs#<tool>`.
+
+## Keep this skill current
+This file is the short version of the project. When a change makes something here wrong or adds
+something every future change must know (a new top-level directory, rule, test or command),
+edit this file in the same commit. Keep it short: details belong in CLAUDE.md and the docs.

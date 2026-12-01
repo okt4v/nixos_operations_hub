@@ -4,6 +4,8 @@ ophub = operations hub. Display name "ophub NixOS" (`system.nixos.distroName`, s
 
 Flake for the user's machines. Lives at `~/tec/nix` on an installed host (`hub.dir`).
 
+Which machine is this? If `/etc/os-release` says "ophub NixOS", it runs this repo: change the repo, then `hub test` / `hub switch`. Otherwise it is only the workbench: test in VMs, never switch it. The short version of this file is the skill `.claude/skills/ophub/SKILL.md` (linked into `~/.claude/skills` on every ophub machine, so Claude has it everywhere there); keep it current in the same commit.
+
 ## Layout
 
 - `flake.nix` — every directory in `hosts/` is a `nixosConfiguration`

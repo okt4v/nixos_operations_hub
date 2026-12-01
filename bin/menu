@@ -9,7 +9,7 @@ conf=$(dirname "$(dirname "$(readlink -f "$0")")")/config
 
 case ${1:-} in
   "")
-    sec=$(printf '%s\n' windows projects modes widgets hosts services notes links snip card minutes mail grab qr focus clipboard calc emoji pw audio wifi bluetooth vpn night wall kill pass theme apps settings setup docs keys power | pick menu) || exit 0
+    sec=$(printf '%s\n' windows projects modes widgets hosts services notes links snip card minutes mail grab qr focus clipboard calc emoji pw audio wifi bluetooth vpn night wall kill pass theme apps settings setup docs keys energy power | pick menu) || exit 0
     exec "$0" "$sec"
     ;;
   windows)
@@ -82,6 +82,14 @@ case ${1:-} in
   setup) exec kitty --hold doctor --fix ;;
   docs) exec docs ;;
   keys) exec kitty --app-id keys keys ;;
+  energy)
+    what=$(printf '%s\n' report saver balanced performance top | pick energy) || exit 0
+    case $what in
+      report) exec kitty --app-id settings-term --hold energy ;;
+      top) exec kitty --app-id settings-term energy top ;;
+      *) notify-send -t 3000 energy "$(energy "$what")" ;;
+    esac
+    ;;
   power)
     can() { busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager "Can$1" 2>/dev/null | grep -q '"yes"'; }
     sleep=suspend

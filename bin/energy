@@ -1,0 +1,171 @@
+#!/usr/bin/env bash
+# energy — battery, power draw and what costs it; profiles that trade speed
+# for battery life.
+#   energy               report: charge, draw, time left, battery health, the
+#                        heaviest processes (CPU measured over 3 s, RAM), advice
+#   energy saver         longest battery: power-saver profile, screen at 30%,
+#                        bluetooth off when nothing is connected, idle heavy
+#                        services (docker without containers, ollama, libvirt
+#                        without VMs) stopped until `energy balanced`
+#   energy balanced      the default; restores what saver changed
+#   energy performance   full speed (builds, games); restores like balanced
+#   energy top           the report's process part, refreshed every 5 s
+#   energy --bar         JSON for waybar: charge and time left
+#   energy log           record one sample (a user timer does this every minute)
+# Time left is measured, not guessed: the energy the battery actually lost over
+# the last 15 minutes of samples (power_now alone jumps with every spike).
+# Needs the feature `power` for the timer and the service rules.
+set -u
+
+bat=$(find /sys/class/power_supply -maxdepth 1 -name 'BAT*' 2>/dev/null | sort | head -1)
+state=${XDG_STATE_HOME:-$HOME/.local/state}/hub
+log=$state/energy.log # "epoch µWh status" per line, last 24 h
+mkdir -p "$state"
+
+rd() { cat "$bat/$1" 2>/dev/null; }
+# energy in µWh and power in µW; some batteries report charge (µAh) and current instead
+energy_now() { rd energy_now || echo $(($(rd charge_now) * $(rd voltage_now) / 1000000)); }
+energy_full() { rd energy_full || echo $(($(rd charge_full) * $(rd voltage_now) / 1000000)); }
+power_now() { rd power_now || echo $(($(rd current_now) * $(rd voltage_now) / 1000000)); }
+cap() { rd charge_control_end_threshold || echo 100; }
+hm() { # minutes -> 3h05
+  [ "$1" -ge 0 ] 2>/dev/null || { echo "?"; return; }
+  printf '%dh%02d' $(($1 / 60)) $(($1 % 60))
+}
+
+# rate <status>: average µW over the last 15 min of continuous samples with
+# this status (Discharging or Charging), from the log; empty if too little data
+rate() {
+  [ -s "$log" ] || return 0
+  awk -v want="$1" -v now="$(date +%s)" '
+    $3 == want && now - $1 <= 900 { if (!n || $1 - lt > 180) { t0 = $1; e0 = $2 }; t1 = $1; e1 = $2; lt = $1; n++ }
+    $3 != want { n = 0 }
+    END { if (n >= 2 && t1 - t0 >= 300) { d = (e0 - e1) * 3600 / (t1 - t0); if (d < 0) d = -d; printf "%d", d } }' "$log"
+}
+
+# estimate: prints "<minutes> <µW> <measured|now>" for the current status
+estimate() {
+  local st e full p src=measured
+  st=$(rd status) e=$(energy_now) full=$(energy_full)
+  p=$(rate "$st")
+  if [ -z "$p" ] || [ "$p" -le 0 ]; then p=$(power_now) src=now; fi
+  [ "${p:-0}" -gt 0 ] || { echo "-1 0 $src"; return; }
+  case $st in
+    Discharging) echo "$((e * 60 / p)) $p $src" ;;
+    Charging) echo "$(((full * $(cap) / 100 - e) * 60 / p)) $p $src" ;;
+    *) echo "-1 $p $src" ;;
+  esac
+}
+
+w() { awk -v u="$1" 'BEGIN { printf "%.1f W", u / 1000000 }'; }
+
+services_stoppable() { # heavy services that are running and doing nothing
+  systemctl is-active -q docker.service 2>/dev/null && [ -z "$(docker ps -q 2>/dev/null)" ] && echo docker.service
+  systemctl is-active -q ollama.service 2>/dev/null && echo ollama.service
+  systemctl is-active -q libvirtd.service 2>/dev/null && [ -z "$(virsh -c qemu:///system list --name 2>/dev/null | grep .)" ] && echo libvirtd.service
+  true
+}
+
+procs() {
+  echo "CPU, measured over 3 s (% of one core):"
+  # top's second sample covers the interval; ps would give lifetime averages
+  top -b -n 2 -d 3 -w 200 -o %CPU 2>/dev/null | awk '/^ *PID/ { n++; next } n == 2 && NF >= 12 && $9 > 0.5 { printf "  %6.1f%%  %s\n", $9, $12; if (++k == 6) exit }'
+  echo "RAM:"
+  ps -eo rss=,comm= --sort=-rss | head -6 | awk '{ printf "  %6.0f MB  %s\n", $1 / 1024, $2 }'
+}
+
+report() {
+  if [ -n "$bat" ]; then
+    local st pct e full design mins p src
+    st=$(rd status) pct=$(rd capacity) e=$(energy_now) full=$(energy_full) design=$(rd energy_full_design || rd charge_full_design)
+    read -r mins p src < <(estimate)
+    printf 'Battery   %s%%  %s' "$pct" "$st"
+    case $st in
+      Discharging) printf ', %s left' "$(hm "$mins")" ;;
+      Charging) printf ', %s to %s%%' "$(hm "$mins")" "$(cap)" ;;
+    esac
+    echo
+    printf 'Draw      %s now' "$(w "$(power_now)")"
+    [ "$src" != measured ] || printf ', %s average over 15 min (the estimate uses this)' "$(w "$p")"
+    echo
+    [ -z "$design" ] || printf 'Health    %d%% of design capacity (%s of %s Wh), %s cycles, charge cap %s%%\n' \
+      $((full * 100 / design)) "$((full / 1000000))" "$((design / 1000000))" "$(rd cycle_count || echo ?)" "$(cap)"
+  else
+    echo "Battery   none (desktop)"
+  fi
+  echo "Profile   $(powerprofilesctl get 2>/dev/null || echo ?)"
+  echo
+  procs
+  echo
+  advice
+}
+
+advice() {
+  local tips=() b
+  if [ -n "$bat" ] && [ "$(rd status)" = Discharging ]; then
+    [ "$(powerprofilesctl get 2>/dev/null)" = power-saver ] || tips+=("profile is not power-saver: energy saver")
+    b=$(brightnessctl -m 2>/dev/null | cut -d, -f4 | tr -d %)
+    [ "${b:-0}" -le 50 ] || tips+=("screen at ${b}%: every 10% is roughly 0.3-0.5 W (energy saver dims to 30%)")
+  fi
+  if bluetoothctl show 2>/dev/null | grep -q "Powered: yes" && ! bluetoothctl devices Connected 2>/dev/null | grep -q .; then
+    tips+=("bluetooth is on with nothing connected")
+  fi
+  for s in $(services_stoppable); do tips+=("${s%.service} runs idle (energy saver stops it)"); done
+  [ "$(awk '/MemAvailable/ { print int($2 / 1024) }' /proc/meminfo)" -gt 1024 ] || tips+=("under 1 GB RAM free: close the biggest program above")
+  if [ ${#tips[@]} -eq 0 ]; then echo "Nothing to improve right now."; else echo "Could save:"; printf '  - %s\n' "${tips[@]}"; fi
+}
+
+restore() { # undo saver: services, brightness, bluetooth
+  local f=$state/energy-stopped
+  if [ -s "$f" ]; then
+    for u in $(cat "$f"); do sudo -n systemctl start "$u" 2>/dev/null || true; done
+    rm -f "$f"
+  fi
+  [ ! -e "$state/energy-dimmed" ] || { brightnessctl -q -r || true; rm -f "$state/energy-dimmed"; }
+  [ ! -e "$state/energy-bt" ] || { bluetoothctl power on >/dev/null 2>&1 || true; rm -f "$state/energy-bt"; }
+}
+
+case ${1:-} in
+  "") report ;;
+  top) exec watch -t -n 5 -x "$0" procs ;;
+  procs) procs ;;
+  rate) rate "$2" ;; # internal: µW from the log (selftest checks the arithmetic)
+  saver)
+    powerprofilesctl set power-saver
+    [ -e "$state/energy-dimmed" ] || { brightnessctl -q -s set 30% && touch "$state/energy-dimmed"; } 2>/dev/null || true
+    if bluetoothctl show 2>/dev/null | grep -q "Powered: yes" && ! bluetoothctl devices Connected 2>/dev/null | grep -q .; then
+      bluetoothctl power off >/dev/null 2>&1 && touch "$state/energy-bt"
+    fi
+    stop=
+    for u in $(services_stoppable); do
+      sudo -n systemctl stop "$u" && echo "$u" >>"$state/energy-stopped" && stop+=" ${u%.service}"
+    done
+    echo "saver: power-saver profile, screen 30%${stop:+, stopped$stop}. energy balanced undoes it."
+    ;;
+  balanced | performance)
+    restore
+    powerprofilesctl set "$1"
+    echo "$1"
+    ;;
+  --bar)
+    [ -n "$bat" ] || { echo '{"text":""}'; exit 0; }
+    st=$(rd status) pct=$(rd capacity)
+    read -r mins p _ < <(estimate)
+    case $st in
+      Discharging) text="bat $pct% $(hm "$mins")" ;;
+      Charging) text="bat+ $pct% $(hm "$mins")" ;;
+      *) text="bat $pct%" ;;
+    esac
+    class=ok
+    [ "$st" != Discharging ] || { [ "$pct" -gt 20 ] || class=warning; [ "$pct" -gt 10 ] || class=critical; }
+    printf '{"text":"%s","class":"%s","tooltip":"%s, %s\\nprofile %s\\nclick: report"}\n' \
+      "$text" "$class" "$st" "$(w "$p")" "$(powerprofilesctl get 2>/dev/null)"
+    ;;
+  log)
+    [ -n "$bat" ] || exit 0
+    echo "$(date +%s) $(energy_now) $(rd status)" >>"$log"
+    # keep a day
+    awk -v cut=$(($(date +%s) - 86400)) '$1 >= cut' "$log" >"$log.tmp" && mv "$log.tmp" "$log"
+    ;;
+  *) echo "usage: energy [saver|balanced|performance|top|--bar|log]" >&2; exit 1 ;;
+esac

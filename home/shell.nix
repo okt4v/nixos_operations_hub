@@ -49,6 +49,9 @@ in
   };
 
   xdg.configFile."nvim".source = config.lib.file.mkOutOfStoreSymlink "${cfg}/nvim";
+  # Claude Code knows this system wherever it runs: the repo's skill, live-linked
+  home.file.".claude/skills/ophub".source =
+    config.lib.file.mkOutOfStoreSymlink "${osConfig.hub.dir}/.claude/skills/ophub";
 
   # Shell history with directory and exit-code context. Initialised from
   # config/zsh/init.zsh; local only until a sync server exists.

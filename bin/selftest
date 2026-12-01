@@ -74,8 +74,14 @@ ok "vault status" sh -c 'vault status; true'
 runs "status" status
 runs "doctor" doctor
 ok "doctor --tsv" sh -c 'doctor --tsv | grep -qE "^(ok|todo)	"'
+# energy: 1 Wh lost in 10 min of samples is 6 W; a gap restarts the average
+ok "energy rate is measured" sh -c 'd=$(mktemp -d); now=$(date +%s); mkdir -p "$d/hub"
+  for i in 10 9 8 7 6 5 4 3 2 1 0; do echo "$((now - i * 60)) $((50000000 - (10 - i) * 100000)) Discharging"; done >"$d/hub/energy.log"
+  [ "$(XDG_STATE_HOME=$d energy rate Discharging)" = 6000000 ]; r=$?; rm -rf "$d"; exit $r'
 ok "docs --build" sh -c 'docs --build | grep -q index.html'
 runs "health" health
+runs "energy" energy
+ok "energy --bar is JSON" sh -c 'energy --bar | jq -e .text >/dev/null'
 runs "net" net
 runs "probe" probe
 runs "weather" weather
@@ -96,6 +102,7 @@ has hp tailscale fzf
 has card wl-paste
 has grab grim slurp tesseract zbarimg wl-copy hyprpicker uvx
 has keys fzf python3
+has energy powerprofilesctl top watch brightnessctl bluetoothctl awk
 has docs pandoc just xdg-open
 has settings kitty
 has menu fuzzel bemoji qalc wl-copy cliphist
