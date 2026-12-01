@@ -220,7 +220,9 @@ if [ "$mode" = desk ]; then
     || { echo "FAIL: the base system is not what was installed" >&2; exit 1; }
   echo "first boot: the base system builds the full one (downloads; may take long)"
   for _ in $(seq 720); do # up to 2 hours
-    st=$(s 'systemctl is-active hub-finish' 2>/dev/null) || st=down
+    # is-active exits non-zero for failed too: only no answer at all means rebooting
+    st=$(s 'systemctl is-active hub-finish || true' 2>/dev/null) || true
+    [ -n "$st" ] || st=down
     case $st in
       failed) s 'journalctl -u hub-finish -o cat | tail -40' >&2; echo "FAIL: hub-finish failed" >&2; exit 1 ;;
       down) "$expect" unlock.exp >unlock.log 2>&1 && break ;; # rebooted: unlock it

@@ -31,7 +31,7 @@ in
       TTYVHangup = true;
     };
     script = ''
-      clear
+      printf '\033c' # clear the console (no ncurses in a service's PATH)
       echo "ophub NixOS: finishing the install."
       echo "Building the full system ($host) from ${dir}. This downloads a few GB and"
       echo "takes a while; the machine restarts by itself when it is done."
