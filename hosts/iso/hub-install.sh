@@ -437,6 +437,12 @@ sed -i -e "s|hub.disk = \".*\";|hub.disk = \"$disk\";|" -e '/hub.dualBoot = /d' 
 [ "$tz" = "$default_tz" ] || sed -i "/hub.disk = /a\\  time.timeZone = \"$tz\";" "$f"
 [ "$kb" = de:nodeadkeys ] || sed -i "/hub.disk = /a\\  hub.keyboard = { layout = \"$kbl\"; variant = \"$kbv\"; };" "$f"
 
+# What goes on the disk: a workstation host's small <host>-base (flake.nix);
+# its first boot builds the full system from the disk (modules/first-boot.nix).
+# The live system runs in RAM and ran out of it building a whole desktop.
+target=$host
+! grep -q "modules/workstation.nix" "$hub/hosts/$host/default.nix" || target=$host-base
+note "installing $target"
 disko_fmt() { printf '%s\n%s\n' "$pass" "$pass" | disko "$@"; } # passphrase on stdin, asked twice
 if [ -n "$dual" ]; then
   sed -i "/hub.disk = /a\\  hub.dualBoot = { enable = true; esp = \"/dev/disk/by-uuid/$(blkid -s UUID -o value "$esp")\"; };" "$f"
@@ -450,10 +456,10 @@ if [ -n "$dual" ]; then
   partx -u "$disk" 2>/dev/null || true
   udevadm settle
   for l in nixos-boot nixos-crypt; do wipefs -aq "/dev/disk/by-partlabel/$l"; done
-  run "Formatting" disko_fmt --mode format,mount --flake "$hub#$host"
+  run "Formatting" disko_fmt --mode format,mount --flake "$hub#$target"
   mkdir -p /mnt/efi && mount "$esp" /mnt/efi
 else
-  run "Formatting" disko_fmt --mode destroy,format,mount --yes-wipe-all-disks --flake "$hub#$host"
+  run "Formatting" disko_fmt --mode destroy,format,mount --yes-wipe-all-disks --flake "$hub#$target"
 fi
 # host key for remote unlock (modules/remote-unlock.nix); unused otherwise
 mkdir -p /mnt/var/lib/initrd-ssh
@@ -468,13 +474,15 @@ else
   note "no temporary swap (continuing without)"
 fi
 note "memory before installing:"; free -m >>"$log"
-TMPDIR=/mnt/var/tmp run "Installing (downloads and builds; takes a while)" nixos-install --flake "$hub#$host" --no-root-passwd --no-channel-copy
+# few downloads at once: each one is held in memory while it unpacks
+TMPDIR=/mnt/var/tmp run "Installing the base system" nixos-install --flake "$hub#$target" --no-root-passwd --no-channel-copy \
+  --option max-substitution-jobs 4 --option http-connections 8
 swapoff /mnt/.hub-install-swap 2>/dev/null || true
 rm -f /mnt/.hub-install-swap
 
 # the repo at hub.dir, so dotfiles resolve and `hub switch` works at first login
 wait_msg "Installed. Putting the repo in place and setting the password."
-dir=$(nix eval --raw "$hub#nixosConfigurations.$host.config.hub.dir")
+dir=$(nix eval --raw "$hub#nixosConfigurations.$target.config.hub.dir")
 mkdir -p "/mnt$dir"
 if run "Getting the repo" git clone -q "$repo_url" "/mnt$dir"; then
   cp -r "$hub/hosts/$host" "/mnt$dir/hosts/" # new host, disk, time zone: shows in git status
@@ -485,6 +493,25 @@ else
 fi
 nixos-enter --root /mnt -c "chown -R $user:users $home" >>"$log" 2>&1
 printf '%s:%s\n' "$user" "$upass" | nixos-enter --root /mnt -c chpasswd >>"$log" 2>&1
+# the wifi joined in the installer (NetworkManager) for the installed system
+# (iwd): the first boot downloads the rest of the system. /var/lib is kept
+# under freshRoot too.
+mkdir -p /mnt/var/lib/iwd && chmod 700 /mnt/var/lib/iwd
+for c in /etc/NetworkManager/system-connections/*.nmconnection /run/NetworkManager/system-connections/*.nmconnection; do
+  [ -f "$c" ] || continue
+  ssid=$(sed -nE 's/^ssid=(.*)/\1/p' "$c") psk=$(sed -nE 's/^psk=(.*)/\1/p' "$c")
+  [ -n "$ssid" ] || continue
+  # iwd names a network file by its SSID, or =<hex> when it has other characters
+  if [[ $ssid =~ ^[A-Za-z0-9\ _-]+$ ]]; then name=$ssid; else name="=$(printf '%s' "$ssid" | od -An -tx1 | tr -d ' \n')"; fi
+  if [ -n "$psk" ]; then
+    printf '[Security]\nPassphrase=%s\n' "$psk" >"/mnt/var/lib/iwd/$name.psk"
+  else
+    : >"/mnt/var/lib/iwd/$name.open"
+  fi
+  note "wifi $ssid copied for the first boot"
+done
+chmod 600 /mnt/var/lib/iwd/* 2>/dev/null || true
+
 # freshRoot (modules/fresh-root.nix) reads the password from /persist/etc,
 # and /persist is the root subvolume, which is /mnt now
 ! grep -qsE '^  freshRoot = true;' "$hub/hosts/$host/features.nix" ||
@@ -515,7 +542,11 @@ umount -R /mnt # writes everything out: safe to power off from here
 
 done_msg="Installed. Remove the stick and reboot.
 
-At boot: the disk passphrase. Then log in as $user.
+At boot: the disk passphrase.$([ "$target" = "$host" ] || printf '%s' "
+The first boot then finishes the install: it builds the full system
+from the disk (a few GB of downloads; needs the network: the wifi you
+used here is remembered) and restarts by itself when done.")
+Then log in as $user.
 The repo is at $dir$([ -z "$new" ] || echo "; commit hosts/$host${newuser:+ and users/$user.nix} there").
 The install log is /var/log/hub-install.log."
 [ "$upass" != changeme ] || done_msg+="\nThe password is changeme: change it with passwd."

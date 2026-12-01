@@ -18,6 +18,7 @@ trap 'rm -rf "$tmp"' EXIT
 later=$(sed -nE 's/^  later="(.*)"$/\1/p' "$repo/hosts/iso/hub-install.sh")
 [ -n "$later" ] || { echo "test-configs: no later= list in hub-install.sh" >&2; exit 1; }
 # expr <name> <features: offered|none|only:<flag>> <apps: all|none> [extra nix module body]
+# (a name starting with "base" builds the installer's small <host>-base variant)
 expr() {
   cat <<EOF
 let
@@ -30,7 +31,7 @@ let
   feats = lib.mapAttrs (n: _: (want == "offered" && !lib.elem n later) || want == "only:\${n}") flags;
 in
 (lib.nixosSystem {
-  specialArgs = { inputs = f.inputs; };
+  specialArgs = { inputs = f.inputs; hubBase = $([[ $1 == base* ]] && echo true || echo false); };
   modules = [
     (import "\${f}/modules/workstation.nix" feats)
     ({ modulesPath, ... }: {
@@ -51,6 +52,8 @@ cases=$tmp/cases
 {
   printf '%s\0' "all-off|none|none|"
   printf '%s\0' "all-offered|offered|all|"
+  printf '%s\0' "base,all-off|none|none|"
+  printf '%s\0' "base,all-offered,dual|offered|all|hub.dualBoot = { enable = true; esp = \"/dev/disk/by-uuid/0000-0000\"; };"
   printf '%s\0' "all-offered,dual,us,tz|offered|all|hub.dualBoot = { enable = true; esp = \"/dev/disk/by-uuid/0000-0000\"; }; hub.keyboard = { layout = \"us\"; variant = \"\"; }; time.timeZone = \"America/New_York\";"
   printf '%s\0' "off,dual,fr,tz|none|none|hub.dualBoot = { enable = true; esp = \"/dev/disk/by-uuid/0000-0000\"; }; hub.keyboard = { layout = \"fr\"; variant = \"azerty\"; }; time.timeZone = \"Asia/Tokyo\";"
   sed -nE 's/^  ([a-zA-Z]+) = (true|false);.*/\1/p' "$repo/hosts/dev-hub/features.nix" |

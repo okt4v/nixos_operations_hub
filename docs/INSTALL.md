@@ -57,7 +57,9 @@ anything). It asks, in order:
    - **reinstall over the previous ophub NixOS**: replaces its two partitions, keeps the rest.
    The last three need an EFI partition on that disk (Windows installed in UEFI mode).
 7. **Disk passphrase** (twice) and the **login password** for the host's user (empty: `changeme`).
-8. **Summary**, then it installs, with the output live in a box.
+8. **Summary**, then it installs, with the output live in a box. It installs a small **base system**
+   (boot, disk, your user, network): the live stick runs in memory and would run out of it building a
+   whole desktop. The wifi you joined is remembered for the first boot.
 
    **The install log** records everything with times: your choices (never passwords), the disks
    before and after, the output of every step, and any error message. After a successful install it
@@ -91,7 +93,11 @@ the boot menu by itself. (Secure Boot via lanzaboote is not set up for this layo
 
 ## 3. First boot
 
-Disk passphrase, then log in as the host's user with the password you chose (or `changeme`).
+Disk passphrase. The **first boot finishes the install**: it builds the full system from the disk (a few GB
+of downloads, needs the network) with its progress on the screen, then restarts by itself. Another console
+meanwhile: `Alt+F2`; if it fails, it says why and the next boot tries again (`sudo systemctl start hub-finish`).
+
+Then log in as the host's user with the password you chose (or `changeme`).
 
 ```sh
 passwd                                     # if it is still changeme

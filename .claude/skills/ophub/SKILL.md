@@ -19,7 +19,8 @@ A NixOS distribution as a flake. **First check which machine you are on:**
   and do not read its `/etc/nixos`, services or packages as facts about ophub. Try changes in VMs (below).
 
 ## Where things are
-- `flake.nix`: every `hosts/<host>/` is a system. `hosts/<host>/default.nix` imports
+- `flake.nix`: every `hosts/<host>/` is a system, a workstation also `<host>-base` (what the installer
+  writes; `modules/first-boot.nix` builds the full system on first boot). Base imports: `modules/workstation.nix`. `hosts/<host>/default.nix` imports
   `modules/workstation.nix` with `features.nix` (on/off flags), sets `hub.user`, `hub.disk`, hardware quirks.
 - `modules/` one concern each; `workstation.nix` maps feature flags to modules. `home/` Home Manager.
 - `users/<login>.nix`: everything personal (fields in `modules/user.nix`). Read `config.hub.user`
@@ -41,7 +42,8 @@ A NixOS distribution as a flake. **First check which machine you are on:**
 - `hub check` (eval + shellcheck), `hub test-configs` (every config the installer can write; after
   touching modules or the feature list), `hub test-tools` (dev-hub VM + `hub selftest`; after
   touching bin/ or config/), `hub test-install [whole|dual|replace|tui|fresh]` (real installer,
-  remote unlock, `whole` also hibernate; after touching the installer, disk, boot).
+  remote unlock, `whole` also hibernate, `desk` the two-stage desktop install (push first);
+  after touching the installer, disk, boot, first boot).
 - On an ophub machine, `hub test` then `hub switch` applies the change for real (after the checks above that fit).
 - `hub iso` builds the installer image into `iso/`.
 - Tools like `just`, `pandoc`, `shellcheck` may be missing on the workbench: `nix run nixpkgs#<tool>`.

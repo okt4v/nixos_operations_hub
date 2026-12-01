@@ -2,40 +2,54 @@
 # wifi, the `hub vm` harness. A host imports it with its own flags:
 #   (import ../../modules/workstation.nix (import ./features.nix))
 # and keeps only its hardware quirks in hosts/<host>/default.nix.
+#
+# hubBase (flake.nix: nixosConfigurations.<host>-base) is the small system
+# the installer puts on the disk: boot, disk, user, network, the modules whose
+# options hosts set, and what the disk layout needs. Its first boot builds the
+# full system from the disk (modules/first-boot.nix): a live ISO runs in RAM
+# and runs out of it building a whole desktop.
 f:
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  hubBase ? false,
+  ...
+}:
 
 let
   on = flag: module: if flag then [ module ] else [ ];
+  full = !hubBase;
 in
 {
   imports = [
     ./core.nix
     ./disk.nix
-    ./desktop.nix
-    ./home-manager.nix
     ./network.nix
     ./secrets.nix
     ./backup.nix
     ./boot.nix
     ./ai.nix
-    ./extras.nix
     ./disk-health.nix
   ]
-  ++ on f.keyboard ./keyboard.nix
-  ++ on f.dev ./dev.nix
-  ++ on f.lab ./lab.nix
-  ++ on f.hack ./hack.nix
-  ++ on f.play ./play.nix
-  ++ on f.meetings ./meetings.nix
-  ++ on f.minutes ./minutes.nix
-  ++ on f.snapshots ./snapshots.nix
-  ++ on f.power ./power.nix
-  ++ on f.hibernate ./hibernate.nix
-  ++ on f.phone ./phone.nix
-  ++ on f.mail ./mail.nix
+  # the disk layout, unlocking and subvolumes: the same in both
   ++ on f.freshRoot ./fresh-root.nix
-  ++ on f.remoteUnlock ./remote-unlock.nix;
+  ++ on f.remoteUnlock ./remote-unlock.nix
+  ++ on f.hibernate ./hibernate.nix
+  ++ on f.snapshots ./snapshots.nix # its subvolumes must exist before the folders do
+  ++ on hubBase ./first-boot.nix
+  ++ on full ./desktop.nix
+  ++ on full ./home-manager.nix
+  ++ on full ./extras.nix
+  ++ on (full && f.keyboard) ./keyboard.nix
+  ++ on (full && f.dev) ./dev.nix
+  ++ on (full && f.lab) ./lab.nix
+  ++ on (full && f.hack) ./hack.nix
+  ++ on (full && f.play) ./play.nix
+  ++ on (full && f.meetings) ./meetings.nix
+  ++ on (full && f.minutes) ./minutes.nix
+  ++ on (full && f.power) ./power.nix
+  ++ on (full && f.phone) ./phone.nix
+  ++ on (full && f.mail) ./mail.nix;
 
   hub.features = f;
   hub.cal.enable = f.calendar;

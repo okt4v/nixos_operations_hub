@@ -37,8 +37,8 @@ The repo lives at `~/tec/nix`.
 - **Everything else** (`modules/`, `home/`, `hosts/`): edit, then `hub switch`.
   `hub test` activates until the next reboot only; `hub rollback` returns to the previous generation.
 - `hub diff` shows which packages a switch would change. `hub check` evaluates all hosts and lints the scripts.
-- **Tests** (local, need KVM): `hub test-install [whole|dual|replace|tui|fresh]` installs with the real
-  installer in a VM (`tui` through its menus by keystroke); `whole` also hibernates and resumes the installed system; `hub test-tools` runs `hub selftest`
+- **Tests** (local, need KVM): `hub test-install [whole|dual|replace|tui|fresh|desk]` installs with the real
+  installer in a VM (`tui` through its menus by keystroke; `desk` a full desktop in two stages, base then first boot); `whole` also hibernates and resumes the installed system; `hub test-tools` runs `hub selftest`
   inside a dev-hub VM (a failure is named again in the summary); `hub test-configs` evaluates every configuration the installer can write.
 - **Disk space**: when a build leaves less than 5 GB free, Nix deletes unused store paths until 20 GB
   are free (your generations stay). Old generations are pruned on their own (the newest 10, and

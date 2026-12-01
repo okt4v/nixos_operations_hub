@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-install [whole|dual|replace|tui|fresh] — install a small test host with the
+# test-install [whole|dual|replace|tui|fresh|desk] — install a small test host with the
 # real installer in a VM, boot it, unlock the disk over SSH (remote unlock),
 # check it came up. dual/replace/tui first put a fake Windows (EFI, C:, D:)
 # on the disk; dual installs into the free space after it, replace over D:.
@@ -8,7 +8,12 @@
 # feature and app lists and a new user up to the summary (cancelled), then a real install
 # into the free space. fresh: whole disk with the freshRoot feature (/ is a RAM
 # disk; the password must come from /persist). whole also hibernates the
-# installed system and checks it resumes (same boot, RAM contents kept). About 10 minutes each; needs KVM.
+# installed system and checks it resumes (same boot, RAM contents kept).
+# desk: a real workstation host (desktop, Home Manager; features off): the
+# installer puts its small -base on the disk, the first boot builds the full
+# system from the disk and restarts into it (modules/first-boot.nix). It
+# clones the repo from origin, so push first; downloads several GB, ~30 min.
+# About 10 minutes each otherwise; needs KVM.
 #   bin/test-install [mode]    (hub test-install; HUB_TEST_MEM=3G: a machine with little RAM)
 set -euo pipefail
 mode=${1:-whole}
@@ -43,9 +48,23 @@ iso=$(nix build --no-link --print-out-paths --impure --expr "
         boot.initrd.network.ssh.authorizedKeys = [ \"\${key}\" ];
       }
     '';
+    desk = pkgs.writeText \"desk.nix\" ''
+      { modulesPath, ... }: {
+        imports = [ (modulesPath + \"/profiles/qemu-guest.nix\") (import ../../modules/workstation.nix (import ./features.nix)) ];
+        nixpkgs.hostPlatform = \"x86_64-linux\";
+        hub.disk = \"/dev/nvme0n1\";
+        hub.user.name = \"tester\";
+        services.openssh.enable = true;
+        users.users.root.openssh.authorizedKeys.keys = [ \"\${key}\" ];
+        boot.initrd.network.ssh.authorizedKeys = [ \"\${key}\" ];
+      }
+    '';
     src = pkgs.runCommand \"hub-test-src\" { } ''
       cp -r \${f} \$out && chmod -R u+w \$out
       mkdir \$out/hosts/smoke && cp \${smoke} \$out/hosts/smoke/default.nix
+      mkdir \$out/hosts/desk && cp \${desk} \$out/hosts/desk/default.nix
+      # every feature off but remote unlock (the test unlocks over ssh)
+      sed -e \"s/= true;/= false;/\" -e \"s/^  remoteUnlock = false;/  remoteUnlock = true;/\" \$out/hosts/dev-hub/features.nix > \$out/hosts/desk/features.nix
       \${pkgs.lib.optionalString fresh \"echo '  freshRoot = true;' > \$out/hosts/smoke/features.nix\"}
     '';
   in
@@ -72,8 +91,9 @@ echo "booting the ISO"
 vm -cdrom "$iso" -boot order=d
 up 2224
 
-layout=whole
-if [ "$mode" != whole ] && [ "$mode" != fresh ]; then
+layout=whole host=smoke
+[ "$mode" != desk ] || host=desk
+if [ "$mode" != whole ] && [ "$mode" != fresh ] && [ "$mode" != desk ]; then
   echo "making a fake Windows: EFI partition with a marker file, a 5G C: and a 32G D: partition"
   s 'sgdisk -n 0:0:+100M -t 0:ef00 -n 0:0:+5G -t 0:0700 -n 0:0:+32G -t 0:0700 /dev/vda && udevadm settle &&
      mkfs.vfat /dev/vda1 >/dev/null && mount /dev/vda1 /mnt && mkdir -p /mnt/EFI/Microsoft &&
@@ -133,7 +153,7 @@ if [ "$mode" = tui ]; then
   see " Done " 120
 else
 echo "running hub-install, $mode (log: install.log)"
-s "printf test > /tmp/pp && hub-install --host smoke --disk /dev/vda --layout $layout --passphrase-file /tmp/pp \
+s "printf test > /tmp/pp && hub-install --host $host --disk /dev/vda --layout $layout --passphrase-file /tmp/pp \
      --password pw --timezone America/New_York --keyboard us --header-backup /tmp/hdr.img --yes" > install.log 2>&1 \
   || { tail -30 install.log; echo "FAIL: installer" >&2; exit 1; }
 s 'cryptsetup luksDump /tmp/hdr.img >/dev/null' || { echo "FAIL: no LUKS header backup" >&2; exit 1; }
@@ -194,5 +214,23 @@ if [ "$mode" = whole ]; then
   s "[ \"\$(cat /proc/sys/kernel/random/boot_id)\" = $before ] && [ -f /dev/shm/hub-test ]" \
     || { s 'journalctl -b -o cat | grep -iE "hibernat|resume" | tail' >&2; echo "FAIL: did not resume from hibernation" >&2; exit 1; }
   extra=", hibernated and resumed"
+fi
+if [ "$mode" = desk ]; then
+  s '[ "$(cat /proc/sys/kernel/hostname)" = desk ] && systemctl cat hub-finish >/dev/null' \
+    || { echo "FAIL: the base system is not what was installed" >&2; exit 1; }
+  echo "first boot: the base system builds the full one (downloads; may take long)"
+  for _ in $(seq 720); do # up to 2 hours
+    st=$(s 'systemctl is-active hub-finish' 2>/dev/null) || st=down
+    case $st in
+      failed) s 'journalctl -u hub-finish -o cat | tail -40' >&2; echo "FAIL: hub-finish failed" >&2; exit 1 ;;
+      down) "$expect" unlock.exp >unlock.log 2>&1 && break ;; # rebooted: unlock it
+    esac
+    sleep 10
+  done
+  up 2224
+  # shellcheck disable=SC2016 # runs in the VM
+  s 'test -e /run/current-system/sw/bin/sway && ! systemctl cat hub-finish >/dev/null 2>&1 && systemctl is-active -q greetd' \
+    || { echo "FAIL: not the full system after the first boot" >&2; exit 1; }
+  extra=", first boot built the full system"
 fi
 echo "PASS ($mode): installed, booted, unlocked over SSH, repo at hub.dir${extra:-}"

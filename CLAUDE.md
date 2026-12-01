@@ -8,7 +8,7 @@ Which machine is this? If `/etc/os-release` says "ophub NixOS", it runs this rep
 
 ## Layout
 
-- `flake.nix` — every directory in `hosts/` is a `nixosConfiguration`
+- `flake.nix` — every directory in `hosts/` is a `nixosConfiguration`; a workstation host also gets `<host>-base` (the small system the installer writes; its first boot builds the full one)
 - `hosts/<host>/default.nix` — imports `modules/workstation.nix` (the shared desktop: modules by feature flag, wifi, `hub vm`) with its `features.nix`, plus hardware quirks only; `features.nix` — on/off flags (`hub feature`); `apps.nix` — optional apps (`hub apps`, catalog in `home/apps.nix`); `hardware.nix` generated
 - `modules/` — system modules, one concern each (core, desktop, keyboard, dev, lab, play, network, snapshots, backup, secrets, boot, power, meetings, minutes, mail, phone, fresh-root, user (`hub.user`), hibernate, disk-health (scrub, SMART), extras (small flags), ai, hack, disk (whole disk or `hub.dualBoot`), remote-unlock, home-manager, workstation)
 - `home/` — Home Manager (shell, desktop, dev, apps, dirs, palette, calendar, finance)
@@ -40,6 +40,6 @@ Which machine is this? If `/etc/os-release` says "ophub NixOS", it runs this rep
 - `theme [name|apply|list|wall <img>]` — the theme manager (palettes in `config/palette/`, wallpaper per palette); `settings` — eww window for palette, wallpaper, widgets and apps (`Super+Shift+W`)
 - `pj` jump to a project, `pj -s <plan|wip|paused|done>` set its status, `pj -l` list
 - `hub check` — evaluates all hosts and shellchecks `bin/` and sway scripts
-- `hub iso` / `bin/build-iso` (also on non-NixOS), `hub flash` (to USB), `hub test-install [whole|dual|replace|tui|fresh]` (installer end to end in a VM, ~10 min; also tests remote unlock; `tui` drives the menus with tmux, `fresh` the freshRoot feature), `hub test-tools` (dev-hub VM + `hub selftest`), `hub test-configs` (evaluates every feature/app/disk/keyboard combination the installer can write; run it after touching modules or the installer's feature list); the installer itself is the TUI `hosts/iso/hub-install.sh` (dialog; `--yes` + flags for no questions)
+- `hub iso` / `bin/build-iso` (also on non-NixOS), `hub flash` (to USB), `hub test-install [whole|dual|replace|tui|fresh|desk]` (installer end to end in a VM, ~10 min; also tests remote unlock; `tui` drives the menus with tmux, `fresh` the freshRoot feature, `desk` the two-stage install of a workstation: `<host>-base` from the installer, the full system on first boot, `modules/first-boot.nix`; push first), `hub test-tools` (dev-hub VM + `hub selftest`), `hub test-configs` (evaluates every feature/app/disk/keyboard combination the installer can write; run it after touching modules or the installer's feature list); the installer itself is the TUI `hosts/iso/hub-install.sh` (dialog; `--yes` + flags for no questions)
 - `hub vm [host]` — boot a host in a throwaway VM (ssh -p 2222 <user>@localhost, password `test`); the repo is shared at `hub.dir`. The session locks after 10 idle minutes
 - New files must be `git add`ed before nix sees them

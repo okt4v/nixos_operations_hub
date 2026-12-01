@@ -40,8 +40,30 @@
       hosts = builtins.attrNames (
         lib.filterAttrs (_: type: type == "directory") (builtins.readDir ./hosts)
       );
+      system =
+        name: hubBase:
+        lib.nixosSystem {
+          specialArgs = { inherit inputs hubBase; };
+          modules = [
+            ./hosts/${name}/default.nix
+            {
+              networking.hostName = name;
+              # boot menu, os-release, fastfetch; the ID stays "nixos" for tools that check it
+              system.nixos.distroName = "ophub NixOS";
+            }
+          ];
+        };
+      # a workstation host also has <host>-base: what the installer puts on the
+      # disk; its first boot builds the full system (modules/workstation.nix)
+      workstations = lib.filter (
+        name: lib.hasInfix "modules/workstation.nix" (builtins.readFile ./hosts/${name}/default.nix)
+      ) hosts;
     in
     {
+      nixosConfigurations =
+        lib.genAttrs hosts (name: system name false)
+        // lib.listToAttrs (map (name: lib.nameValuePair "${name}-base" (system name true)) workstations);
+
       # `hub check`: every host must evaluate (flake check does that itself)
       # and every script must pass shellcheck.
       checks.x86_64-linux.scripts =
@@ -51,19 +73,5 @@
             touch $out
           '';
 
-      nixosConfigurations = lib.genAttrs hosts (
-        name:
-        lib.nixosSystem {
-          specialArgs = { inherit inputs; };
-          modules = [
-            ./hosts/${name}/default.nix
-            {
-              networking.hostName = name;
-              # boot menu, os-release, fastfetch; the ID stays "nixos" for tools that check it
-              system.nixos.distroName = "ophub NixOS";
-            }
-          ];
-        }
-      );
     };
 }
