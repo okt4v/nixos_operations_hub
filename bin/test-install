@@ -191,7 +191,7 @@ if [ "$mode" = fresh ]; then
   s '[ "$(findmnt -no FSTYPE /)" != btrfs ] && [ "$(findmnt -no FSTYPE /persist)" = btrfs ] && [ "$(getent shadow tester | cut -d: -f2)" = "$(cat /persist/etc/hub-password)" ]' \
     || { s 'findmnt -no FSTYPE /; ls -l /persist/etc/hub-password; getent shadow tester | cut -c1-20' >&2
          echo "FAIL: fresh root, or the password is not the installer's" >&2; exit 1; }
-elif [ "$mode" != whole ]; then
+elif [ "$mode" != whole ] && [ "$mode" != desk ]; then
   # shellcheck disable=SC2016 # runs in the VM
   s '[ -f /efi/EFI/Microsoft/windows ] && [ "$(lsblk -no PARTTYPE /dev/vda2)" = ebd0a0a2-b9e5-4433-87c0-68b6b72699c7 ] &&
      [ "$(lsblk -no PARTLABEL "$(findmnt -no SOURCE /boot)")" = nixos-boot ] && ls /boot/EFI/nixos >/dev/null' \
