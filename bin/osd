@@ -23,7 +23,7 @@ case $1 in
 esac
 eww ping >/dev/null 2>&1 || { eww daemon >/dev/null 2>&1; sleep 0.3; }
 eww update osd="{\"what\":\"$what\",\"value\":${v:-0},\"muted\":$m}"
-eww active-windows 2>/dev/null | grep -q '^osd' || eww open osd >/dev/null 2>&1
+eww active-windows 2>/dev/null | grep -q '^osd' || eww open osd --screen "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused).name')" >/dev/null 2>&1
 # close 1.5 s after the last key press: each press leaves its own token
 tok=${XDG_RUNTIME_DIR:-/tmp}/hub-osd
 echo $$ >"$tok"

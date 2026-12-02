@@ -90,6 +90,10 @@ keys:
 widgets *args:
     @bin/widgets {{ args }}
 
+# effects and desktop extras on/off: hub look, or hub look <switch> on|off (blur, lock, osd, quick, ...)
+look *args:
+    @bin/look {{ args }}
+
 # switch features of this host on/off: menu, or hub feature list|on|off <name>
 feature *args:
     @bin/feature {{ args }}

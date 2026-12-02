@@ -44,7 +44,7 @@ case ${1:-} in
     eww ping >/dev/null 2>&1 || { eww daemon >/dev/null 2>&1; sleep 0.3; }
     if eww active-windows 2>/dev/null | grep -q '^notifs'; then eww close notifs; eww update notifs_open=false; else
       eww close quick >/dev/null 2>&1; eww update quick_open=false
-      eww update notifs="$(json)" notifs_open=true && eww open notifs
+      eww update notifs="$(json)" notifs_open=true && eww open notifs --screen "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused).name')"
     fi
     ;;
   *) sed -n '2,8p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;

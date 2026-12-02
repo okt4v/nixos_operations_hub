@@ -143,7 +143,7 @@ EOT
     eww daemon >/dev/null 2>&1 || true
     if eww active-windows 2>/dev/null | grep -q '^settings'; then eww close settings; else
       refresh
-      eww open settings
+      eww open settings --screen "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused).name')" # where you are
       ("$0" doctor &) # the setup steps take a moment; they fill in when ready
     fi
     ;;

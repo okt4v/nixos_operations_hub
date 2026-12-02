@@ -16,7 +16,8 @@ same as a command, named at the bottom of its tab.
 
 **Quick settings** (`quick` at the right end of the bar, or `Super+Shift+Q`): wifi, bluetooth,
 volume and brightness sliders, power profile, night light, do not disturb; right click opens the
-settings window. **Notifications** (`notif` in the bar, with the count, or `Super+Shift+.`): what
+settings window. These popups, the level popup and the settings window open on the screen you are
+working on. **Notifications** (`notif` in the bar, with the count, or `Super+Shift+.`): what
 came in, do not disturb, clear all; right click toggles do not disturb.
 
 `Super` is the Windows key. Every key binding on the machine is searchable with `Alt+Ctrl+K`
@@ -147,7 +148,7 @@ the palette `wallpaper` from the current image (matugen) and switches to it; wit
 `fastfetch` shows the ophub logo in the accent colour.
 
 **Switches** (`look`, or click them in the settings window, tabs *look* and *desktop*): each part
-can be switched off completely, and every app follows at once. `look` lists them, `look <name>
+can be switched off completely, and every app follows at once. `look` (or `hub look`) lists them, `look <name>
 on|off` sets one.
 
 | Switch | What it does (default) |
