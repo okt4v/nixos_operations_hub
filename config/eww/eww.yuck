@@ -76,26 +76,26 @@
   (box :class "settings" :orientation "v" :space-evenly false :spacing 10
     (box :class "title" :space-evenly false
       (label :hexpand true :xalign 0 :text "SETTINGS")
-      (button :class "close" :onclick "eww close settings" "×"))
+      (button :class "close" :timeout "10s" :onclick "eww close settings" "×"))
     ;; everything below scrolls; the window is at most 90% of the screen high
     (scroll :vscroll true :hscroll false :vexpand true
     (box :orientation "v" :space-evenly false :spacing 10
     (box :class "body" :spacing 4
-      (button :class "row" :tooltip "this guide, every key and command, in the browser (Super+F1)" :onclick "docs &" "docs")
-      (button :class "row" :tooltip "search every key binding (Alt+Ctrl+K)" :onclick "kitty --app-id keys keys &" "keys")
-      (button :class "row" :tooltip "problems: failed units, disk, backups (hub health)" :onclick "settings do term 'hub health; hub status'" "health")
-      (button :class "row" :tooltip "apply the prepared update (hub update)" :onclick "settings do term 'hub update'" "update"))
+      (button :class "row" :tooltip "this guide, every key and command, in the browser (Super+F1)" :timeout "10s" :onclick "docs &" "docs")
+      (button :class "row" :tooltip "search every key binding (Alt+Ctrl+K)" :timeout "10s" :onclick "kitty --app-id keys keys &" "keys")
+      (button :class "row" :tooltip "problems: failed units, disk, backups (hub health)" :timeout "10s" :onclick "settings do term 'hub health; hub status'" "health")
+      (button :class "row" :tooltip "apply the prepared update (hub update)" :timeout "10s" :onclick "settings do term 'hub update'" "update"))
     (label :class "head" :xalign 0 :visible {arraylength(settings.setup) > 0}
       :text "SETUP   ${arraylength(settings.setup)} step${arraylength(settings.setup) == 1 ? '' : 's'} open (hub doctor)")
     (box :class "body" :orientation "v" :spacing 4 :space-evenly false :visible {arraylength(settings.setup) > 0}
       (for t in {settings.setup}
         (box :space-evenly false :spacing 4
           (label :class "row" :hexpand true :xalign 0 :limit-width 34 :tooltip {t.fix} :text "○ ${t.step}")
-          (button :class "row ${t.run ? 'on' : ''}" :visible {t.run} :tooltip {t.fix} :onclick "settings do fix '${t.step}'" "fix")))
-      (button :class "row" :onclick "settings do term 'hub setup'" "guided setup: go through all of them"))
+          (button :class "row ${t.run ? 'on' : ''}" :visible {t.run} :tooltip {t.fix} :timeout "10s" :onclick "settings do fix '${t.step}'" "fix")))
+      (button :class "row" :timeout "10s" :onclick "settings do term 'hub setup'" "guided setup: go through all of them"))
     (box :class "body" :orientation "v" :spacing 4 :space-evenly false
       (for p in {settings.palettes}
-        (button :class "row ${p.current ? 'on' : ''}" :onclick "settings do theme ${p.name} &"
+        (button :class "row ${p.current ? 'on' : ''}" :timeout "10s" :onclick "settings do theme ${p.name} &"
           (box :space-evenly false :spacing 8
             (box :class "swatch" :style "background-color: #${p.bg}; border-color: #${p.fg}"
               (label :style "color: #${p.acc}" :text "■")
@@ -109,35 +109,35 @@
       (scroll :vscroll true :hscroll false :height {min(arraylength(settings.walls), 4) * 52}
         (box :orientation "v" :spacing 4 :space-evenly false
           (for w in {settings.walls}
-            (button :class "row ${w.current ? 'on' : ''}" :onclick "settings do theme wall '${w.name}'"
+            (button :class "row ${w.current ? 'on' : ''}" :timeout "10s" :onclick "settings do theme wall '${w.name}'"
               (box :space-evenly false :spacing 8
                 (image :path {w.path} :image-width 72 :image-height 40)
                 (label :xalign 0 :limit-width 28 :text "${w.current ? '●' : '○'} ${w.name}")))))))
     (label :class "head" :xalign 0 :text "WIDGETS   on the wallpaper of empty workspaces")
     (box :class "body" :orientation "v" :spacing 4 :space-evenly false
       (box :spacing 4
-        (button :class "row" :onclick "settings do widgets ${settings.hidden ? 'show' : 'hide'}"
+        (button :class "row" :timeout "10s" :onclick "settings do widgets ${settings.hidden ? 'show' : 'hide'}"
           "${settings.hidden ? '○' : '●'} dashboard")
-        (button :class "row" :onclick "settings do widgets pos ${settings.pos == 'top' ? 'bottom' : 'top'}"
+        (button :class "row" :timeout "10s" :onclick "settings do widgets pos ${settings.pos == 'top' ? 'bottom' : 'top'}"
           "position: ${settings.pos}"))
       (box :orientation "v" :spacing 4 :space-evenly false
         (for w in {settings.widgets}
-          (button :class "row ${w.on ? 'on' : ''}" :onclick "settings do widgets ${w.on ? 'off' : 'on'} ${w.name}"
+          (button :class "row ${w.on ? 'on' : ''}" :timeout "10s" :onclick "settings do widgets ${w.on ? 'off' : 'on'} ${w.name}"
             (label :xalign 0 :text "${w.on ? '[x]' : '[ ]'} ${w.name}")))))
     (label :class "head" :xalign 0 :text "APPS   installed by Apply (hub switch)")
     (box :class "body" :orientation "v" :spacing 4 :space-evenly false
       (box :orientation "v" :spacing 4 :space-evenly false
         (for a in {settings.apps}
-          (button :class "row ${a.on ? 'on' : ''}" :tooltip {a.desc} :onclick "settings do apps ${a.on ? 'off' : 'on'} ${a.name}"
+          (button :class "row ${a.on ? 'on' : ''}" :tooltip {a.desc} :timeout "10s" :onclick "settings do apps ${a.on ? 'off' : 'on'} ${a.name}"
             (label :xalign 0 :limit-width 44 :text "${a.on ? '[x]' : '[ ]'} ${a.name}   ${a.desc}"))))
-      (button :class "row apply ${settings.pending ? 'on' : ''}" :onclick "settings apply &"
+      (button :class "row apply ${settings.pending ? 'on' : ''}" :timeout "10s" :onclick "settings apply &"
         "${settings.pending ? '● Apply: install / remove now' : 'Apply (nothing changed)'}"))
     (label :class "head" :xalign 0 :text "FEATURES   applied by Apply (hub switch)")
     (box :class "body" :orientation "v" :spacing 4 :space-evenly false
       (for f in {settings.features}
-        (button :class "row ${f.on ? 'on' : ''}" :tooltip {f.desc} :onclick "settings do feature ${f.on ? 'off' : 'on'} ${f.name}"
+        (button :class "row ${f.on ? 'on' : ''}" :tooltip {f.desc} :timeout "10s" :onclick "settings do feature ${f.on ? 'off' : 'on'} ${f.name}"
           (label :xalign 0 :limit-width 44 :text "${f.on ? '[x]' : '[ ]'} ${f.name}   ${f.desc}")))
-      (button :class "row apply ${settings.pending ? 'on' : ''}" :onclick "settings apply &"
+      (button :class "row apply ${settings.pending ? 'on' : ''}" :timeout "10s" :onclick "settings apply &"
         "${settings.pending ? '● Apply: switch now' : 'Apply (nothing changed)'}"))
     (label :class "dim" :xalign 0 :text "same as: theme, widgets, apps, hub feature, hub setup")))))
 
