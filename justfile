@@ -7,12 +7,18 @@ host := `hostname`
 default:
     @just --list
 
+# the flake sees only files git knows: stage (not commit) this machine's
+# host folder and the user files, which the installer or `hub new` may add
+[private]
+stage:
+    @git add hosts/{{ host }} users 2>/dev/null || true
+
 # build and activate this config
-switch:
+switch: stage
     nh os switch .
 
 # activate until the next reboot only
-test:
+test: stage
     nh os test .
 
 # go back to the previous generation
@@ -20,7 +26,7 @@ rollback:
     sudo nixos-rebuild switch --rollback
 
 # apply the update the weekly check prepared (branch `upd`), or update now
-update:
+update: stage
     #!/usr/bin/env bash
     set -eu
     if git rev-parse -q --verify upd >/dev/null && ! git diff --quiet HEAD upd -- flake.lock; then
@@ -56,7 +62,7 @@ net:
     @bin/net
 
 # build this config and show which packages would change, without activating
-diff:
+diff: stage
     nix build .#nixosConfigurations.{{ host }}.config.system.build.toplevel -o /tmp/hub-diff
     nvd diff /run/current-system /tmp/hub-diff
 
