@@ -1,0 +1,12 @@
+# Rosé Pine colours. Edit a value, then run `theme apply`.
+kind=dark
+bg=191724
+fg=e0def4
+sel=26233a
+mute=6e6a86
+acc=ebbcba
+ok=9ccfd8
+warn=f6c177
+crit=eb6f92
+# the 16 terminal colours (black red green yellow blue magenta cyan white, then bright)
+ansi="26233a eb6f92 31748f f6c177 9ccfd8 c4a7e7 ebbcba e0def4 6e6a86 eb6f92 31748f f6c177 9ccfd8 c4a7e7 ebbcba e0def4"

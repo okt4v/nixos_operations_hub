@@ -34,7 +34,9 @@ A NixOS distribution as a flake. **First check which machine you are on:**
   sed edits that shape), a module, a row in the GUIDE features table. Needs secrets/keys at
   first boot? Add it to the installer's `later=` list.
 - New script: `bin/`, shellcheck-clean, a `justfile` recipe if it is an operation, a `has`/`ok` line in `bin/selftest`.
-- Colours only from `config/palette/<name>`, fonts only from `font` (`theme` writes both into each app's file).
+- Colours only from `config/palette/<name>`, fonts only from `font`, effects and on/off switches of
+  the desktop only from `look` (`theme` writes all three into each app's file). A new desktop
+  extra gets a `look` switch and a row in the settings window, so it can be turned off.
   Update `docs/GUIDE.md` in the same change; a new script's header comment is its entry in `docs` (reference).
 - `git add` new files (nix ignores untracked ones). Commit and push every change; never an AI as (co-)author.
 - `ponytail:` comments mark deliberate shortcuts with their upgrade path.
@@ -48,6 +50,11 @@ A NixOS distribution as a flake. **First check which machine you are on:**
 - On an ophub machine, `hub test` then `hub switch` applies the change for real (after the checks above that fit).
 - `hub iso` builds the installer image into `iso/`.
 - Tools like `just`, `pandoc`, `shellcheck` may be missing on the workbench: `nix run nixpkgs#<tool>`.
+- Desktop UI (eww, waybar, swayfx) on the workbench: a headless swayfx (`WLR_BACKENDS=headless
+  WLR_RENDERER=gles2`) with its own HOME, XDG_RUNTIME_DIR (short path) and `dbus-run-session`,
+  screenshots with grim. The test seat has no pointer: use one long-lived virtual pointer
+  (wlr-virtual-pointer), not wlrctl. `theme` repoints `config/eww/pal.scss` and
+  `config/waybar/pal.css`: point them back to `~/.config/pal/current/...` afterwards.
 
 ## Keep this skill current
 This file is the short version of the project. When a change makes something here wrong or adds

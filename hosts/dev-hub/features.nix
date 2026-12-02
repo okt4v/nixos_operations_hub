@@ -15,6 +15,7 @@
   oom = true; # stop a runaway process before the machine freezes (earlyoom)
   batteryAlert = true; # notifications for low battery and charger changes
   nightlight = true; # `night`: warmer screen after sunset
+  splash = true; # graphical boot (logo, spinner, passphrase) and the login in the palette's colours
   timezone = false; # the clock follows your location (geoclue)
   boxes = false; # distrobox: other distributions as containers
   phone = false; # KDE Connect: phone notifications, clipboard, files

@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# look — the switches for how the desktop looks and behaves (also in the
+# settings window, Look and Desktop). Each can be switched off completely.
+#   look                    every switch and its value
+#   look <name> on|off      set one (corners takes 0, 4, 8 or 12); every app follows at once
+#   look on <name>          exit 0 if it is on (for scripts and key bindings)
+#   look json               all of it as JSON (settings window)
+#   look daily              a random wallpaper, once a day, if `daily` is on
+#                           (a timer and the login run it)
+# Switches:
+#   lock     themed lock screen: blurred wallpaper, clock, palette colours (lock)
+#   blur     blur behind the bar, launcher, notifications, terminal (see-through)
+#   shadows  shadows under windows and popups
+#   dim      dim the windows that do not have focus
+#   corners  rounded corners in pixels: windows, popups, panels (0 = square)
+#   osd      a popup with the level on the volume, mic and brightness keys (osd)
+#   notifs   "notif" in the bar: the notification centre (history, dnd, clear)
+#   quick    "quick" in the bar: wifi, bluetooth, volume, brightness, power, night, dnd
+#   pickers  Super+C clipboard history, Super+. emoji
+#   search   the search box in the settings window
+#   wsicons  the apps of each workspace as icons in the bar
+#   toolkit  GTK and Qt apps take the palette's colours
+#   wallpal  picking a wallpaper makes a palette from it ("wallpaper")
+#   daily    a new random wallpaper every day (from ~/med/img/wall)
+# Stored in ~/.config/pal/look; written into the app files by `theme`.
+set -eu
+
+f=${XDG_CONFIG_HOME:-$HOME/.config}/pal/look
+names="lock blur shadows dim corners osd notifs quick pickers search wsicons toolkit wallpal daily"
+default() { case $1 in corners) echo 8 ;; wallpal | daily) echo off ;; *) echo on ;; esac; }
+get() { sed -n "s/^$1=//p" "$f" 2>/dev/null | grep . || default "$1"; }
+
+set_one() { # set_one <name> <value>
+  echo " $names " | grep -q " $1 " || { echo "look: no switch '$1' (have: $names)" >&2; exit 1; }
+  local v=${2:?usage: look $1 on|off}
+  case "$1 $v" in
+    "corners "[0-9] | "corners "[0-9][0-9]) ;;
+    "corners "*) echo "look: corners takes pixels, e.g. 0 4 8 12" >&2; exit 1 ;;
+    *" on" | *" off") ;;
+    *) echo "look: $1 is on or off" >&2; exit 1 ;;
+  esac
+  mkdir -p "$(dirname "$f")"
+  { grep -v "^$1=" "$f" 2>/dev/null || true; echo "$1=$v"; } >"$f.new" && mv "$f.new" "$f"
+  case $1 in
+    daily) [ "$v" = off ] || { rm -f "${XDG_STATE_HOME:-$HOME/.local/state}/hub/wall-day"; "$0" daily; } ;;
+    wallpal) [ "$v" = off ] || theme wall-palette >/dev/null ;;
+    pickers | search) ;; # read when used
+    *) theme apply >/dev/null ;;
+  esac
+  echo "$1 $v"
+}
+
+case ${1:-} in
+  "") for n in $names; do printf '%-8s %s\n' "$n" "$(get "$n")"; done ;;
+  get) get "${2:?usage: look get <name>}" ;;
+  on) [ "$(get "${2:?usage: look on <name>}")" = on ] ;;
+  json) for n in $names; do printf '%s\t%s\n' "$n" "$(get "$n")"; done |
+    jq -Rnc '[inputs | split("\t") | {(.[0]): (if .[1] == "on" then true elif .[1] == "off" then false else (.[1] | tonumber) end)}] | add' ;;
+  daily) # `look daily` runs it; `look daily on|off` sets the switch
+    [ -z "${2:-}" ] || { set_one "$@"; exit; }
+    [ "$(get daily)" = on ] || exit 0
+    stamp=${XDG_STATE_HOME:-$HOME/.local/state}/hub/wall-day
+    [ "$(cat "$stamp" 2>/dev/null)" != "$(date +%F)" ] || exit 0
+    walls=$HOME/med/img/wall cur=$(basename "$(readlink "$HOME/med/img/wall/current" 2>/dev/null)")
+    pick=$(find "$walls" -maxdepth 1 -type f -printf '%f\n' 2>/dev/null | grep -vxF "$cur" | shuf -n1) || true
+    [ -n "$pick" ] || exit 0
+    mkdir -p "$(dirname "$stamp")" && date +%F >"$stamp"
+    # from the timer (a user service) sway's socket is not in the environment
+    if [ -z "${SWAYSOCK:-}" ]; then
+      for sock in "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"/sway-ipc.*.sock; do [ ! -S "$sock" ] || export SWAYSOCK=$sock; done
+    fi
+    theme wall "$pick"
+    ;;
+  *) set_one "$@" ;;
+esac

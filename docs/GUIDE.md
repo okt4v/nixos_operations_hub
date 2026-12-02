@@ -4,14 +4,20 @@ How to use an ophub NixOS machine (ophub = operations hub) installed from this r
 
 **Everything in the browser:** `Super+F1` (or `hub docs`, or the settings window's help tab) opens
 one page: a reference of every program (with its usage), feature, app, default app, mode, widget,
-palette and font, each with whether it is on here; every key binding and `hub` command; then this
+palette, font and look switch, each with whether it is on here; every key binding and `hub` command; then this
 guide and the install notes. All of it is read from the live files and searchable with `Ctrl+F`.
 
 **The settings window** (`Super+Shift+W`, or `settings`) does most of it by click, in tabs: *look*
-(palette, wallpaper, fonts), *apps* (default apps, optional apps), *system* (do not disturb, night
-light, power profile, mode, features, energy, health, update), *desktop* (the wallpaper widgets),
-*help* (the docs, the open setup steps). Each click is the same as a command, named at the bottom
-of its tab.
+(palette, wallpaper, effects, lock screen, fonts), *apps* (default apps, optional apps), *system* (do
+not disturb, night light, power profile, mode, features, energy, health, update), *desktop* (bar,
+popups, pickers, the wallpaper widgets), *help* (the docs, the open setup steps). The **find** box
+at the top jumps to the tab for a word (`blur`, `browser`, `wifi`, `keys`...). Each click is the
+same as a command, named at the bottom of its tab.
+
+**Quick settings** (`quick` at the right end of the bar, or `Super+Shift+Q`): wifi, bluetooth,
+volume and brightness sliders, power profile, night light, do not disturb; right click opens the
+settings window. **Notifications** (`notif` in the bar, with the count, or `Super+Shift+.`): what
+came in, do not disturb, clear all; right click toggles do not disturb.
 
 `Super` is the Windows key. Every key binding on the machine is searchable with `Alt+Ctrl+K`
 (or `hub keys`); that list is read from the live config, so it is the reference. This guide
@@ -110,6 +116,7 @@ Everything optional is a flag in `hosts/<host>/features.nix`, one per line.
 | `oom` | A runaway process is stopped before the machine freezes |
 | `batteryAlert` | Notifications for low battery and charger changes |
 | `nightlight` | Warmer screen after sunset (`Super+Shift+N` toggles) |
+| `splash` | Graphical boot (firmware logo, spinner, the passphrase asked there) instead of kernel messages; the login screen in the palette's colours. Old hosts get the line (off) the first time `hub feature` runs |
 | `timezone` | The clock follows your location |
 | `boxes` | distrobox: other Linux distributions as containers sharing your home |
 | `phone` | KDE Connect |
@@ -126,15 +133,39 @@ and the secret is in it.
 
 ## Look
 
-Black and amber, square corners, one monospace font (unless you pick others, below). `theme` is the theme manager: one palette
+Black and amber, one monospace font (unless you pick others, below). `theme` is the theme manager: one palette
 of eight colours (plus the 16 terminal colours) for every app (sway, waybar, kitty, tmux, fuzzel,
-mako, eww, fastfetch, GTK, nvim).
-Palettes: dark (default), light, nord, gruvbox, catppuccin, solarized. Pick one by click in the
+mako, eww, fastfetch, the lock screen, GTK, Qt, nvim).
+Palettes: dark (default), light, nord, gruvbox, catppuccin, solarized, rose-pine, tokyo-night. Pick one by click in the
 **settings window** (`Super+Shift+W` or `settings`), or `theme <name>`; `theme` alone toggles dark
 and light. Each palette is a file in `config/palette/`: edit it and run `theme apply`; a new file is a
-new palette. The settings window also picks the **wallpaper** from `~/med/img/wall` (or `theme wall
-<file>`); each palette remembers its own, so switching palette switches the wallpaper too.
+new palette. The settings window also picks the **wallpaper** from `~/med/img/wall`, as thumbnails
+(or `theme wall <file>`); each palette remembers its own, so switching palette switches the wallpaper
+too. **A palette from the wallpaper:** the settings window's button, or `theme wall-palette`, makes
+the palette `wallpaper` from the current image (matugen) and switches to it; with the switch
+`wallpal` on, every wallpaper change does it.
 `fastfetch` shows the ophub logo in the accent colour.
+
+**Switches** (`look`, or click them in the settings window, tabs *look* and *desktop*): each part
+can be switched off completely, and every app follows at once. `look` lists them, `look <name>
+on|off` sets one.
+
+| Switch | What it does (default) |
+|---|---|
+| `blur` | Blur behind the bar, popups, launcher, notifications and terminal, which become see-through (on) |
+| `shadows` | Shadows under windows and popups (on) |
+| `dim` | Windows without focus are dimmed (on) |
+| `corners` | Rounded corners in pixels, of windows, popups and panels: `look corners 0` is square (8) |
+| `lock` | Lock screen with the wallpaper blurred, a clock and the palette's colours; off: plain black (on) |
+| `toolkit` | GTK and Qt apps in the palette's colours (they pick it up when they start) (on) |
+| `osd` | A popup with the level when you press the volume, mic or brightness keys (on) |
+| `quick` | `quick` in the bar: quick settings (on) |
+| `notifs` | `notif` in the bar: the notification centre; off, the bar only shows `dnd` while it is on (on) |
+| `wsicons` | An icon per app on the bar's workspaces (on) |
+| `pickers` | `Super+C` clipboard history, `Super+.` emoji (on) |
+| `search` | The find box in the settings window (on) |
+| `wallpal` | Each wallpaper change makes a palette from it (off) |
+| `daily` | A random wallpaper from `~/med/img/wall` every day (off) |
 
 **Fonts** (`font`, or the settings window, tab *look*, which shows each font in itself): two
 roles. `font ui <family>` is the interface font (bar, widgets, launcher, notifications, window
@@ -156,11 +187,12 @@ Mono, unscii; more are a line in `fonts.packages` (`modules/desktop.nix`).
 | `Super+1…` | Workspace; `Super+Tab` cycles |
 | `Super+F` / `Super+Shift+F` | Fullscreen / floating |
 | `Super+R` / `Super+Shift+R` | Resize / move mode (`Esc` leaves) |
-| `Super+C` | Clipboard history |
+| `Super+C` / `Super+.` | Clipboard history / emoji (switch `pickers`) |
+| `Super+Shift+Q` / `Super+Shift+.` | Quick settings / notifications (also in the bar) |
 | `Super+T` | Toggle the dark and light palette, everywhere, instantly |
-| `Super+Shift+W` | Settings window: look (palette, wallpaper, fonts), apps (default and optional), system (do not disturb, night light, power, mode, features, update), desktop (widgets), help (docs, setup) |
+| `Super+Shift+W` | Settings window: look (palette, wallpaper, effects, lock screen, fonts), apps (default and optional), system (do not disturb, night light, power, mode, features, update), desktop (bar, popups, widgets), help (docs, setup) |
 | `Super+F1` | The docs in the browser: everything on the machine, every key binding and command, this guide |
-| `Alt+Ctrl+L` | Lock |
+| `Alt+Ctrl+L` | Lock (`lock`; themed with the switch `lock`) |
 
 **The menu** (`Super+Shift+Space`) has these sections: windows, projects, modes, widgets, hosts,
 services, notes, links, snip, card, minutes, mail, grab, qr, focus, clipboard, calc, emoji, pw,
@@ -190,7 +222,8 @@ audio, wifi, bluetooth, vpn, night, wall, kill, pass, theme, apps, settings, set
 **Monitors:** `hub mon` opens a drag-and-drop arranger; `hub mon save <name>` stores the layout
 as a profile that is applied automatically when those monitors are connected.
 
-**Wallpaper widgets**: agenda, tasks, focus, projects, system, net, markets, weather, music,
+**Wallpaper widgets**: welcome (the setup steps still open, with a guided setup button; it goes
+away when everything is set up), agenda, tasks, focus, projects, system, net, markets, weather, music,
 inbox, month, services. They show only on empty workspaces. Switch them, the whole dashboard and
 its position by click in the settings window (`Super+Shift+W`), from the menu (`widgets`), or with
 `widgets on|off <name>`, `widgets show|hide`, `widgets pos top|bottom`.

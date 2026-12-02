@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# notifs — the notification centre: "notif" in the bar (look notifs).
+#   notifs          open/close the panel: what came in, do not disturb, clear
+#   notifs json     its content
+#   notifs bar      the bar's text (waybar)
+#   notifs clear    empty the list (and dismiss what is on screen)
+#   notifs dnd      toggle do not disturb
+# With `look notifs off` the bar only shows "dnd" while it is on, and a click toggles it.
+set -u
+cleared=${XDG_STATE_HOME:-$HOME/.local/state}/hub/notifs-cleared
+
+items() { # on screen and in mako's history (max-history), newest first, newer than the last clear
+  { makoctl list -j; makoctl history -j; } 2>/dev/null | jq -sc --argjson c "$(cat "$cleared" 2>/dev/null || echo 0)" \
+    'add // [] | map(select(.id > $c)) | unique_by(.id) | sort_by(-.id) | map({id, app: .app_name, summary, body})'
+}
+dnd() { makoctl mode 2>/dev/null | grep -qx dnd && echo true || echo false; }
+json() { jq -nc --argjson items "$(items)" --argjson dnd "$(dnd)" '{$items, $dnd}'; }
+update() { # the open panel and the bar
+  eww active-windows 2>/dev/null | grep -q '^notifs' && eww update notifs="$(json)"
+  pkill -RTMIN+10 waybar 2>/dev/null || true
+}
+
+case ${1:-} in
+  json) json ;;
+  bar)
+    if [ "$(look get notifs)" != on ]; then
+      [ "$(dnd)" = true ] && echo '{"text":"dnd","class":"dnd"}' || echo '{"text":""}'
+      exit 0
+    fi
+    n=$(items | jq length)
+    jq -nc --arg n "$n" --argjson dnd "$(dnd)" \
+      '{text: ((if $dnd then "dnd" else "notif" end) + (if $n != "0" then " " + $n else "" end)),
+        class: (if $dnd then "dnd" elif $n != "0" then "some" else "none" end),
+        tooltip: ($n + " notifications; click: list, right click: do not disturb")}'
+    ;;
+  clear)
+    items | jq '.[0].id // empty' | while read -r id; do mkdir -p "$(dirname "$cleared")"; echo "$id" >"$cleared"; done
+    makoctl dismiss -a 2>/dev/null || true
+    update
+    ;;
+  dnd) makoctl mode -t dnd >/dev/null; update ;;
+  "")
+    [ "$(look get notifs)" = on ] || exec "$0" dnd
+    eww ping >/dev/null 2>&1 || { eww daemon >/dev/null 2>&1; sleep 0.3; }
+    if eww active-windows 2>/dev/null | grep -q '^notifs'; then eww close notifs; eww update notifs_open=false; else
+      eww close quick >/dev/null 2>&1; eww update quick_open=false
+      eww update notifs="$(json)" notifs_open=true && eww open notifs
+    fi
+    ;;
+  *) sed -n '2,8p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
+esac

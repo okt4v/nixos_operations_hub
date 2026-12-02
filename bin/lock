@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# lock — lock the screen now (Alt+Ctrl+L, idle, suspend). With `look lock on`
+# the wallpaper blurred, a clock and the palette's colours (written by
+# `theme`); off: plain black.
+cfg=${XDG_CONFIG_HOME:-$HOME/.config}/pal/current/swaylock
+wall=$HOME/med/img/wall/current
+if [ "$(look get lock)" = on ] && [ -f "$cfg" ]; then
+  if [ -e "$wall" ]; then exec swaylock -f -C "$cfg" --image "$wall"; fi
+  exec swaylock -f -C "$cfg"
+fi
+exec swaylock -f -c 000000

@@ -15,6 +15,15 @@ cmd=$([ "$kind" = apps ] && echo apps || echo feature)
 file=$hub/hosts/$(hostname)/$kind.nix
 [ -f "$file" ] || { echo "$cmd: $file does not exist" >&2; exit 1; }
 
+# a host made before a flag existed: add dev-hub's line for it, switched off
+ref=$hub/hosts/dev-hub/$kind.nix
+if [ "$file" != "$ref" ] && [ -f "$ref" ]; then
+  grep -E '^  [A-Za-z]+ = (true|false); #' "$ref" | while IFS= read -r line; do
+    n=${line#  } n=${n%% *}
+    grep -qE "^  $n = " "$file" || sed -i "\$i\\${line/= true;/= false;}" "$file"
+  done
+fi
+
 list() { sed -nE 's/^  ([A-Za-z]+) = (true|false); # (.*)$/\2\t\1\t\3/p' "$file" | sed 's/^true/on/; s/^false/off/'; }
 show() { awk -F'\t' '{ printf "%-4s %-16s %s\n", $1, $2, $3 }'; }
 set_one() { # set_one <name> true|false

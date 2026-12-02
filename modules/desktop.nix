@@ -1,5 +1,11 @@
-# Graphical session: swayfx, login, audio, bluetooth, fonts, sharing.
-{ config, pkgs, ... }:
+# Graphical session: swayfx, login, audio, bluetooth, fonts, sharing; the
+# feature `splash`: a graphical boot and the login in the palette's colours.
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   shareTechMono = pkgs.runCommand "share-tech-mono" { } ''
@@ -12,6 +18,24 @@ let
     } $out/share/fonts/truetype/ShareTechMono-Regular.ttf
   '';
   session = "${pkgs.zsh}/bin/zsh -lc 'exec sway'";
+  splash = config.hub.features.splash or false;
+  # the default palette (config/palette/dark) as key = value; the console and
+  # tuigreet run before anyone logs in, so they cannot follow `theme`
+  pal = lib.listToAttrs (
+    map
+      (
+        l:
+        let
+          m = builtins.match ''([a-z]+)="?([^"]*)"?'' l;
+        in
+        lib.nameValuePair (lib.elemAt m 0) (lib.elemAt m 1)
+      )
+      (
+        lib.filter (l: builtins.match "[a-z]+=.*" l != null) (
+          lib.splitString "\n" (builtins.readFile ../config/palette/dark)
+        )
+      )
+  );
 in
 {
   fonts.packages = with pkgs; [
@@ -42,7 +66,7 @@ in
       wf-recorder
       pulseaudio # pactl for the volume keys
       swayidle
-      swaylock
+      swaylock-effects # `lock`: blur, clock (look lock); plain swaylock options work too
       waybar
       mako
       libnotify
@@ -71,9 +95,30 @@ in
         command = session;
         user = config.hub.user.name;
       };
-      default_session.command = "${pkgs.tuigreet}/bin/tuigreet --time --cmd '${session}'";
+      default_session.command = lib.concatStringsSep " " (
+        [ "${pkgs.tuigreet}/bin/tuigreet --time" ]
+        ++ lib.optional splash "--remember --asterisks --theme 'border=lightyellow;title=lightyellow;prompt=lightyellow;time=lightyellow;button=lightyellow;action=gray;text=white;input=white;container=black'"
+        ++ [ "--cmd \"${session}\"" ]
+      );
     };
   };
+
+  # splash: the boot shows the firmware logo and a spinner (and asks for the
+  # disk passphrase there) instead of kernel messages; the text console uses
+  # the palette's 16 colours, with its accent as bright yellow (tuigreet's frame)
+  boot.plymouth.enable = splash;
+  boot.consoleLogLevel = lib.mkIf splash 3;
+  boot.initrd.verbose = lib.mkIf splash false;
+  boot.kernelParams = lib.optionals splash [
+    "quiet"
+    "splash"
+    "udev.log_level=3"
+    "rd.udev.log_level=3"
+    "systemd.show_status=auto"
+  ];
+  console.colors = lib.mkIf splash (
+    lib.imap0 (i: c: if i == 11 then pal.acc else c) (lib.splitString " " pal.ansi)
+  );
 
   services.power-profiles-daemon.enable = true;
 
@@ -131,6 +176,8 @@ in
   environment.systemPackages = with pkgs; [
     kitty
     fontconfig # fc-list, for `font`
+    matugen # `theme wall-palette`: a palette from the wallpaper
+    imagemagick # wallpaper thumbnails in the settings window
     uxplay
     nautilus
     imv

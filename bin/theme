@@ -6,10 +6,13 @@
 #   theme list     palettes that exist
 #   theme wall <image>  wallpaper (from ~/med/img/wall) for the current
 #                  palette; each palette remembers its own
+#   theme wall-palette  make the palette "wallpaper" from the current
+#                  wallpaper and switch to it (automatic with `look wallpal on`)
 # A palette is a file of eight colours in config/palette/; add a file to add
 # one. From it the colour files for sway, waybar, kitty, tmux, fuzzel, mako,
-# fastfetch and eww are written to ~/.config/pal/<name>/, with the fonts from
-# `font` (~/.config/pal/font). No rebuild.
+# fastfetch, eww, swaylock, GTK and Qt are written to ~/.config/pal/<name>/,
+# with the fonts from `font` and the effects and switches from `look`. No rebuild.
+# Generated palettes (wallpaper) live in ~/.config/pal/palettes/.
 set -eu
 
 hub=$(dirname "$(dirname "$(readlink -f "$0")")")
@@ -21,12 +24,18 @@ ln -sfn "$dir/current/eww.scss" "$hub/config/eww/pal.scss" 2>/dev/null || true
 ln -sfn "$dir/current/bar.css" "$hub/config/waybar/pal.css" 2>/dev/null || true
 
 ui=$("$hub/bin/font" get ui) mono=$("$hub/bin/font" get mono)
+lk() { "$hub/bin/look" get "$1"; }
+blur=$(lk blur) shadows=$(lk shadows) dim=$(lk dim) corners=$(lk corners) wsicons=$(lk wsicons)
+# see-through, so the blur shows: alpha of the bar, popups, launcher, notifications, terminal
+if [ "$blur" = on ]; then glass=0.82 hexa=d9 kitty=0.9; else glass=1 hexa=ff kitty=1; fi
+walls=$HOME/med/img/wall # sway shows walls/current; walls/current-<palette> is each palette's
+palfile() { if [ -f "$src/$1" ]; then echo "$src/$1"; else echo "$dir/palettes/$1"; fi; }
 
 gen() { # gen <name>: write every app's colour and font file for one palette
   # shellcheck disable=SC2034 # the colours are read through ${!k} below
   local name=$1 out=$dir/$1 kind=dark bg fg sel mute acc ok warn crit ansi=''
   # shellcheck source=/dev/null
-  . "$src/$name"
+  . "$(palfile "$name")"
   mkdir -p "$out"
   echo "$name" >"$out/name"
   echo "$kind" >"$out/kind"
@@ -38,12 +47,48 @@ client.focused_inactive #$sel #$sel #$fg #$sel #$sel
 client.unfocused        #$sel #$bg #$mute #$sel #$sel
 client.urgent           #$crit #$crit #$bg #$crit #$crit
 font pango:$ui 10
+# effects (swayfx), from \`look\`
+corner_radius $corners
+blur $([ "$blur" = on ] && echo enable || echo disable)
+blur_passes 3
+blur_radius 5
+shadows $([ "$shadows" = on ] && echo enable || echo disable)
+shadow_blur_radius 18
+shadow_color #000000a0
+shadow_inactive_color #00000060
+default_dim_inactive $([ "$dim" = on ] && echo 0.18 || echo 0)
+dim_inactive_colors.unfocused #${bg}ff
 EOT
+  # popups: the bar, launcher, notifications, eww (osd, panels); shadows only on floating ones
+  local ns
+  for ns in waybar eww-dash launcher notifications eww-popup; do
+    printf 'layer_effects "%s" blur %s; blur_ignore_transparent enable; shadows %s; corner_radius %s\n' "$ns" \
+      "$([ "$blur" = on ] && echo enable || echo disable)" \
+      "$([ "$shadows" = on ] && [ "${ns#eww-}" != dash ] && [ "$ns" != waybar ] && echo enable || echo disable)" \
+      "$(case $ns in waybar | eww-dash) echo 0 ;; *) echo "$corners" ;; esac)"
+  done >>"$out/sway.conf"
   for k in bg fg sel mute acc ok warn crit; do echo "@define-color $k #${!k};"; done >"$out/bar.css"
   echo "* { font-family: \"$ui\", monospace; }" >>"$out/bar.css"
+  echo "@define-color barbg alpha(#$bg, $glass);" >>"$out/bar.css"
+  # the bar's workspaces: name, or name and an icon per app (look wsicons)
+  if [ "$wsicons" = on ]; then
+    cat >"$out/bar.jsonc" <<'EOT'
+{ "sway/workspaces": { "disable-scroll": true, "all-outputs": false, "format": "{name} {windows}",
+  "window-format": "{name}", "window-rewrite-default": "\uf2d0",
+  "window-rewrite": { "class<kitty|foot|Alacritty>": "\uf120", "class<firefox|zen.*|librewolf>": "\uf269",
+    "class<chromium.*|google-chrome|brave.*>": "\uf268", "class<org.gnome.Nautilus|thunar|yazi>": "\uf07b",
+    "class<mpv|vlc>": "\uf03d", "class<imv|swappy|gimp.*|org.inkscape.Inkscape>": "\uf03e",
+    "class<org.pwmt.zathura|.*[Ee]vince|.*[Pp]apers>": "\uf1c1", "class<org.keepassxc.KeePassXC>": "\uf084",
+    "class<thunderbird|pad-mail>": "\uf0e0", "class<[Ss]potify|pad-music>": "\uf1bc",
+    "class<code|codium|.*[Zz]ed.*|neovide>": "\uf121", "class<discord|vesktop|signal|org.telegram.*>": "\uf086",
+    "class<steam|.*[Ss]ober.*|lutris>": "\uf11b", "class<anki>": "\uf02d", "class<obsidian>": "\uf249" } } }
+EOT
+  else
+    echo '{ "sway/workspaces": { "disable-scroll": true, "all-outputs": false, "format": "{name}" } }' >"$out/bar.jsonc"
+  fi
   for k in bg fg sel mute acc ok warn crit; do echo "\$$k: #${!k};"; done >"$out/eww.scss"
   # shellcheck disable=SC2016 # $font and $mono are scss variables
-  printf '$font: "%s";\n$mono: "%s";\n' "$ui" "$mono" >>"$out/eww.scss"
+  printf '$font: "%s";\n$mono: "%s";\n$glass: %s;\n$radius: %spx;\n' "$ui" "$mono" "$glass" "$corners" >>"$out/eww.scss"
   cat >"$out/kitty.conf" <<EOT
 background #$bg
 foreground #$fg
@@ -54,6 +99,8 @@ active_border_color #$acc
 inactive_border_color #$sel
 url_color #$acc
 font_family $mono
+background_opacity $kitty
+dynamic_background_opacity yes
 EOT
   # the 16 terminal colours, if the palette has them (else kitty's own)
   local i=0 c
@@ -79,7 +126,7 @@ EOT
 font=$ui:size=13
 
 [colors]
-background=${bg}f5
+background=${bg}$hexa
 text=${fg}ff
 prompt=${acc}ff
 input=${fg}ff
@@ -88,13 +135,18 @@ selection=${acc}ff
 selection-text=${bg}ff
 selection-match=${bg}ff
 border=${acc}ff
+
+[border]
+width=1
+radius=$corners
 EOT
   cat >"$out/mako" <<EOT
 font=$ui 11
-background-color=#$bg
+background-color=#$bg$hexa
 text-color=#$fg
 border-color=#$acc
-border-radius=0
+border-radius=$corners
+max-history=50
 border-size=1
 default-timeout=5000
 max-visible=5
@@ -108,27 +160,93 @@ padding=10
 [mode=dnd]
 invisible=1
 EOT
+  # the lock screen (lock, look lock): blurred wallpaper (lock passes it), clock, palette colours
+  cat >"$out/swaylock" <<EOT
+scaling=fill
+effect-blur=9x4
+effect-vignette=0.4:0.9
+fade-in=0.2
+clock
+timestr=%H:%M
+datestr=%A %d %B
+font=$ui
+font-size=28
+indicator
+indicator-idle-visible
+indicator-radius=140
+indicator-thickness=6
+color=${bg}ff
+inside-color=${bg}cc
+inside-clear-color=${bg}cc
+inside-ver-color=${bg}cc
+inside-wrong-color=${bg}cc
+ring-color=${sel}ff
+ring-clear-color=${warn}ff
+ring-ver-color=${ok}ff
+ring-wrong-color=${crit}ff
+key-hl-color=${acc}ff
+bs-hl-color=${crit}ff
+text-color=${fg}ff
+text-clear-color=${fg}ff
+text-ver-color=${fg}ff
+text-wrong-color=${crit}ff
+line-color=00000000
+line-clear-color=00000000
+line-ver-color=00000000
+line-wrong-color=00000000
+separator-color=00000000
+EOT
+  # Qt (qt5ct/qt6ct, look toolkit): the 21 colour roles in QPalette order
+  local r=$fg,#$sel,#$sel,#$sel,#$bg,#$mute,#$fg,#$fg,#$fg,#$bg,#$bg,#000000,#$acc,#$bg,#$acc,#$warn,#$sel,#$bg,#$bg,#$fg,#$mute
+  printf '[ColorScheme]\nactive_colors=#%s\ninactive_colors=#%s\ndisabled_colors=#%s\n' "$r" "$r" \
+    "$mute,#$sel,#$sel,#$sel,#$bg,#$mute,#$mute,#$mute,#$mute,#$bg,#$bg,#000000,#$sel,#$mute,#$mute,#$mute,#$sel,#$bg,#$bg,#$mute,#$mute" >"$out/qt.conf"
+  # GTK 3 and 4 (adw-gtk3 and libadwaita name these colours)
+  {
+    printf '@define-color %s #%s;\n' accent_color "$acc" accent_bg_color "$acc" accent_fg_color "$bg" \
+      window_bg_color "$bg" window_fg_color "$fg" view_bg_color "$bg" view_fg_color "$fg" \
+      headerbar_bg_color "$bg" headerbar_fg_color "$fg" headerbar_backdrop_color "$bg" \
+      sidebar_bg_color "$bg" sidebar_fg_color "$fg" secondary_sidebar_bg_color "$bg" \
+      card_bg_color "$sel" card_fg_color "$fg" dialog_bg_color "$bg" dialog_fg_color "$fg" \
+      popover_bg_color "$bg" popover_fg_color "$fg" success_color "$ok" warning_color "$warn" \
+      error_color "$crit" destructive_color "$crit"
+  } >"$out/gtk.css"
 }
-gen_all() { for f in "$src"/*; do gen "$(basename "$f")"; done; }
+gen_all() { for f in "$src"/* "$dir"/palettes/*; do [ ! -f "$f" ] || gen "$(basename "$f")"; done; }
+wall_palette() { # matugen: Material colours from the wallpaper, as a palette file
+  local img kind j
+  img=$(readlink -f "$walls/current") || { echo "theme: no wallpaper chosen" >&2; return 1; }
+  kind=$(cat "$dir/current/kind" 2>/dev/null || echo dark)
+  j=$(matugen image "$img" --dry-run -q -j hex -m "$kind" --source-color-index 0) || return 1
+  c() { jq -r --arg k "$1" '.colors[$k].default.color | ltrimstr("#")' <<<"$j"; }
+  mkdir -p "$dir/palettes"
+  printf '# made by `theme wall-palette` from %s\nkind=%s\nbg=%s\nfg=%s\nsel=%s\nmute=%s\nacc=%s\nok=%s\nwarn=%s\ncrit=%s\n' \
+    "$(basename "$img")" "$kind" "$(c surface)" "$(c on_surface)" "$(c surface_container_high)" "$(c outline)" \
+    "$(c primary)" "$(c tertiary)" "$(c secondary)" "$(c error)" >"$dir/palettes/wallpaper"
+}
 
 cur=$(readlink "$dir/current" 2>/dev/null || echo dark)
-walls=$HOME/med/img/wall # sway shows walls/current; walls/current-<palette> is each palette's
 case ${1:-} in
   wall)
     img=$walls/${2:?usage: theme wall <image in $walls>}
     [ -f "$img" ] || { echo "theme: no $img" >&2; exit 1; }
     ln -sfn "$img" "$walls/current" && ln -sfn "$img" "$walls/current-$cur"
+    if [ "$(lk wallpal)" = on ]; then exec "$0" wall-palette; fi
     swaymsg reload >/dev/null 2>&1 || true
     exit 0
     ;;
-  list) ls "$src"; exit 0 ;;
+  wall-palette)
+    wall_palette || exit 1
+    [ "$cur" = wallpaper ] || ln -sfn "$(readlink "$walls/current")" "$walls/current-wallpaper"
+    new=wallpaper
+    ;;
+  list) for f in "$src"/* "$dir"/palettes/*; do [ ! -f "$f" ] || basename "$f"; done; exit 0 ;;
   # gen: files only, no reloads (run at login by home-manager)
   gen) gen_all; [ -e "$dir/current" ] || ln -s dark "$dir/current"; exit 0 ;;
   apply) new=$cur ;;
   '') new=$([ "$cur" = dark ] && echo light || echo dark) ;;
   *) new=$1 ;;
 esac
-[ -f "$src/$new" ] || { echo "theme: no palette '$new' (have: $(cd "$src" && echo *))" >&2; exit 1; }
+[ -f "$(palfile "$new")" ] || { echo "theme: no palette '$new' (have: $(cd "$src" && echo *))" >&2; exit 1; }
 
 gen_all
 ln -sfn "$new" "$dir/current"
@@ -148,6 +266,18 @@ gsettings set org.gnome.desktop.interface color-scheme "$scheme" 2>/dev/null || 
 gsettings set org.gnome.desktop.interface font-name "$ui 11" 2>/dev/null || true
 gsettings set org.gnome.desktop.interface document-font-name "$ui 11" 2>/dev/null || true
 gsettings set org.gnome.desktop.interface monospace-font-name "$mono 11" 2>/dev/null || true
+# GTK and Qt apps in the palette's colours (look toolkit); takes effect as each app starts
+cfg=${XDG_CONFIG_HOME:-$HOME/.config}
+for g in gtk-3.0 gtk-4.0; do
+  mkdir -p "$cfg/$g"
+  if [ "$(lk toolkit)" = on ]; then ln -sfn "$dir/current/gtk.css" "$cfg/$g/gtk.css"; else rm -f "$cfg/$g/gtk.css"; fi
+done
+for q in qt5ct qt6ct; do
+  mkdir -p "$cfg/$q"
+  printf '[Appearance]\ncolor_scheme_path=%s\ncustom_palette=%s\nicon_theme=Papirus%s\nstyle=Fusion\n\n[Fonts]\ngeneral="%s,11,-1,5,50,0,0,0,0,0"\nfixed="%s,11,-1,5,50,0,0,0,0,0"\n' \
+    "$dir/current/qt.conf" "$([ "$(lk toolkit)" = on ] && echo true || echo false)" \
+    "$([ "$(cat "$dir/$new/kind")" = light ] && echo "-Light" || echo "-Dark")" "$ui" "$mono" >"$cfg/$q/$q.conf"
+done
 # every other app (browsers, office): the default sans-serif and monospace
 fc=${XDG_CONFIG_HOME:-$HOME/.config}/fontconfig/conf.d
 mkdir -p "$fc"

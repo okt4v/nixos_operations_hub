@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# osd — the volume, mic and brightness keys: change the level, then show it
+# for a moment (eww window osd), unless `look osd off`.
+#   osd vol up|down|mute   osd mic mute   osd bright up|down
+set -u
+case "${1:-} ${2:-}" in
+  "vol up") pactl set-sink-mute @DEFAULT_SINK@ 0; pactl set-sink-volume @DEFAULT_SINK@ +5% ;;
+  "vol down") pactl set-sink-volume @DEFAULT_SINK@ -5% ;;
+  "vol mute") pactl set-sink-mute @DEFAULT_SINK@ toggle ;;
+  "mic mute") pactl set-source-mute @DEFAULT_SOURCE@ toggle ;;
+  "bright up") brightnessctl -q set 5%+ ;;
+  "bright down") brightnessctl -q set 5%- ;;
+  *) sed -n '2,4p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
+esac
+[ "$(look get osd)" = on ] || exit 0
+
+pct() { grep -o '[0-9]*%' | head -1 | tr -d %; }
+muted() { grep -q yes && echo true || echo false; }
+case $1 in
+  vol) v=$(pactl get-sink-volume @DEFAULT_SINK@ | pct) m=$(pactl get-sink-mute @DEFAULT_SINK@ | muted) what=volume ;;
+  mic) v=$(pactl get-source-volume @DEFAULT_SOURCE@ | pct) m=$(pactl get-source-mute @DEFAULT_SOURCE@ | muted) what=mic ;;
+  bright) v=$(($(brightnessctl get) * 100 / $(brightnessctl max))) m=false what=brightness ;;
+esac
+eww ping >/dev/null 2>&1 || { eww daemon >/dev/null 2>&1; sleep 0.3; }
+eww update osd="{\"what\":\"$what\",\"value\":${v:-0},\"muted\":$m}"
+eww active-windows 2>/dev/null | grep -q '^osd' || eww open osd >/dev/null 2>&1
+# close 1.5 s after the last key press: each press leaves its own token
+tok=${XDG_RUNTIME_DIR:-/tmp}/hub-osd
+echo $$ >"$tok"
+(sleep 1.5; [ "$(cat "$tok" 2>/dev/null)" = $$ ] && eww close osd >/dev/null 2>&1) &

@@ -1,13 +1,14 @@
 // Terminal look: square panels, monospace, an inverted amber header per panel.
-// Colours ($bg $fg $sel $mute $acc $ok $warn $crit) come from the palette.
+// Colours ($bg $fg $sel $mute $acc $ok $warn $crit) come from the palette,
+// $font $mono from `font`, $glass (see-through with blur) and $radius from `look`.
 @import 'pal.scss'; // a link to the current palette, made by `theme`
 
 * { all: unset; font-family: $font; font-size: 13px; color: $fg; }
 .dash { margin: 0; }
 .panel {
-  background-color: rgba($bg, 0.92);
+  background-color: rgba($bg, min($glass, 0.92));
   border: 1px solid $sel;
-  border-radius: 0;
+  border-radius: $radius;
   padding: 0 0 8px 0;
 }
 .title {
@@ -22,7 +23,8 @@
 .mono { font-family: $mono; }
 
 // Settings window
-.settings { background-color: $bg; border: 1px solid $acc; padding: 0 0 10px 0; }
+.settings { background-color: rgba($bg, $glass); border: 1px solid $acc; border-radius: $radius; padding: 0 0 10px 0; }
+.settings > .title, .popup > .title { border-radius: $radius $radius 0 0; }
 .settings .head { color: $acc; padding: 0 10px; }
 .settings .body { padding: 0 10px; }
 .settings .row { padding: 3px 8px; border: 1px solid $sel; }
@@ -37,3 +39,31 @@
 .settings .tab:hover { border-color: $acc; }
 .settings .tab.on { background-color: $acc; color: $bg; }
 .settings .row.sub { margin-left: 16px; }
+.settings .search { padding: 3px 8px; border: 1px solid $sel; border-radius: $radius; }
+.settings .search:focus { border-color: $acc; }
+.settings .thumb { padding: 2px; border: 2px solid transparent; border-radius: $radius; }
+.settings .thumb:hover { border-color: $sel; }
+.settings .thumb.on { border-color: $acc; }
+.settings .row, .popup .row, .btn { border-radius: $radius; }
+.btn { padding: 2px 8px; border: 1px solid $sel; }
+.btn:hover { border-color: $acc; }
+
+// Popups: osd, notifs, quick
+.osd { background-color: rgba($bg, $glass); border: 1px solid $acc; border-radius: $radius; padding: 12px 16px; }
+.osd .what { color: $acc; font-weight: 700; }
+progress, progressbar trough, scale trough { background-color: $sel; min-height: 6px; border-radius: $radius; }
+progress progress, progressbar progress, scale highlight { background-color: $acc; min-height: 6px; border-radius: $radius; }
+scale slider { background-color: $fg; min-width: 12px; min-height: 12px; border-radius: 6px; margin: -4px 0; }
+.popup { background-color: rgba($bg, $glass); border: 1px solid $acc; border-radius: $radius; padding: 0 0 10px 0; }
+.popup .body { padding: 0 10px; }
+.popup .row { padding: 4px 8px; border: 1px solid $sel; }
+.popup .row:hover { border-color: $acc; }
+.popup .row.on { background-color: $sel; border-color: $acc; }
+.popup .close { padding: 0 6px; color: $bg; }
+.popup .dim { padding: 0 10px; }
+.popup .note { padding: 6px 8px; border-left: 2px solid $acc; background-color: rgba($sel, 0.5); border-radius: $radius; }
+.popup .note .dim { padding: 0; }
+.popup .summary { font-weight: 700; }
+tooltip { background-color: $bg; border: 1px solid $sel; border-radius: $radius; }
+tooltip label { padding: 4px 6px; }
+.settings .find { color: $mute; }

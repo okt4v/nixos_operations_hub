@@ -31,7 +31,8 @@ set_one() { # set_one <name> on|off
 refresh() { pkill -USR1 -f 'bin/widgets watch' 2>/dev/null || true; }
 
 case ${1:-menu} in
-  apply) apply ;; # after `eww reload` (theme), which resets the show_ vars
+  apply) apply ;;
+  is) is_on "${2:?}" && echo true || echo false ;; # for eww (show_<name>)
   list) for n in $(names); do printf '%-4s %s\n' "$(is_on "$n" && echo on || echo off)" "$n"; done ;;
   on | off) set_one "${2:?usage: widgets on|off <name>}" "$1" ;;
   show) rm -f "$state/widgets-hidden"; refresh ;;
@@ -84,7 +85,7 @@ case ${1:-menu} in
     # one loop reacts to sway events and to USR1 (sent by show/hide/pos)
     trap 'update' USR1
     update
-    while true; do
+    while swaymsg -t get_version >/dev/null 2>&1; do # ends with the session
       while read -r _; do update; done < <(swaymsg -t subscribe -m '["window","workspace","output"]')
     done
     ;;

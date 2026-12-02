@@ -1,4 +1,6 @@
 {
+    // the workspaces (names, or app icons with `look wsicons`) come from the palette files `theme` writes
+    "include": ["~/.config/pal/current/bar.jsonc"],
     "layer": "top",
     "position": "top",
     "height": 26,
@@ -16,7 +18,7 @@
     ],
     "modules-right": [
         "privacy",
-        "custom/dnd",
+        "custom/notifs",
         "custom/vpn",
         "custom/health",
         "custom/mail",
@@ -31,14 +33,10 @@
         "network",
         "custom/power-profile",
         "custom/energy",
+        "custom/quick",
         "tray"
     ],
 
-    "sway/workspaces": {
-        "disable-scroll": true,
-        "all-outputs": false,
-        "format": "{name}"
-    },
     "custom/mode": {
         "exec": "mode --bar",
         "return-type": "json",
@@ -87,11 +85,21 @@
             { "type": "audio-in", "tooltip": true }
         ]
     },
-    "custom/dnd": {
-        "exec": "makoctl mode | grep -qx dnd && echo dnd || echo",
+    "custom/notifs": {
+        "exec": "notifs bar",
+        "return-type": "json",
         "interval": 5,
-        "on-click": "makoctl mode -t dnd",
-        "tooltip": false
+        "signal": 10,
+        "on-click": "notifs",
+        "on-click-right": "notifs dnd"
+    },
+    "custom/quick": {
+        "exec": "quick bar",
+        "interval": 30,
+        "signal": 11,
+        "on-click": "quick",
+        "on-click-right": "settings",
+        "tooltip-format": "quick settings; right click: all settings"
     },
     "custom/vpn": {
         "exec": "net --bar",
@@ -156,9 +164,9 @@
         "format": "vol {volume}%",
         "format-muted": "muted",
         "on-click": "kitty -e wiremix",
-        "on-click-right": "pactl set-sink-mute @DEFAULT_SINK@ toggle",
-        "on-scroll-up": "pactl set-sink-volume @DEFAULT_SINK@ +5%",
-        "on-scroll-down": "pactl set-sink-volume @DEFAULT_SINK@ -5%",
+        "on-click-right": "osd vol mute",
+        "on-scroll-up": "osd vol up",
+        "on-scroll-down": "osd vol down",
         "tooltip": false
     },
     "bluetooth": {

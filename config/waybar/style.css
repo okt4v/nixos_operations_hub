@@ -12,7 +12,7 @@
 }
 
 window#waybar {
-    background-color: @bg;
+    background-color: @barbg; /* see-through with `look blur` */
     border-bottom: 1px solid @sel;
 }
 
@@ -58,7 +58,10 @@ window#waybar {
 
 #custom-vpn.on { color: @ok; padding: 0 6px; }
 #custom-vpn.off { padding: 0; }
-#custom-dnd { color: @warn; padding: 0 6px; }
+#custom-notifs { color: alpha(@fg, 0.75); padding: 0 6px; }
+#custom-notifs.some { color: @acc; }
+#custom-notifs.dnd { color: @warn; }
+#custom-quick { color: @bg; background: @acc; padding: 0 8px; margin-left: 4px; }
 #privacy { padding: 0 4px; }
 #privacy-item { color: @crit; padding: 0 3px; }
 tooltip { background: @bg; border: 1px solid @sel; border-radius: 0; }

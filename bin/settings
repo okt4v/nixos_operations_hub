@@ -1,21 +1,26 @@
 #!/usr/bin/env bash
 # settings — the machine by click, in tabs (Super+Shift+W opens and closes it):
-#   look     palette (theme), wallpaper (~/med/img/wall, one per palette), fonts
-#            previewed in themselves (font)
+#   look     palette (theme), wallpaper as thumbnails (~/med/img/wall, one per
+#            palette; palette from it, a new one daily), effects (blur, shadows,
+#            dim, corners), lock screen, GTK/Qt colours (look), fonts previewed
+#            in themselves (font)
 #   apps     default apps (defaults), optional apps (hub apps, applied by Apply)
 #   system   do not disturb, night light, power profile (energy), mode, features
 #            (applied by Apply = hub switch), energy, health, update
-#   desktop  the wallpaper widgets (widgets)
+#   desktop  bar and popups: quick settings, notification centre, level popup,
+#            workspace icons, pickers, search box (look); the wallpaper widgets (widgets)
 #   help     the docs (reference, keys, commands, guide), the setup steps still
 #            open (hub doctor), each with a Fix button
 #   settings            open/close the window (eww, config/eww/eww.yuck)
 #   settings json       its state as JSON
-#   settings do <cmd>   what a click runs: `theme|font|defaults|widgets|mode|energy|night ...`,
-#                       `dnd`, `apps|feature on|off <name>`, `fix <step>`, `term <cmd>`
+#   settings do <cmd>   what a click runs: `theme|font|look|defaults|widgets|mode|energy|night ...`,
+#                       `dnd`, `lock`, `apps|feature on|off <name>`, `fix <step>`, `term <cmd>`
+#   settings search <words>  jump to the tab that has it (the search box; look search)
+#   settings page <tab> switch to a tab
 #   settings role <r>   show the apps that can take default-app role r (- closes)
 #   settings doctor     re-check the setup steps (runs in the background on open)
 #   settings apply      run `hub switch` in a terminal, for the apps and features picked here
-# Every change is the same as the command line: `theme`, `font`, `defaults`, `widgets`,
+# Every change is the same as the command line: `theme`, `font`, `look`, `defaults`, `widgets`,
 # `mode`, `energy`, `night`, `apps`, `feature`, `hub doctor --fix`.
 set -eu
 
@@ -23,13 +28,21 @@ pal=${XDG_CONFIG_HOME:-$HOME/.config}/pal
 state=${XDG_STATE_HOME:-$HOME/.local/state}/hub
 hub=$(dirname "$(dirname "$(readlink -f "$0")")")
 walls=$HOME/med/img/wall
+thumbs=${XDG_CACHE_HOME:-$HOME/.cache}/hub/thumbs
+
+thumb() { # a 320x180 copy of a wallpaper, made once (eww would scale the full image on every open)
+  local t=$thumbs/$1.png
+  [ "$t" -nt "$walls/$1" ] || { mkdir -p "$thumbs"; magick "$walls/$1[0]" -thumbnail 320x180^ -gravity center -extent 320x180 "$t" 2>/dev/null; }
+  echo "$t"
+}
 
 json() {
   local cur
   cur=$(readlink "$pal/current" 2>/dev/null || echo dark)
   printf '{"palettes":['
   local sep=
-  for f in "$hub"/config/palette/*; do
+  for f in "$hub"/config/palette/* "$pal"/palettes/*; do
+    [ -f "$f" ] || continue
     # shellcheck disable=SC2034 # read through the printf below
     local name kind bg fg sel mute acc ok warn crit
     name=$(basename "$f")
@@ -46,8 +59,10 @@ json() {
     sep=,
   done < <(widgets list)
   printf '],"walls":%s' "$(find "$walls" -maxdepth 1 -type f -printf '%f\n' 2>/dev/null | sort |
+    while read -r w; do printf '%s\t%s\n' "$w" "$(thumb "$w")"; done |
     jq -Rnc --arg dir "$walls" --arg cur "$(readlink "$walls/current" 2>/dev/null)" \
-      '[inputs | {name: ., path: ($dir + "/" + .), current: ($dir + "/" + . == $cur)}]')"
+      '[inputs | split("\t") | {name: .[0], thumb: .[1], current: ($dir + "/" + .[0] == $cur)}]')"
+  printf ',"look":%s' "$(look json)"
   printf ',"apps":%s' "$(apps list 2>/dev/null | jq -Rnc '[inputs | capture("^(?<st>\\S+)\\s+(?<name>\\S+)\\s+(?<desc>.*)$") | {name, desc, on: (.st == "on")}]')"
   printf ',"features":%s' "$(feature list 2>/dev/null | jq -Rnc '[inputs | capture("^(?<st>\\S+)\\s+(?<name>\\S+)\\s+(?<desc>.*)$") | {name, desc, on: (.st == "on")}]')"
   printf ',"setup":%s' "$(jq -Rnc '[inputs | split("\t") | select(.[0] == "todo") | {step: .[1], fix: .[2], run: (.[3] != "")}]' <"$state/doctor.tsv" 2>/dev/null || echo '[]')"
@@ -78,10 +93,15 @@ case ${1:-} in
     eww update settings_role="$([ "$2" = - ] || echo "$2")"
     refresh
     ;;
+  page) # switch tab (kept in a file, see eww.yuck)
+    mkdir -p "$state" && echo "$2" >"$state/settings-page"
+    eww update settings_page="$2"
+    ;;
   do)
     shift
     case ${1:-} in
-      theme | font | defaults | widgets | energy | night) "$@" >/dev/null ;;
+      theme | font | look | defaults | widgets | energy | night) "$@" >/dev/null ;;
+      lock) eww close settings; lock; exit 0 ;;
       mode) mode "$2" >/dev/null 2>&1 || true ;; # a mode may open apps or ask in a terminal
       dnd) makoctl mode -t dnd >/dev/null ;;
       apps | feature) "$@" >/dev/null && touch "$state/apps-pending" ;; # applied by the next switch
@@ -91,11 +111,24 @@ case ${1:-} in
       term) # a command in a terminal that stays open
         shift; (kitty --app-id settings-term --hold sh -c "$*"; "$0" doctor) >/dev/null 2>&1 &
         exit 0 ;;
-      *) echo "settings: do theme|font|defaults|widgets|mode|energy|night|dnd|apps|feature|fix|term ..." >&2; exit 1 ;;
+      *) echo "settings: do theme|font|look|defaults|widgets|mode|energy|night|dnd|lock|apps|feature|fix|term ..." >&2; exit 1 ;;
     esac
-    # `theme` and `font` reload eww, which closes this window and resets its state
-    case "$1 ${2:-}" in "theme wall") ;; theme* | font*) eww open settings >/dev/null 2>&1 ;; esac
+    # `theme`, `font` and most of `look` reload eww, which closes this window and resets its state
+    eww active-windows 2>/dev/null | grep -q '^settings' || eww open settings >/dev/null 2>&1
     refresh
+    ;;
+  search) # the first tab with a word that starts with what was typed
+    q=$(tr '[:upper:]' '[:lower:]' <<<"${*:2}" | tr -s ' ' | sed 's/^ //; s/ $//')
+    [ "${#q}" -ge 2 ] || exit 0
+    tab=$(grep -m1 -E "^[a-z]+ .*\b$(sed 's/[^a-z0-9 ]//g' <<<"$q")" <<'EOT' | cut -d' ' -f1
+look palette theme colours colors dark light wallpaper background picture blur shadows dim corners rounded effects lock screen gtk qt toolkit fonts typeface
+apps default browser firefox chromium zen mail pdf images video audio music text files install apps programs
+system dnd disturb night light power profile saver performance battery energy mode features splash boot login update health machine
+desktop bar quick wifi bluetooth osd volume brightness notifications notif icons workspaces clipboard emoji pickers search widgets dashboard welcome position
+help docs reference keys bindings commands guide setup doctor fix help
+EOT
+    ) || true
+    [ -z "$tab" ] || "$0" page "$tab"
     ;;
   doctor)
     mkdir -p "$state"
@@ -114,5 +147,5 @@ case ${1:-} in
       ("$0" doctor &) # the setup steps take a moment; they fill in when ready
     fi
     ;;
-  *) echo "usage: settings [json|do <cmd>|doctor|apply]" >&2; exit 1 ;;
+  *) echo "usage: settings [json|do <cmd>|search <words>|role <r>|doctor|apply]" >&2; exit 1 ;;
 esac

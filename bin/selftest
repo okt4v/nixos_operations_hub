@@ -82,6 +82,10 @@ ok "docs --build" sh -c 'docs --build | grep -q index.html'
 runs "health" health
 runs "font" font
 runs "defaults" defaults
+runs "look" look
+ok "look json is JSON" sh -c 'look json | jq -e . >/dev/null'
+ok "notifs json is JSON" sh -c 'notifs json | jq -e . >/dev/null'
+ok "quick json is JSON" sh -c 'quick json | jq -e . >/dev/null'
 ok "defaults json is JSON" sh -c 'defaults json | jq -e . >/dev/null'
 ok "font list finds fonts" sh -c 'font list | grep -q .'
 runs "energy" energy
@@ -113,6 +117,13 @@ has menu fuzzel bemoji qalc wl-copy cliphist
 has theme gsettings swaymsg makoctl
 has font fc-list
 has defaults jq xdg-mime
+has look jq shuf
+has theme matugen
+has lock swaylock
+has osd pactl brightnessctl eww
+has notifs makoctl jq eww
+has quick rfkill bluetoothctl pactl brightnessctl powerprofilesctl eww
+has settings magick
 has widgets eww jq swaymsg
 has settings eww jq
 has pj tmux nvim zoxide fzf

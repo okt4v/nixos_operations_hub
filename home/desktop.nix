@@ -41,11 +41,7 @@ in
       inner-pad=4
       image-size-ratio=0.5
       match-mode=fzf
-
-      [border]
-      width=1
-      radius=0
-    '';
+    ''; # border and corners: the palette file (look corners)
   };
 
   # Scripts are live too: `hub.dir/bin` is on PATH.
@@ -81,6 +77,31 @@ in
       name = "Papirus-Dark";
       package = pkgs.papirus-icon-theme;
     };
+  };
+
+  # Qt apps through qt5ct/qt6ct, whose settings `theme` writes (palette
+  # colours with `look toolkit on`, else Fusion's own)
+  qt = {
+    enable = true;
+    platformTheme.name = "qtct";
+  };
+
+  # `look daily`: a new wallpaper each day (only if switched on; also at login)
+  systemd.user.services.hub-wall = {
+    Unit.Description = "Daily wallpaper (look daily)";
+    Service = {
+      Type = "oneshot";
+      Environment = "PATH=/run/wrappers/bin:/etc/profiles/per-user/${config.home.username}/bin:/run/current-system/sw/bin:${osConfig.hub.dir}/bin";
+      ExecStart = "${osConfig.hub.dir}/bin/look daily";
+    };
+  };
+  systemd.user.timers.hub-wall = {
+    Unit.Description = "Daily wallpaper (look daily)";
+    Timer = {
+      OnCalendar = "daily";
+      Persistent = true;
+    };
+    Install.WantedBy = [ "timers.target" ];
   };
 
   # Weekly: build the updated system in the background and report what would

@@ -1,0 +1,12 @@
+# Tokyo Night colours. Edit a value, then run `theme apply`.
+kind=dark
+bg=1a1b26
+fg=c0caf5
+sel=283457
+mute=565f89
+acc=7aa2f7
+ok=9ece6a
+warn=e0af68
+crit=f7768e
+# the 16 terminal colours (black red green yellow blue magenta cyan white, then bright)
+ansi="15161e f7768e 9ece6a e0af68 7aa2f7 bb9af7 7dcfff a9b1d6 414868 f7768e 9ece6a e0af68 7aa2f7 bb9af7 7dcfff c0caf5"

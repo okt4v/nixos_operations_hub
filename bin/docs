@@ -94,6 +94,13 @@ usage() { # the header comment of a script: from line 2 to the first non-comment
   echo "- Fonts: $("$hub/bin/font" | sed 's/  */ /' | paste -sd, | sed 's/,/, /') (\`font ui|mono <family>\`)"
   echo "- Widgets on the wallpaper: $("$hub/bin/widgets" list 2>/dev/null | awk '$1 == "on" { printf "%s ", $2 }')(\`widgets on|off <name>\`)"
   echo
+  echo "Switches (\`look <name> on|off\`, settings window: Look and Desktop):"
+  echo
+  echo "| Switch | Now | What |"
+  echo "|---|---|---|"
+  sed -n '/^# Switches:/,/^# Stored/p' "$hub/bin/look" | sed -nE 's/^#   ([a-z]+) +(.*)$/\1\t\2/p' |
+    while IFS=$'\t' read -r n what; do printf '| `%s` | %s | %s |\n' "$n" "$("$hub/bin/look" get "$n")" "$what"; done
+  echo
   echo "# Programs"
   echo
   echo "Every command in \`bin/\` (on PATH), with its usage as the script states it."
