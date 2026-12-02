@@ -25,11 +25,9 @@ in
     ];
     serviceConfig = {
       Type = "oneshot";
-      StandardOutput = "tty";
-      StandardError = "tty";
-      TTYPath = "/dev/tty1";
-      TTYReset = true;
-      TTYVHangup = true;
+      # the screen and the journal (journalctl -u hub-finish keeps the error)
+      StandardOutput = "journal+console";
+      StandardError = "journal+console";
     };
     script = ''
       printf '\033c' # clear the console (no ncurses in a service's PATH)
