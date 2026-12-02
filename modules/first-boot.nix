@@ -15,6 +15,7 @@ in
     wants = [ "network-online.target" ];
     after = [ "network-online.target" ];
     before = [ "getty@tty1.service" ]; # the login prompt waits until this is done
+    restartIfChanged = false; # a switch of the base must not start the long build
     path = [
       config.nix.package
       pkgs.git
