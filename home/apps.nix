@@ -15,7 +15,8 @@ let
     install_url = "https://addons.mozilla.org/firefox/downloads/latest/${name}/latest.xpi";
     installation_mode = "normal_installed";
   };
-  # Feature `browser`: these apply to every profile, the work one included.
+  # Feature `browser`: these apply to every profile, the work one included,
+  # and to Firefox (an app) too.
   # ponytail: policies only. Profiles are still created in the browser
   # (`zen-beta -P`); the flake's home-manager module can declare those too.
   policies = {
@@ -34,6 +35,13 @@ let
   # Optional apps: on/off per host in hosts/<host>/apps.nix (`hub apps`).
   # New app: a line here and a line in every host's apps.nix.
   catalog = with pkgs; {
+    # more browsers next to Zen (always there); `defaults browser` picks the default
+    firefox =
+      if osConfig.hub.features.browser or false then
+        wrapFirefox firefox-unwrapped { extraPolicies = policies; }
+      else
+        firefox;
+    chromium = chromium;
     thunderbird = thunderbird;
     spotify = spotify;
     mullvad = mullvad-vpn; # GUI; the daemon is in modules/network.nix
@@ -118,6 +126,53 @@ in
     fi
   '';
 
+  # Which app opens what: seeded once with the system's own viewers, then
+  # changed with `defaults` (settings window, Apps), which rewrites the file.
+  home.activation.mimeSeed = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    f="${config.xdg.configHome}/mimeapps.list"
+    if [ ! -e "$f" ]; then
+      run cp ${
+        let
+          pick = app: mimes: map (m: "${m}=${app}.desktop") mimes;
+        in
+        pkgs.writeText "mimeapps.list" (
+          lib.concatLines (
+            [ "[Default Applications]" ]
+            ++ pick "zen-beta" [
+              "x-scheme-handler/http"
+              "x-scheme-handler/https"
+              "text/html"
+              "application/xhtml+xml"
+            ]
+            ++ pick "org.pwmt.zathura-pdf-mupdf" [ "application/pdf" ]
+            ++ pick "imv" [
+              "image/png"
+              "image/jpeg"
+              "image/gif"
+              "image/webp"
+              "image/bmp"
+              "image/tiff"
+            ]
+            ++ pick "mpv" [
+              "video/mp4"
+              "video/x-matroska"
+              "video/webm"
+              "video/quicktime"
+              "video/x-msvideo"
+              "audio/mpeg"
+              "audio/flac"
+              "audio/ogg"
+              "audio/x-wav"
+              "audio/mp4"
+            ]
+            ++ pick "org.gnome.Nautilus" [ "inode/directory" ]
+          )
+        )
+      } "$f"
+      run chmod 644 "$f"
+    fi
+  '';
+
   # Feature `mail`: aerc's settings linked live like the rest of config/; the
   # account is written from the user file (no password in it: it comes from
   # the secret, so aerc.conf allows a readable accounts.conf).
@@ -127,7 +182,8 @@ in
       login = lib.replaceStrings [ "@" ] [ "%40" ] u.email;
     in
     {
-      "aerc/aerc.conf".source = config.lib.file.mkOutOfStoreSymlink "${osConfig.hub.dir}/config/aerc/aerc.conf";
+      "aerc/aerc.conf".source =
+        config.lib.file.mkOutOfStoreSymlink "${osConfig.hub.dir}/config/aerc/aerc.conf";
       "aerc/accounts.conf".text = ''
         [mail]
         source = imaps://${login}@${u.mail.imap}
@@ -141,5 +197,6 @@ in
     }
   );
 
-  home.sessionVariables.BROWSER = "zen-beta";
+  # the default browser (`defaults browser`, settings window), not a fixed one
+  home.sessionVariables.BROWSER = "xdg-open";
 }

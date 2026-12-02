@@ -34,7 +34,8 @@ A NixOS distribution as a flake. **First check which machine you are on:**
   sed edits that shape), a module, a row in the GUIDE features table. Needs secrets/keys at
   first boot? Add it to the installer's `later=` list.
 - New script: `bin/`, shellcheck-clean, a `justfile` recipe if it is an operation, a `has`/`ok` line in `bin/selftest`.
-- Colours only from `config/palette/<name>`. Update `docs/GUIDE.md` in the same change.
+- Colours only from `config/palette/<name>`, fonts only from `font` (`theme` writes both into each app's file).
+  Update `docs/GUIDE.md` in the same change; a new script's header comment is its entry in `docs` (reference).
 - `git add` new files (nix ignores untracked ones). Commit and push every change; never an AI as (co-)author.
 - `ponytail:` comments mark deliberate shortcuts with their upgrade path.
 

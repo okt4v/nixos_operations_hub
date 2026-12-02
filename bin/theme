@@ -8,7 +8,8 @@
 #                  palette; each palette remembers its own
 # A palette is a file of eight colours in config/palette/; add a file to add
 # one. From it the colour files for sway, waybar, kitty, tmux, fuzzel, mako,
-# fastfetch and eww are written to ~/.config/pal/<name>/. No rebuild.
+# fastfetch and eww are written to ~/.config/pal/<name>/, with the fonts from
+# `font` (~/.config/pal/font). No rebuild.
 set -eu
 
 hub=$(dirname "$(dirname "$(readlink -f "$0")")")
@@ -19,7 +20,9 @@ dir=${XDG_CONFIG_HOME:-$HOME/.config}/pal
 ln -sfn "$dir/current/eww.scss" "$hub/config/eww/pal.scss" 2>/dev/null || true
 ln -sfn "$dir/current/bar.css" "$hub/config/waybar/pal.css" 2>/dev/null || true
 
-gen() { # gen <name>: write every app's colour file for one palette
+ui=$("$hub/bin/font" get ui) mono=$("$hub/bin/font" get mono)
+
+gen() { # gen <name>: write every app's colour and font file for one palette
   # shellcheck disable=SC2034 # the colours are read through ${!k} below
   local name=$1 out=$dir/$1 kind=dark bg fg sel mute acc ok warn crit ansi=''
   # shellcheck source=/dev/null
@@ -34,9 +37,13 @@ client.focused          #$acc #$acc #$bg #$acc #$acc
 client.focused_inactive #$sel #$sel #$fg #$sel #$sel
 client.unfocused        #$sel #$bg #$mute #$sel #$sel
 client.urgent           #$crit #$crit #$bg #$crit #$crit
+font pango:$ui 10
 EOT
   for k in bg fg sel mute acc ok warn crit; do echo "@define-color $k #${!k};"; done >"$out/bar.css"
+  echo "* { font-family: \"$ui\", monospace; }" >>"$out/bar.css"
   for k in bg fg sel mute acc ok warn crit; do echo "\$$k: #${!k};"; done >"$out/eww.scss"
+  # shellcheck disable=SC2016 # $font and $mono are scss variables
+  printf '$font: "%s";\n$mono: "%s";\n' "$ui" "$mono" >>"$out/eww.scss"
   cat >"$out/kitty.conf" <<EOT
 background #$bg
 foreground #$fg
@@ -46,6 +53,7 @@ selection_foreground #$fg
 active_border_color #$acc
 inactive_border_color #$sel
 url_color #$acc
+font_family $mono
 EOT
   # the 16 terminal colours, if the palette has them (else kitty's own)
   local i=0 c
@@ -67,6 +75,9 @@ set -g pane-border-style "fg=#$sel"
 set -g pane-active-border-style "fg=#$acc"
 EOT
   cat >"$out/fuzzel.ini" <<EOT
+[main]
+font=$ui:size=13
+
 [colors]
 background=${bg}f5
 text=${fg}ff
@@ -79,7 +90,7 @@ selection-match=${bg}ff
 border=${acc}ff
 EOT
   cat >"$out/mako" <<EOT
-font=Share Tech Mono 11
+font=$ui 11
 background-color=#$bg
 text-color=#$fg
 border-color=#$acc
@@ -134,6 +145,21 @@ eww reload 2>/dev/null && widgets apply || true
 if [ "$(cat "$dir/$new/kind")" = light ]; then gtk=adw-gtk3 scheme=prefer-light; else gtk=adw-gtk3-dark scheme=prefer-dark; fi
 gsettings set org.gnome.desktop.interface gtk-theme "$gtk" 2>/dev/null || true
 gsettings set org.gnome.desktop.interface color-scheme "$scheme" 2>/dev/null || true
+gsettings set org.gnome.desktop.interface font-name "$ui 11" 2>/dev/null || true
+gsettings set org.gnome.desktop.interface document-font-name "$ui 11" 2>/dev/null || true
+gsettings set org.gnome.desktop.interface monospace-font-name "$mono 11" 2>/dev/null || true
+# every other app (browsers, office): the default sans-serif and monospace
+fc=${XDG_CONFIG_HOME:-$HOME/.config}/fontconfig/conf.d
+mkdir -p "$fc"
+cat >"$fc/60-hub-fonts.conf" <<EOT
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<!-- written by theme from \`font\`; edit with font ui|mono -->
+<fontconfig>
+  <alias><family>sans-serif</family><prefer><family>$ui</family></prefer></alias>
+  <alias><family>monospace</family><prefer><family>$mono</family></prefer></alias>
+</fontconfig>
+EOT
 
 for sock in "${XDG_RUNTIME_DIR:-/run/user/$UID}"/nvim.*.0; do
   [ -S "$sock" ] && nvim --server "$sock" --remote-send "<Cmd>lua require('config.pal')()<CR>" >/dev/null 2>&1 || true

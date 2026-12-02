@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# font — the fonts of the whole desktop, previewed in the settings window
+# (Super+Shift+W, Look). Two roles:
+#   ui    bar, widgets, launcher, notifications, window titles, GTK apps and
+#         the default sans-serif (browsers and every app that asks for it)
+#   mono  terminal, code and the default monospace
+#   font                  the current fonts
+#   font list [--mono]    installed families (--mono: monospace only)
+#   font ui|mono <family> set one; every app follows at once (`theme apply`)
+#   font reset            back to Share Tech Mono for both
+# Stored in ~/.config/pal/font; installed fonts: fonts.packages in modules/desktop.nix.
+set -eu
+
+f=${XDG_CONFIG_HOME:-$HOME/.config}/pal/font
+default="Share Tech Mono"
+get() { sed -n "s/^$1=//p" "$f" 2>/dev/null | grep . || echo "$default"; }
+
+families() { # first name of each family; of Noto's hundred per-script families only the main ones
+  fc-list "${1:-:}" family | cut -d, -f1 | sort -u | grep -vE '^Noto ' || true
+  fc-list "${1:-:}" family | cut -d, -f1 | grep -xE 'Noto (Sans|Serif|Sans Mono)' | sort -u || true
+}
+set_role() {
+  fc-list ":family=$2" family | grep -q . ||
+    { echo "font: no installed family '$2' (font list)" >&2; exit 1; }
+  mkdir -p "$(dirname "$f")"
+  local ui mono
+  ui=$(get ui) mono=$(get mono)
+  if [ "$1" = ui ]; then ui=$2; else mono=$2; fi
+  printf 'ui=%s\nmono=%s\n' "$ui" "$mono" >"$f"
+  theme apply >/dev/null
+}
+
+case ${1:-} in
+  "") echo "ui    $(get ui)"; echo "mono  $(get mono)" ;;
+  list) # --mono: what fontconfig calls monospace, and what is named so (Share Tech Mono does not say)
+    if [ "${2:-}" = --mono ]; then { families :spacing=mono; families | grep -i mono; } | sort -u; else families | sort; fi ;;
+  ui | mono) set_role "$1" "${2:?usage: font $1 <family> (font list)}" ;;
+  reset) rm -f "$f"; theme apply >/dev/null ;;
+  get) get "${2:?ui or mono}" ;; # internal, for theme and docs
+  *) sed -n '2,11p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
+esac

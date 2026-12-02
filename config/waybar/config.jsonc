@@ -7,12 +7,7 @@
         "sway/workspaces",
         "sway/mode",
         "custom/mode",
-        "custom/focus",
-        "custom/launch1",
-        "custom/launch2",
-        "custom/launch3",
-        "custom/launch4",
-        "custom/launch5"
+        "custom/focus"
     ],
     "modules-center": [
         "clock#time",
@@ -38,42 +33,6 @@
         "custom/energy",
         "tray"
     ],
-
-    "custom/launch1": {
-        "format": "zen",
-        "interval": "once",
-        "on-click": "zen-browser",
-        "tooltip": true,
-        "tooltip-format": "Zen Browser · Alt+1"
-    },
-    "custom/launch2": {
-        "format": "docs",
-        "interval": "once",
-        "on-click": "onlyoffice-desktopeditors",
-        "tooltip": true,
-        "tooltip-format": "OnlyOffice · Alt+2"
-    },
-    "custom/launch3": {
-        "format": "mail",
-        "interval": "once",
-        "on-click": "thunderbird",
-        "tooltip": true,
-        "tooltip-format": "Thunderbird · Alt+3"
-    },
-    "custom/launch4": {
-        "format": "sys",
-        "interval": "once",
-        "on-click": "kitty -e btop",
-        "tooltip": true,
-        "tooltip-format": "Btop · Alt+4"
-    },
-    "custom/launch5": {
-        "format": "music",
-        "interval": "once",
-        "on-click": "spotify",
-        "tooltip": true,
-        "tooltip-format": "Spotify · Alt+5"
-    },
 
     "sway/workspaces": {
         "disable-scroll": true,

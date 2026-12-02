@@ -22,6 +22,11 @@ in
     noto-fonts-color-emoji
     unscii
     nerd-fonts.departure-mono
+    # choices for `font` (settings window, Look): two more for text, three for code
+    ibm-plex
+    liberation_ttf # metric-compatible Arial/Times/Courier for office documents
+    jetbrains-mono
+    fira-code
   ];
   fonts.fontDir.enable = true;
 
@@ -125,6 +130,7 @@ in
 
   environment.systemPackages = with pkgs; [
     kitty
+    fontconfig # fc-list, for `font`
     uxplay
     nautilus
     imv

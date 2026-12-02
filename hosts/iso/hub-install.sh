@@ -487,6 +487,8 @@ mkdir -p "/mnt$dir"
 if run "Getting the repo" git clone -q "$repo_url" "/mnt$dir"; then
   cp -r "$hub/hosts/$host" "/mnt$dir/hosts/" # new host, disk, time zone: shows in git status
   [ -z "$newuser" ] || cp "$hub/users/$user.nix" "/mnt$dir/users/"
+  # staged, not committed: `hub switch` (a git flake) only sees files git knows
+  git -C "/mnt$dir" add hosts users >>"$log" 2>&1 || true
 else
   cp -r "$hub/." "/mnt$dir/"
   echo "No git clone (offline?): $dir is a plain copy, connect it with git later." >>"$log"

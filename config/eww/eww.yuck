@@ -68,78 +68,167 @@
   :geometry (geometry :y "36px" :width "94%" :anchor "top center")
   (dash))
 
-;; Settings window (`settings`, Super+Shift+W): look, apps, features, setup by click.
-;; Its state comes from `settings json`; a click runs `settings do ...`.
-(defvar settings '{"palettes":[],"walls":[],"widgets":[],"apps":[],"features":[],"setup":[],"pending":false,"hidden":false,"pos":"bottom"}')
+;; Settings window (`settings`, Super+Shift+W), in tabs. Its state comes from
+;; `settings json`; a click runs `settings do ...`, the same as the command line.
+;; Every button may run 10 s (eww's default is 200 ms, then it kills the command).
+(defvar settings '{"palettes":[],"walls":[],"widgets":[],"apps":[],"features":[],"setup":[],"pending":false,"hidden":false,"pos":"bottom","defaults":[],"sys":{"ui":"","mono":"","fonts":[],"monos":[],"mode":"","modes":[],"profile":"","dnd":false,"night":false,"nightok":false}}')
+(defvar settings_page "look")
+(defvar settings_role "")
+(defvar settings_choices "[]")
+(defvar settings_font "ui")
+
+(defwidget tab [id label]
+  (button :class "tab ${settings_page == id ? 'on' : ''}" :onclick "eww update settings_page=${id}" label))
 
 (defwidget settings-panel []
   (box :class "settings" :orientation "v" :space-evenly false :spacing 10
     (box :class "title" :space-evenly false
       (label :hexpand true :xalign 0 :text "SETTINGS")
       (button :class "close" :timeout "10s" :onclick "eww close settings" "×"))
-    ;; everything below scrolls; the window is at most 90% of the screen high
+    (box :class "tabs" :spacing 4
+      (tab :id "look" :label "look")
+      (tab :id "apps" :label "apps")
+      (tab :id "system" :label "system")
+      (tab :id "desktop" :label "desktop")
+      (tab :id "help" :label {arraylength(settings.setup) > 0 ? "help (" + arraylength(settings.setup) + ")" : "help"}))
     (scroll :vscroll true :hscroll false :vexpand true
     (box :orientation "v" :space-evenly false :spacing 10
-    (box :class "body" :spacing 4
-      (button :class "row" :tooltip "this guide, every key and command, in the browser (Super+F1)" :timeout "10s" :onclick "docs &" "docs")
-      (button :class "row" :tooltip "search every key binding (Alt+Ctrl+K)" :timeout "10s" :onclick "kitty --app-id keys keys &" "keys")
-      (button :class "row" :tooltip "problems: failed units, disk, backups (hub health)" :timeout "10s" :onclick "settings do term 'hub health; hub status'" "health")
-      (button :class "row" :tooltip "apply the prepared update (hub update)" :timeout "10s" :onclick "settings do term 'hub update'" "update"))
-    (label :class "head" :xalign 0 :visible {arraylength(settings.setup) > 0}
-      :text "SETUP   ${arraylength(settings.setup)} step${arraylength(settings.setup) == 1 ? '' : 's'} open (hub doctor)")
-    (box :class "body" :orientation "v" :spacing 4 :space-evenly false :visible {arraylength(settings.setup) > 0}
-      (for t in {settings.setup}
-        (box :space-evenly false :spacing 4
-          (label :class "row" :hexpand true :xalign 0 :limit-width 34 :tooltip {t.fix} :text "○ ${t.step}")
-          (button :class "row ${t.run ? 'on' : ''}" :visible {t.run} :tooltip {t.fix} :timeout "10s" :onclick "settings do fix '${t.step}'" "fix")))
-      (button :class "row" :timeout "10s" :onclick "settings do term 'hub setup'" "guided setup: go through all of them"))
-    (box :class "body" :orientation "v" :spacing 4 :space-evenly false
-      (for p in {settings.palettes}
-        (button :class "row ${p.current ? 'on' : ''}" :timeout "10s" :onclick "settings do theme ${p.name} &"
-          (box :space-evenly false :spacing 8
-            (box :class "swatch" :style "background-color: #${p.bg}; border-color: #${p.fg}"
-              (label :style "color: #${p.acc}" :text "■")
-              (label :style "color: #${p.fg}" :text "■")
-              (label :style "color: #${p.ok}" :text "■")
-              (label :style "color: #${p.crit}" :text "■"))
-            (label :xalign 0 :text "${p.current ? '●' : '○'} ${p.name}")))))
-    (label :class "head" :xalign 0 :text "WALLPAPER   ~/med/img/wall, one per palette")
-    (box :class "body" :orientation "v" :space-evenly false
-      (label :class "dim" :xalign 0 :visible {arraylength(settings.walls) == 0} :text "no images in ~/med/img/wall yet")
-      (scroll :vscroll true :hscroll false :height {min(arraylength(settings.walls), 4) * 52}
+
+    ;; LOOK: palette, wallpaper, fonts
+    (box :orientation "v" :space-evenly false :spacing 10 :visible {settings_page == "look"}
+      (label :class "head" :xalign 0 :text "PALETTE   every app at once (theme, Super+T)")
+      (box :class "body" :orientation "v" :space-evenly false :spacing 4
+        (for p in {settings.palettes}
+          (button :class "row ${p.current ? 'on' : ''}" :timeout "10s" :onclick "settings do theme ${p.name}"
+            (box :space-evenly false :spacing 8
+              (box :class "swatch" :style "background-color: #${p.bg}; border-color: #${p.fg}"
+                (label :style "color: #${p.acc}" :text "■")
+                (label :style "color: #${p.fg}" :text "■")
+                (label :style "color: #${p.ok}" :text "■")
+                (label :style "color: #${p.crit}" :text "■"))
+              (label :xalign 0 :text "${p.current ? '●' : '○'} ${p.name}")))))
+      (label :class "head" :xalign 0 :text "WALLPAPER   ~/med/img/wall, one per palette")
+      (box :class "body" :orientation "v" :space-evenly false
+        (label :class "dim" :xalign 0 :visible {arraylength(settings.walls) == 0} :text "no images in ~/med/img/wall yet")
+        (scroll :vscroll true :hscroll false :height {min(arraylength(settings.walls), 4) * 52}
+          (box :orientation "v" :spacing 4 :space-evenly false
+            (for w in {settings.walls}
+              (button :class "row ${w.current ? 'on' : ''}" :timeout "10s" :onclick "settings do theme wall '${w.name}'"
+                (box :space-evenly false :spacing 8
+                  (image :path {w.path} :image-width 72 :image-height 40)
+                  (label :xalign 0 :limit-width 28 :text "${w.current ? '●' : '○'} ${w.name}")))))))
+      (label :class "head" :xalign 0 :text "FONTS   each shown in itself; a click sets it everywhere")
+      (box :class "body" :orientation "v" :space-evenly false :spacing 4
+        (box :spacing 4
+          (button :class "row ${settings_font == 'ui' ? 'on' : ''}" :tooltip "bar, widgets, launcher, notifications, GTK apps, default sans-serif"
+            :onclick "eww update settings_font=ui" "interface: ${settings.sys.ui}")
+          (button :class "row ${settings_font == 'mono' ? 'on' : ''}" :tooltip "terminal, code, default monospace"
+            :onclick "eww update settings_font=mono" "mono: ${settings.sys.mono}"))
+        (scroll :vscroll true :hscroll false :height 380
+          (box :orientation "v" :spacing 4 :space-evenly false
+            (for f in {settings_font == "ui" ? settings.sys.fonts : settings.sys.monos}
+              (button :class "row ${(settings_font == 'ui' ? settings.sys.ui : settings.sys.mono) == f ? 'on' : ''}"
+                :timeout "10s" :onclick "settings do font ${settings_font} '${f}'"
+                (box :orientation "v" :space-evenly false
+                  (label :class "dim" :xalign 0 :text f)
+                  (label :xalign 0 :limit-width 40 :style "font-family: '${f}'; font-size: 15px"
+                    :text "The quick brown fox jumps 0123456789 {}[]=>")))))))
+      (label :class "dim" :xalign 0 :text "same as: theme, theme wall, font"))
+
+    ;; APPS: default apps, optional apps
+    (box :orientation "v" :space-evenly false :spacing 10 :visible {settings_page == "apps"}
+      (label :class "head" :xalign 0 :text "DEFAULT APPS   what opens links and files")
+      (box :class "body" :orientation "v" :spacing 4 :space-evenly false
         (box :orientation "v" :spacing 4 :space-evenly false
-          (for w in {settings.walls}
-            (button :class "row ${w.current ? 'on' : ''}" :timeout "10s" :onclick "settings do theme wall '${w.name}'"
-              (box :space-evenly false :spacing 8
-                (image :path {w.path} :image-width 72 :image-height 40)
-                (label :xalign 0 :limit-width 28 :text "${w.current ? '●' : '○'} ${w.name}")))))))
-    (label :class "head" :xalign 0 :text "WIDGETS   on the wallpaper of empty workspaces")
-    (box :class "body" :orientation "v" :spacing 4 :space-evenly false
-      (box :spacing 4
-        (button :class "row" :timeout "10s" :onclick "settings do widgets ${settings.hidden ? 'show' : 'hide'}"
-          "${settings.hidden ? '○' : '●'} dashboard")
-        (button :class "row" :timeout "10s" :onclick "settings do widgets pos ${settings.pos == 'top' ? 'bottom' : 'top'}"
-          "position: ${settings.pos}"))
-      (box :orientation "v" :spacing 4 :space-evenly false
-        (for w in {settings.widgets}
-          (button :class "row ${w.on ? 'on' : ''}" :timeout "10s" :onclick "settings do widgets ${w.on ? 'off' : 'on'} ${w.name}"
-            (label :xalign 0 :text "${w.on ? '[x]' : '[ ]'} ${w.name}")))))
-    (label :class "head" :xalign 0 :text "APPS   installed by Apply (hub switch)")
-    (box :class "body" :orientation "v" :spacing 4 :space-evenly false
-      (box :orientation "v" :spacing 4 :space-evenly false
-        (for a in {settings.apps}
-          (button :class "row ${a.on ? 'on' : ''}" :tooltip {a.desc} :timeout "10s" :onclick "settings do apps ${a.on ? 'off' : 'on'} ${a.name}"
-            (label :xalign 0 :limit-width 44 :text "${a.on ? '[x]' : '[ ]'} ${a.name}   ${a.desc}"))))
-      (button :class "row apply ${settings.pending ? 'on' : ''}" :timeout "10s" :onclick "settings apply &"
-        "${settings.pending ? '● Apply: install / remove now' : 'Apply (nothing changed)'}"))
-    (label :class "head" :xalign 0 :text "FEATURES   applied by Apply (hub switch)")
-    (box :class "body" :orientation "v" :spacing 4 :space-evenly false
-      (for f in {settings.features}
-        (button :class "row ${f.on ? 'on' : ''}" :tooltip {f.desc} :timeout "10s" :onclick "settings do feature ${f.on ? 'off' : 'on'} ${f.name}"
-          (label :xalign 0 :limit-width 44 :text "${f.on ? '[x]' : '[ ]'} ${f.name}   ${f.desc}")))
-      (button :class "row apply ${settings.pending ? 'on' : ''}" :timeout "10s" :onclick "settings apply &"
-        "${settings.pending ? '● Apply: switch now' : 'Apply (nothing changed)'}"))
-    (label :class "dim" :xalign 0 :text "same as: theme, widgets, apps, hub feature, hub setup")))))
+          (for r in {settings.defaults}
+            (button :class "row ${settings_role == r.role ? 'on' : ''}" :timeout "10s" :onclick "settings role ${settings_role == r.role ? '-' : r.role}"
+              (label :xalign 0 :limit-width 44 :text "${settings_role == r.role ? '▾' : '▸'} ${r.role}: ${r.current == '' ? 'not set' : r.current}"))))
+        ;; the choices of the open role (eww renders neither a loop inside a loop
+        ;; nor loop items that become visible later), filled by `settings role`
+        (label :class "dim" :xalign 0 :visible {settings_role != ""} :text "${settings_role} opens with:")
+        (box :orientation "v" :spacing 4 :space-evenly false
+          (for c in settings_choices
+            (button :class "row sub ${c.on ? 'on' : ''}" :timeout "10s"
+              :onclick "settings do defaults ${c.role} ${c.id}"
+              (label :xalign 0 :limit-width 40 :text "${c.on ? '●' : '○'} ${c.name}")))))
+      (label :class "head" :xalign 0 :text "APPS   installed by Apply (hub switch)")
+      (box :class "body" :orientation "v" :spacing 4 :space-evenly false
+        (box :orientation "v" :spacing 4 :space-evenly false
+          (for a in {settings.apps}
+            (button :class "row ${a.on ? 'on' : ''}" :tooltip {a.desc} :timeout "10s" :onclick "settings do apps ${a.on ? 'off' : 'on'} ${a.name}"
+              (label :xalign 0 :limit-width 44 :text "${a.on ? '[x]' : '[ ]'} ${a.name}   ${a.desc}"))))
+        (button :class "row apply ${settings.pending ? 'on' : ''}" :timeout "10s" :onclick "settings apply &"
+          "${settings.pending ? '● Apply: install / remove now' : 'Apply (nothing changed)'}"))
+      (label :class "dim" :xalign 0 :text "same as: defaults, hub apps"))
+
+    ;; SYSTEM: quick toggles, power, modes, features, maintenance
+    (box :orientation "v" :space-evenly false :spacing 10 :visible {settings_page == "system"}
+      (label :class "head" :xalign 0 :text "NOW")
+      (box :class "body" :orientation "v" :spacing 4 :space-evenly false
+        (box :spacing 4
+          (button :class "row ${settings.sys.dnd ? 'on' : ''}" :tooltip "hold notifications" :timeout "10s" :onclick "settings do dnd"
+            "${settings.sys.dnd ? '●' : '○'} do not disturb")
+          (button :class "row ${settings.sys.night ? 'on' : ''}" :visible {settings.sys.nightok} :tooltip "warmer screen after sunset (night)"
+            :timeout "10s" :onclick "settings do night ${settings.sys.night ? 'off' : 'on'}"
+            "${settings.sys.night ? '●' : '○'} night light"))
+        (box :spacing 4
+          (for p in '["power-saver","balanced","performance"]'
+            (button :class "row ${settings.sys.profile == p ? 'on' : ''}" :tooltip "power profile (energy)" :timeout "10s"
+              :onclick "settings do energy ${p == 'power-saver' ? 'saver' : p}" p))))
+      (label :class "head" :xalign 0 :text "MODE   ${settings.sys.mode == '' ? 'none' : settings.sys.mode}")
+      (box :class "body" :orientation "v" :spacing 4 :space-evenly false
+        (for m in {settings.sys.modes}
+          (button :class "row ${settings.sys.mode == m ? 'on' : ''}" :timeout "10s"
+            :onclick "settings do mode ${settings.sys.mode == m ? '-' : m}"
+            (label :xalign 0 :text "${settings.sys.mode == m ? '●' : '○'} ${m}"))))
+      (label :class "head" :xalign 0 :text "MACHINE")
+      (box :class "body" :spacing 4
+        (button :class "row" :tooltip "battery, draw, what costs power (energy)" :timeout "10s" :onclick "settings do term energy" "energy")
+        (button :class "row" :tooltip "problems: failed units, disk, backups (hub health)" :timeout "10s" :onclick "settings do term 'hub health; hub status'" "health")
+        (button :class "row" :tooltip "update the system: newest packages, then switch (hub update)" :timeout "10s" :onclick "settings do term 'hub update'" "update"))
+      (label :class "head" :xalign 0 :text "FEATURES   applied by Apply (hub switch)")
+      (box :class "body" :orientation "v" :spacing 4 :space-evenly false
+        (box :orientation "v" :spacing 4 :space-evenly false
+          (for f in {settings.features}
+            (button :class "row ${f.on ? 'on' : ''}" :tooltip {f.desc} :timeout "10s" :onclick "settings do feature ${f.on ? 'off' : 'on'} ${f.name}"
+              (label :xalign 0 :limit-width 44 :text "${f.on ? '[x]' : '[ ]'} ${f.name}   ${f.desc}"))))
+        (button :class "row apply ${settings.pending ? 'on' : ''}" :timeout "10s" :onclick "settings apply &"
+          "${settings.pending ? '● Apply: switch now' : 'Apply (nothing changed)'}"))
+      (label :class "dim" :xalign 0 :text "same as: mode, energy, night, hub feature, hub update"))
+
+    ;; DESKTOP: wallpaper widgets
+    (box :orientation "v" :space-evenly false :spacing 10 :visible {settings_page == "desktop"}
+      (label :class "head" :xalign 0 :text "WIDGETS   on the wallpaper of empty workspaces")
+      (box :class "body" :orientation "v" :spacing 4 :space-evenly false
+        (box :spacing 4
+          (button :class "row" :timeout "10s" :onclick "settings do widgets ${settings.hidden ? 'show' : 'hide'}"
+            "${settings.hidden ? '○' : '●'} dashboard")
+          (button :class "row" :timeout "10s" :onclick "settings do widgets pos ${settings.pos == 'top' ? 'bottom' : 'top'}"
+            "position: ${settings.pos}"))
+        (box :orientation "v" :spacing 4 :space-evenly false
+          (for w in {settings.widgets}
+            (button :class "row ${w.on ? 'on' : ''}" :timeout "10s" :onclick "settings do widgets ${w.on ? 'off' : 'on'} ${w.name}"
+              (label :xalign 0 :text "${w.on ? '[x]' : '[ ]'} ${w.name}")))))
+      (label :class "dim" :xalign 0 :text "same as: widgets"))
+
+    ;; HELP: docs, keys, open setup steps
+    (box :orientation "v" :space-evenly false :spacing 10 :visible {settings_page == "help"}
+      (label :class "head" :xalign 0 :text "DOCS")
+      (box :class "body" :orientation "v" :spacing 4 :space-evenly false
+        (button :class "row" :tooltip "every program, feature, app, mode and setting, with what is on (Super+F1)" :timeout "10s" :onclick "docs reference &" "the full reference: everything on this machine")
+        (button :class "row" :timeout "10s" :onclick "docs keys &" "every key binding")
+        (button :class "row" :timeout "10s" :onclick "docs commands &" "every hub command")
+        (button :class "row" :timeout "10s" :onclick "docs guide &" "the guide: how things fit together")
+        (button :class "row" :tooltip "search the key bindings in a terminal (Alt+Ctrl+K)" :timeout "10s" :onclick "kitty --app-id keys keys &" "search key bindings"))
+      (label :class "head" :xalign 0
+        :text {"SETUP   " + (arraylength(settings.setup) == 0 ? "nothing open" : arraylength(settings.setup) + " open (hub doctor)")})
+      (box :class "body" :orientation "v" :spacing 4 :space-evenly false
+        (box :orientation "v" :spacing 4 :space-evenly false
+          (for t in {settings.setup}
+            (box :space-evenly false :spacing 4
+              (label :class "row" :hexpand true :xalign 0 :limit-width 34 :tooltip {t.fix} :text "○ ${t.step}")
+              (button :class "row ${t.run ? 'on' : ''}" :visible {t.run} :tooltip {t.fix} :timeout "10s" :onclick "settings do fix '${t.step}'" "fix"))))
+        (button :class "row" :visible {arraylength(settings.setup) > 0} :timeout "10s" :onclick "settings do term 'hub setup'" "guided setup: go through all of them")))))))
 
 (defwindow settings
   :monitor 0 :stacking "overlay" :exclusive false :focusable false

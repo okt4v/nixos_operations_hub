@@ -2,6 +2,8 @@
 # `hub apps on|off <name>`, then `hub switch`. One app per line.
 # The catalog (which package each name is) is home/apps.nix.
 {
+  firefox = false; # Firefox (Zen is always there; the default browser: settings, Apps)
+  chromium = false; # Chromium
   thunderbird = true; # mail client
   spotify = true; # music (Super+Ctrl+M scratchpad)
   mullvad = true; # Mullvad VPN window (the VPN itself is always there)

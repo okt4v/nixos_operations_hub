@@ -23,7 +23,7 @@ Which machine is this? If `/etc/os-release` says "ophub NixOS", it runs this rep
 - A host's optional parts are flags in `hosts/<host>/features.nix` (one `name = true; # description` per line; `bin/feature` edits it with sed, so keep that shape). `hosts/<host>/default.nix` turns a flag into a module import or an option. New optional feature: a flag there, a module in `modules/`, a row in the GUIDE table
 - Other options: `hub.dir`, `hub.disk`, `hub.keyboard` (xkb layout for console, initrd, sway), `hub.net.trusted`, `hub.focus.sites`, `hub.backup.*.repo`
 - Project libraries go in the project's devshell (`templates/`), never in system packages
-- Colours come from `config/palette/<name>` (eight values; `theme apply` regenerates the per-app files); do not hardcode them elsewhere in `config/`
+- Colours come from `config/palette/<name>` (eight values; `theme apply` regenerates the per-app files), fonts from `font` (`~/.config/pal/font`, written into the same files as `$font`/`$mono`); do not hardcode either elsewhere in `config/`
 - New script: add to `bin/`, add a recipe to `justfile` if it is an operation, keep it shellcheck-clean
 - New mode: `config/mode/<name>.sh` with `up()` / `down()`; helpers `on`, `pp`, `dnd`, `running` come from `bin/mode`
 - `docs/GUIDE.md` is the user guide: update it in the same change whenever a command, key binding, mode, template or workflow changes
@@ -37,7 +37,9 @@ Which machine is this? If `/etc/os-release` says "ophub NixOS", it runs this rep
 - `hub selftest` — read-only check that every `bin/` tool runs and has its programs; run it in `hub vm` after changing tools
 - `hub status` (overview), `hub doctor` (open setup steps), `hub health` (problems), `hub diff` (what a switch would change)
 - `widgets list|on|off <name>|show|hide|pos top|bottom` — wallpaper dashboard; state in `config/eww/widgets.conf`
-- `theme [name|apply|list|wall <img>]` — the theme manager (palettes in `config/palette/`, wallpaper per palette); `settings` — eww window for palette, wallpaper, widgets and apps (`Super+Shift+W`)
+- `theme [name|apply|list|wall <img>]` — the theme manager (palettes in `config/palette/`, wallpaper per palette); `font [ui|mono <family>|list|reset]` — fonts everywhere; `defaults [<role> <app>|list <role>]` — default apps (mimeapps.list)
+- `settings` — eww window in tabs: look (palette, wallpaper, fonts), apps (defaults, optional apps), system (dnd, night, power, mode, features, update), desktop (widgets), help (docs, setup) (`Super+Shift+W`); its buttons need `:timeout` (eww kills a click after 200 ms), and loops in it must not be nested or toggled visible (eww does not render them)
+- `docs [reference|programs|keys|commands|guide|install]` — everything as one page, built from the live files (script headers, features, apps, modes)
 - `pj` jump to a project, `pj -s <plan|wip|paused|done>` set its status, `pj -l` list
 - `hub check` — evaluates all hosts and shellchecks `bin/` and sway scripts
 - `hub iso` / `bin/build-iso` (also on non-NixOS), `hub flash` (to USB), `hub test-install [whole|dual|replace|tui|fresh|desk]` (installer end to end in a VM, ~10 min; also tests remote unlock; `tui` drives the menus with tmux, `fresh` the freshRoot feature, `desk` the two-stage install of a workstation: `<host>-base` from the installer, the full system on first boot, `modules/first-boot.nix`; push first), `hub test-tools` (dev-hub VM + `hub selftest`), `hub test-configs` (evaluates every feature/app/disk/keyboard combination the installer can write; run it after touching modules or the installer's feature list); the installer itself is the TUI `hosts/iso/hub-install.sh` (dialog; `--yes` + flags for no questions)

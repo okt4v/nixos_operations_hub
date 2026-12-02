@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# docs [page] — this repo's documentation as one page in the browser: the
-#   guide, every key binding, every hub command, the install notes, all
-#   searchable with Ctrl+F. Built fresh from the live files on each call
-#   (so it is never out of date), in the current palette's colours.
-#   docs            open it (Super+F1)
-#   docs keys       open it at the key bindings (also: guide, commands, install)
+# docs [page] — everything about this system as one page in the browser: a
+#   reference of every program, feature, app, mode, widget and setting with
+#   its current state, every key binding and hub command, then the guide and
+#   the install notes; all searchable with Ctrl+F. Built fresh from the live
+#   files on each call (never out of date), in the current palette and font.
+#   docs            open it (Super+F1, settings window)
+#   docs keys       open it at a part: reference, programs, keys, commands, guide, install
 #   docs --build    only write it; prints the file
 set -eu
 
@@ -22,7 +23,8 @@ kind=dark bg=000000 fg=e6e6e6 sel=2a2a2a mute=808080 acc=ff9900
 . "$hub/config/palette/$pal"
 cat >"$out/style.css" <<EOF
 :root { color-scheme: $kind; }
-body { background: #$bg; color: #$fg; font: 15px/1.55 "Share Tech Mono", monospace; margin: 0; }
+body { background: #$bg; color: #$fg; font: 15px/1.55 "$("$hub/bin/font" get ui)", monospace; margin: 0; }
+code, pre { font-family: "$("$hub/bin/font" get mono)", monospace; }
 nav { position: fixed; top: 0; bottom: 0; left: 0; width: 260px; overflow-y: auto; padding: 16px; border-right: 1px solid #$sel; }
 nav a { color: #$mute; text-decoration: none; display: block; padding: 1px 0; }
 nav a:hover, a { color: #$acc; }
@@ -37,6 +39,75 @@ table { border-collapse: collapse; }
 td, th { border: 1px solid #$sel; padding: 3px 8px; text-align: left; vertical-align: top; }
 .keys td:first-child { color: #$acc; white-space: nowrap; }
 EOF
+
+host=$(hostname)
+[ -f "$hub/hosts/$host/features.nix" ] || host=dev-hub
+# shellcheck disable=SC2016 # backticks are markdown here, not commands
+flags() { # flags <file>: "name = true; # what" lines as a table
+  echo "| Name | On | What |"
+  echo "|---|---|---|"
+  sed -nE 's/^  ([a-zA-Z0-9]+) = (true|false); # (.*)/| `\1` | \2 | \3 |/p' "$1" | sed 's/| true |/| on |/; s/| false |/| |/'
+}
+usage() { # the header comment of a script: from line 2 to the first non-comment
+  awk 'NR == 1 { next } !/^#/ { exit } /shellcheck/ { next } { sub(/^# ?/, ""); print }' "$1"
+}
+{
+  echo "# Reference"
+  echo
+  echo "Everything on this machine ($host), read from the live files: what each part does and whether it is on."
+  echo "The settings window (Super+Shift+W) changes most of it by click."
+  echo
+  echo "## Features"
+  echo
+  echo "Parts of the system, on or off per machine: \`hub feature on|off <name>\`, then \`hub switch\` (settings window: System)."
+  echo
+  flags "$hub/hosts/$host/features.nix"
+  echo
+  echo "## Apps"
+  echo
+  echo "Optional apps: \`hub apps on|off <name>\`, then \`hub switch\` (settings window: Apps)."
+  echo
+  flags "$hub/hosts/$host/apps.nix"
+  echo
+  echo "## Default apps"
+  echo
+  echo "Which app opens links and files: \`defaults <role> <app>\` (settings window: Apps)."
+  echo
+  echo '```'
+  "$hub/bin/defaults" 2>/dev/null || true
+  echo '```'
+  echo
+  echo "## Modes"
+  echo
+  echo "Contexts: \`mode <name>\`, \`mode -\` leaves (settings window: System). Each is \`config/mode/<name>.sh\`."
+  echo
+  echo "| Mode | What |"
+  echo "|---|---|"
+  # shellcheck disable=SC2016 # markdown backticks
+  for f in "$hub"/config/mode/*.sh; do
+    printf '| `%s` | %s |\n' "$(basename "$f" .sh)" "$(awk '!/^#/ { exit } { sub(/^# ?/, ""); printf "%s ", $0 }' "$f" | sed -E 's/^[a-z]+ — //; s/\|/\\|/g')"
+  done
+  echo
+  echo "## Look"
+  echo
+  echo "- Palette: \`$(basename "$(readlink "${XDG_CONFIG_HOME:-$HOME/.config}/pal/current" 2>/dev/null || echo dark)")\` of $(cd "$hub/config/palette" && echo *) (\`theme <name>\`)"
+  echo "- Fonts: $("$hub/bin/font" | sed 's/  */ /' | paste -sd, | sed 's/,/, /') (\`font ui|mono <family>\`)"
+  echo "- Widgets on the wallpaper: $("$hub/bin/widgets" list 2>/dev/null | awk '$1 == "on" { printf "%s ", $2 }')(\`widgets on|off <name>\`)"
+  echo
+  echo "# Programs"
+  echo
+  echo "Every command in \`bin/\` (on PATH), with its usage as the script states it."
+  for f in "$hub"/bin/*; do
+    [ -x "$f" ] || continue
+    echo
+    echo "## $(basename "$f")"
+    echo
+    echo '```'
+    usage "$f"
+    echo '```'
+  done
+  echo
+} >"$out/system.md"
 
 # key bindings and hub commands as markdown tables, from the live config
 md() { # "##<TAB>section" -> heading + table head; "key<TAB>what" -> row; text -> row
@@ -68,16 +139,16 @@ $for(css)$<link rel="stylesheet" href="$css$">$endfor$</head>
 EOF
 ) \
   -f gfm-tex_math_dollars-tex_math_gfm -t html5 \
-  <(sed '1s/^# .*/# Guide/' "$hub/docs/GUIDE.md") "$out/reference.md" \
+  "$out/system.md" "$out/reference.md" <(sed '1s/^# .*/# Guide/' "$hub/docs/GUIDE.md") \
   <(sed '1s/^# .*/# Install/' "$hub/docs/INSTALL.md") \
   -o "$out/index.html"
-# pandoc's ids are lowercase titles: key-bindings, commands, guide, install
+# pandoc's ids are lowercase titles: reference, programs, key-bindings, commands, guide, install
 sed -i 's/<table>/<table class="keys">/g' "$out/index.html"
 
 case ${1:-} in
   --build) echo "$out/index.html" ;;
   "") exec xdg-open "$out/index.html" >/dev/null 2>&1 ;;
   keys) exec xdg-open "file://$out/index.html#key-bindings" >/dev/null 2>&1 ;;
-  guide | commands | install) exec xdg-open "file://$out/index.html#$1" >/dev/null 2>&1 ;;
-  *) echo "usage: docs [guide|keys|commands|install|--build]" >&2; exit 1 ;;
+  reference | programs | guide | commands | install) exec xdg-open "file://$out/index.html#$1" >/dev/null 2>&1 ;;
+  *) echo "usage: docs [reference|programs|keys|commands|guide|install|--build]" >&2; exit 1 ;;
 esac

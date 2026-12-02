@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# defaults — which app opens what (also in the settings window, Apps).
+#   defaults                the default app of every role
+#   defaults list <role>    apps that can take a role
+#   defaults <role> <app>   set it; app is a desktop entry, e.g. firefox
+#   defaults json           all of it as JSON (for the settings window)
+# Roles: browser mail pdf image video audio text files. Written to
+# ~/.config/mimeapps.list (xdg-mime), no rebuild; links, xdg-open and
+# $BROWSER follow it. More browsers: `hub apps on firefox` (or chromium).
+set -eu
+
+roles="browser mail pdf image video audio text files"
+mimes() {
+  case $1 in
+    browser) echo x-scheme-handler/http x-scheme-handler/https text/html application/xhtml+xml ;;
+    mail) echo x-scheme-handler/mailto ;;
+    pdf) echo application/pdf ;;
+    image) echo image/png image/jpeg image/gif image/webp image/bmp image/tiff ;;
+    video) echo video/mp4 video/x-matroska video/webm video/quicktime video/x-msvideo ;;
+    audio) echo audio/mpeg audio/flac audio/ogg audio/x-wav audio/mp4 ;;
+    text) echo text/plain ;;
+    files) echo inode/directory ;;
+    *) echo "defaults: no role '$1' (roles: $roles)" >&2; return 1 ;;
+  esac
+}
+dirs() {
+  tr : '\n' <<<"${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/run/current-system/sw/share}" |
+    sed 's|/*$|/applications|' | awk '!seen[$0]++'
+}
+# every desktop entry once (the first in XDG order wins): "id<TAB>name<TAB>mimetypes"
+# shellcheck disable=SC2016 # awk's own $0
+entries() {
+  [ -z "${ENTRIES:-}" ] || { printf '%s\n' "$ENTRIES"; return; }
+  local d
+  for d in $(dirs); do [ -d "$d" ] && find "$d" -maxdepth 1 -name '*.desktop' -print0; done |
+    xargs -0r awk '
+      FNR == 1 { id = FILENAME; sub(/.*\//, "", id); sub(/\.desktop$/, ""  , id); skip = (id in done); done[id] = 1; sec = "" }
+      skip { next }
+      /^\[/ { sec = $0; next }
+      sec != "[Desktop Entry]" { next }
+      /^Name=/ && !(id in name) { name[id] = substr($0, 6) }
+      /^MimeType=/ { mt[id] = substr($0, 10) }
+      END { for (i in mt) print i "\t" name[i] "\t" mt[i] }'
+}
+ENTRIES=$(entries)
+candidates() { # "id<TAB>name" of the entries that open the role's first type
+  local m
+  m=$(mimes "$1" | cut -d' ' -f1)
+  entries | awk -F'\t' -v m="$m" 'index(";" $3, ";" m ";") { print $1 "\t" $2 }' | sort -u
+}
+name() { entries | awk -F'\t' -v id="$1" '$1 == id { print $2; f = 1 } END { if (!f) print id }'; }
+current() { # the [Default Applications] entry of the role's first type, the
+  # first list in XDG order that has one (what xdg-mime query does, 50x faster)
+  local m f
+  m=$(mimes "$1" | cut -d' ' -f1)
+  for f in "${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list" \
+    $(tr : '\n' <<<"${XDG_CONFIG_DIRS:-/etc/xdg}" | sed 's|$|/mimeapps.list|') \
+    $(dirs | sed 's|$|/mimeapps.list|'); do
+    [ -f "$f" ] || continue
+    awk -F= -v m="$m" '/^\[/ { s = $0; next } s == "[Default Applications]" && $1 == m && $2 != "" { split($2, a, ";"); sub(/\.desktop$/, "", a[1]); print a[1]; found = 1; exit } END { exit !found }' "$f" && return
+  done
+  return 0
+}
+
+case ${1:-} in
+  "") for r in $roles; do c=$(current "$r"); printf '%-8s %s\n' "$r" "${c:+$(name "$c") ($c)}"; done ;;
+  list) candidates "${2:?usage: defaults list <role>}" ;;
+  json)
+    for r in $roles; do
+      c=$(current "$r")
+      candidates "$r" | jq -Rnc --arg role "$r" --arg c "$c" \
+        '[inputs | split("\t") | {id: .[0], name: .[1], on: (.[0] == $c)}]
+         | {role: $role, current: ((map(select(.on)) | .[0].name) // $c), apps: .}'
+    done | jq -sc .
+    ;;
+  *)
+    mimes "$1" >/dev/null
+    app=${2:?usage: defaults <role> <app> (defaults list $1)}
+    app=${app%.desktop}
+    candidates "$1" | cut -f1 | grep -qxF "$app" || { echo "defaults: '$app' cannot open $1 (defaults list $1)" >&2; exit 1; }
+    # shellcheck disable=SC2046 # one argument per type
+    xdg-mime default "$app.desktop" $(mimes "$1")
+    echo "$1: $(name "$app")"
+    ;;
+esac

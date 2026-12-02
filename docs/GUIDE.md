@@ -2,8 +2,16 @@
 
 How to use an ophub NixOS machine (ophub = operations hub) installed from this repo. Installing is in [INSTALL.md](INSTALL.md).
 
-**This guide in the browser:** `Super+F1` (or `hub docs`) opens it as one page, together with every
-key binding and every `hub` command, all read from the live files and searchable with `Ctrl+F`.
+**Everything in the browser:** `Super+F1` (or `hub docs`, or the settings window's help tab) opens
+one page: a reference of every program (with its usage), feature, app, default app, mode, widget,
+palette and font, each with whether it is on here; every key binding and `hub` command; then this
+guide and the install notes. All of it is read from the live files and searchable with `Ctrl+F`.
+
+**The settings window** (`Super+Shift+W`, or `settings`) does most of it by click, in tabs: *look*
+(palette, wallpaper, fonts), *apps* (default apps, optional apps), *system* (do not disturb, night
+light, power profile, mode, features, energy, health, update), *desktop* (the wallpaper widgets),
+*help* (the docs, the open setup steps). Each click is the same as a command, named at the bottom
+of its tab.
 
 `Super` is the Windows key. Every key binding on the machine is searchable with `Alt+Ctrl+K`
 (or `hub keys`); that list is read from the live config, so it is the reference. This guide
@@ -60,21 +68,28 @@ installed. The same controls as features:
 
 - `hub apps` opens a menu (also in the desktop menu, `Super+Shift+Space` → apps): Tab marks,
   Enter toggles, then it offers `hub switch`, which installs or removes them.
-- Or click them in the settings window (`Super+Shift+W`, section APPS), then **Apply**: that runs
+- Or click them in the settings window (`Super+Shift+W`, tab *apps*), then **Apply**: that runs
   `hub switch` in a terminal.
 - `hub apps list`, `hub apps on|off <name>`.
 
-The catalog: thunderbird, spotify, mullvad (window), obsidian, anki, zotero, onlyoffice,
+The catalog: firefox, chromium, thunderbird, spotify, mullvad (window), obsidian, anki, zotero, onlyoffice,
 libreoffice, vscode, gimp, inkscape, krita, darktable, audacity, kdenlive, qalculate, openscreen,
 godot, aseprite, blender, freecad, vlc, calibre, signal, element, telegram, discord. Always there:
 the browser, KeePassXC, mpv, LocalSend. A new app is a line in `home/apps.nix` (which package) and
 one in each host's `apps.nix`; a name there that the catalog does not know stops the build with
 its name. New hosts from the installer start with none and pick in a checklist.
 
+**Default apps** (which app opens links, PDFs, images, video, audio, text, folders and mail):
+the settings window, tab *apps*, or `defaults` (all roles), `defaults list browser`, `defaults
+browser firefox`. It writes `~/.config/mimeapps.list`, no rebuild; links, `xdg-open` and `$BROWSER`
+follow it. A new machine starts with Zen, zathura, imv, mpv and Nautilus. Firefox and Chromium
+are apps above (`hub apps on firefox`, then `hub switch`); with the feature `browser` Firefox gets
+the same extensions and privacy settings as Zen.
+
 ## Features
 
-Switch them with `hub feature`, or click them in the settings window (`Super+Shift+W`, section
-FEATURES), then **Apply** (`hub switch`).
+Switch them with `hub feature`, or click them in the settings window (`Super+Shift+W`, tab
+*system*), then **Apply** (`hub switch`).
 
 Everything optional is a flag in `hosts/<host>/features.nix`, one per line.
 
@@ -99,7 +114,7 @@ Everything optional is a flag in `hosts/<host>/features.nix`, one per line.
 | `boxes` | distrobox: other Linux distributions as containers sharing your home |
 | `phone` | KDE Connect |
 | `mail`, `calendar` | Terminal mail; calendar sync (CalDAV). Servers from your user file (`mail.*`), password from the secret `icloud` |
-| `browser` | Zen with extensions and privacy settings from the repo |
+| `browser` | Zen (and Firefox, if installed) with extensions and privacy settings from the repo |
 | `ai` | Local LLM |
 | `backupExternal`, `backupHomelab`, `backupCloud` | The three backup targets |
 | `freshRoot` | `/` is wiped at every boot (see Safety) |
@@ -111,7 +126,7 @@ and the secret is in it.
 
 ## Look
 
-Black and amber, square corners, one monospace font. `theme` is the theme manager: one palette
+Black and amber, square corners, one monospace font (unless you pick others, below). `theme` is the theme manager: one palette
 of eight colours (plus the 16 terminal colours) for every app (sway, waybar, kitty, tmux, fuzzel,
 mako, eww, fastfetch, GTK, nvim).
 Palettes: dark (default), light, nord, gruvbox, catppuccin, solarized. Pick one by click in the
@@ -120,6 +135,14 @@ and light. Each palette is a file in `config/palette/`: edit it and run `theme a
 new palette. The settings window also picks the **wallpaper** from `~/med/img/wall` (or `theme wall
 <file>`); each palette remembers its own, so switching palette switches the wallpaper too.
 `fastfetch` shows the ophub logo in the accent colour.
+
+**Fonts** (`font`, or the settings window, tab *look*, which shows each font in itself): two
+roles. `font ui <family>` is the interface font (bar, widgets, launcher, notifications, window
+titles, GTK apps and the default sans-serif, which browsers and other apps use); `font mono
+<family>` the terminal and code font (and the default monospace). Every app follows at once; `font`
+shows both, `font list [--mono]` what is installed, `font reset` goes back to Share Tech Mono.
+Installed for it: Inter, IBM Plex, Liberation, DejaVu, Noto, JetBrains Mono, Fira Code, Departure
+Mono, unscii; more are a line in `fonts.packages` (`modules/desktop.nix`).
 
 ## Desktop
 
@@ -135,8 +158,8 @@ new palette. The settings window also picks the **wallpaper** from `~/med/img/wa
 | `Super+R` / `Super+Shift+R` | Resize / move mode (`Esc` leaves) |
 | `Super+C` | Clipboard history |
 | `Super+T` | Toggle the dark and light palette, everywhere, instantly |
-| `Super+Shift+W` | Settings window: palette, wallpaper, widgets, apps, features, open setup steps; buttons for docs, keys, health, update |
-| `Super+F1` | These docs in the browser, with every key binding and command |
+| `Super+Shift+W` | Settings window: look (palette, wallpaper, fonts), apps (default and optional), system (do not disturb, night light, power, mode, features, update), desktop (widgets), help (docs, setup) |
+| `Super+F1` | The docs in the browser: everything on the machine, every key binding and command, this guide |
 | `Alt+Ctrl+L` | Lock |
 
 **The menu** (`Super+Shift+Space`) has these sections: windows, projects, modes, widgets, hosts,

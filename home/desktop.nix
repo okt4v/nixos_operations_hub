@@ -32,7 +32,6 @@ in
       include=${pal}/fuzzel.ini
 
       [main]
-      font=Share Tech Mono:size=13
       terminal=kitty
       lines=12
       width=42
@@ -59,7 +58,6 @@ in
       enable_audio_bell = false;
       visual_bell_duration = "0.0";
       allow_remote_control = true;
-      font_family = "Share Tech Mono";
       font_size = "12.0";
     };
     keybindings = {

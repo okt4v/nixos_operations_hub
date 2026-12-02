@@ -2,7 +2,6 @@
 @import url("pal.css"); /* a link to the current palette, made by `theme` */
 
 * {
-    font-family: "Share Tech Mono", monospace;
     font-size: 12px;
     border: none;
     border-radius: 0;
@@ -70,23 +69,6 @@ tooltip label { color: @fg; padding: 4px; }
 #custom-focus { color: @warn; font-weight: 600; padding: 0 8px; }
 #custom-focus.off { padding: 0; }
 #custom-agenda { color: alpha(@fg, 0.6); padding: 0 8px; }
-
-#custom-launch1,
-#custom-launch2,
-#custom-launch3,
-#custom-launch4,
-#custom-launch5 {
-    color: alpha(@fg, 0.6);
-    padding: 0 6px;
-}
-
-#custom-launch1:hover,
-#custom-launch2:hover,
-#custom-launch3:hover,
-#custom-launch4:hover,
-#custom-launch5:hover {
-    color: @fg;
-}
 
 #clock {
     color: @fg;
