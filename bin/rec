@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# rec — screen recording (wf-recorder) into ~/med/vid/rec, shown in the bar
+# with the time running; a click on it stops (Super+F9 / Super+Shift+F9 too).
+#   rec            start the whole screen, or stop
+#   rec region     start a region you draw, or stop
+#   rec bar        the bar's "● rec 0:42" (empty when not recording)
+set -u
+since=${XDG_RUNTIME_DIR:-/tmp}/hub-rec # when it started, and the file
+
+case ${1:-} in
+  bar)
+    pgrep -x wf-recorder >/dev/null || { echo '{"text":""}'; exit 0; }
+    s=$(($(date +%s) - $(cut -d' ' -f1 "$since" 2>/dev/null || date +%s)))
+    printf '{"text":"● rec %d:%02d","class":"rec"}\n' $((s / 60)) $((s % 60)) ;;
+  "" | region)
+    if pgrep -x wf-recorder >/dev/null; then
+      pkill -INT -x wf-recorder
+      f=$(cut -d' ' -f2- "$since" 2>/dev/null); rm -f "$since"
+      pkill -RTMIN+13 waybar 2>/dev/null
+      notify-send -t 5000 "Recording saved" "${f/#$HOME/\~}" 2>/dev/null || true
+      exit 0
+    fi
+    g=; [ "${1:-}" != region ] || g=$(slurp) || exit 0 # Escape while drawing: nothing
+    mkdir -p ~/med/vid/rec
+    f=~/med/vid/rec/$(date +%Y%m%d-%H%M%S).mp4
+    echo "$(date +%s) $f" >"$since"
+    setsid -f wf-recorder ${g:+-g "$g"} -f "$f" >/dev/null 2>&1
+    sleep 0.3; pkill -RTMIN+13 waybar 2>/dev/null || true
+    ;;
+  *) sed -n '2,6p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
+esac

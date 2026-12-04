@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # calendar — a month and the agenda of a day (look calendar): a click on the
-# bar's date opens it, a click on a day shows that day (khal).
+# bar's date opens it, a click on a day shows that day (khal); today's weather.
 #   calendar                open/close it, on today
 #   calendar day <d> <m> <y>  show that day's agenda (the month counts from 0, as eww's calendar gives it)
 set -eu
@@ -18,6 +18,7 @@ case ${1:-} in
     eww ping >/dev/null 2>&1 || { eww daemon >/dev/null 2>&1; sleep 0.3; }
     if eww active-windows 2>/dev/null | grep -q '^calendar'; then eww close calendar; else
       day today
+      eww update cal_weather="$(timeout 12 weather 2>/dev/null | head -1 | sed 's/^ *//')" & # cached; slow only once in 30 min
       eww open calendar --screen "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused).name')"
     fi
     ;;

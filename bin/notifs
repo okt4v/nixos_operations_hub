@@ -8,10 +8,17 @@
 #   notifs bar          "notif" in the bar (without look compact)
 #   notifs dismiss <id> | dismiss-app <id> (all from that one's app) | clear
 #   notifs act <id> <n>   press a notification's button n (from 0)
-#   notifs dnd          toggle do not disturb
+#   notifs dnd [1h|morning]  toggle do not disturb; or on for an hour, or until 07:00
 #   notifs quiet        do not disturb from 22:00 to 07:00 (look quiet; a timer runs it then)
+#   notifs mute <id>    never show that one's app again (still counted nowhere)
+#   notifs unmute <n>   show app n of `notifs muted` again
+#   notifs muted        the muted apps, as JSON (settings window, Desktop)
 # Only numbers come in: app names and button keys never reach a command line.
+# Muted apps: ~/.config/pal/muted-apps, one per line; mako reads them from
+# ~/.config/pal/mako-muted (`theme` includes it in mako's config).
 set -u
+pal=${XDG_CONFIG_HOME:-$HOME/.config}/pal
+until=${XDG_RUNTIME_DIR:-/tmp}/hub-dnd-until # "<end, epoch> <pid of the timer>"
 # the dismissed ones, per session: mako numbers from 1 again when it starts
 # ponytail: a mako restarted inside a session keeps the old list; key on mako's pid if that happens
 hidden=${XDG_RUNTIME_DIR:-/tmp}/hub-notifs-hidden-$(basename "${SWAYSOCK:-none}")
@@ -19,15 +26,26 @@ hidden=${XDG_RUNTIME_DIR:-/tmp}/hub-notifs-hidden-$(basename "${SWAYSOCK:-none}"
 items() { # on screen and in mako's history (max-history), not dismissed;
   # by app (the app with the newest first), newest first in each; `first` starts an app's group
   { makoctl list -j | jq '[.[] | . + {live: true}]'; makoctl history -j; } 2>/dev/null |
-    jq -sc --argjson h "[$(paste -sd, "$hidden" 2>/dev/null)]" '
-      add // [] | map(select(.id as $i | $h | index($i) | not)) | unique_by(.id)
+    jq -sc --argjson h "[$(paste -sd, "$hidden" 2>/dev/null)]" --argjson m "$(muted)" '
+      add // [] | map(select((.id as $i | $h | index($i) | not) and ((.app_name // "?") as $a | $m | index($a) | not))) | unique_by(.id)
       | map({id, app: (.app_name // "?"), summary, body, live: (.live // false),
              actions: (if .live then [(.actions // {}) | to_entries[] | {key, label: .value}] else [] end)})
       | group_by(.app) | sort_by(-(map(.id) | max))
       | map(sort_by(-.id) | (length | tostring) as $n | to_entries | map(.value + {first: (.key == 0), n: $n})) | add // []'
 }
 dnd() { makoctl mode 2>/dev/null | grep -qx dnd && echo true || echo false; }
-json() { jq -nc --argjson items "$(items)" --argjson dnd "$(dnd)" '{$items, $dnd}'; }
+muted() { if [ -f "$pal/muted-apps" ]; then jq -Rnc '[inputs | select(. != "")]' "$pal/muted-apps"; else echo '[]'; fi; }
+mako_muted() { # the mako rules for the muted apps (names checked when muted)
+  mkdir -p "$pal"
+  while read -r a; do [ -z "$a" ] || printf '[app-name="%s"]\ninvisible=1\n' "$a"; done <"$pal/muted-apps" >"$pal/mako-muted.new" 2>/dev/null
+  mv "$pal/mako-muted.new" "$pal/mako-muted"; makoctl reload 2>/dev/null || true
+}
+until_time() { # "HH:MM" while a timed do not disturb runs
+  local end pid
+  [ -f "$until" ] && read -r end pid <"$until" && kill -0 "$pid" 2>/dev/null && [ "$(dnd)" = true ] && date -d "@$end" +%H:%M
+}
+stop_timer() { local end pid; [ -f "$until" ] && read -r end pid <"$until" && kill "$pid" 2>/dev/null; rm -f "$until"; }
+json() { jq -nc --argjson items "$(items)" --argjson dnd "$(dnd)" --arg until "$(until_time)" --argjson muted "$(muted)" '{$items, $dnd, $until, $muted}'; }
 update() { # the open panel and the bar
   eww active-windows 2>/dev/null | grep -q '^quick' && eww update notifs="$(json)"
   pkill -RTMIN+10 waybar 2>/dev/null; pkill -RTMIN+11 waybar 2>/dev/null || true
@@ -57,7 +75,29 @@ case ${1:-} in
     hide "${2//[^0-9]/}"; update ;; # used: gone from the list
   clear) # shellcheck disable=SC2046 # one id per word
     hide $(items | jq -r '.[].id'); makoctl dismiss -a 2>/dev/null; update ;;
-  dnd) makoctl mode -t dnd >/dev/null; update ;;
+  dnd)
+    stop_timer
+    case ${2:-} in
+      "") makoctl mode -t dnd >/dev/null ;;
+      1h | morning)
+        makoctl mode -a dnd >/dev/null
+        if [ "$2" = 1h ]; then end=$(($(date +%s) + 3600)); else end=$(date -d "$( [ "$(date +%H)" -lt 7 ] && echo today || echo tomorrow) 07:00" +%s); fi
+        # wall clock, checked every 20 s: right after a suspend too (sleep alone would not count it)
+        setsid sh -c "while [ \$(date +%s) -lt $end ]; do sleep 20; done; makoctl mode -r dnd; rm -f '$until'; pkill -RTMIN+11 waybar" >/dev/null 2>&1 &
+        echo "$end $!" >"$until" ;;
+      *) echo "notifs: dnd [1h|morning]" >&2; exit 1 ;;
+    esac
+    update ;;
+  muted) muted ;;
+  mute)
+    app=$(items | jq -r --argjson i "${2//[^0-9]/}" '.[] | select(.id == $i) | .app')
+    # only plain names go into mako's config
+    if ! [[ $app =~ ^[[:alnum:]\ ._-]+$ ]]; then notify-send -t 4000 "Notifications" "This app's name cannot be muted here."; exit 1; fi
+    mkdir -p "$pal"; grep -qxF "$app" "$pal/muted-apps" 2>/dev/null || echo "$app" >>"$pal/muted-apps"
+    mako_muted; update ;;
+  unmute)
+    n=${2//[^0-9]/}
+    sed -i "$((n + 1))d" "$pal/muted-apps" 2>/dev/null; mako_muted; update ;;
   quiet)
     [ "$(look get quiet)" = on ] || exit 0
     h=$((10#$(date +%H)))
@@ -68,5 +108,5 @@ case ${1:-} in
     [ "$(look get notifs)" = on ] || exec "$0" dnd
     exec quick
     ;;
-  *) sed -n '2,14p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
+  *) sed -n '2,20p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
 esac

@@ -16,7 +16,7 @@
 #   settings            open/close the window (eww, config/eww/eww.yuck)
 #   settings json       its state as JSON
 #   settings do <cmd>   what a click runs: `theme|font|look|defaults|widgets|mode|energy|night ...`,
-#                       `dnd`, `lock`, `upd fetch|run`, `apps|feature on|off <name>`, `fix <step>`, `term <cmd>`
+#                       `dnd`, `lock`, `upd fetch|run`, `unmute <n>`, `charge`, `restore`, `apps|feature on|off <name>`, `fix <step>`, `term <cmd>`
 #   settings search <words>  jump to the tab that has it (the search box; look search)
 #   settings page <tab> switch to a tab
 #   settings role <r>   show the apps that can take default-app role r (- closes)
@@ -65,6 +65,9 @@ json() {
     jq -Rnc --arg dir "$walls" --arg cur "$(readlink "$walls/current" 2>/dev/null)" \
       '[inputs | split("\t") | {name: .[0], thumb: .[1], current: ($dir + "/" + .[0] == $cur)}]')"
   printf ',"look":%s' "$(look json)"
+  printf ',"muted":%s' "$(notifs muted 2>/dev/null | jq -c 'to_entries | map({name: .value, i: .key})' || echo '[]')"
+  printf ',"charge":%s' "$(cat "${HUB_CHARGE_CAP:-/sys/class/power_supply/BAT0/charge_control_end_threshold}" 2>/dev/null || echo -1)" # as quick
+  printf ',"snaps":%s' "$([ -r /home/.snapshots ] && echo true || echo false)"
   printf ',"upd":%s' "$(upd json 2>/dev/null || echo '{"text":"","checked":"never","pkgs":0,"fw":0}')"
   printf ',"apps":%s' "$(apps list 2>/dev/null | jq -Rnc '[inputs | capture("^(?<st>\\S+)\\s+(?<name>\\S+)\\s+(?<desc>.*)$") | {name, desc, on: (.st == "on")}]')"
   printf ',"features":%s' "$(feature list 2>/dev/null | jq -Rnc '[inputs | capture("^(?<st>\\S+)\\s+(?<name>\\S+)\\s+(?<desc>.*)$") | {name, desc, on: (.st == "on")}]')"
@@ -106,6 +109,9 @@ case ${1:-} in
       theme | font | look | defaults | widgets | energy | night) "$@" >/dev/null ;;
       lock) eww close settings; lock; exit 0 ;;
       upd) [ "$2" = run ] && exec upd run; upd fetch ;;
+      unmute) notifs unmute "$2" >/dev/null ;;
+      charge) quick "do" charge >/dev/null 2>&1 ;;
+      restore) eww close settings; (restore &) >/dev/null 2>&1; exit 0 ;;
       mode) mode "$2" >/dev/null 2>&1 || true ;; # a mode may open apps or ask in a terminal
       dnd) makoctl mode -t dnd >/dev/null ;;
       apps | feature) "$@" >/dev/null && touch "$state/apps-pending" ;; # applied by the next switch
@@ -127,8 +133,8 @@ case ${1:-} in
     tab=$(grep -m1 -E "^[a-z]+ .*\b$(sed 's/[^a-z0-9 ]//g' <<<"$q")" <<'EOT' | cut -d' ' -f1
 look palette theme colours colors dark light wallpaper background picture blur shadows dim corners rounded effects lock screen gtk qt toolkit fonts typeface
 apps default browser firefox chromium zen mail pdf images video audio music text files install apps programs
-system dnd disturb quiet night light power profile saver performance battery energy mode features splash boot login update upgrade repo firmware health machine
-desktop bar compact tidy panel calendar overview windows media music player quick wifi bluetooth osd volume brightness notifications notif icons workspaces clipboard emoji pickers search widgets dashboard welcome position
+system dnd disturb quiet night light power profile saver performance battery energy mode features splash boot login update upgrade repo firmware health machine charge restore snapshot backup undo
+desktop bar compact tidy panel calendar overview windows media music player quick wifi bluetooth osd volume brightness notifications notif icons workspaces clipboard emoji pickers search widgets dashboard welcome position mute muted
 help docs reference keys bindings commands guide setup doctor fix help
 EOT
     ) || true

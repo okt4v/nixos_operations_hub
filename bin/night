@@ -1,12 +1,20 @@
 #!/usr/bin/env bash
-# night [on|off] — warmer screen colours after sunset, for the place in
+# night [on|off|warm <kelvin>] — warmer screen colours after sunset, for the place in
 # ~/.config/hub/weather.conf (users/<name>.nix: weather). No argument toggles. Needs the feature `nightlight`.
+# `night warm 3000` sets how warm (2500 very, 5500 barely; default 4000), kept in ~/.config/hub/night.
 set -eu
 command -v wlsunset >/dev/null || { echo "night: the feature is off — hub feature on nightlight, then hub switch" >&2; exit 1; }
 lat=48.21 lon=16.37
 # shellcheck source=/dev/null
 . "${XDG_CONFIG_HOME:-$HOME/.config}/hub/weather.conf" 2>/dev/null || true
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/hub/night
+if [ "${1:-}" = warm ]; then
+  k=${2//[^0-9]/}; [ "${k:-0}" -ge 2500 ] && [ "$k" -le 5500 ] || { echo "night: warm takes 2500-5500" >&2; exit 1; }
+  mkdir -p "$(dirname "$conf")"; echo "$k" >"$conf"
+  pgrep -x wlsunset >/dev/null || { echo "night light warmth $k K"; exit 0; } # used when it is next on
+  set -- on
+fi
 want=${1:-$(pgrep -x wlsunset >/dev/null && echo off || echo on)}
 pkill -x wlsunset || true
-[ "$want" = off ] || { setsid -f wlsunset -l "$lat" -L "$lon" >/dev/null 2>&1; }
+[ "$want" = off ] || { setsid -f wlsunset -l "$lat" -L "$lon" -t "$(cat "$conf" 2>/dev/null || echo 4000)" >/dev/null 2>&1; }
 echo "night light $want"

@@ -40,6 +40,9 @@ A NixOS distribution as a flake. **First check which machine you are on:**
   right side is written by `theme` into the palette's `bar.jsonc` (`look compact`), not in `config/waybar`.
 - Updates are never automatic: `upd` only reports (bar "update", side panel, settings); a click runs
   `hub pull` + `hub switch`. `system.configurationRevision` (flake.nix) is how it knows the running commit.
+- eww clicks run through a shell: pass numbers or ids only, never names that come from outside
+  (SSIDs, device or app names; see `bin/connect`, `notifs mute`). mako takes `include=` only before
+  its first `[section]`; anywhere else it rejects the whole config and shows nothing.
   Update `docs/GUIDE.md` in the same change; a new script's header comment is its entry in `docs` (reference).
 - `git add` new files (nix ignores untracked ones). Commit and push every change; never an AI as (co-)author.
 - `ponytail:` comments mark deliberate shortcuts with their upgrade path.

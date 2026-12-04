@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# connect — the lists in the side panel (quick): wifi networks, bluetooth
+# devices, sound outputs; a click on one connects to it or switches to it.
+#   connect wifi|bt|audio   open that list in the panel (again: close it)
+#   connect json <kind>     the list as JSON
+#   connect pick <n>        act on entry n of the open list:
+#     wifi   connect (saved or open networks at once; a new one asks for its
+#            password in a terminal); the connected one: disconnect
+#     bt     connect / disconnect a paired device (bluetooth on first)
+#     audio  make it the output, and move what plays there
+# The panel gets numbers only: network and device names come from the air,
+# so they never go into a command line (eww runs clicks through a shell).
+set -u
+saved=${XDG_RUNTIME_DIR:-/tmp}/hub-connect # the open list: kind, then its JSON (with the ids)
+
+iwd() { busctl --system --json=short "$@" 2>/dev/null; }
+station() { busctl --system tree net.connman.iwd --list 2>/dev/null | grep -Em1 '^/net/connman/iwd/[0-9]+/[0-9]+$'; }
+prop() { iwd get-property net.connman.iwd "$1" "$2" "$3" | jq -r .data; } # prop <path> <interface> <name>
+
+wifi() { # the 12 strongest
+  local st p sig
+  st=$(station) || { echo '[]'; return; }
+  iwd call net.connman.iwd "$st" net.connman.iwd.Station GetOrderedNetworks | jq -r '.data[0][] | "\(.[0])\t\(.[1])"' | head -12 |
+    while IFS=$'\t' read -r p sig; do
+      jq -nc --arg id "$p" --arg name "$(prop "$p" net.connman.iwd.Network Name)" --argjson on "$(prop "$p" net.connman.iwd.Network Connected)" \
+        --arg type "$(prop "$p" net.connman.iwd.Network Type)" --argjson known "$(prop "$p" net.connman.iwd.Network KnownNetwork | grep -q '^/' && echo true || echo false)" \
+        --argjson sig "$sig" \
+        '{$id, label: $name, $on, sub: ("\([0, ([100, (($sig / 100 + 100) * 2 | floor)] | min)] | max)%" +
+          (if $on then "  connected" elif $known then "  saved" elif $type == "open" then "  open" else "  needs a password" end)),
+          $known, $type}'
+    done | jq -sc . # iwd's order (signal): a list that reorders under the pointer gets misclicked
+}
+bt() {
+  bluetoothctl devices Paired 2>/dev/null | while read -r _ mac name; do
+    local info bat
+    info=$(bluetoothctl info "$mac" 2>/dev/null)
+    bat=$(sed -n 's/.*Battery Percentage: .*(\([0-9]*\)).*/\1/p' <<<"$info")
+    jq -nc --arg id "$mac" --arg name "$name" --argjson on "$(grep -q 'Connected: yes' <<<"$info" && echo true || echo false)" --arg bat "$bat" \
+      '{$id, label: $name, $on, sub: ((if $on then "connected" else "paired" end) + (if $bat != "" then "  \($bat)%" else "" end))}'
+  done | jq -sc .
+}
+audio() {
+  pactl -f json list sinks 2>/dev/null | jq -c --arg def "$(pactl get-default-sink 2>/dev/null)" \
+    '[.[] | {id: .name, label: .description, on: (.name == $def), sub: (if .name == $def then "playing here" else "" end)}] // []'
+}
+json() { case $1 in wifi) wifi ;; bt) bt ;; audio) audio ;; *) echo '[]' ;; esac; }
+show() { # the open list into the panel, numbered
+  local kind=$1 list
+  list=$(json "$kind")
+  printf '%s\n%s\n' "$kind" "$list" >"$saved"
+  eww update quick_list="$kind" quick_items="$(jq -c 'to_entries | map(.value + {i: .key} | del(.id))' <<<"$list")"
+}
+
+case ${1:-} in
+  json) json "${2:-}" ;;
+  wifi | bt | audio)
+    if [ "$(eww get quick_list 2>/dev/null)" = "$1" ]; then eww update quick_list= quick_items='[]'; exit 0; fi
+    if [ "$1" = wifi ] && st=$(station); then # the list at once, then again after a fresh scan
+      show wifi
+      iwd call net.connman.iwd "$st" net.connman.iwd.Station Scan >/dev/null
+      (sleep 4; [ "$(eww get quick_list 2>/dev/null)" = wifi ] && show wifi) >/dev/null 2>&1 &
+    else show "$1"; fi
+    ;;
+  pick)
+    n=${2//[^0-9]/}
+    kind=$(head -1 "$saved" 2>/dev/null) e=$(sed -n 2p "$saved" 2>/dev/null | jq -c --argjson n "${n:-0}" '.[$n] // empty')
+    [ -n "$e" ] || exit 0
+    id=$(jq -r .id <<<"$e") on=$(jq -r .on <<<"$e")
+    case $kind in
+      wifi)
+        if [ "$on" = true ]; then iwd call net.connman.iwd "$(station)" net.connman.iwd.Station Disconnect >/dev/null
+        elif [ "$(jq -r .known <<<"$e")" = true ] || [ "$(jq -r .type <<<"$e")" = open ]; then
+          iwd --timeout=30 call net.connman.iwd "$id" net.connman.iwd.Network Connect >/dev/null ||
+            notify-send -t 4000 "Wifi" "Could not connect to $(jq -r .label <<<"$e")"
+        else # a new network with a password: iwctl asks for it (argv, no shell)
+          setsid -f kitty --app-id settings-term --hold iwctl station "$(prop "$(station)" net.connman.iwd.Device Name)" connect "$(jq -r .label <<<"$e")" >/dev/null 2>&1
+        fi ;;
+      bt)
+        if [ "$on" = true ]; then bluetoothctl disconnect "$id" >/dev/null
+        else
+          bluetoothctl show | grep -q 'Powered: yes' || bluetoothctl power on >/dev/null
+          bluetoothctl connect "$id" >/dev/null || notify-send -t 4000 "Bluetooth" "Could not connect to $(jq -r .label <<<"$e")"
+        fi ;;
+      audio)
+        pactl set-default-sink "$id"
+        pactl list short sink-inputs | cut -f1 | while read -r i; do pactl move-sink-input "$i" "$id"; done ;;
+    esac
+    show "$kind"
+    eww update quick="$(quick json)"
+    pkill -RTMIN+11 waybar 2>/dev/null || true
+    ;;
+  *) sed -n '2,13p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
+esac

@@ -16,6 +16,7 @@ in
     configs.home = {
       SUBVOLUME = "/home";
       ALLOW_USERS = [ u ];
+      SYNC_ACL = true; # the user may read /home/.snapshots: `restore` copies from there
       TIMELINE_CREATE = true;
       TIMELINE_CLEANUP = true;
       TIMELINE_LIMIT_HOURLY = 24;

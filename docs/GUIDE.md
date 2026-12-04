@@ -22,13 +22,18 @@ the arrow (click). The rest appears only while it matters: VPN, problems, unread
 "awake", what plays, and **update**. `look compact off` brings back the full row.
 
 **The side panel** (click the status button, or `Super+Shift+Q`; `Super+Shift+.` too): quick
-settings (wifi, bluetooth, do not disturb, stay awake, night light, touchpad while typing, volume
-and brightness, power profile), what plays (play/pause, next), "update" when the machine is
-behind the repo, the **notifications** grouped by app (each with its own buttons, such as Open or
-Reply, while it is still on screen; `×` dismisses one, *clear* an app's, *clear all* every one),
-and lock, sleep, log out, restart, off. Right click on the status button opens the settings window.
-Popups open on the screen you are working on. A click on the **date** opens a month with the
-agenda; click a day for its agenda. **`Super+X`** shows every window, numbered, with workspace and a
+settings (wifi, bluetooth, do not disturb, stay awake, night light and its warmth, touchpad while
+typing, volume and brightness, power profile, charge to 100%), what plays (play/pause, next), the
+next event today, "update" with the new commits when the machine is behind the repo, the
+**notifications** grouped by app (each with its own buttons, such as Open or Reply, while it is
+still on screen; `×` dismisses one, *clear* an app's, *mute* hides that app's from now on, *clear
+all* every one), and lock, sleep, log out, restart, off. The `▸` next to wifi, bluetooth and volume
+opens a list: networks (a click connects; a new one with a password asks in a terminal; the
+connected one disconnects), paired devices with their battery, sound outputs (a click moves what
+plays there) (`connect`). *quiet 1 h* and *quiet until 7:00* are do not disturb that ends by itself.
+Muted apps are listed in the settings window (tab *desktop*), where a click unmutes one. Right click on the status button opens the settings window.
+Popups open on the screen you are working on. A click on the **date** opens a month with
+today's weather and the agenda; click a day for its agenda. **`Super+X`** shows every window, numbered, with workspace and a
 picture: click one or press its number; `Escape` closes.
 
 `Super` is the Windows key. Every key binding on the machine is searchable with `Alt+Ctrl+K`
@@ -81,9 +86,10 @@ The repo lives at `~/tec/nix`.
   at it (the installer does this for a new host). Change a value, then `hub switch`.
 - **Updates: nothing updates by itself.** Every hour the machine asks the repo whether it has new
   commits (`upd fetch`). When it is behind, or the running system was built from an older commit
-  than the checkout (and the change needs a rebuild), the bar shows **update**. Click it (or *update
-  now* in the side panel or the settings window, tab *system*): a terminal pulls the repo (`hub
-  pull`) and switches (`hub switch`); it asks for your password there. `upd` says what is out of
+  than the checkout (and the change needs a rebuild), the bar shows **update**; the side panel and
+  the settings window list the new commits. Click it (or *update now* in the side panel or the
+  settings window, tab *system*): a terminal shows what is new (`upd log`), Enter pulls the repo
+  (`hub pull`) and switches (`hub switch`); it asks for your password there. `upd` says what is out of
   date; the switch `updates` turns the check off.
 - **Package updates:** a weekly timer builds the newest packages on the branch `upd` and notifies
   you; `hub update` (or *install package updates* in the settings window) installs them. Firmware
@@ -243,7 +249,8 @@ audio, wifi, bluetooth, vpn, night, wall, kill, pass, theme, apps, settings, set
 
 **Screenshots:** `Print` region → annotate → clipboard; `Super+Print` region → file;
 `Shift+Print` whole screen → file. Files land in `~/med/img/shot`.
-**Recording:** `Super+F9` screen, `Super+Shift+F9` region; the same key stops it. Files land in `~/med/vid/rec`.
+**Recording** (`rec`, `hub rec`): `Super+F9` screen, `Super+Shift+F9` region; the bar shows
+**● rec** with the time, a click there (or the same key) stops it. Files land in `~/med/vid/rec`.
 
 **Screen grab** (`Super+G`): select a region and get its `text` (OCR), `tex` (formula → LaTeX),
 `qr` payload or `color` in the clipboard.
@@ -364,7 +371,10 @@ itself, and back to balanced on the charger.
 
 ## Safety
 
-- `/home` is snapshotted automatically. Old versions of a file are under `/home/.snapshots/<n>/snapshot/`.
+- `/home` is snapshotted automatically. **Restore a file** (`hub restore`, menu *restore*, or the
+  settings window, tab *system*): pick a file (deleted ones too), then a version by date; it is put
+  back and what was there is kept as `<file>.before-restore`. `restore <file>` skips the first
+  step. The snapshots themselves are under `/home/.snapshots/<n>/snapshot/`.
 - `hub bak` runs every enabled backup now. Backups are off until you switch on `backupExternal`,
   `backupHomelab` or `backupCloud`. The cloud target reads its repository and credentials from the
   secrets `restic-cloud-repo` and `restic-cloud-env` (see `modules/backup.nix`).
@@ -379,7 +389,8 @@ itself, and back to balanced on the charger.
   initial one at reboot. It takes effect at the next reboot; switching it off and rebooting brings
   the ordinary root back with its state.
 - `hub disk` shows what is using your home; `hub firmware` installs firmware updates.
-- `hub charge` charges to 100% once; otherwise the battery stops at 80%.
+- `hub charge` (or *charge to 100%* in the side panel) charges to 100% until the next boot;
+  otherwise the battery stops at 80%. A second click goes back to 80%.
 
 ## Lab and homelab
 

@@ -82,3 +82,6 @@ tooltip label { padding: 4px 6px; }
 .overview .card:hover, .overview .card:focus { border-color: $acc; }
 .overview .card.on { border-color: $fg; }
 .overview .ws { background-color: $acc; color: $bg; padding: 0 6px; border-radius: $radius; font-weight: 700; }
+.popup .more { padding: 4px 0; border: 1px solid $sel; border-radius: $radius; color: $mute; }
+.popup .more:hover, .popup .more.on { border-color: $acc; color: $fg; }
+.popup .item { padding: 3px 8px; }

@@ -28,9 +28,9 @@ lk() { "$hub/bin/look" get "$1"; }
 blur=$(lk blur) shadows=$(lk shadows) dim=$(lk dim) corners=$(lk corners) wsicons=$(lk wsicons)
 # the bar's right side (look compact, media); the left and centre are in config/waybar
 if [ "$(lk compact)" = on ]; then
-  right='"privacy", "custom/awake", "custom/vpn", "custom/health", "custom/mail", "custom/hosts#down", "custom/upd", MEDIA "group/load", "custom/status", "group/tray"'
+  right='"privacy", "custom/rec", "custom/awake", "custom/vpn", "custom/health", "custom/mail", "custom/hosts#down", "custom/upd", MEDIA "group/load", "custom/status", "group/tray"'
 else
-  right='"privacy", "custom/notifs", "custom/awake", "custom/vpn", "custom/health", "custom/mail", "custom/hosts", "custom/upd", "custom/dwt", MEDIA "cpu", "memory", "temperature", "pulseaudio", "bluetooth", "network", "custom/power-profile", "custom/energy", "custom/quick", "tray"'
+  right='"privacy", "custom/rec", "custom/notifs", "custom/awake", "custom/vpn", "custom/health", "custom/mail", "custom/hosts", "custom/upd", "custom/dwt", MEDIA "cpu", "memory", "temperature", "pulseaudio", "bluetooth", "network", "custom/power-profile", "custom/energy", "custom/quick", "tray"'
 fi
 media=; [ "$(lk media)" = off ] || media='"mpris", '
 right=${right/MEDIA /$media}
@@ -165,9 +165,13 @@ height=110
 margin=8
 padding=10
 
+# apps muted in the side panel (notifs mute); mako takes include only up here, before any [section]
+include=~/.config/pal/mako-muted
+
 [mode=dnd]
 invisible=1
 EOT
+  [ -e "$dir/mako-muted" ] || : >"$dir/mako-muted" # mako stops at a missing include
   # the lock screen (lock, look lock): blurred wallpaper (lock passes it), clock, palette colours
   cat >"$out/swaylock" <<EOT
 scaling=fill

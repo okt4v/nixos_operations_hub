@@ -11,9 +11,13 @@
 #   quick bar       "quick" in the bar (without look compact)
 #   quick do wifi|bt|night|dnd|mute|awake|dwt|profile <name>|vol <0-100>|bright <1-100>
 #   quick do play|next|prev     quick do power lock|suspend|logout|reboot|poweroff
+#   quick do charge             the battery charge cap: 80% (kind to the battery) or 100% (once, until reboot)
+#   quick do warm <n>           the night light's warmth slider: 8000 - n kelvin (right = warmer)
+# Its lists (wifi networks, bluetooth devices, sound outputs): `connect`.
 # The whole machine: `settings` (the panel's "all settings").
 set -u
 
+cap=${HUB_CHARGE_CAP:-/sys/class/power_supply/BAT0/charge_control_end_threshold} # the charge cap (feature power: 80 at boot; tests point it elsewhere)
 on() { if "$@" >/dev/null 2>&1; then echo true; else echo false; fi; }
 vol() { pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null | grep -o '[0-9]*%' | head -1 | tr -d % | grep . || echo 0; }
 muted() { pactl get-sink-mute @DEFAULT_SINK@ 2>/dev/null | grep -q yes; }
@@ -31,7 +35,10 @@ json() {
     --arg media "$(playerctl metadata --format '{{status}}	{{title}}	{{artist}}' 2>/dev/null | head -1)" \
     --argjson upd "$(upd json 2>/dev/null || echo '{"text":""}')" \
     --argjson look "$(look json)" \
-    '{$wifi, $bt, $vol, $muted, $bright, $profile, $night, $nightok, $dnd, $awake, $dwt, $pad, $upd, $look,
+    --argjson charge "$(cat "$cap" 2>/dev/null || echo -1)" \
+    --argjson warm "$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/hub/night" 2>/dev/null || echo 4000)" \
+    --arg next "$(khal list now 1d --format '{start-time} {title}' --day-format '' 2>/dev/null | grep -m1 .)" \
+    '{$wifi, $bt, $vol, $muted, $bright, $profile, $night, $nightok, $dnd, $awake, $dwt, $pad, $upd, $look, $charge, $warm, $next,
       media: ($media | split("\t") | {status: (.[0] // ""), title: (.[1] // ""), artist: (.[2] // "")})}'
 }
 
@@ -86,22 +93,31 @@ case ${1:-} in
       awake) pkill -x wlinhibit || { setsid -f wlinhibit >/dev/null 2>&1; sleep 0.3; } ;; # an idle inhibitor while it runs
       dwt) ~/.config/sway/scripts/toggle-dwt.sh ;;
       play) playerctl play-pause ;;
+      charge) # passwordless for exactly this file (modules/power.nix); else ask in a terminal
+        new=$([ "$(cat "$cap")" -lt 100 ] && echo 100 || echo 80)
+        echo "$new" | sudo -n /run/current-system/sw/bin/tee "$cap" >/dev/null 2>&1 ||
+          setsid -f kitty --app-id settings-term sh -c "echo $new | sudo tee $cap" ;;
+      warm) # a slider: apply only the last value of a drag
+        tok=${XDG_RUNTIME_DIR:-/tmp}/hub-warm; echo "$$" >"$tok"
+        sleep 0.6 # not in the background: eww ends what a slider started when it returns
+        [ "$(cat "$tok")" = $$ ] && night warm "$(( (8000 - ${3%.*}) / 100 * 100 ))" >/dev/null 2>&1
+        exit 0 ;;
       next | prev) playerctl "${2/prev/previous}" ;;
       power) eww close quick; eww update quick_open=false; exec menu power "$3" ;;
       profile) energy "${3/power-saver/saver}" >/dev/null 2>&1 || powerprofilesctl set "$3" ;;
       vol) pactl set-sink-volume @DEFAULT_SINK@ "${3%.*}%"; exit 0 ;;          # sliders: no refresh while dragging
       bright) brightnessctl -q set "$((${3%.*} < 1 ? 1 : ${3%.*}))%"; exit 0 ;; # 0 would be a black screen
-      *) echo "quick: do wifi|bt|night|dnd|mute|awake|dwt|play|next|prev|power <what>|profile <name>|vol <n>|bright <n>" >&2; exit 1 ;;
+      *) echo "quick: do wifi|bt|night|dnd|mute|awake|dwt|play|next|prev|charge|power <what>|profile <name>|vol <n>|bright <n>|warm <n>" >&2; exit 1 ;;
     esac
     pkill -RTMIN+11 waybar 2>/dev/null # the bar first: the panel's state takes a moment
     eww update quick="$(json)"
     ;;
   "")
     eww ping >/dev/null 2>&1 || { eww daemon >/dev/null 2>&1; sleep 0.3; }
-    if eww active-windows 2>/dev/null | grep -q '^quick'; then eww close quick; eww update quick_open=false; else
+    if eww active-windows 2>/dev/null | grep -q '^quick'; then eww close quick; eww update quick_open=false quick_list= quick_items='[]'; else
       eww update quick="$(json)" notifs="$(notifs json)" quick_open=true &&
         eww open quick --screen "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused).name')"
     fi
     ;;
-  *) sed -n '2,14p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
+  *) sed -n '2,18p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
 esac

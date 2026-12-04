@@ -205,6 +205,14 @@ mon *args:
 energy *args:
     @bin/energy {{args}}
 
+# put back an older version of a file (or a deleted one) from the snapshots of /home
+restore *args:
+    @bin/restore {{args}}
+
+# record the screen (again: stop); `hub rec region` for a part of it
+rec *args:
+    @bin/rec {{args}}
+
 # charge to 100% this once (the 80% cap returns at the next boot)
 charge:
     echo 100 | sudo tee /sys/class/power_supply/BAT0/charge_control_end_threshold

@@ -99,6 +99,14 @@
         "tooltip": true,
         "tooltip-format": "Toggle trackpad-while-typing"
     },
+    "custom/rec": {
+        "exec": "rec bar",
+        "return-type": "json",
+        "interval": 1,
+        "signal": 13,
+        "on-click": "rec",
+        "tooltip": false
+    },
     "custom/awake": {
         "exec": "quick awake",
         "interval": 30,

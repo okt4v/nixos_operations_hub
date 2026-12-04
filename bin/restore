@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# restore — an older version of a file, from the hourly snapshots of /home
+# (feature snapshots). Menu "restore", or the settings window (System).
+#   restore                   pick a file (as it was in the newest snapshot, so
+#                             deleted ones too), then one of its versions
+#   restore <file>            pick a version of that file
+#   restore versions <file>   its versions, newest first, each one only once
+#                             and not the one it is now: "<snapshot>\t<when>\t<size>"
+#   restore put <file> <n>    put back the version of snapshot n; what is there
+#                             now is kept as <file>.before-restore
+set -eu
+root=${HUB_SNAP_ROOT:-/home} # the snapshotted subvolume (tests point it elsewhere)
+snaps=$root/.snapshots
+pick() { fuzzel --dmenu --prompt "$1> " --width 70; }
+say() { notify-send -t 6000 "Restore" "$1" 2>/dev/null || echo "$1"; }
+
+[ -r "$snaps" ] || { say "No snapshots to read: the feature snapshots is off, or this is not btrfs."; exit 1; }
+abs() { realpath -m -- "$1"; }
+rel() { local f; f=$(abs "$1"); case $f in "$root"/*) echo "${f#"$root"/}" ;; *) return 1 ;; esac; }
+when() { # snapper writes UTC
+  local d; d=$(sed -n 's:.*<date>\(.*\)</date>.*:\1:p' "$snaps/$1/info.xml" 2>/dev/null)
+  date -d "${d:-@0} UTC" '+%a %d %b %H:%M'
+}
+
+versions() {
+  local r n f last now
+  r=$(rel "$1") || { echo "restore: $1 is not under $root" >&2; return 1; }
+  now=; [ ! -f "$1" ] || now=$(cksum <"$1" | cut -d' ' -f1) # a deleted file: every version counts
+  last=$now
+  for n in $(find "$snaps" -mindepth 1 -maxdepth 1 -regex '.*/[0-9]+' -printf '%f\n' | sort -rn); do
+    f=$snaps/$n/snapshot/$r
+    [ -f "$f" ] || continue
+    c=$(cksum <"$f" | cut -d' ' -f1)
+    [ "$c" != "$last" ] && [ "$c" != "$now" ] || continue # the same as now, or as the newer one: once is enough
+    last=$c
+    printf '%s\t%s\t%s\n' "$n" "$(when "$n")" "$(stat -c %s "$f" | numfmt --to=iec --suffix=B)"
+  done
+}
+
+put() {
+  local f r n=${2//[^0-9]/}
+  f=$(abs "$1") r=$(rel "$1")
+  [ -f "$snaps/$n/snapshot/$r" ] || { say "Snapshot $n has no $r"; exit 1; }
+  mkdir -p "$(dirname "$f")"
+  [ ! -e "$f" ] || mv --backup=numbered -- "$f" "$f.before-restore"
+  cp -a -- "$snaps/$n/snapshot/$r" "$f"
+  say "${f/#$HOME/\~} is back as it was on $(when "$n")$([ ! -e "$f.before-restore" ] || echo "; the newer one is ${f/#$HOME/\~}.before-restore")"
+}
+
+choose() { # pick a version of $1 and put it back
+  local v
+  v=$(versions "$1")
+  [ -n "$v" ] || { say "No older version of ${1/#$HOME/\~} in the snapshots."; exit 0; }
+  v=$(awk -F'\t' '{ printf "%s  %s  (%s)\n", $1, $2, $3 }' <<<"$v" | pick "${1##*/}") || exit 0
+  put "$1" "${v%% *}"
+}
+
+case ${1:-} in
+  versions) versions "$2" ;;
+  put) put "$2" "$3" ;;
+  "")
+    newest=$(find "$snaps" -mindepth 1 -maxdepth 1 -regex '.*/[0-9]+' -printf '%f\n' | sort -n | tail -1)
+    [ -n "$newest" ] || { say "No snapshots yet (one is taken every hour)."; exit 0; }
+    base=$snaps/$newest/snapshot/$(rel "$HOME")
+    # the files you would look for: not hidden, not what git ignores (fd), or not hidden (find)
+    f=$({ if command -v fd >/dev/null; then fd --type f --base-directory "$base" .; else
+      find "$base" -name '.*' -prune -o -type f -printf '%P\n'; fi; } | sort | pick file) || exit 0
+    choose "$HOME/$f"
+    ;;
+  *) choose "$(abs "$1")" ;;
+esac

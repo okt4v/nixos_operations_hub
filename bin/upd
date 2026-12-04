@@ -4,9 +4,11 @@
 #   upd           what is out of date
 #   upd json      the same as JSON (panel, settings window)
 #   upd bar       the bar's "update" (empty when up to date)
+#   upd log       the new commits
 #   upd fetch     ask the remote for new commits (a timer does it every hour), firmware too
-#   upd run       in a terminal: get the repo's new commits (hub pull), then build
-#                 and switch to them (hub switch); asks for the password there
+#   upd run       in a terminal: what the new commits are, then (after Enter) get
+#                 them (hub pull), build and switch to them (hub switch); asks
+#                 for the password there
 # Out of date means one of:
 #   behind    the remote has commits this checkout does not (hub pull)
 #   switch    the running system was built from an older commit than the
@@ -32,7 +34,9 @@ json() {
   fw=$(grep -x "[0-9][0-9]*" "$state/firmware" 2>/dev/null)
   jq -nc --argjson behind "${behind:-0}" --argjson switch "$sw" --arg why "$why" --argjson pkgs "${pk:-0}" --argjson fw "${fw:-0}" \
     --arg checked "$(date -r "$state/upd-fetched" '+%a %H:%M' 2>/dev/null || echo never)" \
-    '{$behind, $switch, $why, $pkgs, $fw, $checked,
+    --argjson commits "$(g log --format=%s -8 'HEAD..@{upstream}' 2>/dev/null | jq -Rnc '[inputs]')" \
+    '{$behind, $switch, $why, $pkgs, $fw, $checked, $commits,
+      log: ($commits[:5] | map("• " + (if length > 44 then .[:43] + "…" else . end)) | join("\n") + (if ($commits | length) > 5 then "\n• …" else "" end)),
       text: ([if $behind > 0 then "\($behind) new commit\(if $behind > 1 then "s" else "" end) in the repo" else empty end,
               if $switch then "this system is older than the repo" else empty end,
               if $pkgs > 0 then "\($pkgs) package updates ready" else empty end,
@@ -55,8 +59,11 @@ case ${1:-} in
     ;;
   run)
     eww close quick settings >/dev/null 2>&1; eww update quick_open=false >/dev/null 2>&1
-    exec kitty --app-id settings-term --hold sh -c "hub pull && hub switch && echo && echo 'Up to date.'; '$0' fetch"
+    exec kitty --app-id settings-term --hold sh -c "'$0' log; printf '\nEnter updates, Ctrl+C stops. '; read -r _ && hub pull && hub switch && echo && echo 'Up to date.'; '$0' fetch"
     ;;
+  log) # what an update brings
+    echo "This machine: $(json | jq -r 'if .text == "" then "up to date" else .text end')"
+    g log --format='  %h %s (%ar)' 'HEAD..@{upstream}' 2>/dev/null | head -30 | sed '1i New in the repo:' ;;
   "") json | jq -r 'if .text == "" then "up to date (checked \(.checked))" else .text + (if .why != "" then "\n  changed: " + .why else "" end) end' ;;
-  *) sed -n '2,16p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
+  *) sed -n '2,18p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
 esac

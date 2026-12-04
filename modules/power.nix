@@ -33,7 +33,14 @@ in
   security.sudo.extraRules = [
     {
       users = [ config.hub.user.name ];
-      commands =
+      commands = [
+        # the charge cap, from the side panel (quick do charge): 80 or 100 on stdin
+        {
+          command = "/run/current-system/sw/bin/tee ${threshold}";
+          options = [ "NOPASSWD" ];
+        }
+      ]
+      ++
         map
           (c: {
             command = "/run/current-system/sw/bin/systemctl ${c}";
