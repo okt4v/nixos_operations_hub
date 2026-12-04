@@ -43,8 +43,7 @@ case ${1:-} in
   json) json ;;
   bar)
     [ "$(look get updates)" = on ] || { echo '{"text":""}'; exit 0; }
-    json | jq -c '{text: (if .text == "" then "" else " update" end), class: "upd",
-      tooltip: (.text + "\nclick: update now (pull, then switch); right click: settings\nchecked " + .checked)}'
+    json | jq -c '{text: (if .text == "" then "" else " update" end), class: "upd"}'
     ;;
   fetch)
     [ "$(look get updates)" = on ] || exit 0

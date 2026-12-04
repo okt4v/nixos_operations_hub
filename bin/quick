@@ -36,36 +36,32 @@ json() {
 }
 
 status() { # icons from a Nerd Font (the fonts fall back to one)
-  local t='' tip='' q bat cap st n
-  if grep -qx up /sys/class/net/e*/operstate 2>/dev/null; then t="󰈀" tip="ethernet"
+  local t q bat cap st n class=ok
+  if grep -qx up /sys/class/net/e*/operstate 2>/dev/null; then t="󰈀"
   elif q=$(awk 'NR > 2 { print int($3 * 100 / 70); exit }' /proc/net/wireless 2>/dev/null) && [ -n "$q" ]; then
-    t=$(if [ "$q" -ge 75 ]; then echo 󰤨; elif [ "$q" -ge 50 ]; then echo 󰤥; elif [ "$q" -ge 25 ]; then echo 󰤢; else echo 󰤟; fi) tip="wifi $q%"
-  else t="󰤮" tip="no network"; fi
+    t=$(if [ "$q" -ge 75 ]; then echo 󰤨; elif [ "$q" -ge 50 ]; then echo 󰤥; elif [ "$q" -ge 25 ]; then echo 󰤢; else echo 󰤟; fi)
+  else t="󰤮"; fi
   if bluetoothctl show 2>/dev/null | grep -q "Powered: yes"; then
-    if bluetoothctl devices Connected 2>/dev/null | grep -q .; then t+="  󰂱" tip+="\nbluetooth: $(bluetoothctl devices Connected | cut -d' ' -f3- | paste -sd,)"
-    else t+="  󰂯" tip+="\nbluetooth on"; fi
+    if bluetoothctl devices Connected 2>/dev/null | grep -q .; then t+="  󰂱"; else t+="  󰂯"; fi
   fi
-  if muted; then t+="  󰝟" tip+="\nsound off"; else n=$(vol); t+="  󰕾 $n" tip+="\nvolume $n%"; fi
-  local class=ok
+  if muted; then t+="  󰝟"; else t+="  󰕾 $(vol)"; fi
   bat=$(find /sys/class/power_supply -maxdepth 1 -name 'BAT*' 2>/dev/null | sort | head -1)
   if [ -n "$bat" ]; then
     cap=$(cat "$bat/capacity") st=$(cat "$bat/status")
-    if [ "$st" = Charging ] || [ "$st" = Full ] || [ "$st" = "Not charging" ]; then t+="  󰂄 $cap%"
+    if [ "$st" != Discharging ]; then t+="  󰂄 $cap%"
     else
       t+="  $(if [ "$cap" -ge 60 ]; then echo 󰁹; elif [ "$cap" -ge 20 ]; then echo 󰁾; else echo 󰂃; fi) $cap%"
       [ "$cap" -gt 20 ] || class=warn
       [ "$cap" -gt 10 ] || class=crit
     fi
-    tip+="\nbattery $cap%, ${st,,}"
   fi
   case $(powerprofilesctl get 2>/dev/null) in
-    power-saver) t+="  󰌪" tip+="\npower saver" ;;
-    performance) t+="  󰓅" tip+="\nperformance" ;;
+    power-saver) t+="  󰌪" ;;
+    performance) t+="  󰓅" ;;
   esac
-  if makoctl mode 2>/dev/null | grep -qx dnd; then t+="  󰂛" tip+="\ndo not disturb"
-  elif [ "$(look get notifs)" = on ] && n=$(notifs count) && [ "$n" -gt 0 ]; then t+="  󰂚 $n" tip+="\n$n notifications" class+=" some"; fi
-  jq -nc --arg t "$t" --arg tip "$tip\n\nclick: the panel, right click: settings, scroll: volume" --arg c "$class" \
-    '{text: $t, tooltip: ($tip | gsub("\\\\n"; "\n")), class: ($c | split(" "))}'
+  if makoctl mode 2>/dev/null | grep -qx dnd; then t+="  󰂛"
+  elif [ "$(look get notifs)" = on ] && n=$(notifs count) && [ "$n" -gt 0 ]; then t+="  󰂚 $n"; fi
+  jq -nc --arg t "$t" --arg c "$class" '{text: $t, class: $c}'
 }
 
 case ${1:-} in
@@ -76,7 +72,7 @@ case ${1:-} in
     mem=$(awk '/^MemTotal/ { t = $2 } /^MemAvailable/ { a = $2 } END { print int((t - a) * 100 / t) }' /proc/meminfo)
     chip=$'\uf2db' # a Nerd Font icon
     if [ "$temp" -ge 80 ]; then t="$chip $temp°C" c=crit; elif [ "$mem" -ge 90 ]; then t="$chip mem $mem%" c=warn; else t=$chip c=ok; fi
-    jq -nc --arg t "$t" --arg c "$c" --arg tip "cpu, memory, temperature: point at it; click: btop" '{text: $t, class: $c, tooltip: $tip}'
+    jq -nc --arg t "$t" --arg c "$c" '{text: $t, class: $c}'
     ;;
   awake) pgrep -x wlinhibit >/dev/null && echo awake || echo ;;
   bar) if [ "$(look get quick)" = on ]; then echo quick; else echo; fi ;;

@@ -20,25 +20,17 @@ window#waybar {
     margin: 0 2px;
 }
 
+/* the colour goes on the label: the `*` rule above colours every label directly */
 #workspaces button {
     padding: 0 8px;
-    color: alpha(@fg, 0.35);
     background: transparent;
 }
-
-#workspaces button.focused {
-    color: @fg;
-    color: @bg;
-    background: @acc;
-}
-
-#workspaces button.urgent {
-    color: @crit;
-}
-
-#workspaces button.empty {
-    color: alpha(@fg, 0.12);
-}
+#workspaces button label { color: alpha(@fg, 0.45); }
+#workspaces button.visible label { color: @fg; }          /* shown on another screen */
+#workspaces button.focused { background: @acc; }
+#workspaces button.focused label { color: @bg; font-weight: 600; }
+#workspaces button.urgent label { color: @crit; }
+#workspaces button.empty label { color: alpha(@fg, 0.2); }
 
 #mode {
     color: @warn;

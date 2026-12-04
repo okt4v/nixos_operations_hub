@@ -2,20 +2,28 @@
 # osd — the volume, mic and brightness keys: change the level, then show it
 # for a moment (eww window osd), unless `look osd off`.
 #   osd vol up|down|mute   osd mic mute   osd bright up|down
+# Volume stays within 0-100% (pactl's +5% would go past 100 and distort).
 set -u
+# one at a time: a fast scroll or a held key must not race the level or the popup
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/hub-osd.lock"
+flock 9
+pct() { grep -o '[0-9]*%' | head -1 | tr -d %; }
+step() { # step +5|-5: the sink volume, kept within 0..100
+  local v; v=$(pactl get-sink-volume @DEFAULT_SINK@ | pct)
+  v=$((${v:-0} + $1)); [ "$v" -le 100 ] || v=100; [ "$v" -ge 0 ] || v=0
+  pactl set-sink-volume @DEFAULT_SINK@ "$v%"
+}
 case "${1:-} ${2:-}" in
-  "vol up") pactl set-sink-mute @DEFAULT_SINK@ 0; pactl set-sink-volume @DEFAULT_SINK@ +5% ;;
-  "vol down") pactl set-sink-volume @DEFAULT_SINK@ -5% ;;
+  "vol up") pactl set-sink-mute @DEFAULT_SINK@ 0; step 5 ;;
+  "vol down") step -5 ;;
   "vol mute") pactl set-sink-mute @DEFAULT_SINK@ toggle ;;
   "mic mute") pactl set-source-mute @DEFAULT_SOURCE@ toggle ;;
   "bright up") brightnessctl -q set 5%+ ;;
-  "bright down") brightnessctl -q set 5%- ;;
+  "bright down") brightnessctl -q -n set 5%- ;; # -n: never 0, a black screen
   *) sed -n '2,4p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
 esac
 pkill -RTMIN+11 waybar 2>/dev/null # the bar's status button
 [ "$(look get osd)" = on ] || exit 0
-
-pct() { grep -o '[0-9]*%' | head -1 | tr -d %; }
 muted() { grep -q yes && echo true || echo false; }
 case $1 in
   vol) v=$(pactl get-sink-volume @DEFAULT_SINK@ | pct) m=$(pactl get-sink-mute @DEFAULT_SINK@ | muted) what=volume ;;
@@ -28,4 +36,4 @@ eww active-windows 2>/dev/null | grep -q '^osd' || eww open osd --screen "$(sway
 # close 1.5 s after the last key press: each press leaves its own token
 tok=${XDG_RUNTIME_DIR:-/tmp}/hub-osd
 echo $$ >"$tok"
-(sleep 1.5; [ "$(cat "$tok" 2>/dev/null)" = $$ ] && eww close osd >/dev/null 2>&1) &
+(exec 9>&-; sleep 1.5; [ "$(cat "$tok" 2>/dev/null)" = $$ ] && eww close osd >/dev/null 2>&1) & # without the lock

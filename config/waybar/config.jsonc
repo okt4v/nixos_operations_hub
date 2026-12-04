@@ -104,7 +104,7 @@
         "interval": 30,
         "signal": 11,
         "on-click": "quick do awake",
-        "tooltip-format": "the screen stays on; click: allow sleep again"
+        "tooltip": false
     },
 
     // look compact: one status button for the panel, cpu and the tray in drawers
@@ -116,7 +116,13 @@
         "on-click": "quick",
         "on-click-right": "settings",
         "on-scroll-up": "osd vol up",
-        "on-scroll-down": "osd vol down"
+        "on-scroll-down": "osd vol down",
+        // a touchpad sends dozens of tiny scroll events per swipe: one step per
+        // 1.5 wheel notches' worth; reversed, because the touchpad scrolls
+        // naturally (config/sway/input.conf) and fingers up should mean louder
+        "smooth-scrolling-threshold": 1.5,
+        "reverse-scrolling": true,
+        "tooltip": false
     },
     "group/load": {
         "orientation": "inherit",
@@ -127,7 +133,8 @@
         "exec": "quick load",
         "return-type": "json",
         "interval": 5,
-        "on-click": "kitty -e btop"
+        "on-click": "kitty -e btop",
+        "tooltip": false
     },
     "group/tray": {
         "orientation": "inherit",
@@ -136,13 +143,13 @@
     },
     "custom/trayarrow": {
         "format": "\uf104",
-        "tooltip-format": "the tray: click to open or close"
+        "tooltip": false
     },
     "custom/hosts#down": {
         "exec": "hp --bar | awk -F'[ /]' '$2 != $3'",
         "interval": 60,
         "on-click": "hp",
-        "tooltip-format": "hosts up of all"
+        "tooltip": false
     },
     "custom/upd": {
         "exec": "upd bar",
@@ -150,14 +157,15 @@
         "interval": 300,
         "signal": 12,
         "on-click": "upd run",
-        "on-click-right": "settings page system; settings"
+        "on-click-right": "settings page system; settings",
+        "tooltip": false
     },
     "mpris": {
         "format": "{status_icon} {title}",
         "format-stopped": "",
         "status-icons": { "playing": "\uf04c", "paused": "\uf04b" },
         "title-len": 28,
-        "tooltip-format": "{artist}: {title}\nclick: play/pause, right click: next"
+        "tooltip": false
     },
 
     "clock#time": {
@@ -200,6 +208,8 @@
         "on-click-right": "osd vol mute",
         "on-scroll-up": "osd vol up",
         "on-scroll-down": "osd vol down",
+        "smooth-scrolling-threshold": 1.5,
+        "reverse-scrolling": true,
         "tooltip": false
     },
     "bluetooth": {
