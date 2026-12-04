@@ -14,20 +14,28 @@
 #   dim      dim the windows that do not have focus
 #   corners  rounded corners in pixels: windows, popups, panels (0 = square)
 #   osd      a popup with the level on the volume, mic and brightness keys (osd)
-#   notifs   "notif" in the bar: the notification centre (history, dnd, clear)
-#   quick    "quick" in the bar: wifi, bluetooth, volume, brightness, power, night, dnd
+#   notifs   notifications in the side panel: by app, their buttons, dismiss (notifs)
+#   quick    quick settings in the side panel: wifi, bluetooth, volume, brightness,
+#            power, night, dnd, stay awake (quick; the panel opens from the bar)
 #   pickers  Super+C clipboard history, Super+. emoji
 #   search   the search box in the settings window
 #   wsicons  the apps of each workspace as icons in the bar
 #   toolkit  GTK and Qt apps take the palette's colours
 #   wallpal  picking a wallpaper makes a palette from it ("wallpaper")
 #   daily    a new random wallpaper every day (from ~/med/img/wall)
+#   compact  a tidy bar: one status button (network, sound, battery), cpu and
+#            the tray folded away, indicators only while they matter
+#   calendar a click on the bar's date opens a month with the agenda (calendar)
+#   media    what plays, with play/pause, in the bar and the panel
+#   overview Super+X: every window, by workspace, a click goes there (overview)
+#   updates  "update" in the bar when this machine is behind the repo (upd)
+#   quiet    do not disturb from 22:00 to 07:00
 # Stored in ~/.config/pal/look; written into the app files by `theme`.
 set -eu
 
 f=${XDG_CONFIG_HOME:-$HOME/.config}/pal/look
-names="lock blur shadows dim corners osd notifs quick pickers search wsicons toolkit wallpal daily"
-default() { case $1 in corners) echo 8 ;; wallpal | daily) echo off ;; *) echo on ;; esac; }
+names="lock blur shadows dim corners osd notifs quick pickers search wsicons toolkit wallpal daily compact calendar media overview updates quiet"
+default() { case $1 in corners) echo 8 ;; wallpal | daily | quiet) echo off ;; *) echo on ;; esac; }
 get() { sed -n "s/^$1=//p" "$f" 2>/dev/null | grep . || default "$1"; }
 
 set_one() { # set_one <name> <value>
@@ -44,7 +52,9 @@ set_one() { # set_one <name> <value>
   case $1 in
     daily) [ "$v" = off ] || { rm -f "${XDG_STATE_HOME:-$HOME/.local/state}/hub/wall-day"; "$0" daily; } ;;
     wallpal) [ "$v" = off ] || theme wall-palette >/dev/null ;;
-    pickers | search) ;; # read when used
+    quiet) [ "$v" = off ] || notifs quiet ;;
+    updates) pkill -RTMIN+12 waybar 2>/dev/null; [ "$v" = off ] || (upd fetch >/dev/null 2>&1 &) ;;
+    pickers | search | calendar | overview) ;; # read when used
     *) theme apply >/dev/null ;;
   esac
   echo "$1 $v"

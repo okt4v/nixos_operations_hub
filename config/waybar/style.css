@@ -82,7 +82,7 @@ tooltip label { color: @fg; padding: 4px; }
 #cpu, #memory, #temperature,
 #pulseaudio, #bluetooth, #network,
 #custom-energy, #custom-power-profile,
-#custom-dwt, #custom-hosts, #custom-mail, #idle_inhibitor {
+#custom-dwt, #custom-hosts, #custom-mail {
     color: alpha(@fg, 0.75);
     font-weight: normal;
     padding: 0 6px;
@@ -101,8 +101,19 @@ tooltip label { color: @fg; padding: 4px; }
 #bluetooth.disabled { color: alpha(@fg, 0.25); }
 #bluetooth.connected { color: @acc; }
 
-#idle_inhibitor.activated { color: @warn; }
 
 #tray { padding: 0 6px; }
 #tray > .passive        { -gtk-icon-effect: dim; }
 #tray > .needs-attention { -gtk-icon-effect: highlight; }
+
+/* look compact: the status button opens the side panel; drawers for cpu and the tray */
+#custom-status { padding: 0 10px; margin-left: 4px; color: @bg; background: @acc; }
+#custom-status.warn { background: @warn; }
+#custom-status.crit { background: @crit; }
+#custom-load, #custom-trayarrow { color: alpha(@fg, 0.6); padding: 0 6px; }
+#custom-load.warn { color: @warn; }
+#custom-load.crit { color: @crit; }
+#custom-upd { color: @acc; font-weight: 600; padding: 0 8px; }
+#custom-awake { color: @warn; padding: 0 6px; }
+#mpris { color: alpha(@fg, 0.75); padding: 0 8px; }
+#mpris.paused { color: alpha(@fg, 0.4); }

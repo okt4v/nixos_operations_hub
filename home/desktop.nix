@@ -104,6 +104,42 @@ in
     Install.WantedBy = [ "timers.target" ];
   };
 
+  # `upd fetch` (look updates): is the repo ahead of this machine? Only looks;
+  # updating is the bar's "update" button. `notifs quiet` (look quiet): do not
+  # disturb from 22:00 to 07:00.
+  systemd.user.services.hub-upd = {
+    Unit.Description = "Look for new commits in the repo (upd)";
+    Service = {
+      Type = "oneshot";
+      Environment = "PATH=/run/wrappers/bin:/etc/profiles/per-user/${config.home.username}/bin:/run/current-system/sw/bin:${osConfig.hub.dir}/bin";
+      ExecStart = "${osConfig.hub.dir}/bin/upd fetch";
+    };
+  };
+  systemd.user.timers.hub-upd = {
+    Unit.Description = "Hourly repo check (upd)";
+    Timer = {
+      OnStartupSec = "2min";
+      OnUnitActiveSec = "1h";
+    };
+    Install.WantedBy = [ "timers.target" ];
+  };
+  systemd.user.services.hub-quiet = {
+    Unit.Description = "Do not disturb at night (look quiet)";
+    Service = {
+      Type = "oneshot";
+      Environment = "PATH=/run/wrappers/bin:/etc/profiles/per-user/${config.home.username}/bin:/run/current-system/sw/bin:${osConfig.hub.dir}/bin";
+      ExecStart = "${osConfig.hub.dir}/bin/notifs quiet";
+    };
+  };
+  systemd.user.timers.hub-quiet = {
+    Unit.Description = "Do not disturb at night (look quiet)";
+    Timer.OnCalendar = [
+      "*-*-* 22:00:00"
+      "*-*-* 07:00:00"
+    ];
+    Install.WantedBy = [ "timers.target" ];
+  };
+
   # Weekly: build the updated system in the background and report what would
   # change. Applying stays manual (`hub update`).
   systemd.user.services.hub-update = {
@@ -137,7 +173,8 @@ in
     bemoji # `menu emoji`
     kanshi
     eww # wallpaper dashboard, `widgets`
-    playerctl # music widget
+    playerctl # music widget, media in the bar and panel
+    wlinhibit # "stay awake" in the panel
     nvd # package diff for `upd-check`
     nwg-displays # `hub mon`
     wl-mirror # `mode present`

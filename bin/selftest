@@ -86,6 +86,8 @@ runs "look" look
 ok "look json is JSON" sh -c 'look json | jq -e . >/dev/null'
 ok "notifs json is JSON" sh -c 'notifs json | jq -e . >/dev/null'
 ok "quick json is JSON" sh -c 'quick json | jq -e . >/dev/null'
+ok "quick status is JSON" sh -c 'quick status | jq -e .text >/dev/null'
+ok "upd json is JSON" sh -c 'upd json | jq -e .text >/dev/null'
 ok "defaults json is JSON" sh -c 'defaults json | jq -e . >/dev/null'
 ok "font list finds fonts" sh -c 'font list | grep -q .'
 runs "energy" energy
@@ -122,7 +124,10 @@ has theme matugen
 has lock swaylock
 has osd pactl brightnessctl eww
 has notifs makoctl jq eww
-has quick rfkill bluetoothctl pactl brightnessctl powerprofilesctl eww
+has quick rfkill bluetoothctl pactl brightnessctl powerprofilesctl eww playerctl wlinhibit
+has upd git jq nixos-version kitty
+has calendar khal eww
+has overview grim eww
 has settings magick
 has widgets eww jq swaymsg
 has settings eww jq

@@ -98,7 +98,10 @@ usage() { # the header comment of a script: from line 2 to the first non-comment
   echo
   echo "| Switch | Now | What |"
   echo "|---|---|---|"
-  sed -n '/^# Switches:/,/^# Stored/p' "$hub/bin/look" | sed -nE 's/^#   ([a-z]+) +(.*)$/\1\t\2/p' |
+  # a switch per line; deeper-indented lines continue the one before
+  sed -n '/^# Switches:/,/^# Stored/p' "$hub/bin/look" |
+    awk '/^#   [a-z]+ / { if (n) print n "\t" w; n = $2; w = substr($0, index($0, $2) + length($2)); sub(/^ +/, "", w); next }
+         /^#    +/ { l = $0; sub(/^# +/, "", l); w = w " " l } END { if (n) print n "\t" w }' |
     while IFS=$'\t' read -r n what; do printf '| `%s` | %s | %s |\n' "$n" "$("$hub/bin/look" get "$n")" "$what"; done
   echo
   echo "# Programs"

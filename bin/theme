@@ -26,6 +26,14 @@ ln -sfn "$dir/current/bar.css" "$hub/config/waybar/pal.css" 2>/dev/null || true
 ui=$("$hub/bin/font" get ui) mono=$("$hub/bin/font" get mono)
 lk() { "$hub/bin/look" get "$1"; }
 blur=$(lk blur) shadows=$(lk shadows) dim=$(lk dim) corners=$(lk corners) wsicons=$(lk wsicons)
+# the bar's right side (look compact, media); the left and centre are in config/waybar
+if [ "$(lk compact)" = on ]; then
+  right='"privacy", "custom/awake", "custom/vpn", "custom/health", "custom/mail", "custom/hosts#down", "custom/upd", MEDIA "group/load", "custom/status", "group/tray"'
+else
+  right='"privacy", "custom/notifs", "custom/awake", "custom/vpn", "custom/health", "custom/mail", "custom/hosts", "custom/upd", "custom/dwt", MEDIA "cpu", "memory", "temperature", "pulseaudio", "bluetooth", "network", "custom/power-profile", "custom/energy", "custom/quick", "tray"'
+fi
+media=; [ "$(lk media)" = off ] || media='"mpris", '
+right=${right/MEDIA /$media}
 # see-through, so the blur shows: alpha of the bar, popups, launcher, notifications, terminal
 if [ "$blur" = on ]; then glass=0.82 hexa=d9 kitty=0.9; else glass=1 hexa=ff kitty=1; fi
 walls=$HOME/med/img/wall # sway shows walls/current; walls/current-<palette> is each palette's
@@ -72,8 +80,8 @@ EOT
   echo "@define-color barbg alpha(#$bg, $glass);" >>"$out/bar.css"
   # the bar's workspaces: name, or name and an icon per app (look wsicons)
   if [ "$wsicons" = on ]; then
-    cat >"$out/bar.jsonc" <<'EOT'
-{ "sway/workspaces": { "disable-scroll": true, "all-outputs": false, "format": "{name} {windows}",
+    cat >"$out/bar.jsonc" <<EOT
+{ "modules-right": [$right], "sway/workspaces": { "disable-scroll": true, "all-outputs": false, "format": "{name} {windows}",
   "window-format": "{name}", "window-rewrite-default": "\uf2d0",
   "window-rewrite": { "class<kitty|foot|Alacritty>": "\uf120", "class<firefox|zen.*|librewolf>": "\uf269",
     "class<chromium.*|google-chrome|brave.*>": "\uf268", "class<org.gnome.Nautilus|thunar|yazi>": "\uf07b",
@@ -84,7 +92,7 @@ EOT
     "class<steam|.*[Ss]ober.*|lutris>": "\uf11b", "class<anki>": "\uf02d", "class<obsidian>": "\uf249" } } }
 EOT
   else
-    echo '{ "sway/workspaces": { "disable-scroll": true, "all-outputs": false, "format": "{name}" } }' >"$out/bar.jsonc"
+    echo "{ \"modules-right\": [$right], \"sway/workspaces\": { \"disable-scroll\": true, \"all-outputs\": false, \"format\": \"{name}\" } }" >"$out/bar.jsonc"
   fi
   for k in bg fg sel mute acc ok warn crit; do echo "\$$k: #${!k};"; done >"$out/eww.scss"
   # shellcheck disable=SC2016 # $font and $mono are scss variables

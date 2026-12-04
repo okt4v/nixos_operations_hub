@@ -5,16 +5,18 @@
 #            dim, corners), lock screen, GTK/Qt colours (look), fonts previewed
 #            in themselves (font)
 #   apps     default apps (defaults), optional apps (hub apps, applied by Apply)
-#   system   do not disturb, night light, power profile (energy), mode, features
-#            (applied by Apply = hub switch), energy, health, update
-#   desktop  bar and popups: quick settings, notification centre, level popup,
-#            workspace icons, pickers, search box (look); the wallpaper widgets (widgets)
+#   system   updates (upd: behind the repo? update now), do not disturb (at night
+#            too), night light, power profile (energy), mode, features (applied
+#            by Apply = hub switch), energy, health
+#   desktop  bar and popups: tidy bar, side panel (quick settings, notifications,
+#            media), calendar, overview, level popup, workspace icons, pickers,
+#            search box (look); the wallpaper widgets (widgets)
 #   help     the docs (reference, keys, commands, guide), the setup steps still
 #            open (hub doctor), each with a Fix button
 #   settings            open/close the window (eww, config/eww/eww.yuck)
 #   settings json       its state as JSON
 #   settings do <cmd>   what a click runs: `theme|font|look|defaults|widgets|mode|energy|night ...`,
-#                       `dnd`, `lock`, `apps|feature on|off <name>`, `fix <step>`, `term <cmd>`
+#                       `dnd`, `lock`, `upd fetch|run`, `apps|feature on|off <name>`, `fix <step>`, `term <cmd>`
 #   settings search <words>  jump to the tab that has it (the search box; look search)
 #   settings page <tab> switch to a tab
 #   settings role <r>   show the apps that can take default-app role r (- closes)
@@ -63,6 +65,7 @@ json() {
     jq -Rnc --arg dir "$walls" --arg cur "$(readlink "$walls/current" 2>/dev/null)" \
       '[inputs | split("\t") | {name: .[0], thumb: .[1], current: ($dir + "/" + .[0] == $cur)}]')"
   printf ',"look":%s' "$(look json)"
+  printf ',"upd":%s' "$(upd json 2>/dev/null || echo '{"text":"","checked":"never","pkgs":0,"fw":0}')"
   printf ',"apps":%s' "$(apps list 2>/dev/null | jq -Rnc '[inputs | capture("^(?<st>\\S+)\\s+(?<name>\\S+)\\s+(?<desc>.*)$") | {name, desc, on: (.st == "on")}]')"
   printf ',"features":%s' "$(feature list 2>/dev/null | jq -Rnc '[inputs | capture("^(?<st>\\S+)\\s+(?<name>\\S+)\\s+(?<desc>.*)$") | {name, desc, on: (.st == "on")}]')"
   printf ',"setup":%s' "$(jq -Rnc '[inputs | split("\t") | select(.[0] == "todo") | {step: .[1], fix: .[2], run: (.[3] != "")}]' <"$state/doctor.tsv" 2>/dev/null || echo '[]')"
@@ -102,6 +105,7 @@ case ${1:-} in
     case ${1:-} in
       theme | font | look | defaults | widgets | energy | night) "$@" >/dev/null ;;
       lock) eww close settings; lock; exit 0 ;;
+      upd) [ "$2" = run ] && exec upd run; upd fetch ;;
       mode) mode "$2" >/dev/null 2>&1 || true ;; # a mode may open apps or ask in a terminal
       dnd) makoctl mode -t dnd >/dev/null ;;
       apps | feature) "$@" >/dev/null && touch "$state/apps-pending" ;; # applied by the next switch
@@ -123,8 +127,8 @@ case ${1:-} in
     tab=$(grep -m1 -E "^[a-z]+ .*\b$(sed 's/[^a-z0-9 ]//g' <<<"$q")" <<'EOT' | cut -d' ' -f1
 look palette theme colours colors dark light wallpaper background picture blur shadows dim corners rounded effects lock screen gtk qt toolkit fonts typeface
 apps default browser firefox chromium zen mail pdf images video audio music text files install apps programs
-system dnd disturb night light power profile saver performance battery energy mode features splash boot login update health machine
-desktop bar quick wifi bluetooth osd volume brightness notifications notif icons workspaces clipboard emoji pickers search widgets dashboard welcome position
+system dnd disturb quiet night light power profile saver performance battery energy mode features splash boot login update upgrade repo firmware health machine
+desktop bar compact tidy panel calendar overview windows media music player quick wifi bluetooth osd volume brightness notifications notif icons workspaces clipboard emoji pickers search widgets dashboard welcome position
 help docs reference keys bindings commands guide setup doctor fix help
 EOT
     ) || true

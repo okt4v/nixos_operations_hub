@@ -212,6 +212,19 @@
 
     ;; SYSTEM: quick toggles, power, modes, features, maintenance
     (box :orientation "v" :space-evenly false :spacing 10 :visible {settings_page == "system"}
+      (label :class "head" :xalign 0 :text "UPDATES   checked ${settings.upd.checked ?: 'never'}")
+      (box :class "body" :orientation "v" :spacing 4 :space-evenly false
+        (sw :k "updates" :label "\"update\" in the bar when the repo is ahead" :tip "it only looks (every hour); nothing updates until you click")
+        (label :class "row" :xalign 0 :limit-width 46 :tooltip {settings.upd.text ?: ""} :text {(settings.upd.text ?: "") == "" ? "● up to date with the repo" : "○ " + settings.upd.text})
+        (box :spacing 4
+          (button :class "row" :timeout "70s" :onclick "settings do upd fetch" "check now")
+          (button :class "row ${(settings.upd.text ?: '') != '' ? 'on' : ''}" :tooltip "pull the repo, then switch (hub pull, hub switch)" :timeout "10s"
+            :onclick "settings do upd run" "update now"))
+        (box :spacing 4 :visible {(settings.upd.pkgs ?: 0) > 0 || (settings.upd.fw ?: 0) > 0}
+          (button :class "row" :visible {(settings.upd.pkgs ?: 0) > 0} :tooltip "the newer packages the weekly check built (hub update)" :timeout "10s"
+            :onclick "settings do term 'hub update'" "install ${settings.upd.pkgs ?: 0} package updates")
+          (button :class "row" :visible {(settings.upd.fw ?: 0) > 0} :tooltip "BIOS and device firmware (hub firmware)" :timeout "10s"
+            :onclick "settings do term 'hub firmware'" "firmware (${settings.upd.fw ?: 0})")))
       (label :class "head" :xalign 0 :text "NOW")
       (box :class "body" :orientation "v" :spacing 4 :space-evenly false
         (box :spacing 4
@@ -223,7 +236,8 @@
         (box :spacing 4
           (for p in '["power-saver","balanced","performance"]'
             (button :class "row ${settings.sys.profile == p ? 'on' : ''}" :tooltip "power profile (energy)" :timeout "10s"
-              :onclick "settings do energy ${p == 'power-saver' ? 'saver' : p}" p))))
+              :onclick "settings do energy ${p == 'power-saver' ? 'saver' : p}" p)))
+        (sw :k "quiet" :label "do not disturb from 22:00 to 07:00"))
       (label :class "head" :xalign 0 :text "MODE   ${settings.sys.mode == '' ? 'none' : settings.sys.mode}")
       (box :class "body" :orientation "v" :spacing 4 :space-evenly false
         (for m in {settings.sys.modes}
@@ -234,7 +248,7 @@
       (box :class "body" :spacing 4
         (button :class "row" :tooltip "battery, draw, what costs power (energy)" :timeout "10s" :onclick "settings do term energy" "energy")
         (button :class "row" :tooltip "problems: failed units, disk, backups (hub health)" :timeout "10s" :onclick "settings do term 'hub health; hub status'" "health")
-        (button :class "row" :tooltip "update the system: newest packages, then switch (hub update)" :timeout "10s" :onclick "settings do term 'hub update'" "update"))
+        (button :class "row" :tooltip "newest packages, then switch (hub update)" :timeout "10s" :onclick "settings do term 'hub update'" "packages"))
       (label :class "head" :xalign 0 :text "FEATURES   applied by Apply (hub switch)")
       (box :class "body" :orientation "v" :spacing 4 :space-evenly false
         (box :orientation "v" :spacing 4 :space-evenly false
@@ -243,14 +257,18 @@
               (label :xalign 0 :limit-width 44 :text "${f.on ? '[x]' : '[ ]'} ${f.name}   ${f.desc}"))))
         (button :class "row apply ${settings.pending ? 'on' : ''}" :timeout "10s" :onclick "settings apply &"
           "${settings.pending ? '● Apply: switch now' : 'Apply (nothing changed)'}"))
-      (label :class "dim" :xalign 0 :text "same as: mode, energy, night, hub feature, hub update"))
+      (label :class "dim" :xalign 0 :text "same as: upd, mode, energy, night, look, hub feature, hub update"))
 
     ;; DESKTOP: bar, popups, pickers, wallpaper widgets
     (box :orientation "v" :space-evenly false :spacing 10 :visible {settings_page == "desktop"}
       (label :class "head" :xalign 0 :text "BAR AND POPUPS")
       (box :class "body" :orientation "v" :spacing 4 :space-evenly false
-        (sw :k "quick" :label "quick settings: \"quick\" in the bar" :tip "wifi, bluetooth, volume, brightness, power, night light, dnd")
-        (sw :k "notifs" :label "notification centre: \"notif\" in the bar" :tip "what came in, do not disturb, clear")
+        (sw :k "compact" :label "tidy bar: one status button, the rest folded" :tip "network, sound, battery in one button; cpu and the tray in drawers; indicators only while they matter")
+        (sw :k "quick" :label "side panel: quick settings" :tip "wifi, bluetooth, volume, brightness, power, night light, dnd, stay awake")
+        (sw :k "notifs" :label "side panel: notifications, by app" :tip "their buttons, dismiss one, an app's or all")
+        (sw :k "media" :label "what plays, in the bar and the panel" :tip "play/pause, next, previous")
+        (sw :k "calendar" :label "a click on the date: month and agenda")
+        (sw :k "overview" :label "Super+X: every window at once")
         (sw :k "osd" :label "level popup on the volume and brightness keys")
         (sw :k "wsicons" :label "app icons on the bar's workspaces")
         (sw :k "pickers" :label "Super+C clipboard history, Super+. emoji")
@@ -303,59 +321,129 @@
     (progress :hexpand true :valign "center" :value {osd.muted ? 0 : min(osd.value, 100)})
     (label :class "num" :width 44 :xalign 1 :text "${osd.value}%")))
 
-;; notification centre (`notifs`, "notif" in the bar); polled only while open
-(defvar notifs_open false)
-(defpoll notifs :interval "3s" :initial '{"items":[],"dnd":false}' :run-while notifs_open "notifs json")
-(defwindow notifs
+;; The side panel (`quick`: the bar's status button, Super+Shift+Q): quick
+;; settings, media, updates, notifications, power. Each part has a `look`
+;; switch (quick, media, updates, notifs). Polled only while it is open.
+;; Clicks pass only numbers to the scripts: app names and button keys come from
+;; the notifications themselves, so they never go into a command line.
+(defvar quick_open false)
+(defpoll quick :interval "5s" :run-while quick_open
+  :initial '{"wifi":false,"bt":false,"vol":0,"muted":false,"bright":-1,"profile":"","night":false,"nightok":false,"dnd":false,"awake":false,"dwt":false,"pad":false,"media":{"status":"","title":"","artist":""},"upd":{"text":""},"look":{}}'
+  "quick json")
+(defpoll notifs :interval "3s" :initial '{"items":[],"dnd":false}' :run-while quick_open "notifs json")
+(defwidget qbtn [on label cmd ?tip]
+  (button :class "row ${on ? 'on' : ''}" :tooltip {tip ?: ""} :timeout "10s" :onclick "quick do ${cmd}" "${on ? '●' : '○'} ${label}"))
+(defwidget act [n i]
+  (button :class "row" :visible {arraylength(n.actions) > i} :timeout "10s" :onclick "notifs act ${n.id} ${i}"
+    {arraylength(n.actions) > i ? n.actions[i].label : ""}))
+(defwindow quick
   :monitor 0 :stacking "overlay" :exclusive false :focusable false :namespace "eww-popup"
   :geometry (geometry :x "12px" :y "34px" :width "380px" :anchor "top right")
   (box :class "popup" :orientation "v" :space-evenly false :spacing 8
     (box :class "title" :space-evenly false
-      (label :hexpand true :xalign 0 :text "NOTIFICATIONS   ${arraylength(notifs.items)}")
-      (button :class "close" :timeout "10s" :onclick "notifs" "×"))
-    (box :class "body" :spacing 4
-      (button :class "row ${notifs.dnd ? 'on' : ''}" :timeout "10s" :onclick "notifs dnd" "${notifs.dnd ? '●' : '○'} do not disturb")
-      (button :class "row" :timeout "10s" :onclick "notifs clear" "clear all"))
-    (label :class "dim" :xalign 0 :visible {arraylength(notifs.items) == 0} :text "nothing new")
-    (scroll :vscroll true :hscroll false :height {min(arraylength(notifs.items), 6) * 74} :visible {arraylength(notifs.items) > 0}
-      (box :class "body" :orientation "v" :spacing 6 :space-evenly false
-        (for n in {notifs.items}
-          (box :class "note" :orientation "v" :space-evenly false
-            (label :class "dim" :xalign 0 :text {n.app})
-            (label :class "summary" :xalign 0 :limit-width 46 :text {n.summary})
-            (label :xalign 0 :wrap true :limit-width 140 :text {n.body})))))))
-
-;; quick settings (`quick`, "quick" in the bar); polled only while open
-(defvar quick_open false)
-(defpoll quick :interval "5s" :run-while quick_open
-  :initial '{"wifi":false,"bt":false,"vol":0,"muted":false,"bright":-1,"profile":"","night":false,"nightok":false,"dnd":false}'
-  "quick json")
-(defwidget qbtn [on label cmd]
-  (button :class "row ${on ? 'on' : ''}" :timeout "10s" :onclick "quick do ${cmd}" "${on ? '●' : '○'} ${label}"))
-(defwindow quick
-  :monitor 0 :stacking "overlay" :exclusive false :focusable false :namespace "eww-popup"
-  :geometry (geometry :x "12px" :y "34px" :width "340px" :anchor "top right")
-  (box :class "popup" :orientation "v" :space-evenly false :spacing 8
-    (box :class "title" :space-evenly false
       (label :hexpand true :xalign 0 :text "QUICK")
       (button :class "close" :timeout "10s" :onclick "quick" "×"))
+    (box :orientation "v" :space-evenly false :spacing 8 :visible {quick.look.quick ?: true}
+      (box :class "body" :spacing 4
+        (qbtn :on {quick.wifi} :label "wifi" :cmd "wifi")
+        (qbtn :on {quick.bt} :label "bluetooth" :cmd "bt"))
+      (box :class "body" :spacing 4
+        (qbtn :on {quick.dnd} :label "do not disturb" :cmd "dnd")
+        (qbtn :on {quick.awake} :label "stay awake" :cmd "awake" :tip "the screen stays on and does not lock"))
+      (box :class "body" :spacing 4 :visible {quick.nightok || quick.pad}
+        (box :visible {quick.nightok} (qbtn :on {quick.night} :label "night light" :cmd "night"))
+        (box :visible {quick.pad} (qbtn :on {!quick.dwt} :label "touchpad while typing" :cmd "dwt")))
+      (box :class "body" :space-evenly false :spacing 8
+        (button :class "row ${quick.muted ? 'on' : ''}" :width 70 :timeout "10s" :onclick "quick do mute" {quick.muted ? "muted" : "volume"})
+        (scale :hexpand true :min 0 :max 101 :value {quick.vol} :timeout "10s" :onchange "quick do vol {}")
+        (label :width 36 :xalign 1 :text "${quick.vol}%"))
+      (box :class "body" :space-evenly false :spacing 8 :visible {quick.bright >= 0}
+        (label :class "row" :width 70 :xalign 0 :text "screen")
+        (scale :hexpand true :min 1 :max 101 :value {quick.bright} :timeout "10s" :onchange "quick do bright {}")
+        (label :width 36 :xalign 1 :text "${quick.bright}%"))
+      (box :class "body" :spacing 4
+        (for p in '["power-saver","balanced","performance"]'
+          (button :class "row ${quick.profile == p ? 'on' : ''}" :timeout "10s" :onclick "quick do profile ${p}"
+            {p == "power-saver" ? "saver" : p}))))
+    ;; what plays (playerctl)
+    (box :class "body" :visible {(quick.look.media ?: true) && quick.media.title != ""}
+      (box :class "note" :orientation "v" :space-evenly false :spacing 4
+        (label :class "summary" :xalign 0 :limit-width 44 :text {quick.media.title})
+        (label :class "dim" :xalign 0 :limit-width 44 :text {quick.media.artist})
+        (box :spacing 4
+          (button :class "row" :timeout "10s" :onclick "quick do prev" "previous")
+          (button :class "row on" :timeout "10s" :onclick "quick do play" {quick.media.status == "Playing" ? "pause" : "play"})
+          (button :class "row" :timeout "10s" :onclick "quick do next" "next"))))
+    ;; this machine behind the repo (upd); never updates by itself
+    (box :class "body" :visible {(quick.look.updates ?: true) && quick.upd.text != ""}
+      (button :class "row upd" :tooltip "pull the repo, then switch; it asks for your password" :timeout "10s" :onclick "upd run &"
+        (label :xalign 0 :wrap true :text "${quick.upd.text}: update now")))
+    ;; notifications (notifs), by app
+    (box :orientation "v" :space-evenly false :spacing 8 :visible {quick.look.notifs ?: true}
+      (box :class "body" :space-evenly false :spacing 4
+        (label :class "head" :hexpand true :xalign 0 :text "NOTIFICATIONS   ${arraylength(notifs.items)}")
+        (button :class "row ${notifs.dnd ? 'on' : ''}" :visible {!(quick.look.quick ?: true)} :timeout "10s" :onclick "notifs dnd" "${notifs.dnd ? '●' : '○'} dnd")
+        (button :class "row" :timeout "10s" :onclick "notifs clear" "clear all"))
+      (label :class "dim" :xalign 0 :visible {arraylength(notifs.items) == 0} :text "nothing new")
+      (scroll :vscroll true :hscroll false :height {min(arraylength(notifs.items), 4) * 90} :visible {arraylength(notifs.items) > 0}
+        (box :class "body" :orientation "v" :spacing 6 :space-evenly false
+          (for n in {notifs.items}
+            (box :orientation "v" :space-evenly false :spacing 4
+              (box :class "group" :visible {n.first} :space-evenly false
+                (label :class "app" :hexpand true :xalign 0 :text "${n.app}   ${n.n}")
+                (button :class "x" :tooltip "dismiss all from ${n.app}" :timeout "10s" :onclick "notifs dismiss-app ${n.id}" "clear"))
+              (box :class "note" :orientation "v" :space-evenly false :spacing 2
+                (box :space-evenly false
+                  (label :class "summary" :hexpand true :xalign 0 :limit-width 40 :text {n.summary})
+                  (button :class "x" :tooltip "dismiss" :timeout "10s" :onclick "notifs dismiss ${n.id}" "×"))
+                (label :xalign 0 :wrap true :limit-width 140 :visible {n.body != ""} :text {n.body})
+                (box :spacing 4 :visible {arraylength(n.actions) > 0}
+                  (act :n n :i 0) (act :n n :i 1) (act :n n :i 2))))))))
     (box :class "body" :spacing 4
-      (qbtn :on {quick.wifi} :label "wifi" :cmd "wifi")
-      (qbtn :on {quick.bt} :label "bluetooth" :cmd "bt"))
-    (box :class "body" :spacing 4
-      (qbtn :on {quick.dnd} :label "do not disturb" :cmd "dnd")
-      (box :visible {quick.nightok} (qbtn :on {quick.night} :label "night light" :cmd "night")))
-    (box :class "body" :space-evenly false :spacing 8
-      (button :class "row ${quick.muted ? 'on' : ''}" :width 70 :timeout "10s" :onclick "quick do mute" {quick.muted ? "muted" : "volume"})
-      (scale :hexpand true :min 0 :max 101 :value {quick.vol} :timeout "10s" :onchange "quick do vol {}")
-      (label :width 36 :xalign 1 :text "${quick.vol}%"))
-    (box :class "body" :space-evenly false :spacing 8 :visible {quick.bright >= 0}
-      (label :class "row" :width 70 :xalign 0 :text "screen")
-      (scale :hexpand true :min 1 :max 101 :value {quick.bright} :timeout "10s" :onchange "quick do bright {}")
-      (label :width 36 :xalign 1 :text "${quick.bright}%"))
-    (box :class "body" :spacing 4
-      (for p in '["power-saver","balanced","performance"]'
-        (button :class "row ${quick.profile == p ? 'on' : ''}" :timeout "10s" :onclick "quick do profile ${p}"
-          {p == "power-saver" ? "saver" : p})))
+      (button :class "row" :timeout "10s" :onclick "quick do power lock" "lock")
+      (button :class "row" :timeout "10s" :onclick "quick do power suspend" "sleep")
+      (button :class "row" :timeout "10s" :onclick "quick do power logout" "log out")
+      (button :class "row" :timeout "10s" :onclick "quick do power reboot" "restart")
+      (button :class "row" :timeout "10s" :onclick "quick do power poweroff" "off"))
     (box :class "body"
       (button :class "row" :timeout "10s" :onclick "quick; settings &" "all settings (Super+Shift+W)"))))
+
+;; a month and a day's agenda (`calendar`, a click on the bar's date; look calendar)
+(defvar cal_day "")
+(defvar cal_agenda "")
+(defwindow calendar
+  :monitor 0 :stacking "overlay" :exclusive false :focusable false :namespace "eww-popup"
+  :geometry (geometry :y "34px" :width "320px" :anchor "top center")
+  (box :class "popup" :orientation "v" :space-evenly false :spacing 8
+    (box :class "title" :space-evenly false
+      (label :hexpand true :xalign 0 :text "CALENDAR")
+      (button :class "close" :timeout "10s" :onclick "calendar" "×"))
+    (box :class "body" (calendar :show-week-numbers true :timeout "10s" :onclick "calendar day {0} {1} {2}"))
+    (label :class "body head" :xalign 0 :text cal_day)
+    (label :class "dim" :xalign 0 :wrap true :text cal_agenda)))
+
+;; every window (`overview`, Super+X; look overview). Rows of four fixed places:
+;; eww renders no loop inside a loop. Keys 1-9 and Escape are a sway mode.
+(defvar overview "[]")
+(defwidget ocard [w]
+  (button :class "card ${(w.focused ?: false) ? 'on' : ''}" :visible {w.id != -1} :timeout "10s" :onclick "overview go ${w.id}"
+    (box :orientation "v" :space-evenly false :spacing 6 :width 290
+      (box :space-evenly false :spacing 8
+        (label :class "ws" :text {(w.k ?: 99) < 10 ? w.k : " "})
+        (label :xalign 0 :hexpand true :limit-width 28 :text {w.title ?: ""})
+        (label :class "dim" :text "ws ${w.ws ?: ''}"))
+      (box :height 160
+        (image :visible {(w.shot ?: "") != ""} :path {(w.shot ?: "") != "" ? w.shot : "/dev/null"} :image-width 284 :image-height 160)
+        (image :visible {(w.shot ?: "") == ""} :icon {w.app ?: "application-x-executable"} :icon-size "dialog")))))
+(defwindow overview
+  :monitor 0 :stacking "overlay" :exclusive false :focusable false :namespace "eww-popup"
+  :geometry (geometry :anchor "center")
+  (box :class "popup overview" :orientation "v" :space-evenly false :spacing 10
+    (box :class "title" :space-evenly false
+      (label :hexpand true :xalign 0 :text "WINDOWS   a click or its number goes there; Escape closes")
+      (button :class "close" :timeout "10s" :onclick "overview" "×"))
+    (label :class "dim" :xalign 0 :visible {arraylength(overview) == 0} :text "no windows open")
+    (box :orientation "v" :spacing 10 :space-evenly false
+      (for r in overview
+        (box :class "body" :spacing 10 :space-evenly false
+          (ocard :w {r[0]}) (ocard :w {r[1]}) (ocard :w {r[2]}) (ocard :w {r[3]}))))))

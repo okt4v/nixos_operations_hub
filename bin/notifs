@@ -1,27 +1,42 @@
 #!/usr/bin/env bash
-# notifs — the notification centre: "notif" in the bar (look notifs).
-#   notifs          open/close the panel: what came in, do not disturb, clear
-#   notifs json     its content
-#   notifs bar      the bar's text (waybar)
-#   notifs clear    empty the list (and dismiss what is on screen)
-#   notifs dnd      toggle do not disturb
-# With `look notifs off` the bar only shows "dnd" while it is on, and a click toggles it.
+# notifs — notifications in the side panel (look notifs; the panel is `quick`):
+# what came in, grouped by app, newest first; the buttons of the ones still
+# on screen (open, reply...), dismiss one, an app's, or all.
+#   notifs              open/close the panel (with look notifs off: toggle do not disturb)
+#   notifs json         the list
+#   notifs count        how many
+#   notifs bar          "notif" in the bar (without look compact)
+#   notifs dismiss <id> | dismiss-app <id> (all from that one's app) | clear
+#   notifs act <id> <n>   press a notification's button n (from 0)
+#   notifs dnd          toggle do not disturb
+#   notifs quiet        do not disturb from 22:00 to 07:00 (look quiet; a timer runs it then)
+# Only numbers come in: app names and button keys never reach a command line.
 set -u
-cleared=${XDG_STATE_HOME:-$HOME/.local/state}/hub/notifs-cleared
+# the dismissed ones, per session: mako numbers from 1 again when it starts
+# ponytail: a mako restarted inside a session keeps the old list; key on mako's pid if that happens
+hidden=${XDG_RUNTIME_DIR:-/tmp}/hub-notifs-hidden-$(basename "${SWAYSOCK:-none}")
 
-items() { # on screen and in mako's history (max-history), newest first, newer than the last clear
-  { makoctl list -j; makoctl history -j; } 2>/dev/null | jq -sc --argjson c "$(cat "$cleared" 2>/dev/null || echo 0)" \
-    'add // [] | map(select(.id > $c)) | unique_by(.id) | sort_by(-.id) | map({id, app: .app_name, summary, body})'
+items() { # on screen and in mako's history (max-history), not dismissed;
+  # by app (the app with the newest first), newest first in each; `first` starts an app's group
+  { makoctl list -j | jq '[.[] | . + {live: true}]'; makoctl history -j; } 2>/dev/null |
+    jq -sc --argjson h "[$(paste -sd, "$hidden" 2>/dev/null)]" '
+      add // [] | map(select(.id as $i | $h | index($i) | not)) | unique_by(.id)
+      | map({id, app: (.app_name // "?"), summary, body, live: (.live // false),
+             actions: (if .live then [(.actions // {}) | to_entries[] | {key, label: .value}] else [] end)})
+      | group_by(.app) | sort_by(-(map(.id) | max))
+      | map(sort_by(-.id) | (length | tostring) as $n | to_entries | map(.value + {first: (.key == 0), n: $n})) | add // []'
 }
 dnd() { makoctl mode 2>/dev/null | grep -qx dnd && echo true || echo false; }
 json() { jq -nc --argjson items "$(items)" --argjson dnd "$(dnd)" '{$items, $dnd}'; }
 update() { # the open panel and the bar
-  eww active-windows 2>/dev/null | grep -q '^notifs' && eww update notifs="$(json)"
-  pkill -RTMIN+10 waybar 2>/dev/null || true
+  eww active-windows 2>/dev/null | grep -q '^quick' && eww update notifs="$(json)"
+  pkill -RTMIN+10 waybar 2>/dev/null; pkill -RTMIN+11 waybar 2>/dev/null || true
 }
+hide() { [ $# -gt 0 ] || return 0; printf '%s\n' "$@" >>"$hidden"; for i in "$@"; do makoctl dismiss -n "$i" 2>/dev/null; done; }
 
 case ${1:-} in
   json) json ;;
+  count) items | jq length ;;
   bar)
     if [ "$(look get notifs)" != on ]; then
       [ "$(dnd)" = true ] && echo '{"text":"dnd","class":"dnd"}' || echo '{"text":""}'
@@ -33,19 +48,25 @@ case ${1:-} in
         class: (if $dnd then "dnd" elif $n != "0" then "some" else "none" end),
         tooltip: ($n + " notifications; click: list, right click: do not disturb")}'
     ;;
-  clear)
-    items | jq '.[0].id // empty' | while read -r id; do mkdir -p "$(dirname "$cleared")"; echo "$id" >"$cleared"; done
-    makoctl dismiss -a 2>/dev/null || true
+  dismiss) hide "${2//[^0-9]/}"; update ;;
+  dismiss-app) # shellcheck disable=SC2046 # one id per word
+    hide $(items | jq -r --argjson i "${2//[^0-9]/}" 'map(select(.id == $i) | .app) as $a | .[] | select(.app == $a[0]) | .id'); update ;;
+  act)
+    key=$(items | jq -r --argjson i "${2//[^0-9]/}" --argjson n "${3//[^0-9]/}" '.[] | select(.id == $i) | .actions[$n].key // empty')
+    [ -z "$key" ] || makoctl invoke -n "$2" "$key" 2>/dev/null
+    hide "${2//[^0-9]/}"; update ;; # used: gone from the list
+  clear) # shellcheck disable=SC2046 # one id per word
+    hide $(items | jq -r '.[].id'); makoctl dismiss -a 2>/dev/null; update ;;
+  dnd) makoctl mode -t dnd >/dev/null; update ;;
+  quiet)
+    [ "$(look get quiet)" = on ] || exit 0
+    h=$((10#$(date +%H)))
+    if [ "$h" -ge 22 ] || [ "$h" -lt 7 ]; then makoctl mode -a dnd; else makoctl mode -r dnd; fi >/dev/null 2>&1
     update
     ;;
-  dnd) makoctl mode -t dnd >/dev/null; update ;;
   "")
     [ "$(look get notifs)" = on ] || exec "$0" dnd
-    eww ping >/dev/null 2>&1 || { eww daemon >/dev/null 2>&1; sleep 0.3; }
-    if eww active-windows 2>/dev/null | grep -q '^notifs'; then eww close notifs; eww update notifs_open=false; else
-      eww close quick >/dev/null 2>&1; eww update quick_open=false
-      eww update notifs="$(json)" notifs_open=true && eww open notifs --screen "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused).name')"
-    fi
+    exec quick
     ;;
-  *) sed -n '2,8p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
+  *) sed -n '2,14p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
 esac

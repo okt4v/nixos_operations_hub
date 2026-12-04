@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# calendar — a month and the agenda of a day (look calendar): a click on the
+# bar's date opens it, a click on a day shows that day (khal).
+#   calendar                open/close it, on today
+#   calendar day <d> <m> <y>  show that day's agenda (the month counts from 0, as eww's calendar gives it)
+set -eu
+
+day() { # day <yyyy-mm-dd>
+  local a
+  a=$(khal list --format '{start-time} {title}' --day-format '' "$(date -d "$1" +%d.%m.%Y)" 1d 2>/dev/null | head -12) || true
+  eww update cal_day="$(date -d "$1" '+%A %d %B')" cal_agenda="${a:-nothing scheduled}"
+}
+
+case ${1:-} in
+  day) day "$(printf '%04d-%02d-%02d' "$4" $(($3 + 1)) "$2")" ;;
+  "")
+    [ "$(look get calendar)" = on ] || exit 0
+    eww ping >/dev/null 2>&1 || { eww daemon >/dev/null 2>&1; sleep 0.3; }
+    if eww active-windows 2>/dev/null | grep -q '^calendar'; then eww close calendar; else
+      day today
+      eww open calendar --screen "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused).name')"
+    fi
+    ;;
+  *) sed -n '2,6p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
+esac

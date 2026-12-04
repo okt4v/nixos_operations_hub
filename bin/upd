@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# upd — is this machine up to date with the repo? Nothing updates by itself:
+# the bar shows "update" (look updates) and a click runs it.
+#   upd           what is out of date
+#   upd json      the same as JSON (panel, settings window)
+#   upd bar       the bar's "update" (empty when up to date)
+#   upd fetch     ask the remote for new commits (a timer does it every hour), firmware too
+#   upd run       in a terminal: get the repo's new commits (hub pull), then build
+#                 and switch to them (hub switch); asks for the password there
+# Out of date means one of:
+#   behind    the remote has commits this checkout does not (hub pull)
+#   switch    the running system was built from an older commit than the
+#             checkout, and files that need a rebuild changed (hub switch)
+#   packages  the weekly check built newer packages (upd-check; hub update)
+#   firmware  fwupd has device updates (hub firmware)
+set -u
+
+hub=$(dirname "$(dirname "$(readlink -f "$0")")")
+state=${XDG_STATE_HOME:-$HOME/.local/state}/hub
+g() { git -C "$hub" "$@"; }
+
+json() {
+  local behind=0 sw=false why='' dep pk fw
+  behind=$(g rev-list --count 'HEAD..@{upstream}' 2>/dev/null || echo 0)
+  # the commit the running system was built from (flake.nix sets it)
+  dep=$(nixos-version --configuration-revision 2>/dev/null) dep=${dep%-dirty}
+  if [ -z "$dep" ] || ! g cat-file -e "$dep^{commit}" 2>/dev/null; then sw=true why="built before this check existed"
+  elif ! g diff --quiet "$dep" HEAD -- flake.nix flake.lock modules home hosts users secrets config/kanata; then
+    sw=true why=$(g diff --name-only "$dep" HEAD -- flake.nix flake.lock modules home hosts users secrets config/kanata | head -3 | paste -sd' ')
+  fi
+  pk=$(grep -cE '^\[[UC]' "$state/update" 2>/dev/null)
+  fw=$(grep -x "[0-9][0-9]*" "$state/firmware" 2>/dev/null)
+  jq -nc --argjson behind "${behind:-0}" --argjson switch "$sw" --arg why "$why" --argjson pkgs "${pk:-0}" --argjson fw "${fw:-0}" \
+    --arg checked "$(date -r "$state/upd-fetched" '+%a %H:%M' 2>/dev/null || echo never)" \
+    '{$behind, $switch, $why, $pkgs, $fw, $checked,
+      text: ([if $behind > 0 then "\($behind) new commit\(if $behind > 1 then "s" else "" end) in the repo" else empty end,
+              if $switch then "this system is older than the repo" else empty end,
+              if $pkgs > 0 then "\($pkgs) package updates ready" else empty end,
+              if $fw > 0 then "\($fw) firmware updates" else empty end] | join(", "))}'
+}
+
+case ${1:-} in
+  json) json ;;
+  bar)
+    [ "$(look get updates)" = on ] || { echo '{"text":""}'; exit 0; }
+    json | jq -c '{text: (if .text == "" then "" else " update" end), class: "upd",
+      tooltip: (.text + "\nclick: update now (pull, then switch); right click: settings\nchecked " + .checked)}'
+    ;;
+  fetch)
+    [ "$(look get updates)" = on ] || exit 0
+    mkdir -p "$state"
+    timeout 60 git -C "$hub" fetch -q 2>/dev/null && touch "$state/upd-fetched"
+    ! command -v fwupdmgr >/dev/null ||
+      { fwupdmgr get-updates --json 2>/dev/null | jq '[.Devices[]?] | length' || echo 0; } >"$state/firmware"
+    pkill -RTMIN+12 waybar 2>/dev/null || true
+    ;;
+  run)
+    eww close quick settings >/dev/null 2>&1; eww update quick_open=false >/dev/null 2>&1
+    exec kitty --app-id settings-term --hold sh -c "hub pull && hub switch && echo && echo 'Up to date.'; '$0' fetch"
+    ;;
+  "") json | jq -r 'if .text == "" then "up to date (checked \(.checked))" else .text + (if .why != "" then "\n  changed: " + .why else "" end) end' ;;
+  *) sed -n '2,16p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
+esac

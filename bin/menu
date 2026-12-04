@@ -95,7 +95,7 @@ case ${1:-} in
     sleep=suspend
     can SuspendThenHibernate && sleep=suspend-then-hibernate # `hibernate` feature
     hib=; can Hibernate && hib=hibernate
-    case $(printf '%s\n' lock suspend $hib logout reboot poweroff | pick power) in
+    case ${2:-$(printf '%s\n' lock suspend $hib logout reboot poweroff | pick power)} in
       lock) loginctl lock-session ;;
       suspend) systemctl "$sleep" ;;
       hibernate) systemctl hibernate ;;

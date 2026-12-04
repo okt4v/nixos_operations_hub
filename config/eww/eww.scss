@@ -67,3 +67,18 @@ scale slider { background-color: $fg; min-width: 12px; min-height: 12px; border-
 tooltip { background-color: $bg; border: 1px solid $sel; border-radius: $radius; }
 tooltip label { padding: 4px 6px; }
 .settings .find { color: $mute; }
+.popup .head { color: $acc; }
+.popup .group { padding: 4px 0 0 0; }
+.popup .group .app { color: $acc; font-weight: 700; }
+.popup .x { padding: 0 6px; color: $mute; }
+.popup .x:hover { color: $fg; }
+.popup .upd { background-color: $acc; color: $bg; border-color: $acc; }
+.popup .upd label { color: $bg; }
+.popup calendar { padding: 6px; }
+.popup calendar:selected { background-color: $acc; color: $bg; border-radius: $radius; }
+.popup calendar.header, .popup calendar.button { color: $acc; }
+.popup calendar:indeterminate { color: $mute; }
+.overview .card { padding: 8px; border: 2px solid $sel; border-radius: $radius; background-color: rgba($sel, 0.4); }
+.overview .card:hover, .overview .card:focus { border-color: $acc; }
+.overview .card.on { border-color: $fg; }
+.overview .ws { background-color: $acc; color: $bg; padding: 0 6px; border-radius: $radius; font-weight: 700; }

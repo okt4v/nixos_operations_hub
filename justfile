@@ -100,6 +100,11 @@ widgets *args:
 look *args:
     @bin/look {{ args }}
 
+# is this machine behind the repo? hub upd: what is out of date; hub upd run:
+# pull, then switch (the bar's "update" button). Nothing updates by itself
+upd *args:
+    @bin/upd {{ args }}
+
 # switch features of this host on/off: menu, or hub feature list|on|off <name>
 feature *args:
     @bin/feature {{ args }}

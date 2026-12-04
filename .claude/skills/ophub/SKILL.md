@@ -36,7 +36,10 @@ A NixOS distribution as a flake. **First check which machine you are on:**
 - New script: `bin/`, shellcheck-clean, a `justfile` recipe if it is an operation, a `has`/`ok` line in `bin/selftest`.
 - Colours only from `config/palette/<name>`, fonts only from `font`, effects and on/off switches of
   the desktop only from `look` (`theme` writes all three into each app's file). A new desktop
-  extra gets a `look` switch and a row in the settings window, so it can be turned off.
+  extra gets a `look` switch and a row in the settings window, so it can be turned off. The bar's
+  right side is written by `theme` into the palette's `bar.jsonc` (`look compact`), not in `config/waybar`.
+- Updates are never automatic: `upd` only reports (bar "update", side panel, settings); a click runs
+  `hub pull` + `hub switch`. `system.configurationRevision` (flake.nix) is how it knows the running commit.
   Update `docs/GUIDE.md` in the same change; a new script's header comment is its entry in `docs` (reference).
 - `git add` new files (nix ignores untracked ones). Commit and push every change; never an AI as (co-)author.
 - `ponytail:` comments mark deliberate shortcuts with their upgrade path.
@@ -53,7 +56,8 @@ A NixOS distribution as a flake. **First check which machine you are on:**
 - Desktop UI (eww, waybar, swayfx) on the workbench: a headless swayfx (`WLR_BACKENDS=headless
   WLR_RENDERER=gles2`) with its own HOME, XDG_RUNTIME_DIR (short path) and `dbus-run-session`,
   screenshots with grim. The test seat has no pointer: use one long-lived virtual pointer
-  (wlr-virtual-pointer), not wlrctl. `theme` repoints `config/eww/pal.scss` and
+  (wlr-virtual-pointer), not wlrctl. Without a sound server or bluez, waybar's pulseaudio and
+  bluetooth modules hang the bar there: test `look compact` (which has neither) or drop them. `theme` repoints `config/eww/pal.scss` and
   `config/waybar/pal.css`: point them back to `~/.config/pal/current/...` afterwards.
 
 ## Keep this skill current

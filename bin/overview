@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# overview — every window on one screen, by workspace (look overview, Super+X):
+# a click or its number key (1-9) goes to it; Escape or Super+X closes. Windows
+# that are on screen show a picture of themselves, the others their app's icon.
+#   overview          open/close
+#   overview json     the windows, four to a row
+#   overview go <id>  focus window <id> and close
+#   overview key <n>  focus the window numbered n (the keys, config/sway/keybindings.conf)
+set -eu
+shots=${XDG_RUNTIME_DIR:-/tmp}/hub-overview
+
+json() { # rows of four (eww renders no loop inside a loop: the row has four fixed places)
+  rm -rf "$shots"; mkdir -p "$shots"
+  swaymsg -t get_tree | jq -c '[recurse(.nodes[]?, .floating_nodes[]?) | select(.type == "workspace" and .name != "__i3_scratch") | .name as $ws
+      | recurse(.nodes[]?, .floating_nodes[]?) | select(.pid != null and (.type == "con" or .type == "floating_con"))
+      | {id, ws: $ws, app: (.app_id // .window_properties.class // "?"), title: (.name // ""), focused, visible,
+         g: "\(.rect.x),\(.rect.y) \(.rect.width)x\(.rect.height)"}]' |
+    while read -r all; do
+      # pictures of the windows on screen (the others are not drawn, so they have none)
+      jq -r '.[] | select(.visible) | "\(.id)\t\(.g)"' <<<"$all" | while IFS=$'\t' read -r id g; do
+        grim -s 0.3 -g "$g" "$shots/$id.png" 2>/dev/null || true
+      done
+      jq -c --arg dir "$shots" '[to_entries[] | .value + {k: (.key + 1), shot: (if .value.visible then "\($dir)/\(.value.id).png" else "" end)}]
+        | [range(0; length; 4) as $i | .[$i:$i + 4] | . + [range(4 - length) | {id: -1}]]' <<<"$all"
+    done
+}
+
+close() { eww close overview >/dev/null 2>&1 || true; swaymsg mode default >/dev/null; }
+
+case ${1:-} in
+  json) json ;;
+  go) close; swaymsg "[con_id=${2//[^0-9]/}] focus" >/dev/null ;;
+  key)
+    id=$(eww get overview | jq -r --argjson k "$2" '.[][] | select(.k == $k) | .id')
+    [ -z "$id" ] || exec "$0" go "$id"
+    ;;
+  "")
+    [ "$(look get overview)" = on ] || exit 0
+    if eww active-windows 2>/dev/null | grep -q '^overview'; then close; exit 0; fi
+    eww ping >/dev/null 2>&1 || { eww daemon >/dev/null 2>&1; sleep 0.3; }
+    eww update overview="$(json)"
+    eww open overview --screen "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused).name')"
+    swaymsg mode overview >/dev/null # Escape closes (config/sway/keybindings.conf)
+    ;;
+  *) sed -n '2,8p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
+esac

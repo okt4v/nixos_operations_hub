@@ -8,17 +8,28 @@ palette, font and look switch, each with whether it is on here; every key bindin
 guide and the install notes. All of it is read from the live files and searchable with `Ctrl+F`.
 
 **The settings window** (`Super+Shift+W`, or `settings`) does most of it by click, in tabs: *look*
-(palette, wallpaper, effects, lock screen, fonts), *apps* (default apps, optional apps), *system* (do
-not disturb, night light, power profile, mode, features, energy, health, update), *desktop* (bar,
-popups, pickers, the wallpaper widgets), *help* (the docs, the open setup steps). The **find** box
+(palette, wallpaper, effects, lock screen, fonts), *apps* (default apps, optional apps), *system*
+(updates, do not disturb, night light, power profile, mode, features, energy, health), *desktop* (bar, side panel, calendar, overview, pickers, the wallpaper widgets), *help* (the
+docs, the open setup steps). The **find** box
 at the top jumps to the tab for a word (`blur`, `browser`, `wifi`, `keys`...). Each click is the
 same as a command, named at the bottom of its tab.
 
-**Quick settings** (`quick` at the right end of the bar, or `Super+Shift+Q`): wifi, bluetooth,
-volume and brightness sliders, power profile, night light, do not disturb; right click opens the
-settings window. These popups, the level popup and the settings window open on the screen you are
-working on. **Notifications** (`notif` in the bar, with the count, or `Super+Shift+.`): what
-came in, do not disturb, clear all; right click toggles do not disturb.
+**The bar** keeps its right side short: one **status button** shows network, bluetooth, volume,
+battery, the power profile when it is not balanced, and unread notifications as icons (point at it
+for the details; scroll for the volume). cpu, memory and temperature fold behind the chip icon
+(point at it; it shows the temperature or memory on its own when they run high), the tray behind
+the arrow (click). The rest appears only while it matters: VPN, problems, unread mail, hosts down,
+"awake", what plays, and **update**. `look compact off` brings back the full row.
+
+**The side panel** (click the status button, or `Super+Shift+Q`; `Super+Shift+.` too): quick
+settings (wifi, bluetooth, do not disturb, stay awake, night light, touchpad while typing, volume
+and brightness, power profile), what plays (play/pause, next), "update" when the machine is
+behind the repo, the **notifications** grouped by app (each with its own buttons, such as Open or
+Reply, while it is still on screen; `×` dismisses one, *clear* an app's, *clear all* every one),
+and lock, sleep, log out, restart, off. Right click on the status button opens the settings window.
+Popups open on the screen you are working on. A click on the **date** opens a month with the
+agenda; click a day for its agenda. **`Super+X`** shows every window, numbered, with workspace and a
+picture: click one or press its number; `Escape` closes.
 
 `Super` is the Windows key. Every key binding on the machine is searchable with `Alt+Ctrl+K`
 (or `hub keys`); that list is read from the live config, so it is the reference. This guide
@@ -68,7 +79,15 @@ The repo lives at `~/tec/nix`.
   `modules/user.nix`). A host names its user with `hub.user = import ../../users/<login>.nix;`.
   Someone else on this repo: copy your file to `users/<their login>.nix`, change it, point their host
   at it (the installer does this for a new host). Change a value, then `hub switch`.
-- **Updates:** a weekly timer prepares an update on the branch `upd` and notifies you. `hub update` applies it.
+- **Updates: nothing updates by itself.** Every hour the machine asks the repo whether it has new
+  commits (`upd fetch`). When it is behind, or the running system was built from an older commit
+  than the checkout (and the change needs a rebuild), the bar shows **update**. Click it (or *update
+  now* in the side panel or the settings window, tab *system*): a terminal pulls the repo (`hub
+  pull`) and switches (`hub switch`); it asks for your password there. `upd` says what is out of
+  date; the switch `updates` turns the check off.
+- **Package updates:** a weekly timer builds the newest packages on the branch `upd` and notifies
+  you; `hub update` (or *install package updates* in the settings window) installs them. Firmware
+  updates show there too (feature `firmware`).
 - `hub gc` deletes old generations (keeps 5). `hub search <words>` searches nixpkgs. `, <program>` runs a program once without installing it.
 - `hub vm [host]` boots a host's config in a throwaway VM window (password `test`). `Super+Shift+Escape` gives your shortcuts back to the host.
 
@@ -164,8 +183,14 @@ on|off` sets one.
 | `lock` | Lock screen with the wallpaper blurred, a clock and the palette's colours; off: plain black (on) |
 | `toolkit` | GTK and Qt apps in the palette's colours (they pick it up when they start) (on) |
 | `osd` | A popup with the level when you press the volume, mic or brightness keys (on) |
-| `quick` | `quick` in the bar: quick settings (on) |
-| `notifs` | `notif` in the bar: the notification centre; off, the bar only shows `dnd` while it is on (on) |
+| `compact` | The tidy bar: one status button, cpu and tray in drawers, indicators only while they matter; off: the full row (on) |
+| `quick` | Quick settings in the side panel (on) |
+| `notifs` | Notifications in the side panel, by app; off, a click toggles do not disturb instead (on) |
+| `media` | What plays, in the bar and the side panel (on) |
+| `calendar` | A click on the bar's date opens a month with the agenda (on) |
+| `overview` | `Super+X` shows every window (on) |
+| `updates` | "update" in the bar when the machine is behind the repo; it only looks (on) |
+| `quiet` | Do not disturb from 22:00 to 07:00 (off) |
 | `wsicons` | An icon per app on the bar's workspaces (on) |
 | `pickers` | `Super+C` clipboard history, `Super+.` emoji (on) |
 | `search` | The find box in the settings window (on) |
@@ -190,12 +215,15 @@ Mono, unscii; more are a line in `fonts.packages` (`modules/desktop.nix`).
 | `Super+Q` | Close window |
 | `Super+H/J/K/L` | Focus; with `Shift`: move |
 | `Super+1…` | Workspace; `Super+Tab` cycles |
+| `Super+X` | Every window at once: click one or press its number (switch `overview`) |
+| `Alt+Tab` | Next window in the same container (a tab or stack) |
+| `Super+Escape` | Lock, sleep, log out, restart, off |
 | `Super+F` / `Super+Shift+F` | Fullscreen / floating |
 | `Super+R` / `Super+Shift+R` | Resize / move mode (`Esc` leaves) |
 | `Super+C` / `Super+.` | Clipboard history / emoji (switch `pickers`) |
-| `Super+Shift+Q` / `Super+Shift+.` | Quick settings / notifications (also in the bar) |
+| `Super+Shift+Q` | The side panel: quick settings, media, update, notifications, power (also the bar's status button) |
 | `Super+T` | Toggle the dark and light palette, everywhere, instantly |
-| `Super+Shift+W` | Settings window: look (palette, wallpaper, effects, lock screen, fonts), apps (default and optional), system (do not disturb, night light, power, mode, features, update), desktop (bar, popups, widgets), help (docs, setup) |
+| `Super+Shift+W` | Settings window: look (palette, wallpaper, effects, lock screen, fonts), apps (default and optional), system (updates, do not disturb, night light, power, mode, features), desktop (bar, side panel, calendar, overview, widgets), help (docs, setup) |
 | `Super+F1` | The docs in the browser: everything on the machine, every key binding and command, this guide |
 | `Alt+Ctrl+L` | Lock (`lock`; themed with the switch `lock`) |
 
@@ -318,7 +346,7 @@ most commands (carapace) in a fuzzy menu. `ls` is plain lsd; `ll`/`la` the long 
 
 ## Battery and performance
 
-`hub energy` (or click the battery in the bar; menu `energy`) shows the charge, the draw, the time left
+`hub energy` (menu `energy`; without `look compact`, click the battery in the bar) shows the charge, the draw, the time left
 (or to full, up to the charge cap), the battery's health, the processes using the most CPU (measured
 over 3 seconds) and RAM, and what could be saved right now. The time left is measured: the energy the
 battery really lost over the last 15 minutes (one sample a minute, feature `power`), so it settles a

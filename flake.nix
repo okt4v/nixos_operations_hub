@@ -32,7 +32,7 @@
   };
 
   outputs =
-    inputs@{ nixpkgs, ... }:
+    inputs@{ self, nixpkgs, ... }:
     let
       inherit (nixpkgs) lib;
       # Every directory in hosts/ is a host. Adding a machine = adding a directory.
@@ -50,6 +50,8 @@
               networking.hostName = name;
               # boot menu, os-release, fastfetch; the ID stays "nixos" for tools that check it
               system.nixos.distroName = "ophub NixOS";
+              # the commit it was built from: `upd` compares it with the checkout
+              system.configurationRevision = self.rev or self.dirtyRev or null;
             }
           ];
         };

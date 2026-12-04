@@ -1,5 +1,6 @@
 {
-    // the workspaces (names, or app icons with `look wsicons`) come from the palette files `theme` writes
+    // the workspaces (names, or app icons with `look wsicons`) and the right side
+    // (tidy with `look compact`, the full list without) come from the palette files `theme` writes
     "include": ["~/.config/pal/current/bar.jsonc"],
     "layer": "top",
     "position": "top",
@@ -15,26 +16,6 @@
         "clock#time",
         "clock#date",
         "custom/agenda"
-    ],
-    "modules-right": [
-        "privacy",
-        "custom/notifs",
-        "custom/vpn",
-        "custom/health",
-        "custom/mail",
-        "custom/hosts",
-        "custom/dwt",
-        "idle_inhibitor",
-        "cpu",
-        "memory",
-        "temperature",
-        "pulseaudio",
-        "bluetooth",
-        "network",
-        "custom/power-profile",
-        "custom/energy",
-        "custom/quick",
-        "tray"
     ],
 
     "custom/mode": {
@@ -118,13 +99,65 @@
         "tooltip": true,
         "tooltip-format": "Toggle trackpad-while-typing"
     },
-    "idle_inhibitor": {
-        "format": "{icon}",
-        "format-icons": {
-            "activated": "wake",
-            "deactivated": "idle"
-        },
-        "tooltip": false
+    "custom/awake": {
+        "exec": "quick awake",
+        "interval": 30,
+        "signal": 11,
+        "on-click": "quick do awake",
+        "tooltip-format": "the screen stays on; click: allow sleep again"
+    },
+
+    // look compact: one status button for the panel, cpu and the tray in drawers
+    "custom/status": {
+        "exec": "quick status",
+        "return-type": "json",
+        "interval": 10,
+        "signal": 11,
+        "on-click": "quick",
+        "on-click-right": "settings",
+        "on-scroll-up": "osd vol up",
+        "on-scroll-down": "osd vol down"
+    },
+    "group/load": {
+        "orientation": "inherit",
+        "drawer": { "transition-duration": 250, "transition-left-to-right": false },
+        "modules": ["custom/load", "cpu", "memory", "temperature"]
+    },
+    "custom/load": {
+        "exec": "quick load",
+        "return-type": "json",
+        "interval": 5,
+        "on-click": "kitty -e btop"
+    },
+    "group/tray": {
+        "orientation": "inherit",
+        "drawer": { "click-to-reveal": true, "transition-duration": 250, "transition-left-to-right": false },
+        "modules": ["custom/trayarrow", "tray"]
+    },
+    "custom/trayarrow": {
+        "format": "\uf104",
+        "tooltip-format": "the tray: click to open or close"
+    },
+    "custom/hosts#down": {
+        "exec": "hp --bar | awk -F'[ /]' '$2 != $3'",
+        "interval": 60,
+        "on-click": "hp",
+        "tooltip-format": "hosts up of all"
+    },
+    "custom/upd": {
+        "exec": "upd bar",
+        "return-type": "json",
+        "interval": 300,
+        "signal": 12,
+        "on-click": "upd run",
+        "on-click-right": "settings page system; settings"
+    },
+    "mpris": {
+        "format": "{status_icon} {title}",
+        "format-stopped": "",
+        "status-icons": { "playing": "\uf04c", "paused": "\uf04b" },
+        "title-len": 28,
+        "tooltip-format": "{artist}: {title}\nclick: play/pause, right click: next"
     },
 
     "clock#time": {
@@ -135,8 +168,8 @@
     "clock#date": {
         "format": "{:%a %d %b}",
         "interval": 60,
-        "tooltip-format": "<tt>{calendar}</tt>",
-        "calendar": { "mode": "month", "weeks-pos": "left", "format": { "today": "<b><u>{}</u></b>" } }
+        "on-click": "calendar",
+        "tooltip": false
     },
 
     "cpu": {
