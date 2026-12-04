@@ -47,6 +47,10 @@ finds the programs it needs (read-only; also good in `hub vm` after a change).
 
 The repo lives at `~/tec/nix`.
 
+- **Updates of the repo:** `hub pull`, then `hub switch`. A plain `git pull` refuses ("changes to be
+  committed"): the machine's own folder `hosts/<this machine>` is staged on purpose (Nix only sees
+  files git knows), and switching features, apps or widgets edits files too. `hub pull` sets those
+  aside, pulls, and puts them back.
 - **Dotfiles** in `config/` and **scripts** in `bin/` are linked live. Edit, reload the program
   (`Super+Shift+C` for sway), done. No rebuild. Exception: `config/kanata` needs `hub switch`.
 - **Everything else** (`modules/`, `home/`, `hosts/`): edit, then `hub switch`.

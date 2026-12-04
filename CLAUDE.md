@@ -33,7 +33,7 @@ Which machine is this? If `/etc/os-release` says "ophub NixOS", it runs this rep
 
 ## Commands
 
-- `hub switch` / `hub test` / `hub rollback` / `hub update`
+- `hub switch` / `hub test` / `hub rollback` / `hub update`; `hub pull` (`git pull --rebase --autostash`: an installed machine always has staged or edited files of its own, so a plain `git pull` refuses)
 - `hub feature [list|on|off <name>]` — feature flags of this host; `hub apps [list|on|off <name>]` — optional apps (same script, `HUB_FLAGS=apps`)
 - `hub selftest` — read-only check that every `bin/` tool runs and has its programs; run it in `hub vm` after changing tools
 - `hub status` (overview), `hub doctor` (open setup steps), `hub health` (problems), `hub diff` (what a switch would change)

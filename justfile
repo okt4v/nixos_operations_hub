@@ -13,6 +13,12 @@ default:
 stage:
     @git add hosts/{{ host }} users 2>/dev/null || true
 
+# get the newest repo. This machine's own changes (its host folder, which the
+# installer and hub switch stage; flags and widgets switched here) are set
+# aside, the new commits come in, and they are put back on top
+pull:
+    git pull --rebase --autostash
+
 # build and activate this config
 switch: stage
     nh os switch .
