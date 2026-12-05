@@ -334,10 +334,10 @@ most commands (carapace) in a fuzzy menu. `ls` is plain lsd; `ll`/`la` the long 
 - Calendar (feature `calendar`): `Super+Ctrl+A`; the next event shows in the bar.
 - **Mail** (feature `mail`): `Super+Ctrl+E` or `email` opens aerc; the bar shows the unread count.
   The account comes from your user file (`email`, `mail.imap`, `mail.smtp`).
-- **Thunderbird** (app `thunderbird`) gets the same account from the user file. It asks once for
-  the password (the app password from the secret `icloud`) and keeps it itself. Sent mail, drafts
-  and trash go to the server's folders (`mail.sent`, `mail.drafts`, `mail.trash`), so mail sent
-  from Thunderbird shows in the Sent folder on your phone too.
+- **Thunderbird** (app `thunderbird`): set up the account in the app (password: the app password
+  from the secret `icloud`; Thunderbird keeps it itself). ophub fixes its folders at every switch:
+  sent mail, drafts and trash go to the server's folders (`mail.sent`, `mail.drafts`, `mail.trash`
+  in your user file), so mail sent from Thunderbird shows in the Sent folder on your phone too.
 - **Flashcards:** copy the answer (a selection, or a formula with `grab tex`), press `Super+Ctrl+F`
   and type the question. Cards collect in `~/doc/school/cards.tsv`; in Anki use File → Import.
 - **Meeting notes** (feature `minutes`): `Super+F10` starts recording your microphone and what you

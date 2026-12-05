@@ -77,12 +77,8 @@ let
     discord = vesktop; # Discord with Wayland screen sharing
   };
   wanted = osConfig.hub.apps;
-  # Thunderbird with the account from the user file (below), installed by
-  # programs.thunderbird then, not as a plain package
-  u = osConfig.hub.user;
-  tbAccount =
-    (wanted.thunderbird or false) && u.email != "" && u.mail.imap != "" && u.mail.smtp != "";
   unknown = lib.attrNames (lib.removeAttrs wanted (lib.attrNames catalog));
+  u = osConfig.hub.user;
 in
 {
   assertions = [
@@ -92,24 +88,20 @@ in
     }
   ];
 
-  home.packages =
-    lib.attrValues (
-      lib.filterAttrs (n: _: (wanted.${n} or false) && !(n == "thunderbird" && tbAccount)) catalog
+  home.packages = lib.attrValues (lib.filterAttrs (n: _: wanted.${n} or false) catalog) ++ [
+    (
+      if osConfig.hub.features.browser or false then
+        # the flake's own wrapper; its `.override { extraPolicies }` is lost
+        # when the browser is wrapped, so the policies go to the wrapper here
+        import "${inputs.zen-browser}/wrap-zen.nix" pkgs.wrapFirefox zen.unwrapped {
+          icon = "zen-browser";
+          extraPolicies = policies;
+        }
+      else
+        zen
     )
-    ++ [
-      (
-        if osConfig.hub.features.browser or false then
-          # the flake's own wrapper; its `.override { extraPolicies }` is lost
-          # when the browser is wrapped, so the policies go to the wrapper here
-          import "${inputs.zen-browser}/wrap-zen.nix" pkgs.wrapFirefox zen.unwrapped {
-            icon = "zen-browser";
-            extraPolicies = policies;
-          }
-        else
-          zen
-      )
-      pkgs.keepassxc # always: the key hub (SSH agent, secret service)
-    ];
+    pkgs.keepassxc # always: the key hub (SSH agent, secret service)
+  ];
 
   # KeePassXC is the key hub: its database serves SSH keys to the agent and
   # passwords to applications (secret service). The app rewrites its own
@@ -209,62 +201,52 @@ in
   # the default browser (`defaults browser`, settings window), not a fixed one
   home.sessionVariables.BROWSER = "xdg-open";
 
-  # App `thunderbird`: the mail account from the user file. Thunderbird keeps
-  # passwords only in its own store, so it asks once for the app password (the
-  # one in the secret `icloud`). Sent mail, drafts and trash are the server's
-  # folders (user file: mail.sent/drafts/trash), not Thunderbird's local ones,
-  # so what is sent here shows in the phone's Sent folder too.
-  programs.thunderbird = lib.mkIf tbAccount {
-    enable = true;
-    profiles.default.isDefault = true;
-  };
-  accounts.email.accounts = lib.mkIf tbAccount {
-    mail =
-      let
-        hostPort = hp: lib.splitString ":" hp;
-        imap = hostPort u.mail.imap;
-        smtp = hostPort u.mail.smtp;
-        imapPort = lib.toInt (lib.elemAt imap 1);
-        smtpPort = lib.toInt (lib.elemAt smtp 1);
-        # Thunderbird's folder URI: imap://user%40domain@host/Folder%20Name
-        folder =
-          name:
-          "imap://${lib.replaceStrings [ "@" ] [ "%40" ] u.email}@${lib.head imap}/${
-            lib.replaceStrings [ " " ] [ "%20" ] name
-          }";
-      in
-      {
-        primary = true;
-        address = u.email;
-        realName = u.fullName;
-        userName = u.email;
-        imap = {
-          host = lib.head imap;
-          port = imapPort;
-          tls = {
-            enable = true;
-            useStartTls = imapPort != 993;
-          };
-        };
-        smtp = {
-          host = lib.head smtp;
-          port = smtpPort;
-          tls = {
-            enable = true;
-            useStartTls = smtpPort != 465;
-          };
-        };
-        thunderbird = {
-          enable = true;
-          settings = id: { "mail.server.server_${id}.trash_folder_name" = u.mail.trash; };
-          perIdentitySettings = id: {
-            "mail.identity.id_${id}.fcc" = true;
-            "mail.identity.id_${id}.fcc_folder" = folder u.mail.sent;
-            "mail.identity.id_${id}.fcc_folder_picker_mode" = "1";
-            "mail.identity.id_${id}.draft_folder" = folder u.mail.drafts;
-            "mail.identity.id_${id}.drafts_folder_picker_mode" = "1";
-          };
-        };
-      };
-  };
+  # App `thunderbird`: the account is set up in the app (Thunderbird keeps
+  # passwords only in its own store; it is the app password from the secret
+  # `icloud`). What the app gets wrong is fixed here: sent mail, drafts and trash
+  # go to the server's folders (user file: mail.sent/drafts/trash), so what is
+  # sent from Thunderbird shows in the phone's Sent folder too. Thunderbird's
+  # keys (server2, id1) differ per profile, so they are read from each profile's
+  # prefs.js and the folders written into its user.js, which Thunderbird reads
+  # at every start. Not home-manager's programs.thunderbird: that one makes its
+  # own profile in ~/.thunderbird, which Thunderbird then prefers to the
+  # profile in ~/.config/thunderbird (calendars and contacts seemed gone).
+  home.activation.thunderbirdFolders = lib.mkIf ((wanted.thunderbird or false) && u.mail.imap != "") (
+    lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      run ${pkgs.writeShellScript "thunderbird-folders" ''
+        export PATH=${
+          lib.makeBinPath [
+            pkgs.coreutils
+            pkgs.gnugrep
+            pkgs.gnused
+          ]
+        }
+        host=${lib.escapeShellArg (lib.head (lib.splitString ":" u.mail.imap))}
+        enc() { local s=''${1//%/%25}; s=''${s// /%20}; printf %s "''${s//@/%40}"; }
+        hre=''${host//./\\.}
+        for prefs in "$HOME"/.config/thunderbird/*/prefs.js; do
+          [ -e "$prefs" ] || continue
+          out=$(dirname "$prefs")/user.js
+          if [ -e "$out" ] && ! head -1 "$out" | grep -q '^// ophub'; then continue; fi # the user's own
+          pref() { sed -nE "s/^user_pref\(\"$1\", \"?([^\"]*)\"?\);$/\1/p" "$prefs"; }
+          lines=""
+          for s in $(sed -nE "s/^user_pref\(\"mail\.server\.([A-Za-z0-9_]+)\.hostname\", \"$hre\"\);$/\1/p" "$prefs"); do
+            base="imap://$(enc "$(pref "mail\.server\.$s\.userName")")@$host"
+            lines+="user_pref(\"mail.server.$s.trash_folder_name\", \"${u.mail.trash}\");"$'\n'
+            for a in $(sed -nE "s/^user_pref\(\"mail\.account\.([A-Za-z0-9_]+)\.server\", \"$s\"\);$/\1/p" "$prefs"); do
+              for i in $(pref "mail\.account\.$a\.identities" | tr , ' '); do
+                lines+="user_pref(\"mail.identity.$i.fcc\", true);"$'\n'
+                lines+="user_pref(\"mail.identity.$i.fcc_folder\", \"$base/$(enc ${lib.escapeShellArg u.mail.sent})\");"$'\n'
+                lines+="user_pref(\"mail.identity.$i.fcc_folder_picker_mode\", \"1\");"$'\n'
+                lines+="user_pref(\"mail.identity.$i.draft_folder\", \"$base/$(enc ${lib.escapeShellArg u.mail.drafts})\");"$'\n'
+                lines+="user_pref(\"mail.identity.$i.drafts_folder_picker_mode\", \"1\");"$'\n'
+              done
+            done
+          done
+          [ -n "$lines" ] || continue
+          printf '// ophub (home/apps.nix): the server folders for sent mail, drafts, trash\n%s' "$lines" >"$out"
+        done
+      ''}
+    ''
+  );
 }
