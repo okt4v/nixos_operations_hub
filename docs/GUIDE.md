@@ -422,3 +422,5 @@ itself, and back to balanced on the charger.
 | `dat` | `bak`, `arc`, `mkt` |
 | `tec` | `nix` (this repo), `vm`, `lab`, `sftw` |
 | `fin` → `vlt/fin` | Finance, inside the vault |
+
+`ls` (lsd) gives each of these folders its own icon: `config/lsd/icons.yaml`, live (no rebuild once linked).

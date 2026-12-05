@@ -1,0 +1,16 @@
+# lsd's icons for the folders of the home layout (home/dirs.nix), by name, so they
+# show for any folder of that name. Nerd Font codepoints (Material Design, nf-md-*),
+# drawn by kitty's own symbols font (symbol_map in the kitty file `theme` writes).
+name:
+  doc: "󰲂" # folder_text: documents
+  dev: "󰅩" # code_braces: projects
+  dl: "󰉍" # folder_download: downloads
+  tpl: "󱧶" # folder_file: templates
+  med: "󱧺" # folder_play: pictures, videos, music
+  ent: "󰊗" # gamepad_variant: games
+  hkng: "󰗹" # incognito: hacking
+  dat: "󰆼" # database: data, backups, archives
+  tec: "󱧼" # folder_wrench: machines, lab, software
+  vlt: "󰉐" # folder_lock: the vault
+  fin: "󰁰" # bank: finance (a link: lsd shows the link icon)
+  old: "󰀼" # archive: old stuff (lsd matches names in lower case)
