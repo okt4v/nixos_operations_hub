@@ -21,6 +21,7 @@ case ${1:-} in
       eww update cal_weather="$(timeout 12 weather 2>/dev/null | head -1 | sed 's/^ *//')" & # cached; slow only once in 30 min
       eww open calendar --screen "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused).name')"
     fi
+    popup sync # Escape or q closes it
     ;;
   *) sed -n '2,6p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
 esac

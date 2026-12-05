@@ -86,8 +86,10 @@ The repo lives at `~/tec/nix`.
   at it (the installer does this for a new host). Change a value, then `hub switch`.
 - **Updates: nothing updates by itself.** Every hour the machine asks the repo whether it has new
   commits (`upd fetch`). When it is behind, or the running system was built from an older commit
-  than the checkout (and the change needs a rebuild), the bar shows **update**; the side panel and
-  the settings window list the new commits. Click it (or *update now* in the side panel or the
+  than the checkout (and the change needs a rebuild), the bar shows **update**, or **switch** when
+  the repo has nothing new and only your own commits are not applied yet (`hub switch` clears it;
+  a switch remembers the files it was built from, so committing them afterwards does not count);
+  the side panel and the settings window list the new commits. Click it (or *update now* in the side panel or the
   settings window, tab *system*): a terminal shows what is new (`upd log`), Enter pulls the repo
   (`hub pull`) and switches (`hub switch`); it asks for your password there. `upd` says what is out of
   date; the switch `updates` turns the check off.
@@ -196,6 +198,7 @@ on|off` sets one.
 | `calendar` | A click on the bar's date opens a month with the agenda (on) |
 | `overview` | `Super+X` shows every window (on) |
 | `updates` | "update" in the bar when the machine is behind the repo; it only looks (on) |
+| `vault` | "vlt" in the bar while the vault `~/vlt` is open; a click closes it (on) |
 | `quiet` | Do not disturb from 22:00 to 07:00 (off) |
 | `wsicons` | An icon per app on the bar's workspaces (on) |
 | `pickers` | `Super+C` clipboard history, `Super+.` emoji (on) |
@@ -230,6 +233,7 @@ Mono, unscii; more are a line in `fonts.packages` (`modules/desktop.nix`).
 | `Super+Shift+Q` | The side panel: quick settings, media, update, notifications, power (also the bar's status button) |
 | `Super+T` | Toggle the dark and light palette, everywhere, instantly |
 | `Super+Shift+W` | Settings window: look (palette, wallpaper, effects, lock screen, fonts), apps (default and optional), system (updates, do not disturb, night light, power, mode, features), desktop (bar, side panel, calendar, overview, widgets), help (docs, setup) |
+| `Esc` / `q` | Close the side panel, settings window or calendar while one is open (in the settings window only `Esc`: `q` goes to its find box). Until it closes, other `Super` keys wait |
 | `Super+F1` | The docs in the browser: everything on the machine, every key binding and command, this guide |
 | `Alt+Ctrl+L` | Lock (`lock`; themed with the switch `lock`) |
 
@@ -346,7 +350,7 @@ most commands (carapace) in a fuzzy menu. `ls` is plain lsd; `ll`/`la` the long 
 
 ## Money
 
-- `hub vault open|close|status`: the separately encrypted directory `~/vlt`. `~/fin` points into it. It closes on lock and suspend.
+- `hub vault open|close|status`: the separately encrypted directory `~/vlt`. `~/fin` points into it. It closes on lock and suspend. While it is open the bar shows **vlt** (`look vault`); a click closes it. The passphrase comes from KeePassXC only when its database is already unlocked (an entry with the attribute `hub=vault`); otherwise `vault open` asks for it in the terminal and leaves KeePassXC alone.
 - `hub fava` opens the vault and the accounting dashboard (ledger in `~/fin/ledger`).
 - `hub mkt` prints quotes for `config/market/watchlist`; `hub mkt hist <symbol>` stores daily history as parquet in `~/dat/mkt`.
 - `hub new quant <name>` creates a research project (polars, duckdb, numba, jupyter).

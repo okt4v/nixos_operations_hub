@@ -50,6 +50,8 @@ window#waybar {
 
 #custom-vpn.on { color: @ok; padding: 0 6px; }
 #custom-vpn.off { padding: 0; }
+#custom-vault.open { color: @warn; padding: 0 6px; }
+#custom-vault.closed { padding: 0; }
 #custom-notifs { color: alpha(@fg, 0.75); padding: 0 6px; }
 #custom-notifs.some { color: @acc; }
 #custom-notifs.dnd { color: @warn; }

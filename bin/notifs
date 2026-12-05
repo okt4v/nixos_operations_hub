@@ -99,7 +99,7 @@ case ${1:-} in
     n=${2//[^0-9]/}
     sed -i "$((n + 1))d" "$pal/muted-apps" 2>/dev/null; mako_muted; update ;;
   quiet)
-    [ "$(look get quiet)" = on ] || exit 0
+    [ "$("$(dirname "$(readlink -f "$0")")/look" get quiet)" = on ] || exit 0 # util-linux has a `look` too
     h=$((10#$(date +%H)))
     if [ "$h" -ge 22 ] || [ "$h" -lt 7 ]; then makoctl mode -a dnd; else makoctl mode -r dnd; fi >/dev/null 2>&1
     update

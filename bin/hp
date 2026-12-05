@@ -5,7 +5,9 @@ set -eu
 
 hosts() {
   {
-    tailscale status --json 2>/dev/null | jq -r '.Peer[]? | "\(.HostName)\t\(if .Online then "online" else "offline" end)"'
+    # after `tailscale down` the status still lists the last peers: only while it runs
+    tailscale status --json 2>/dev/null |
+      jq -r 'select(.BackendState == "Running") | .Peer[]? | "\(.HostName)\t\(if .Online then "online" else "offline" end)"'
     awk '$1 == "Host" && $2 !~ /[*?]/ { print $2 "\tssh" }' "$HOME/.ssh/config" 2>/dev/null
   } | awk -F'\t' '!seen[$1]++'
 }

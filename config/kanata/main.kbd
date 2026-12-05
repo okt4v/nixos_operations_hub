@@ -1,7 +1,9 @@
 ;; Keyboard layer for the German ISO layout. Keys are named by their
 ;; physical (US) position; outputs are what the German layout turns them into.
 ;;
-;;   Caps        tap = Esc, hold = Ctrl
+;;   Caps        tap = Esc, hold = Ctrl (Ctrl only if another key is pressed AND
+;;               released while Caps is down: rolling Caps into Shift+; for :
+;;               in vim stays Esc, then :)
 ;;   Space       tap = Space, hold = layer below (only while another key is pressed)
 ;;
 ;;   layer:  q |   w ~   e @                 u Home  i PgDn  o PgUp  p End
@@ -18,7 +20,7 @@
 )
 
 (defalias
-  cap (tap-hold-press 200 200 esc lctl)
+  cap (tap-hold-release 200 200 esc lctl)
   spc (tap-hold-release 200 200 spc (layer-while-held nav))
 )
 

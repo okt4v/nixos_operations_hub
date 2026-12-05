@@ -22,10 +22,12 @@ pull:
 # build and activate this config
 switch: stage
     nh os switch .
+    @bin/upd mark
 
 # activate until the next reboot only
 test: stage
     nh os test .
+    @bin/upd mark
 
 # go back to the previous generation
 rollback:
@@ -42,6 +44,7 @@ update: stage
     fi
     nh os switch . --ask
     : > "${XDG_STATE_HOME:-$HOME/.local/state}/hub/update"
+    bin/upd mark
 
 # one-screen overview: mode, vpn, vault, projects, tasks, problems
 status:

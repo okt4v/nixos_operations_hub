@@ -71,6 +71,7 @@ ok "mode list" sh -c 'ls "$1"/config/mode/*.sh >/dev/null' _ "$hub"
 ok "mon list" mon list
 on lab && runs "lab list" lab list
 ok "vault status" sh -c 'vault status; true'
+ok "vault bar is JSON" sh -c 'vault bar | jq -e .text >/dev/null'
 runs "status" status
 runs "doctor" doctor
 ok "doctor --tsv" sh -c 'doctor --tsv | grep -qE "^(ok|todo)	"'
@@ -110,7 +111,8 @@ sock=${SWAYSOCK:-$(ls "/run/user/$(id -u)"/sway-ipc.*.sock 2>/dev/null | head -1
 echo "== programs the tools call"
 has cap fuzzel task
 has qr qrencode imv wl-paste
-has hp tailscale fzf
+has hp tailscale fzf jq
+has net tailscale jq iwctl
 has card wl-paste
 has grab grim slurp tesseract zbarimg wl-copy hyprpicker uvx
 has keys fzf python3
@@ -118,7 +120,7 @@ has energy powerprofilesctl top watch brightnessctl bluetoothctl awk
 has docs pandoc just xdg-open
 has settings kitty
 has menu fuzzel bemoji qalc wl-copy cliphist
-has theme gsettings swaymsg makoctl
+has theme gsettings swaymsg makoctl jq
 has font fc-list
 has defaults jq xdg-mime
 has look jq shuf
@@ -129,6 +131,7 @@ has notifs makoctl jq eww
 has quick rfkill bluetoothctl pactl brightnessctl powerprofilesctl eww playerctl wlinhibit
 has upd git jq nixos-version kitty
 has calendar khal eww
+has popup eww swaymsg jq
 has overview grim eww
 has connect busctl bluetoothctl pactl jq eww
 has restore fuzzel cksum numfmt
@@ -146,7 +149,7 @@ has night wlsunset
 has review timew task git
 has triage task
 has sec sops age
-has vault gocryptfs secret-tool
+has vault gocryptfs secret-tool busctl
 has untex uvx pandoc llama-server
 has upd-check nvd nix
 has mode swaymsg makoctl

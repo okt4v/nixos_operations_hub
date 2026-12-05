@@ -28,15 +28,26 @@ lk() { "$hub/bin/look" get "$1"; }
 blur=$(lk blur) shadows=$(lk shadows) dim=$(lk dim) corners=$(lk corners) wsicons=$(lk wsicons)
 # the bar's right side (look compact, media); the left and centre are in config/waybar
 if [ "$(lk compact)" = on ]; then
-  right='"privacy", "custom/rec", "custom/awake", "custom/vpn", "custom/health", "custom/mail", "custom/hosts#down", "custom/upd", MEDIA "group/load", "custom/status", "group/tray"'
+  right='"privacy", "custom/rec", "custom/awake", "custom/vpn", "custom/health", "custom/mail", "custom/vault", "custom/hosts#down", "custom/upd", MEDIA "group/load", "custom/status", "group/tray"'
 else
-  right='"privacy", "custom/rec", "custom/notifs", "custom/awake", "custom/vpn", "custom/health", "custom/mail", "custom/hosts", "custom/upd", "custom/dwt", MEDIA "cpu", "memory", "temperature", "pulseaudio", "bluetooth", "network", "custom/power-profile", "custom/energy", "custom/quick", "tray"'
+  right='"privacy", "custom/rec", "custom/notifs", "custom/awake", "custom/vpn", "custom/health", "custom/mail", "custom/vault", "custom/hosts", "custom/upd", "custom/dwt", MEDIA "cpu", "memory", "temperature", "pulseaudio", "bluetooth", "network", "custom/power-profile", "custom/energy", "custom/quick", "tray"'
 fi
 media=; [ "$(lk media)" = off ] || media='"mpris", '
 right=${right/MEDIA /$media}
 # see-through, so the blur shows: alpha of the bar, popups, launcher, notifications, terminal
 if [ "$blur" = on ]; then glass=0.82 hexa=d9 kitty=0.9; else glass=1 hexa=ff kitty=1; fi
 walls=$HOME/med/img/wall # sway shows walls/current; walls/current-<palette> is each palette's
+# sway forgets the displays' layout on a reload (it applies only what its config
+# says, and kanshi acts only when a display comes or goes): note how they are
+# now (hub mon, a kanshi profile, a hotplug) and put that back afterwards
+sway_reload() {
+  local keep
+  keep=$(swaymsg -t get_outputs -r 2>/dev/null | jq -r '[.[] | if .active
+    then "output \"\(.name)\" mode \(.current_mode.width)x\(.current_mode.height)@\(.current_mode.refresh / 1000)Hz position \(.rect.x) \(.rect.y) scale \(.scale) transform \(.transform)"
+    else "output \"\(.name)\" disable" end] | join("; ")' 2>/dev/null) || keep=
+  swaymsg reload >/dev/null 2>&1 || return 0
+  [ -z "$keep" ] || swaymsg "$keep" >/dev/null 2>&1 || true
+}
 palfile() { if [ -f "$src/$1" ]; then echo "$src/$1"; else echo "$dir/palettes/$1"; fi; }
 
 gen() { # gen <name>: write every app's colour and font file for one palette
@@ -243,7 +254,7 @@ case ${1:-} in
     [ -f "$img" ] || { echo "theme: no $img" >&2; exit 1; }
     ln -sfn "$img" "$walls/current" && ln -sfn "$img" "$walls/current-$cur"
     if [ "$(lk wallpal)" = on ]; then exec "$0" wall-palette; fi
-    swaymsg reload >/dev/null 2>&1 || true
+    sway_reload
     exit 0
     ;;
   wall-palette)
@@ -265,12 +276,13 @@ ln -sfn "$new" "$dir/current"
 [ ! -e "$walls/current-$new" ] || ln -sfn "$(readlink "$walls/current-$new")" "$walls/current"
 
 # Every reload is best-effort: the app may simply not be running.
-swaymsg reload >/dev/null 2>&1 || true
+sway_reload
 pkill -USR2 waybar || true
 pkill -USR1 kitty || true
 tmux source-file "${XDG_CONFIG_HOME:-$HOME/.config}/tmux/tmux.conf" 2>/dev/null || true
 makoctl reload 2>/dev/null || true
 eww reload 2>/dev/null && widgets apply || true
+popup sync 2>/dev/null || true # the reload closed any popup: Escape and q are free again
 
 if [ "$(cat "$dir/$new/kind")" = light ]; then gtk=adw-gtk3 scheme=prefer-light; else gtk=adw-gtk3-dark scheme=prefer-dark; fi
 gsettings set org.gnome.desktop.interface gtk-theme "$gtk" 2>/dev/null || true

@@ -35,6 +35,9 @@ opt.splitbelow = true
 
 opt.updatetime = 250
 opt.timeoutlen = 300
+-- Esc leaves insert mode after this many ms (it waits to tell Esc from the start
+-- of a key code); kitty and tmux (escape-time 0) send codes at once
+opt.ttimeoutlen = 5
 opt.mouse = "a"
 opt.clipboard = "unnamedplus"
 

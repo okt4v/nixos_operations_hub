@@ -86,12 +86,13 @@ in
     platformTheme.name = "qtct";
   };
 
+  # The timers' PATH starts with hub's bin/: util-linux has a `look` of its own.
   # `look daily`: a new wallpaper each day (only if switched on; also at login)
   systemd.user.services.hub-wall = {
     Unit.Description = "Daily wallpaper (look daily)";
     Service = {
       Type = "oneshot";
-      Environment = "PATH=/run/wrappers/bin:/etc/profiles/per-user/${config.home.username}/bin:/run/current-system/sw/bin:${osConfig.hub.dir}/bin";
+      Environment = "PATH=${osConfig.hub.dir}/bin:/run/wrappers/bin:/etc/profiles/per-user/${config.home.username}/bin:/run/current-system/sw/bin";
       ExecStart = "${osConfig.hub.dir}/bin/look daily";
     };
   };
@@ -111,7 +112,7 @@ in
     Unit.Description = "Look for new commits in the repo (upd)";
     Service = {
       Type = "oneshot";
-      Environment = "PATH=/run/wrappers/bin:/etc/profiles/per-user/${config.home.username}/bin:/run/current-system/sw/bin:${osConfig.hub.dir}/bin";
+      Environment = "PATH=${osConfig.hub.dir}/bin:/run/wrappers/bin:/etc/profiles/per-user/${config.home.username}/bin:/run/current-system/sw/bin";
       ExecStart = "${osConfig.hub.dir}/bin/upd fetch";
     };
   };
@@ -127,7 +128,7 @@ in
     Unit.Description = "Do not disturb at night (look quiet)";
     Service = {
       Type = "oneshot";
-      Environment = "PATH=/run/wrappers/bin:/etc/profiles/per-user/${config.home.username}/bin:/run/current-system/sw/bin:${osConfig.hub.dir}/bin";
+      Environment = "PATH=${osConfig.hub.dir}/bin:/run/wrappers/bin:/etc/profiles/per-user/${config.home.username}/bin:/run/current-system/sw/bin";
       ExecStart = "${osConfig.hub.dir}/bin/notifs quiet";
     };
   };

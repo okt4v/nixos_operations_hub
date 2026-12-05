@@ -46,9 +46,19 @@
         "on-click": "pad mail",
         "tooltip-format": "unread mail"
     },
+    // only while the vault is open (look vault); `vault open|close` refresh it
+    "custom/vault": {
+        "exec": "vault bar",
+        "return-type": "json",
+        "interval": 30,
+        "signal": 14,
+        "on-click": "vault close",
+        "tooltip": true
+    },
+    // tailnet machines; empty while tailscale is down
     "custom/hosts": {
         "exec": "hp --bar",
-        "interval": 60,
+        "interval": 15,
         "on-click": "hp",
         "tooltip": false
     },
@@ -155,7 +165,7 @@
     },
     "custom/hosts#down": {
         "exec": "hp --bar | awk -F'[ /]' '$2 != $3'",
-        "interval": 60,
+        "interval": 15,
         "on-click": "hp",
         "tooltip": false
     },

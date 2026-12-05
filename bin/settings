@@ -107,11 +107,11 @@ case ${1:-} in
     shift
     case ${1:-} in
       theme | font | look | defaults | widgets | energy | night) "$@" >/dev/null ;;
-      lock) eww close settings; lock; exit 0 ;;
+      lock) eww close settings; popup sync; lock; exit 0 ;;
       upd) [ "$2" = run ] && exec upd run; upd fetch ;;
       unmute) notifs unmute "$2" >/dev/null ;;
       charge) quick "do" charge >/dev/null 2>&1 ;;
-      restore) eww close settings; (restore &) >/dev/null 2>&1; exit 0 ;;
+      restore) eww close settings; popup sync; (restore &) >/dev/null 2>&1; exit 0 ;;
       mode) mode "$2" >/dev/null 2>&1 || true ;; # a mode may open apps or ask in a terminal
       dnd) makoctl mode -t dnd >/dev/null ;;
       apps | feature) "$@" >/dev/null && touch "$state/apps-pending" ;; # applied by the next switch
@@ -124,7 +124,7 @@ case ${1:-} in
       *) echo "settings: do theme|font|look|defaults|widgets|mode|energy|night|dnd|lock|apps|feature|fix|term ..." >&2; exit 1 ;;
     esac
     # `theme`, `font` and most of `look` reload eww, which closes this window and resets its state
-    eww active-windows 2>/dev/null | grep -q '^settings' || eww open settings >/dev/null 2>&1
+    eww active-windows 2>/dev/null | grep -q '^settings' || { eww open settings >/dev/null 2>&1; popup sync; }
     refresh
     ;;
   search) # the first tab with a word that starts with what was typed
@@ -147,6 +147,7 @@ EOT
     ;;
   apply) # install/remove the apps picked here: hub switch in a terminal (it asks for sudo)
     eww close settings 2>/dev/null || true
+    popup sync
     exec kitty --hold sh -c "hub switch && rm -f '$state/apps-pending' && echo && echo 'Apps and features are in place.'"
     ;;
   '')
@@ -156,6 +157,7 @@ EOT
       eww open settings --screen "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused).name')" # where you are
       ("$0" doctor &) # the setup steps take a moment; they fill in when ready
     fi
+    popup sync # Escape closes it (q is typed into the find box)
     ;;
   *) echo "usage: settings [json|do <cmd>|search <words>|role <r>|doctor|apply]" >&2; exit 1 ;;
 esac

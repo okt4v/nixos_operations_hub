@@ -1,13 +1,28 @@
 #!/usr/bin/env bash
-# vault open|close|status — the separately encrypted directory ~/vlt.
+# vault open|close|status|bar — the separately encrypted directory ~/vlt.
 # Ciphertext lives in ~/dat/vlt (and is what gets backed up); ~/fin points
-# into the vault. The passphrase comes from KeePassXC if it holds an entry
-# with attributes  hub=vault  (secret service), otherwise you are asked.
+# into the vault. The passphrase comes from KeePassXC if its database is
+# unlocked and holds an entry with attributes  hub=vault  (secret service);
+# otherwise you are asked here. A locked KeePassXC is never woken up.
+#   vault bar    "vlt" in the bar while it is open (look vault)
 set -eu
 
 cipher=$HOME/dat/vlt
 plain=$HOME/vlt
 is_open() { mountpoint -q "$plain"; }
+bar() { pkill -RTMIN+14 waybar 2>/dev/null || true; }
+# KeePassXC opens its unlock window for any search (even SearchItems) while
+# its database is locked, so look first, with reads that never prompt: is a
+# collection there and unlocked?
+unlocked() {
+  local c
+  for c in $(busctl --user --auto-start=no --timeout=2 get-property org.freedesktop.secrets \
+    /org/freedesktop/secrets org.freedesktop.Secret.Service Collections 2>/dev/null | cut -d' ' -f3-); do
+    [ "$(busctl --user --auto-start=no --timeout=2 get-property org.freedesktop.secrets "${c//\"/}" \
+      org.freedesktop.Secret.Collection Locked 2>/dev/null)" = "b false" ] && return 0
+  done
+  return 1
+}
 
 case ${1:-status} in
   open)
@@ -17,17 +32,24 @@ case ${1:-status} in
       echo "First use: creating the vault. Store the master key it prints in KeePassXC."
       gocryptfs -init "$cipher"
     fi
-    if pass=$(secret-tool lookup hub vault 2>/dev/null) && [ -n "$pass" ]; then
+    if unlocked && pass=$(secret-tool lookup hub vault 2>/dev/null) && [ -n "$pass" ]; then
       printf '%s' "$pass" | gocryptfs -q -stdin "$cipher" "$plain"
     else
       gocryptfs -q "$cipher" "$plain"
     fi
     mkdir -p "$plain/fin/portfolio"
+    bar
     ;;
   close)
     is_open || exit 0
     fusermount -u "$plain" || { notify-send -u critical "Vault still open" "A program is using ~/vlt" 2>/dev/null; exit 1; }
+    bar
     ;;
   status) if is_open; then echo open; else echo closed; fi ;;
-  *) echo "usage: vault open|close|status" >&2; exit 1 ;;
+  bar)
+    if is_open && [ "$("$(dirname "$(readlink -f "$0")")/look" get vault)" = on ]; then
+      echo '{"text":"\uf023 vlt","class":"open","tooltip":"vault open: ~/vlt (click closes it)"}'
+    else echo '{"text":"","class":"closed"}'; fi
+    ;;
+  *) echo "usage: vault open|close|status|bar" >&2; exit 1 ;;
 esac

@@ -110,7 +110,7 @@
   (box :class "settings" :orientation "v" :space-evenly false :spacing 10
     (box :class "title" :space-evenly false
       (label :hexpand true :xalign 0 :text "SETTINGS")
-      (button :class "close" :timeout "10s" :onclick "eww close settings" "×"))
+      (button :class "close" :timeout "10s" :onclick "eww close settings; popup sync" "×"))
     (box :class "body" :space-evenly false :spacing 8 :visible {settings.look.search ?: true}
       (label :class "find" :text "find")
       (input :class "search" :hexpand true :timeout "10s" :onchange "settings search {}"
@@ -279,6 +279,7 @@
         (sw :k "overview" :label "Super+X: every window at once")
         (sw :k "osd" :label "level popup on the volume and brightness keys")
         (sw :k "wsicons" :label "app icons on the bar's workspaces")
+        (sw :k "vault" :label "\"vlt\" in the bar while the vault is open" :tip "a click on it closes the vault")
         (sw :k "pickers" :label "Super+C clipboard history, Super+. emoji")
         (sw :k "search" :label "search box in this window"))
       (label :class "head" :xalign 0 :text "MUTED APPS   their notifications never show (mute in the side panel)")
