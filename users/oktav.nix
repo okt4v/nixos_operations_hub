@@ -13,6 +13,8 @@
     imap = "imap.mail.me.com:993";
     smtp = "smtp.mail.me.com:587";
     sent = "Sent Messages";
+    drafts = "Drafts";
+    trash = "Deleted Messages";
     caldav = "https://caldav.icloud.com/";
   };
   weather = {

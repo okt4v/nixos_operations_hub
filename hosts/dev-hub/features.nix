@@ -19,8 +19,8 @@
   timezone = false; # the clock follows your location (geoclue)
   boxes = false; # distrobox: other distributions as containers
   phone = false; # KDE Connect: phone notifications, clipboard, files
-  mail = false; # terminal mail (aerc) and unread count; needs secret `icloud`
-  calendar = false; # iCloud calendar sync; needs secret `icloud`
+  mail = true; # terminal mail (aerc) and unread count; needs secret `icloud`
+  calendar = true; # iCloud calendar sync; needs secret `icloud`
   browser = true; # Zen (and Firefox, an app) with extensions and privacy settings from this repo
   ai = false; # local LLM (ollama); several GB
   backupExternal = false; # restic to a USB drive labelled `bak`

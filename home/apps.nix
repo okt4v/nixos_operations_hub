@@ -77,6 +77,11 @@ let
     discord = vesktop; # Discord with Wayland screen sharing
   };
   wanted = osConfig.hub.apps;
+  # Thunderbird with the account from the user file (below), installed by
+  # programs.thunderbird then, not as a plain package
+  u = osConfig.hub.user;
+  tbAccount =
+    (wanted.thunderbird or false) && u.email != "" && u.mail.imap != "" && u.mail.smtp != "";
   unknown = lib.attrNames (lib.removeAttrs wanted (lib.attrNames catalog));
 in
 {
@@ -87,20 +92,24 @@ in
     }
   ];
 
-  home.packages = lib.attrValues (lib.filterAttrs (n: _: wanted.${n} or false) catalog) ++ [
-    (
-      if osConfig.hub.features.browser or false then
-        # the flake's own wrapper; its `.override { extraPolicies }` is lost
-        # when the browser is wrapped, so the policies go to the wrapper here
-        import "${inputs.zen-browser}/wrap-zen.nix" pkgs.wrapFirefox zen.unwrapped {
-          icon = "zen-browser";
-          extraPolicies = policies;
-        }
-      else
-        zen
+  home.packages =
+    lib.attrValues (
+      lib.filterAttrs (n: _: (wanted.${n} or false) && !(n == "thunderbird" && tbAccount)) catalog
     )
-    pkgs.keepassxc # always: the key hub (SSH agent, secret service)
-  ];
+    ++ [
+      (
+        if osConfig.hub.features.browser or false then
+          # the flake's own wrapper; its `.override { extraPolicies }` is lost
+          # when the browser is wrapped, so the policies go to the wrapper here
+          import "${inputs.zen-browser}/wrap-zen.nix" pkgs.wrapFirefox zen.unwrapped {
+            icon = "zen-browser";
+            extraPolicies = policies;
+          }
+        else
+          zen
+      )
+      pkgs.keepassxc # always: the key hub (SSH agent, secret service)
+    ];
 
   # KeePassXC is the key hub: its database serves SSH keys to the agent and
   # passwords to applications (secret service). The app rewrites its own
@@ -199,4 +208,63 @@ in
 
   # the default browser (`defaults browser`, settings window), not a fixed one
   home.sessionVariables.BROWSER = "xdg-open";
+
+  # App `thunderbird`: the mail account from the user file. Thunderbird keeps
+  # passwords only in its own store, so it asks once for the app password (the
+  # one in the secret `icloud`). Sent mail, drafts and trash are the server's
+  # folders (user file: mail.sent/drafts/trash), not Thunderbird's local ones,
+  # so what is sent here shows in the phone's Sent folder too.
+  programs.thunderbird = lib.mkIf tbAccount {
+    enable = true;
+    profiles.default.isDefault = true;
+  };
+  accounts.email.accounts = lib.mkIf tbAccount {
+    mail =
+      let
+        hostPort = hp: lib.splitString ":" hp;
+        imap = hostPort u.mail.imap;
+        smtp = hostPort u.mail.smtp;
+        imapPort = lib.toInt (lib.elemAt imap 1);
+        smtpPort = lib.toInt (lib.elemAt smtp 1);
+        # Thunderbird's folder URI: imap://user%40domain@host/Folder%20Name
+        folder =
+          name:
+          "imap://${lib.replaceStrings [ "@" ] [ "%40" ] u.email}@${lib.head imap}/${
+            lib.replaceStrings [ " " ] [ "%20" ] name
+          }";
+      in
+      {
+        primary = true;
+        address = u.email;
+        realName = u.fullName;
+        userName = u.email;
+        imap = {
+          host = lib.head imap;
+          port = imapPort;
+          tls = {
+            enable = true;
+            useStartTls = imapPort != 993;
+          };
+        };
+        smtp = {
+          host = lib.head smtp;
+          port = smtpPort;
+          tls = {
+            enable = true;
+            useStartTls = smtpPort != 465;
+          };
+        };
+        thunderbird = {
+          enable = true;
+          settings = id: { "mail.server.server_${id}.trash_folder_name" = u.mail.trash; };
+          perIdentitySettings = id: {
+            "mail.identity.id_${id}.fcc" = true;
+            "mail.identity.id_${id}.fcc_folder" = folder u.mail.sent;
+            "mail.identity.id_${id}.fcc_folder_picker_mode" = "1";
+            "mail.identity.id_${id}.draft_folder" = folder u.mail.drafts;
+            "mail.identity.id_${id}.drafts_folder_picker_mode" = "1";
+          };
+        };
+      };
+  };
 }

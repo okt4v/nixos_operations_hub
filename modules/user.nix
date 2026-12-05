@@ -12,7 +12,12 @@
 
 let
   inherit (lib) mkOption types;
-  str = default: description: mkOption { inherit default description; type = types.str; };
+  str =
+    default: description:
+    mkOption {
+      inherit default description;
+      type = types.str;
+    };
   u = config.hub.user;
 in
 {
@@ -37,6 +42,8 @@ in
       imap = str "" "IMAP server host:port, e.g. imap.mail.me.com:993.";
       smtp = str "" "SMTP server host:port, e.g. smtp.mail.me.com:587.";
       sent = str "Sent" "Folder sent mail is copied to.";
+      drafts = str "Drafts" "Drafts folder on the server.";
+      trash = str "Trash" "Deleted mail folder on the server.";
       caldav = str "" "CalDAV URL for the calendar, e.g. https://caldav.icloud.com/.";
     };
     weather = {
