@@ -118,6 +118,9 @@ active_border_color #$acc
 inactive_border_color #$sel
 url_color #$acc
 font_family $mono
+# Nerd Font icons (lsd, the prompt, yazi) from kitty's own symbols font: left
+# to fallback, some came from fonts that draw other glyphs there (CJK-looking)
+symbol_map U+E000-U+F8FF,U+F0000-U+FFFFD Symbols Nerd Font Mono
 background_opacity $kitty
 dynamic_background_opacity yes
 EOT
