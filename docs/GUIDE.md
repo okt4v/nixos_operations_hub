@@ -332,7 +332,7 @@ most commands (carapace) in a fuzzy menu. `ls` is plain lsd; `ll`/`la` the long 
 - `focus [minutes] [subject]` starts a focus block: notifications held, distracting sites blocked,
   time logged. `focus stop` ends it early. The blocked sites are `hub.focus.sites` in the host file.
 - Calendar (feature `calendar`): `Super+Ctrl+A`; the next event shows in the bar.
-- **Mail** (feature `mail`): `Super+Ctrl+E` or `email` opens aerc; the bar shows the unread count.
+- **Mail** (feature `mail`): `Super+Ctrl+E` or `email` opens aerc (writing in nvim); the bar shows the unread count.
   The account comes from your user file (`email`, `mail.imap`, `mail.smtp`).
 - **Thunderbird** (app `thunderbird`): set up the account in the app (password: the app password
   from the secret `icloud`; Thunderbird keeps it itself). ophub fixes its folders at every switch:
