@@ -11,6 +11,7 @@
   hub.disk = "/dev/nvme0n1";
   hub.dualBoot = { enable = true; esp = "/dev/disk/by-uuid/C280-ABA5"; };
   hub.apps = import ./apps.nix;
+  hub.net.trusted = [ "Opal" ]; # wifi without the VPN
 
   # ── Wifi ─────────────────────────────────────────────────────────────────
   # rtw89 (RTL8852CE) drops/reconnects randomly with power save on.
