@@ -1,8 +1,11 @@
-;; Wallpaper dashboard. Which widgets are on is managed by `widgets`
-;; (config/eww/widgets.conf); a widget's poll only runs while it is on and
-;; the dashboard is open. To add one: a show_<name> poll below, its polls with
-;; :run-while, a (slot ...) below, and a line in widgets.conf.
+;; Wallpaper dashboard. Which widgets are on, and where, is config/eww/widgets.conf
+;; (`widgets`); a widget's poll only runs while it is on and the dashboard is
+;; open. To add one: a show_<name> poll below, its polls with :run-while, a
+;; (defwidget w-<name> []) and a line in widgets.conf. Colours are classes
+;; (up down warn acc dim) set from the data, never written into it.
 
+;; Every poll here needs a :run-while: a widget inside (literal) is invisible to
+;; eww, which then never starts a poll used only there.
 ;; read from widgets.conf, so they survive eww reloading its config (theme, look)
 (defpoll show_agenda :interval "24h" :initial false "widgets is agenda")
 (defpoll show_tasks :interval "24h" :initial false "widgets is tasks")
@@ -18,79 +21,188 @@
 (defpoll show_services :interval "24h" :initial false "widgets is services")
 (defpoll show_welcome :interval "24h" :initial false "widgets is welcome")
 
-(defpoll clock    :interval "20s" :initial "" "date '+%H:%M'")
-(defpoll day      :interval "10m" :initial "" "date '+%A %d %B'")
-(defpoll agenda   :interval "5m"  :initial "" :run-while show_agenda   "khal list now 2d --format '{start-time} {title}' 2>/dev/null | head -7")
-(defpoll tasks    :interval "2m"  :initial "" :run-while show_tasks    "task rc.verbose=nothing rc.report.next.columns=description rc.report.next.labels= limit:7 next 2>/dev/null")
+(defpoll clock    :interval "20s" :initial "" :run-while show_agenda "date '+%H:%M'")
+(defpoll day      :interval "10m" :initial "" :run-while show_agenda "date '+%A %d %B'")
+(defpoll agenda   :interval "5m"  :initial "[]" :run-while show_agenda   "widgets data agenda")
+(defpoll tasks    :interval "2m"  :initial "[]" :run-while show_tasks    "widgets data tasks")
 (defpoll health   :interval "1m"  :initial "" :run-while show_system   "health")
 (defpoll hosts    :interval "1m"  :initial "" :run-while show_system   "hp --list")
-(defpoll quotes   :interval "5m"  :initial "" :run-while show_markets  "mkt --plain")
+(defpoll mkt      :interval "5m"  :initial "[]" :run-while show_markets  "mkt json")
 (defpoll hubmode  :interval "5s"  :initial "" :run-while show_focus    "cat ~/.local/state/hub/mode 2>/dev/null")
 (defpoll focus    :interval "20s" :initial "" :run-while show_focus    "focus --text")
 (defpoll tracked  :interval "1m"  :initial "" :run-while show_focus    "timew summary :day 2>/dev/null | awk '$NF ~ /^[0-9]+:[0-9][0-9]:[0-9][0-9]$/ { last = $NF } END { print (last ? last : \"0:00\") }'")
-(defpoll weather  :interval "10m" :initial "" :run-while show_weather  "weather")
-(defpoll projects :interval "1m"  :initial "" :run-while show_projects "pj -l | awk '$1 == \"wip\" || $1 == \"plan\" || $1 == \"paused\"' | head -8")
+(defpoll weather  :interval "10m" :initial "[]" :run-while show_weather  "widgets data weather")
+(defpoll projects :interval "1m"  :initial "[]" :run-while show_projects "widgets data projects")
 (defpoll netinfo  :interval "30s" :initial "" :run-while show_net      "net")
-(defpoll music    :interval "5s"  :initial "" :run-while show_music    "playerctl metadata --format '{{ status }}\n{{ title }}\n{{ artist }}' 2>/dev/null || echo 'nothing playing'")
+(defpoll music    :interval "3s"  :initial '{"status":"","title":"","artist":"","album":"","pos":"","len":""}' :run-while show_music "media json")
 (defpoll inboxtxt :interval "1m"  :initial "" :run-while show_inbox    "tail -n 7 ~/doc/notes/inbox.md 2>/dev/null | cut -c3-")
-(defpoll services :interval "1m" :initial "" :run-while show_services "probe")
+(defpoll services :interval "1m"  :initial "[]" :run-while show_services "widgets data services")
 (defpoll welcome  :interval "10m" :initial "" :run-while show_welcome  "doctor --tsv 2>/dev/null | grep '^todo' | cut -f2 | sed 's/^/○ /' | head -6")
 (defpoll month    :interval "1h"  :initial "" :run-while show_month    "cal -m | sed 's/_\\x08//g'")
 
-(defwidget slot [title show]
-  (box :class "panel" :visible show :orientation "v" :space-evenly false :spacing 6
+;; what each place shows: rows of (w-<name>), built by `widgets layout` from widgets.conf
+(defpoll dash_top_left     :interval "24h" :initial "(box)" "widgets layout top-left")
+(defpoll dash_top          :interval "24h" :initial "(box)" "widgets layout top")
+(defpoll dash_top_right    :interval "24h" :initial "(box)" "widgets layout top-right")
+(defpoll dash_left         :interval "24h" :initial "(box)" "widgets layout left")
+(defpoll dash_center       :interval "24h" :initial "(box)" "widgets layout center")
+(defpoll dash_right        :interval "24h" :initial "(box)" "widgets layout right")
+(defpoll dash_bottom_left  :interval "24h" :initial "(box)" "widgets layout bottom-left")
+(defpoll dash_bottom       :interval "24h" :initial "(box)" "widgets layout bottom")
+(defpoll dash_bottom_right :interval "24h" :initial "(box)" "widgets layout bottom-right")
+
+(defwidget slot [title]
+  (box :class "panel" :orientation "v" :space-evenly false :spacing 6 :valign "start"
     (label :class "title" :xalign 0 :text title)
     (children)))
 
 (defwidget text [value ?class]
-  (label :class "body ${class}" :xalign 0 :yalign 0 :text value))
+  (label :class "body ${class}" :visible {value != ""} :xalign 0 :yalign 0 :unindent false :text value))
 
-(defwidget dash []
-  (box :class "dash" :orientation "v" :spacing 6 :space-evenly false
-    ;; the open setup steps of `hub doctor`; gone once everything is set up
-    (slot :title "WELCOME   steps still open on this machine" :show {show_welcome && welcome != ""}
-      (text :value welcome)
-      (box :class "body" :space-evenly false :spacing 6
-        (button :class "btn" :timeout "10s" :onclick "kitty --app-id settings-term --hold hub setup &" "guided setup")
-        (button :class "btn" :timeout "10s" :onclick "settings &" "settings")
-        (button :class "btn" :timeout "10s" :onclick "widgets off welcome" "hide this")))
-    (box :spacing 6 :space-evenly true
-      (slot :title "${clock}   ${day}" :show show_agenda (text :value {agenda == "" ? "nothing scheduled" : agenda}))
-      (slot :title "TASKS" :show show_tasks (text :value {tasks == "" ? "no open tasks" : tasks}))
-      (slot :title "FOCUS" :show show_focus
-        (text :value "mode  ${hubmode == '' ? '–' : hubmode}")
-        (text :value focus)
-        (text :class "dim" :value "tracked today  ${tracked}"))
-      (slot :title "PROJECTS" :show show_projects (text :class "mono" :value {projects == "" ? "none in progress" : projects})))
-    (box :spacing 6 :space-evenly true
-      (slot :title "SYSTEM" :show show_system
-        (text :value "cpu ${round(EWW_CPU.avg, 0)}%   ram ${round(EWW_RAM.used_mem_perc, 0)}%   disk ${round(EWW_DISK['/'].used_perc, 0)}%")
-        (text :class "bad" :value health)
-        (text :class "dim" :value hosts))
-      (slot :title "NETWORK" :show show_net (text :class "mono" :value netinfo))
-      (slot :title "MARKETS" :show show_markets (text :class "mono" :value quotes))
-      (slot :title "WEATHER" :show show_weather (text :value weather)))
-    (box :spacing 6 :space-evenly true
-      (slot :title "MUSIC" :show show_music (text :value music))
-      (slot :title "INBOX" :show show_inbox (text :value {inboxtxt == "" ? "inbox is empty" : inboxtxt}))
-      (slot :title "MONTH" :show show_month (text :class "mono" :value month))
-      (slot :title "SERVICES" :show show_services (text :class "mono" :value services)))))
+;; a share in % with its colour: amber from 70, red from 90
+(defwidget gauge [name value]
+  (box :space-evenly false :spacing 4
+    (label :class "dim" :text name)
+    (label :class "mono ${value >= 90 ? 'down' : value >= 70 ? 'warn' : ''}" :text "${round(value, 0)}%")))
 
-(defwindow dash-bottom
-  :monitor 0 :stacking "bg" :exclusive false :focusable false :namespace "eww-dash"
-  :geometry (geometry :y "36px" :width "94%" :anchor "bottom center")
-  (dash))
+(defwidget w-welcome []
+  ;; the open setup steps of `hub doctor`; gone once everything is set up
+  (slot :title "WELCOME   steps still open on this machine"
+    (text :value {welcome == "" ? "all set up" : welcome})
+    (box :class "body" :space-evenly false :spacing 6
+      (button :class "btn" :timeout "10s" :onclick "kitty --app-id settings-term --hold hub setup &" "guided setup")
+      (button :class "btn" :timeout "10s" :onclick "settings &" "settings")
+      (button :class "btn" :timeout "10s" :onclick "widgets off welcome" "hide this"))))
 
-(defwindow dash-top
-  :monitor 0 :stacking "bg" :exclusive false :focusable false :namespace "eww-dash"
-  :geometry (geometry :y "36px" :width "94%" :anchor "top center")
-  (dash))
+(defwidget w-agenda []
+  (slot :title "${clock}   ${day}"
+    (label :class "body dim" :xalign 0 :visible {arraylength(agenda) == 0} :text "nothing scheduled")
+    (box :class "body" :orientation "v" :space-evenly false :spacing 2
+      (for e in agenda
+        (box :space-evenly false :spacing 8
+          (label :class "${e.head ? 'acc b' : 'mono acc'}" :xalign 0 :visible {e.head || e.time != ""} :text {e.head ? e.title : e.time})
+          (label :xalign 0 :visible {!e.head} :text {e.title}))))))
+
+(defwidget w-tasks []
+  (slot :title "TASKS"
+    (label :class "body dim" :xalign 0 :visible {arraylength(tasks) == 0} :text "no open tasks")
+    (box :class "body" :orientation "v" :space-evenly false :spacing 2
+      (for t in tasks
+        (box :space-evenly false :spacing 8
+          (label :class "acc" :text "•")
+          (label :xalign 0 :hexpand true :text {t.t})
+          (label :class "dim" :visible {t.proj != ""} :text {t.proj})
+          (label :class "mono ${t.c == '' ? 'dim' : t.c}" :visible {t.due != ""} :text {t.due}))))))
+
+(defwidget w-focus []
+  (slot :title "FOCUS"
+    (box :class "body" :space-evenly false :spacing 8
+      (label :class "dim" :text "mode")
+      (label :class {hubmode == "" ? "dim" : "acc b"} :text {hubmode == "" ? "–" : hubmode}))
+    (text :value focus)
+    (box :class "body" :space-evenly false :spacing 8
+      (label :class "dim" :text "tracked today")
+      (label :class "mono" :text tracked))))
+
+(defwidget w-projects []
+  (slot :title "PROJECTS"
+    (label :class "body dim" :xalign 0 :visible {arraylength(projects) == 0} :text "none in progress")
+    (box :class "body" :orientation "v" :space-evenly false :spacing 2
+      (for p in projects
+        (box :space-evenly false :spacing 8
+          (label :class "mono ${p.c}" :width 56 :xalign 0 :text {p.st})
+          (label :xalign 0 :text {p.name}))))))
+
+(defwidget w-system []
+  (slot :title "SYSTEM"
+    (box :class "body" :space-evenly false :spacing 14
+      (gauge :name "cpu" :value {EWW_CPU.avg})
+      (gauge :name "ram" :value {EWW_RAM.used_mem_perc})
+      (gauge :name "disk" :value {EWW_DISK['/'].used_perc}))
+    (text :class "down" :value health)
+    (label :class "body up" :xalign 0 :visible {health == ""} :text "all well")
+    (text :class "dim" :value hosts)))
+
+(defwidget w-net []
+  (slot :title "NETWORK" (text :class "mono" :value netinfo)))
+
+;; no loop in a loop: a row is 14 fixed cells, the empty ones hidden (mkt json)
+(defwidget cell [c]
+  (label :class "mono ${c.c}" :visible {c.t != ""} :xalign 0 :unindent false :text {c.t}))
+(defwidget w-markets []
+  (slot :title "MARKETS"
+    (label :class "body dim" :xalign 0 :visible {arraylength(mkt) == 0} :text "no quotes (offline?)")
+    (box :class "body" :orientation "v" :space-evenly false :spacing 1
+      (for r in mkt
+        (box :space-evenly false :spacing 12
+          (cell :c {r[0]}) (cell :c {r[1]}) (cell :c {r[2]}) (cell :c {r[3]}) (cell :c {r[4]}) (cell :c {r[5]}) (cell :c {r[6]})
+          (cell :c {r[7]}) (cell :c {r[8]}) (cell :c {r[9]}) (cell :c {r[10]}) (cell :c {r[11]}) (cell :c {r[12]}) (cell :c {r[13]}))))))
+
+(defwidget w-weather []
+  (slot :title "WEATHER"
+    (box :class "body" :orientation "v" :space-evenly false :spacing 2
+      (for l in weather (label :class "${l.c}" :xalign 0 :text {l.t})))))
+
+(defwidget w-music []
+  (slot :title "MUSIC"
+    (label :class "body dim" :xalign 0 :visible {music.status == "" || music.status == "Stopped"} :text "nothing playing")
+    (box :class "body" :orientation "v" :space-evenly false :spacing 2 :visible {music.status != "" && music.status != "Stopped"}
+      (box :space-evenly false :spacing 8
+        (label :class "acc" :text {music.status == "Playing" ? "▶" : "⏸"})
+        (label :class "b" :xalign 0 :limit-width 40 :text {music.title}))
+      (label :xalign 0 :limit-width 44 :visible {music.artist != ""} :text {music.artist})
+      (label :class "dim" :xalign 0 :limit-width 44 :visible {music.album != ""} :text {music.album})
+      (box :space-evenly false :spacing 6
+        (button :class "btn" :timeout "10s" :onclick "playerctl previous" "⏮")
+        (button :class "btn" :timeout "10s" :onclick "playerctl play-pause" {music.status == "Playing" ? "⏸" : "▶"})
+        (button :class "btn" :timeout "10s" :onclick "playerctl next" "⏭")
+        (label :class "mono dim" :visible {music.len != ""} :text "${music.pos} / ${music.len}")))))
+
+(defwidget w-inbox []
+  (slot :title "INBOX" (text :value {inboxtxt == "" ? "inbox is empty" : inboxtxt})))
+
+(defwidget w-month []
+  (slot :title "MONTH" (text :class "mono" :value month)))
+
+(defwidget w-services []
+  (slot :title "SERVICES"
+    (box :class "body" :orientation "v" :space-evenly false :spacing 2
+      (for s in services
+        (box :space-evenly false :spacing 8
+          (label :class "mono ${s.c}" :visible {s.st != ""} :text {s.st == "up" ? "●" : "○"})
+          (label :class {s.st == "" ? "dim" : ""} :xalign 0 :text {s.name}))))))
+
+;; one window per place, as large as what it holds (`widgets watch` opens the used ones).
+;; The hidden label names the show_ switches: eww reads a poll only when an open
+;; window uses it, and what is inside (literal) does not count.
+(defwidget place [content]
+  (box
+    (label :visible false :text "${show_welcome}${show_agenda}${show_tasks}${show_focus}${show_projects}${show_system}${show_net}${show_markets}${show_weather}${show_music}${show_inbox}${show_month}${show_services}")
+    (literal :content content)))
+(defwindow dash-top-left :monitor 0 :stacking "bg" :exclusive false :focusable false :namespace "eww-dash"
+  :geometry (geometry :x "16px" :y "40px" :anchor "top left") (place :content dash_top_left))
+(defwindow dash-top :monitor 0 :stacking "bg" :exclusive false :focusable false :namespace "eww-dash"
+  :geometry (geometry :y "40px" :anchor "top center") (place :content dash_top))
+(defwindow dash-top-right :monitor 0 :stacking "bg" :exclusive false :focusable false :namespace "eww-dash"
+  :geometry (geometry :x "16px" :y "40px" :anchor "top right") (place :content dash_top_right))
+(defwindow dash-left :monitor 0 :stacking "bg" :exclusive false :focusable false :namespace "eww-dash"
+  :geometry (geometry :x "16px" :anchor "center left") (place :content dash_left))
+(defwindow dash-center :monitor 0 :stacking "bg" :exclusive false :focusable false :namespace "eww-dash"
+  :geometry (geometry :anchor "center") (place :content dash_center))
+(defwindow dash-right :monitor 0 :stacking "bg" :exclusive false :focusable false :namespace "eww-dash"
+  :geometry (geometry :x "16px" :anchor "center right") (place :content dash_right))
+(defwindow dash-bottom-left :monitor 0 :stacking "bg" :exclusive false :focusable false :namespace "eww-dash"
+  :geometry (geometry :x "16px" :y "24px" :anchor "bottom left") (place :content dash_bottom_left))
+(defwindow dash-bottom :monitor 0 :stacking "bg" :exclusive false :focusable false :namespace "eww-dash"
+  :geometry (geometry :y "24px" :anchor "bottom center") (place :content dash_bottom))
+(defwindow dash-bottom-right :monitor 0 :stacking "bg" :exclusive false :focusable false :namespace "eww-dash"
+  :geometry (geometry :x "16px" :y "24px" :anchor "bottom right") (place :content dash_bottom_right))
 
 ;; Settings window (`settings`, Super+Shift+W), in tabs. Its state comes from
 ;; `settings json`; a click runs `settings do ...`, the same as the command line.
 ;; Every button may run 10 s (eww's default is 200 ms, then it kills the command).
 ;; filled by `settings json` again whenever eww reloads (theme, look), and on each change
-(defpoll settings :interval "24h" :initial '{"palettes":[],"walls":[],"widgets":[],"apps":[],"features":[],"setup":[],"pending":false,"hidden":false,"pos":"bottom","defaults":[],"sys":{"ui":"","mono":"","fonts":[],"monos":[],"mode":"","modes":[],"profile":"","dnd":false,"night":false,"nightok":false}}' "settings json")
+(defpoll settings :interval "24h" :initial '{"palettes":[],"walls":[],"widgets":[],"apps":[],"features":[],"setup":[],"pending":false,"hidden":false,"mkt":[],"defaults":[],"sys":{"ui":"","mono":"","fonts":[],"monos":[],"mode":"","modes":[],"profile":"","dnd":false,"night":false,"nightok":false}}' "settings json")
 ;; the open tab, kept in a file: eww resets its variables when it reloads (theme, look)
 (defpoll settings_page :interval "24h" :initial "look" "cat ~/.local/state/hub/settings-page 2>/dev/null || echo look")
 (defvar settings_role "")
@@ -293,13 +405,29 @@
         (box :spacing 4
           (button :class "row" :timeout "10s" :onclick "settings do widgets ${settings.hidden ? 'show' : 'hide'}"
             "${settings.hidden ? '○' : '●'} dashboard")
-          (button :class "row" :timeout "10s" :onclick "settings do widgets pos ${settings.pos == 'top' ? 'bottom' : 'top'}"
-            "position: ${settings.pos}"))
+          (button :class "row" :tooltip "config/eww/widgets.conf: places, rows, order" :timeout "10s" :onclick "settings do widgets edit"
+            "edit the layout"))
+        (label :class "dim" :xalign 0 :text "a click on the place moves it to the next one; ↑ earlier")
         (box :orientation "v" :spacing 4 :space-evenly false
           (for w in {settings.widgets}
-            (button :class "row ${w.on ? 'on' : ''}" :timeout "10s" :onclick "settings do widgets ${w.on ? 'off' : 'on'} ${w.name}"
-              (label :xalign 0 :text "${w.on ? '[x]' : '[ ]'} ${w.name}")))))
-      (label :class "dim" :xalign 0 :text "same as: look, widgets"))
+            (box :space-evenly false :spacing 4
+              (button :class "row ${w.on ? 'on' : ''}" :hexpand true :timeout "10s" :onclick "settings do widgets ${w.on ? 'off' : 'on'} ${w.name}"
+                (label :xalign 0 :text "${w.on ? '[x]' : '[ ]'} ${w.name}"))
+              (button :class "row" :width 110 :tooltip "top-left top top-right left center right bottom-left bottom bottom-right" :timeout "10s"
+                :onclick "settings do widgets move ${w.name} next" {w.place})
+              (button :class "row" :tooltip "earlier in its place" :timeout "10s" :onclick "settings do widgets move ${w.name} up" "↑")
+              (button :class "row" :tooltip "a new row starts here (again: joins the row before)" :timeout "10s" :onclick "settings do widgets row ${w.name}" "↵")))))
+      (label :class "head" :xalign 0 :text "MARKETS   columns of the markets widget (mkt cols)")
+      (box :class "body" :orientation "v" :spacing 4 :space-evenly false
+        (box :spacing 4
+          (for c in {settings.mkt ?: []}
+            (button :class "row ${c.on ? 'on' : ''}" :visible {c.k == "name" || c.k == "price" || c.k == "day" || c.k == "52w" || c.k == "high" || c.k == "spark"}
+              :timeout "10s" :onclick "settings do mkt ${c.k} ${c.on ? 'off' : 'on'}" {c.k})))
+        (box :spacing 4
+          (for c in {settings.mkt ?: []}
+            (button :class "row ${c.on ? 'on' : ''}" :visible {c.k =~ "^[0-9y]"}
+              :timeout "10s" :onclick "settings do mkt ${c.k} ${c.on ? 'off' : 'on'}" {c.k}))))
+      (label :class "dim" :xalign 0 :text "same as: look, widgets, mkt cols"))
 
     ;; HELP: docs, keys, open setup steps
     (box :orientation "v" :space-evenly false :spacing 10 :visible {settings_page == "help"}

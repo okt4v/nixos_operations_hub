@@ -1,32 +1,107 @@
 #!/usr/bin/env bash
-# mkt [hist <symbol>] — market data from Yahoo Finance.
+# mkt [json|cols ...|hist <symbol>] — market data from Yahoo Finance.
 #   mkt                 quotes for config/market/watchlist (cached 5 minutes)
+#   mkt json            the same as JSON for the markets widget (cells with a colour class)
+#   mkt cols            the columns there are, and which are shown (config/market/columns)
+#   mkt cols <c> on|off show or hide one; mkt cols set <c>...  all at once, in that order
 #   mkt hist <symbol>   full daily history -> ~/dat/mkt/<symbol>.parquet
+# Columns: name, price, 1d 1w 1m 3m 6m ytd 1y (change in %), day (today's
+# low-high), 52w (where the price sits in the year's range), high (% below
+# the 52-week high), spark (the last 20 days). The symbol is always shown.
 set -eu
 
 hub=$(dirname "$(dirname "$(readlink -f "$0")")")
 store=$HOME/dat/mkt
-cache=$store/quotes.tsv
+cache=$store/quotes.json
+colsf=$hub/config/market/columns
+all="name price 1d 1w 1m 3m 6m ytd 1y day 52w high spark"
 api=https://query1.finance.yahoo.com/v8/finance/chart
 get() { curl -fsS -m 15 -A 'Mozilla/5.0' "$api/$1?$2"; }
 mkdir -p "$store"
 
-quotes() { # refresh the cache when older than 5 minutes; keep the old one when offline
+cols() { if [ -s "$colsf" ]; then grep -vE '^\s*(#|$)' "$colsf" | xargs; else echo "price 1d 1w ytd spark"; fi; }
+setcols() { # keeps the file's comment lines
+  local head
+  head=$(grep -E '^\s*#' "$colsf" 2>/dev/null || echo "# Columns of \`mkt\` and the markets widget, in order (mkt cols).")
+  printf '%s\n%s\n' "$head" "$*" >"$colsf"
+  eww update mkt="$(json)" >/dev/null 2>&1 || true
+}
+
+quotes() { # one year of daily closes per symbol; refresh when older than 5 minutes, keep the old when offline
   if [ ! -s "$cache" ] || [ -n "$(find "$cache" -mmin +5)" ]; then
     tmp=$(mktemp)
     grep -vE '^\s*(#|$)' "$hub/config/market/watchlist" | while read -r sym; do
-      get "$sym" 'range=1d&interval=1d' 2>/dev/null |
-        jq -r '.chart.result[0].meta | [.symbol, .regularMarketPrice, .currency,
-          ((.regularMarketPrice / .chartPreviousClose - 1) * 100 | . * 100 | round / 100)] | @tsv' || true
-    done >"$tmp"
-    if [ -s "$tmp" ]; then mv "$tmp" "$cache"; else rm -f "$tmp"; fi
+      get "$sym" 'range=1y&interval=1d' 2>/dev/null | jq -c --arg year "$(date +%Y)" '
+        .chart.result[0] | .meta as $m
+        | ([.timestamp, .indicators.quote[0].close] | transpose | map(select(.[1] != null))) as $p
+        | ($p | map(.[1])) as $c | $m.regularMarketPrice as $now
+        | def ch($n): if ($c | length) > $n then ($now / $c[-1 - $n] - 1) * 100 else null end;
+        {sym: $m.symbol, name: ($m.shortName // $m.symbol), cur: ($m.currency // ""), hint: ($m.priceHint // 2),
+         price: $now, "1d": ($m.regularMarketChangePercent // ch(1)), "1w": ch(5), "1m": ch(21), "3m": ch(63),
+         "6m": ch(126), "1y": (if ($c | length) > 200 then ($now / $c[0] - 1) * 100 else null end),
+         ytd: ([$p[] | select((.[0] | strftime("%Y")) < $year)] | if length > 0 then ($now / .[-1][1] - 1) * 100 else null end),
+         lo: $m.regularMarketDayLow, hi: $m.regularMarketDayHigh, lo52: $m.fiftyTwoWeekLow, hi52: $m.fiftyTwoWeekHigh,
+         spark: $c[-20:]}' || true
+    done | jq -sc . >"$tmp"
+    if [ "$(jq length "$tmp" 2>/dev/null || echo 0)" -gt 0 ]; then mv "$tmp" "$cache"; else rm -f "$tmp"; fi
   fi
-  cat "$cache" 2>/dev/null || true
+  cat "$cache" 2>/dev/null || echo '[]'
+}
+
+# rows of cells {t: text, c: class (up, down, dim, acc or ""), r: right-aligned}, padded to a column's width
+table() {
+  quotes | jq -c --arg cols "$(cols)" '
+    def fix($n): . * pow(10; $n) | round / pow(10; $n) | tostring
+      | if $n > 0 then (if test("\\.") then . else . + "." end) | . + ("0" * ($n - (split(".")[1] | length))) else . end;
+    def pct: if . == null then {t: "–", c: "dim", r: true}
+      else {t: ((if . >= 0 then "+" else "" end) + fix(2) + "%"), c: (if . > 0 then "up" elif . < 0 then "down" else "" end), r: true} end;
+    def spark: if length < 2 then "" else (min) as $lo | (max) as $hi
+      | map(if $hi == $lo then 3 else ((. - $lo) / ($hi - $lo) * 7 | round) end | ["▁","▂","▃","▄","▅","▆","▇","█"][.]) | join("") end;
+    def cell($k; $q): if $k == "name" then {t: ($q.name | if length > 18 then .[:17] + "…" else . end), c: "dim"}
+      elif $k == "price" then {t: ($q.price | fix($q.hint)) + " " + $q.cur, r: true}
+      elif $k == "day" then (if $q.lo == null then {t: "–", c: "dim"} else {t: (($q.lo | fix($q.hint)) + "–" + ($q.hi | fix($q.hint))), c: "dim", r: true} end)
+      elif $k == "52w" then (if $q.hi52 == null or $q.hi52 == $q.lo52 then {t: "–", c: "dim"}
+        else (($q.price - $q.lo52) / ($q.hi52 - $q.lo52) * 9 | round | if . < 0 then 0 elif . > 9 then 9 else . end) as $i
+        | {t: ("─" * $i + "●" + "─" * (9 - $i)), c: (if $i >= 7 then "up" elif $i <= 2 then "down" else "dim" end)} end)
+      elif $k == "high" then (if $q.hi52 == null then {t: "–", c: "dim"} else (($q.price / $q.hi52 - 1) * 100) as $d
+        | {t: (($d | fix(1)) + "%"), c: (if $d > -2 then "up" elif $d < -15 then "down" else "dim" end), r: true} end)
+      elif $k == "spark" then {t: ($q.spark | spark), c: (if ($q.spark | length) < 2 then "dim" elif $q.spark[-1] >= $q.spark[0] then "up" else "down" end)}
+      else ($q[$k] | pct) end;
+    ($cols | split(" ")) as $ks
+    | [[{t: "", c: "acc"}] + ($ks | map({t: (if . == "name" or . == "price" then "" else . end), c: "dim", r: (. != "spark" and . != "52w")}))]
+      + map(. as $q | [{t: $q.sym, c: "acc"}] + ($ks | map(cell(.; $q))))
+    | (transpose | map(map(.t | length) | max)) as $w
+    | map(to_entries | map(.value + {t: (.value.t as $t | ($w[.key] - ($t | length)) as $pad
+        | if .value.r then (" " * $pad) + $t else $t + (" " * $pad) end)}))'
+}
+
+json() { # for eww: no loop inside a loop, so every row has the same 14 cells
+  table | jq -c 'map(. + [range(14 - length) | {t: "", c: ""}] | .[:14])'
 }
 
 case ${1:-} in
-  "") quotes | awk -F'\t' '{ c = ($4 < 0) ? "\033[31m" : "\033[32m"; printf "%-10s %12.2f %-4s %s%+6.2f%%\033[0m\n", $1, $2, $3, c, $4 }' ;;
-  --plain) quotes | awk -F'\t' '{ printf "%-10s %10.2f %-4s %+6.2f%%\n", $1, $2, $3, $4 }' ;;
+  "") table | jq -r '.[] | map((if .c == "up" then "\u001b[32m" elif .c == "down" then "\u001b[31m"
+        elif .c == "acc" then "\u001b[1m" elif .c == "dim" then "\u001b[2m" else "" end) + .t + "\u001b[0m") | join("  ")' ;;
+  json) json ;;
+  cols)
+    case ${2:-} in
+      "") cur=" $(cols) "
+        for c in $all; do printf '%-4s %s\n' "$([[ $cur == *" $c "* ]] && echo on || echo off)" "$c"; done ;;
+      --json) cur=" $(cols) "
+        for c in $all; do printf '%s\t%s\n' "$c" "$([[ $cur == *" $c "* ]] && echo true || echo false)"; done |
+          jq -Rnc '[inputs | split("\t") | {k: .[0], on: (.[1] == "true")}]' ;;
+      set) shift 2; for c in "$@"; do [[ " $all " == *" $c "* ]] || { echo "mkt: no column '$c' (have: $all)" >&2; exit 1; }; done; setcols "$@" ;;
+      *)
+        c=$2
+        [[ " $all " == *" $c "* ]] || { echo "mkt: no column '$c' (have: $all)" >&2; exit 1; }
+        cur=" $(cols) "; cur=${cur// $c / }
+        # on: in the catalog's order, so a column switched back on lands where it belongs
+        if [ "${3:-}" = on ]; then new=; for a in $all; do [[ $cur == *" $a "* || $a == "$c" ]] && new+=" $a"; done; cur=$new; fi
+        # shellcheck disable=SC2086 # the column names
+        setcols $cur
+        ;;
+    esac
+    ;;
   hist)
     sym=${2:?usage: mkt hist <symbol>}
     csv=$(mktemp --suffix=.csv)
@@ -38,5 +113,5 @@ case ${1:-} in
     duckdb -c "copy (select * from read_csv_auto('$csv')) to '$store/$sym.parquet' (format parquet)"
     echo "$store/$sym.parquet ($(($(wc -l <"$csv") - 1)) days)"
     ;;
-  *) echo "usage: mkt [hist <symbol>]" >&2; exit 1 ;;
+  *) sed -n '2,8p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
 esac

@@ -56,8 +56,8 @@ json() {
   done
   printf '],"widgets":['
   sep=
-  while read -r st name; do
-    printf '%s{"name":"%s","on":%s}' "$sep" "$name" "$([ "$st" = on ] && echo true || echo false)"
+  while read -r st name place; do
+    printf '%s{"name":"%s","on":%s,"place":"%s"}' "$sep" "$name" "$([ "$st" = on ] && echo true || echo false)" "$place"
     sep=,
   done < <(widgets list)
   printf '],"walls":%s' "$(find "$walls" -maxdepth 1 -type f -printf '%f\n' 2>/dev/null | sort |
@@ -73,8 +73,8 @@ json() {
   printf ',"features":%s' "$(feature list 2>/dev/null | jq -Rnc '[inputs | capture("^(?<st>\\S+)\\s+(?<name>\\S+)\\s+(?<desc>.*)$") | {name, desc, on: (.st == "on")}]')"
   printf ',"setup":%s' "$(jq -Rnc '[inputs | split("\t") | select(.[0] == "todo") | {step: .[1], fix: .[2], run: (.[3] != "")}]' <"$state/doctor.tsv" 2>/dev/null || echo '[]')"
   printf ',"pending":%s' "$([ -e "$state/apps-pending" ] && echo true || echo false)"
-  printf ',"hidden":%s,"pos":"%s"' "$([ -e "$state/widgets-hidden" ] && echo true || echo false)" \
-    "$(cat "$state/widgets-pos" 2>/dev/null || echo bottom)"
+  printf ',"hidden":%s' "$([ -e "$state/widgets-hidden" ] && echo true || echo false)"
+  printf ',"mkt":%s' "$(mkt cols --json 2>/dev/null || echo '[]')"
   printf ',"defaults":%s' "$(defaults json 2>/dev/null || echo '[]')"
   printf ',"sys":%s}\n' "$(jq -nc --arg ui "$(font get ui)" --arg mono "$(font get mono)" \
     --argjson fonts "$(font list | jq -Rnc '[inputs]')" --argjson monos "$(font list --mono | jq -Rnc '[inputs]')" \
@@ -106,7 +106,9 @@ case ${1:-} in
   do)
     shift
     case ${1:-} in
-      theme | font | look | defaults | widgets | energy | night) "$@" >/dev/null ;;
+      widgets) [ "$2" != edit ] || { (widgets edit >/dev/null 2>&1 &); exit 0; }; "$@" >/dev/null ;; # the editor outlives a click
+      theme | font | look | defaults | energy | night) "$@" >/dev/null ;;
+      mkt) mkt cols "$2" "$3" >/dev/null ;;
       lock) eww close settings; popup sync; lock; exit 0 ;;
       upd) [ "$2" = run ] && exec upd run; upd fetch ;;
       unmute) notifs unmute "$2" >/dev/null ;;
@@ -121,7 +123,7 @@ case ${1:-} in
       term) # a command in a terminal that stays open
         shift; (kitty --app-id settings-term --hold sh -c "$*"; "$0" doctor) >/dev/null 2>&1 &
         exit 0 ;;
-      *) echo "settings: do theme|font|look|defaults|widgets|mode|energy|night|dnd|lock|apps|feature|fix|term ..." >&2; exit 1 ;;
+      *) echo "settings: do theme|font|look|defaults|widgets|mkt|mode|energy|night|dnd|lock|apps|feature|fix|term ..." >&2; exit 1 ;;
     esac
     # `theme`, `font` and most of `look` reload eww, which closes this window and resets its state
     eww active-windows 2>/dev/null | grep -q '^settings' || { eww open settings >/dev/null 2>&1; popup sync; }
@@ -134,7 +136,7 @@ case ${1:-} in
 look palette theme colours colors dark light wallpaper background picture blur shadows dim corners rounded effects lock screen gtk qt toolkit fonts typeface
 apps default browser firefox chromium zen mail pdf images video audio music text files install apps programs
 system dnd disturb quiet night light power profile saver performance battery energy mode features splash boot login update upgrade repo firmware health machine charge restore snapshot backup undo
-desktop bar compact tidy panel calendar overview windows media music player quick wifi bluetooth osd volume brightness notifications notif icons workspaces clipboard emoji pickers search widgets dashboard welcome position mute muted
+desktop bar compact tidy panel calendar overview windows media music player quick wifi bluetooth osd volume brightness notifications notif icons workspaces clipboard emoji pickers search widgets dashboard welcome position place layout markets columns mute muted
 help docs reference keys bindings commands guide setup doctor fix help
 EOT
     ) || true

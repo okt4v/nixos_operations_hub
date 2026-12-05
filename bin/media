@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# media bar — what plays, for the bar (look media): one JSON line per change,
-# from `playerctl --follow`; nothing while no player plays. Replaces waybar's
-# own mpris module, which crashed the whole bar when a player stopped
+# media bar|json — what plays.
+#   media bar    for the bar (look media): one JSON line per change, from
+#                `playerctl --follow`; nothing while no player plays
+#   media json   status, title, artist, album, position for the music widget
+# The bar entry replaces waybar's own mpris module, which crashed the whole bar when a player stopped
 # (waybar 0.15, Mpris::onPlayerStop).
 set -eu
 
@@ -17,5 +19,13 @@ case ${1:-bar} in
           elif $m.s == "Paused" then {text: (" " + $t), class: "paused"}
           else {text: "", class: "stopped"} end'
     ;;
-  *) echo "usage: media bar" >&2; exit 2 ;;
+  json)
+    # fields split by a tab; no player gives status "" (the widget says so)
+    # of all players the one playing (else a paused one with an artist: music, not a browser tab)
+    playerctl -a metadata --format $'{{status}}\t{{title}}\t{{artist}}\t{{album}}\t{{duration(position)}}\t{{duration(mpris:length)}}\t{{playerName}}' 2>/dev/null |
+      jq -Rnc '[inputs | split("\t") | {status: .[0], title: .[1], artist: .[2], album: .[3], pos: .[4], len: .[5], player: .[6]}]
+        | (map(select(.status == "Playing")) + map(select(.artist != "")) + .)[0] // empty' |
+      grep . || echo '{"status":"","title":"","artist":"","album":"","pos":"","len":"","player":""}'
+    ;;
+  *) echo "usage: media bar|json" >&2; exit 2 ;;
 esac

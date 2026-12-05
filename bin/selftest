@@ -65,6 +65,9 @@ ok "apps list" apps list
 ok "theme list" theme list
 ok "settings json" sh -c 'settings json | jq -e ".palettes | length > 0"'
 ok "widgets list" widgets list
+ok "widgets layout" sh -c 'widgets layout bottom | grep -q "^(box"'
+ok "media json" sh -c 'media json | jq -e .status >/dev/null'
+ok "mkt cols" mkt cols
 ok "pj -l" pj -l
 ok "remind list" remind list
 ok "mode list" sh -c 'ls "$1"/config/mode/*.sh >/dev/null' _ "$hub"

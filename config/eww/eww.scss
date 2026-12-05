@@ -85,3 +85,11 @@ tooltip label { padding: 4px 6px; }
 .popup .more { padding: 4px 0; border: 1px solid $sel; border-radius: $radius; color: $mute; }
 .popup .more:hover, .popup .more.on { border-color: $acc; color: $fg; }
 .popup .item { padding: 3px 8px; }
+
+// Colours in the widgets' data (mkt json, widgets data ...): classes, never colours in the text
+.up { color: $ok; }
+.down { color: $crit; }
+.warn { color: $warn; }
+.acc { color: $acc; }
+.b { font-weight: 700; }
+.panel .btn { padding: 0 6px; }

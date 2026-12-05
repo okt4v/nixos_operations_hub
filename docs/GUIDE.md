@@ -268,9 +268,16 @@ as a profile that is applied automatically when those monitors are connected.
 
 **Wallpaper widgets**: welcome (the setup steps still open, with a guided setup button; it goes
 away when everything is set up), agenda, tasks, focus, projects, system, net, markets, weather, music,
-inbox, month, services. They show only on empty workspaces. Switch them, the whole dashboard and
-its position by click in the settings window (`Super+Shift+W`), from the menu (`widgets`), or with
-`widgets on|off <name>`, `widgets show|hide`, `widgets pos top|bottom`.
+inbox, month, services. They show only on empty workspaces, each as small as its contents, with
+colours from the palette (gains green, losses red, due tasks amber or red). Put each one where you
+like: nine places (top-left top top-right left center right bottom-left bottom bottom-right), in
+rows, in any order. In the settings window (`Super+Shift+W`, desktop) a widget's place button moves
+it to the next place, ↑ earlier, ↵ starts a new row; `widgets edit` opens the layout file
+(`config/eww/widgets.conf`: `@<place>` lines, `--` for a new row, `#!` for off). Also
+`widgets on|off <name>`, `widgets move <name> <place>|up|down`, `widgets row <name>`,
+`widgets show|hide`, and the menu (`widgets`). The markets widget shows the columns you pick (settings,
+or `mkt cols`): name, price, change over 1d 1w 1m 3m 6m ytd 1y, today's range, where the price sits in
+its 52-week range, % below the 52-week high, a 20-day sparkline.
 Location for the weather (and the night light): `weather` in your user file.
 
 **Keyboard layout**: `hub.keyboard = { layout = "us"; variant = ""; };` in the host's `default.nix`
@@ -356,7 +363,7 @@ most commands (carapace) in a fuzzy menu. `ls` is plain lsd; `ll`/`la` the long 
 
 - `hub vault open|close|status`: the separately encrypted directory `~/vlt`. `~/fin` points into it. It closes on lock and suspend. While it is open the bar shows **vlt** (`look vault`); a click closes it. The passphrase comes from KeePassXC only when its database is already unlocked (an entry with the attribute `hub=vault`); otherwise `vault open` asks for it in the terminal and leaves KeePassXC alone.
 - `hub fava` opens the vault and the accounting dashboard (ledger in `~/fin/ledger`).
-- `hub mkt` prints quotes for `config/market/watchlist`; `hub mkt hist <symbol>` stores daily history as parquet in `~/dat/mkt`.
+- `hub mkt` prints quotes for `config/market/watchlist`, with the columns of `config/market/columns` (`mkt cols`); `hub mkt hist <symbol>` stores daily history as parquet in `~/dat/mkt`.
 - `hub new quant <name>` creates a research project (polars, duckdb, numba, jupyter).
 
 ## Battery and performance
