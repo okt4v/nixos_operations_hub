@@ -194,7 +194,7 @@ on|off` sets one.
 | `compact` | The tidy bar: one status button, cpu and tray in drawers, indicators only while they matter; off: the full row (on) |
 | `quick` | Quick settings in the side panel (on) |
 | `notifs` | Notifications in the side panel, by app; off, a click toggles do not disturb instead (on) |
-| `media` | What plays, in the bar and the side panel (on) |
+| `media` | What plays, in the bar (`media bar`, playerctl) and the side panel (on). The bar starts again by itself if it ever dies |
 | `calendar` | A click on the bar's date opens a month with the agenda (on) |
 | `overview` | `Super+X` shows every window (on) |
 | `updates` | "update" in the bar when the machine is behind the repo; it only looks (on) |

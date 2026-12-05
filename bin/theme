@@ -32,7 +32,7 @@ if [ "$(lk compact)" = on ]; then
 else
   right='"privacy", "custom/rec", "custom/notifs", "custom/awake", "custom/vpn", "custom/health", "custom/mail", "custom/vault", "custom/hosts", "custom/upd", "custom/dwt", MEDIA "cpu", "memory", "temperature", "pulseaudio", "bluetooth", "network", "custom/power-profile", "custom/energy", "custom/quick", "tray"'
 fi
-media=; [ "$(lk media)" = off ] || media='"mpris", '
+media=; [ "$(lk media)" = off ] || media='"custom/media", '
 right=${right/MEDIA /$media}
 # see-through, so the blur shows: alpha of the bar, popups, launcher, notifications, terminal
 if [ "$blur" = on ]; then glass=0.82 hexa=d9 kitty=0.9; else glass=1 hexa=ff kitty=1; fi

@@ -178,11 +178,12 @@
         "on-click-right": "settings page system; settings",
         "tooltip": false
     },
-    "mpris": {
-        "format": "{status_icon} {title}",
-        "format-stopped": "",
-        "status-icons": { "playing": "\uf04c", "paused": "\uf04b" },
-        "title-len": 28,
+    "custom/media": {
+        "exec": "media bar",
+        "return-type": "json",
+        "escape": true,
+        "restart-interval": 5,
+        "on-click": "playerctl play-pause",
         "tooltip": false
     },
 

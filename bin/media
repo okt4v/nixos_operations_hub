@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# media bar — what plays, for the bar (look media): one JSON line per change,
+# from `playerctl --follow`; nothing while no player plays. Replaces waybar's
+# own mpris module, which crashed the whole bar when a player stopped
+# (waybar 0.15, Mpris::onPlayerStop).
+set -eu
+
+case ${1:-bar} in
+  bar)
+    # status and title split by a tab (a title may hold anything else); an
+    # empty line (the player went away) and "Stopped" give an empty bar entry
+    playerctl --follow metadata --format $'{{status}}\t{{title}}' 2>/dev/null |
+      jq --unbuffered -Rc '
+        (capture("^(?<s>[^\t]*)\t(?<t>.*)$") // {s: "", t: ""}) as $m
+        | ($m.t | if length > 28 then .[:27] + "…" else . end) as $t
+        | if $m.s == "Playing" then {text: (" " + $t), class: "playing"}
+          elif $m.s == "Paused" then {text: (" " + $t), class: "paused"}
+          else {text: "", class: "stopped"} end'
+    ;;
+  *) echo "usage: media bar" >&2; exit 2 ;;
+esac

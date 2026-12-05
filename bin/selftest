@@ -150,6 +150,7 @@ has review timew task git
 has triage task
 has sec sops age
 has vault gocryptfs secret-tool busctl
+has media playerctl jq
 has untex uvx pandoc llama-server
 has upd-check nvd nix
 has mode swaymsg makoctl
