@@ -15,6 +15,7 @@ in
     serviceConfig.Type = "oneshot";
     script = "${config.hub.dir}/bin/energy log";
     path = [
+      pkgs.bash # the script's #!/usr/bin/env bash
       pkgs.coreutils
       pkgs.gawk
       pkgs.findutils
