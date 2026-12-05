@@ -160,6 +160,9 @@ remind *args:
 firmware:
     fwupdmgr refresh --force
     fwupdmgr update
+    @# the bar's count, so it does not keep the old number until the next hourly check
+    @fwupdmgr get-updates --json 2>/dev/null | jq '[.Devices[]?] | length' > "${XDG_STATE_HOME:-$HOME/.local/state}/hub/firmware" || echo 0 > "${XDG_STATE_HOME:-$HOME/.local/state}/hub/firmware"
+    @pkill -RTMIN+12 waybar || true
 
 # what is using the disk: your home, interactively
 disk:
