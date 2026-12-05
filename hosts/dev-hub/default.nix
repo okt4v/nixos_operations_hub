@@ -9,6 +9,7 @@
 
   hub.user = import ../../users/oktav.nix;
   hub.disk = "/dev/nvme0n1";
+  hub.dualBoot = { enable = true; esp = "/dev/disk/by-uuid/C280-ABA5"; };
   hub.apps = import ./apps.nix;
 
   # ── Wifi ─────────────────────────────────────────────────────────────────
