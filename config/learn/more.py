@@ -1,0 +1,890 @@
+"""more: learn's newer commands — leeches, pretests, reflections, mixed sheets, essays, mock exams,
+vocabulary (typed answers, conjugation, speech), image cards, DSA, code cards, drills (mental maths,
+market making), today's market move, the weekly coach, fitting the scheduler, nudges."""
+
+import datetime as dt
+import fractions
+import hashlib
+import json
+import os
+import random
+import re
+import select
+import shutil
+import subprocess
+import sys
+import termios
+import time
+import tty
+import unicodedata
+import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import learn as L  # noqa: E402
+from ui import TTY, acc, bad, bold, busy, dim, die, editor, ok, wrap, where_arg  # noqa: E402
+
+CACHE = os.path.expanduser("~/.cache/learn")
+
+
+def yes(q):
+    return input(q + " [Y/n] ").strip().lower() in ("", "y", "j")
+
+
+def lines_in(prompt="› "):
+    out = []
+    while True:
+        ln = input(prompt)
+        if not ln:
+            return "\n".join(out)
+        out.append(ln)
+
+
+# ------------------------------------------------------------------ PDFs --
+def pdf(md_path, lang="de"):
+    """Markdown (with $maths$) -> PDF next to it, with xelatex; the Markdown itself if that fails."""
+    out = md_path[:-3] + ".pdf"
+    if shutil.which("pandoc") and shutil.which("xelatex"):
+        p = subprocess.run(["pandoc", md_path, "-o", out, "--pdf-engine=xelatex", "-V", "geometry:margin=2cm",
+                            "-V", "mainfont=DejaVu Sans", "-V", f"lang={'de-AT' if lang == 'de' else 'en'}"],
+                           capture_output=True, text=True)
+        if p.returncode == 0:
+            return out
+        print(dim("PDF failed, the Markdown is there: " + p.stderr.strip()[-300:]))
+    return md_path
+
+
+def clean_md(md):
+    return re.sub(r"^```(?:markdown|md)?\s*\n|\n```\s*$", "", md.strip())
+
+
+# --------------------------------------------------------- image cards --
+def masked(cd):
+    """The card's image with every box covered (grey) and the asked one orange; cached PNG."""
+    os.makedirs(CACHE, exist_ok=True)
+    key = hashlib.sha1(json.dumps([cd["img"], cd["boxes"], cd["box"], os.path.getmtime(cd["img"])]).encode()).hexdigest()[:16]
+    out = os.path.join(CACHE, f"occ-{key}.png")
+    if os.path.exists(out):
+        return out
+    size = subprocess.run(["magick", "identify", "-format", "%w %h", cd["img"] + "[0]"], capture_output=True, text=True).stdout.split()
+    w, h = (int(size[0]), int(size[1])) if len(size) == 2 else (1000, 1000)
+
+    def rect(b):
+        return f"rectangle {round(b[0] * w)},{round(b[1] * h)} {round((b[0] + b[2]) * w)},{round((b[1] + b[3]) * h)}"
+
+    args = ["magick", cd["img"] + "[0]", "-fill", "#9a9a9a"]
+    for b in cd["boxes"]:
+        if b != cd["box"]:
+            args += ["-draw", rect(b)]
+    args += ["-fill", "#f0a020", "-draw", rect(cd["box"]), out]
+    subprocess.run(args, capture_output=True)
+    return out
+
+
+def show_image(cd):
+    if not os.path.exists(cd.get("img", "")):
+        return print(bad(f"image missing: {cd.get('img')}"))
+    path = masked(cd)
+    subprocess.run(["kitty", "+kitten", "icat", "--align", "left", path])
+
+
+def occlude(args):
+    """learn occlude <image> <subject>/<topic>: the app's image tab draws the boxes."""
+    if len(args) < 2:
+        die("learn occlude <image> <subject>/<topic>   (draw boxes over its labels in the window: learn app images)")
+    img, (s, t) = os.path.abspath(args[0]), where_arg(args[1])
+    if not os.path.exists(img):
+        die(f"no such file: {img}")
+    d = os.path.join(L.ROOT, s, "images")
+    os.makedirs(d, exist_ok=True)
+    dest = os.path.join(d, os.path.basename(img))
+    if os.path.abspath(dest) != img:
+        shutil.copy2(img, dest)
+    os.makedirs(CACHE, exist_ok=True)
+    with open(os.path.join(CACHE, "occlude-next.json"), "w") as f:
+        json.dump({"img": dest, "where": f"{s}/{t}"}, f)
+    if shutil.which("learn-app"):
+        os.execvp("learn-app", ["learn-app", "images"])
+    print(f"copied to {dest}. Draw the boxes in the window (learn app images) after the next hub switch, or write lines:\n"
+          f"  [[occlude images/{os.path.basename(dest)} x y w h]] :: label    (x y w h: 0-1, parts of the width and height)")
+
+
+def add_occlusions(img, where, boxes):
+    """boxes: [{x, y, w, h, label}] in parts of the image (0-1) -> lines in the topic file."""
+    s, t = where.split("/", 1)
+    rel = os.path.relpath(img, os.path.join(L.ROOT, s))
+    lines = [f"[[occlude {rel} {b['x']:.4f} {b['y']:.4f} {b['w']:.4f} {b['h']:.4f}]] :: {b['label'].strip()}"
+             for b in boxes if b.get("label", "").strip()]
+    if lines:
+        L.append_cards(s, t, lines, f"Bild: {os.path.basename(img)}" if L.lang(s) == "de" else f"Image: {os.path.basename(img)}")
+    return len(lines)
+
+
+# ------------------------------------------------------------ vocabulary --
+def fold(s):
+    return "".join(c for c in unicodedata.normalize("NFD", s) if unicodedata.category(c) != "Mn").casefold()
+
+
+def typed_mark(ans, correct):
+    """3 right, 2 only accents/case/spaces differ, 1 wrong. Several right answers: a / b, or a; b."""
+    options = [x.strip() for x in re.split(r"\s*[;/]\s*", correct) if x.strip()] or [correct]
+    a = " ".join(ans.split())
+    if any(a == o for o in options):
+        return 3
+    if any(fold(a).replace(" ", "") == fold(o).replace(" ", "") for o in options):
+        return 2
+    return 1
+
+
+VOICES = {  # piper voices (rhasspy/piper-voices), else espeak-ng
+    "fr": "fr/fr_FR/siwis/medium/fr_FR-siwis-medium",
+    "en": "en/en_GB/alba/medium/en_GB-alba-medium",
+    "de": "de/de_DE/thorsten/medium/de_DE-thorsten-medium",
+}
+SPEAK = {"franzoesisch": "fr", "englisch": "en", "deutsch": "de", "latein": "la"}
+VDIR = os.path.expanduser("~/.local/share/piper")
+
+
+def say(text, subject_or_lang):
+    lang = SPEAK.get(subject_or_lang, subject_or_lang if len(subject_or_lang) == 2 else "")
+    if not lang:
+        return
+    text = re.sub(r"\$[^$]*\$|\{\{|\}\}|\[…\]", " ", text)
+    model = os.path.join(VDIR, os.path.basename(VOICES.get(lang, "x")) + ".onnx")
+    wav = os.path.join(CACHE, "say.wav")
+    os.makedirs(CACHE, exist_ok=True)
+    try:
+        if os.path.exists(model) and shutil.which("piper"):
+            subprocess.run(["piper", "-m", model, "-f", wav], input=text, text=True, capture_output=True, timeout=30)
+            subprocess.Popen(["pw-play", wav], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        elif shutil.which("espeak-ng"):
+            subprocess.Popen(["espeak-ng", "-v", lang, "-s", "150", text], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def voices():
+    """Download the natural voices (about 60 MB each) for French, English, German."""
+    os.makedirs(VDIR, exist_ok=True)
+    for lang, path in VOICES.items():
+        base = os.path.basename(path)
+        for ext in (".onnx", ".onnx.json"):
+            dest = os.path.join(VDIR, base + ext)
+            if os.path.exists(dest):
+                continue
+            url = f"https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/{path}{ext}"
+            print(dim(f"{lang}: {url}"))
+            urllib.request.urlretrieve(url, dest + ".part")
+            os.rename(dest + ".part", dest)
+    print(f"voices in {VDIR}; `a` in a review reads a card aloud (Latin falls back to espeak-ng)")
+
+
+def conj(args):
+    """learn drill conj [fr|la|en] [tense or verbs]: forms to type, made by Claude, checked here."""
+    lang = args[0] if args and args[0] in ("fr", "la", "en", "de") else "fr"
+    focus = " ".join(a for a in args if a not in ("fr", "la", "en", "de"))
+    name = {"fr": "French", "la": "Latin", "en": "English irregular", "de": "German"}[lang]
+    busy("Claude is picking forms…")
+    data = L.json_from(L.claude(f"""Make 12 conjugation/declension prompts for {name} at AHS (Austrian Gymnasium,
+year 7) level{', focus: ' + focus if focus else ' (mixed tenses, irregular verbs first)'}. Each asks for exactly one form.
+Reply with JSON only: {{"items": [{{"q": "aller — subjonctif présent — nous", "a": "allions"}}]}}""")) or {}
+    items = data.get("items") or []
+    if not items:
+        die("nothing came back")
+    right = 0
+    for it in items:
+        print(bold(it["q"]))
+        ans = input("› ").strip()
+        g = typed_mark(ans, it["a"])
+        right += g >= 2
+        print((ok("✓") if g == 3 else acc("≈ " + it["a"]) if g == 2 else bad("✗ " + it["a"])))
+        if g == 1:
+            L.add_error(f"{it['q']}: {ans or '–'} → {it['a']}", "memory", {"fr": "franzoesisch", "la": "latein",
+                        "en": "englisch", "de": "deutsch"}[lang], "konjugation", "drill")
+        say(it["a"], lang)
+    score = round(100 * right / len(items))
+    subj = {"fr": "franzoesisch", "la": "latein", "en": "englisch", "de": "deutsch"}[lang]
+    L.log("events", {"kind": "drill", "subject": subj, "topic": "konjugation", "score": score})
+    print(f"{right}/{len(items)}")
+
+
+# --------------------------------------------------------------- leeches --
+def leeches(args):
+    cards = L.all_cards()
+    lc = L.leeches(cards)
+    if not lc:
+        return print(f"no leeches (cards forgotten {L.LEECH}+ times)")
+    if not args or args[0] != "fix":
+        for c in lc:
+            print(f"  {bad(str(c['lapses']) + '×')} {c['subject']}/{c['topic']}  {wrap(L.pretty(c['front']))}")
+        return print(dim(f"{len(lc)} leeches. learn leeches fix: Claude rewrites them (you confirm each)"))
+    for c in lc:
+        with open(c["file"], encoding="utf-8") as f:
+            lines = f.read().split("\n")
+        i = c["line"] - 1
+        if i >= len(lines) or c["front"].split("\n")[0][:20] not in lines[i]:
+            print(dim(f"skipped (several lines or moved): {c['front'][:60]}"))
+            continue
+        busy("Claude is rewriting it…")
+        out = L.claude(f"""{L.TUTOR}
+This flashcard keeps being forgotten ({c['lapses']} times). Rewrite it so it sticks: make it atomic (split it into
+2–3 cards if it asks for several things), add a cue, a mnemonic or a concrete example, make the question
+unambiguous. {L.speak(c['subject'])} Same line syntax:  front :: back  (or  question ::? model answer, or
+a {{{{cloze}}}}). Write only the new card lines.
+
+Card: {lines[i]}
+Topic: {c['subject']}/{c['topic']}""")
+        new = [x for x in (L.clean_card(ln) for ln in out.splitlines()) if x]
+        if not new:
+            continue
+        print(bad("- ") + lines[i])
+        for n in new:
+            print(ok("+ ") + n)
+        if yes("replace it?"):
+            lines[i:i + 1] = new
+            with open(c["file"], "w", encoding="utf-8") as f:
+                f.write("\n".join(lines))
+
+
+# --------------------------------------------------------------- pretest --
+def pretest(where, quiet=False):
+    """Questions before reading: guessing first makes what you read afterwards stick."""
+    s, t = where_arg(where) if isinstance(where, str) else where
+    busy("Claude is asking…")
+    qs = (L.json_from(L.claude(f"""{L.TUTOR}
+The student is about to learn "{t}" ({s}) and has NOT studied it yet. Ask 5 short questions that the topic answers,
+the central ideas, from easy to hard, answerable in a few words. {L.speak(s)}
+Reply with JSON only: {{"questions": [{{"q": "...", "a": "the short right answer"}}]}}""")) or {}).get("questions") or []
+    if not qs:
+        die("no questions came back")
+    qs = qs[:5]
+    print(bold("Guess before you read") + dim(" — a wrong guess helps too: you will notice the answer when you meet it"))
+    guesses = []
+    for i, q in enumerate(qs, 1):
+        print(f"\n{acc(str(i))} {wrap(L.pretty(q['q']))}")
+        try:
+            guesses.append(input("› ").strip())
+        except EOFError:
+            guesses.append("")
+    print(bold("\nThe answers:"))
+    right = 0
+    for q, g in zip(qs, guesses):
+        mark = typed_mark(g, q["a"]) >= 2 or (g and fold(q["a"]) in fold(g))
+        right += bool(mark)
+        print(f"  {ok('✓') if mark else dim('·')} {wrap(L.pretty(q['q']))}  →  {ok(L.pretty(q['a']))}" + (dim(f"   (you: {g})") if g and not mark else ""))
+    path = L.append_cards(s, t, [f"{q['q']} :: {q['a']}" for q in qs],
+                          f"{'Vorab-Fragen' if L.lang(s) == 'de' else 'Pretest'} ({dt.date.today()})")
+    L.log("events", {"kind": "pretest", "subject": s, "topic": t})  # no score: guessing is not knowing
+    print(dim(f"the questions are cards now ({path}). Read up, then they come back in review."))
+
+
+# ----------------------------------------------------------- reflection --
+def reflect(block):
+    """After a block: one line learned, one line unclear (the plan picks the unclear one up)."""
+    if not TTY:
+        return
+    try:
+        learned = input(dim("one line: what did you learn? ") + "\n› ").strip()
+        unclear = input(dim("anything still unclear? (Enter: no) ") + "\n› ").strip()
+    except EOFError:
+        return
+    if learned or unclear:
+        L.log("events", {"kind": "reflect", "subject": block.get("subject", ""), "topic": block.get("topic", ""),
+                         "learned": learned, "unclear": unclear})
+        if unclear:
+            print(dim("noted: tomorrow's plan has a block for it"))
+
+
+# ---------------------------------------------------- mixed sheets, exams --
+def sheet_mixed(args):
+    subj = args[0] if args else ""
+    since = L.NOW - 28 * L.DAY
+    touched = {}
+    for ev in L.read_log("events"):
+        if ev["t"] > since and ev.get("topic") and ev.get("subject") and (not subj or ev["subject"] == subj):
+            touched.setdefault(ev["subject"], set()).add(ev["topic"])
+    if not touched:
+        die("nothing studied in the last 4 weeks" + (f" in {subj}" if subj else ""))
+    s = subj or max(touched, key=lambda k: len(touched[k]))
+    tps = sorted(touched[s])
+    mat = "\n\n".join(L.material(s, t)[:4000] for t in tps[:8])
+    busy("Claude is writing the mixed sheet…")
+    md = clean_md(L.claude(f"""{L.TUTOR}
+Make a MIXED practice sheet for {s} over these topics from the last weeks: {', '.join(tps)}. {L.speak(s)}
+8 tasks in random order, WITHOUT headings or hints that say which topic or method a task belongs to (the point is to
+recognise what fits). Points per task in brackets. Markdown for pandoc, maths in $...$:
+# <title>
+<one line: time, total points>
+## 1 ... ## 8
+\\newpage
+## Lösungen / Solutions (worked, with the topic each task was from, and its marking points)
+
+=== their material ===
+{mat}"""))
+    d = os.path.join(L.ROOT, s, "sheets")
+    os.makedirs(d, exist_ok=True)
+    base = os.path.join(d, f"mixed-{dt.datetime.now():%Y-%m-%d-%H%M}.md")
+    with open(base, "w", encoding="utf-8") as f:
+        f.write(md + "\n")
+    out = pdf(base, L.lang(s))
+    L.log("events", {"kind": "sheet-made", "subject": s, "topic": "mixed", "file": base})
+    print(f"mixed sheet -> {out}\n" + dim(f"then: learn sheet check {s}/mixed <photo>"))
+    subprocess.Popen(["xdg-open", out], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+EXAM = {
+    "mathe": (270, "the Austrian AHS SRP Mathematik: Teil 1 with 16 short tasks on the Grundkompetenzen (formats: "
+                   "multiple choice 2 aus 5, Lückentext, Zuordnung, offenes Format; 1 point each) and Teil 2 with 3 "
+                   "context tasks of several parts, some marked as Reflexion"),
+    "deutsch": (300, "the Austrian SRP Deutsch: two Themenpakete, each with two tasks (text types such as Erörterung, "
+                     "Kommentar, Leserbrief, Textinterpretation, Meinungsrede), with the source texts, operators and word counts"),
+    "englisch": (270, "the writing part of the Austrian English Matura (B2): two tasks (e.g. article, essay, report, email) "
+                      "with prompts, bullet points and word counts, plus a language-in-use section"),
+    "franzoesisch": (240, "the writing part of the Austrian French Matura (B1): two writing tasks and a language section"),
+    "latein": (240, "the Austrian Latin Matura: a Übersetzungstext (about 120 words) and an Interpretationstext with "
+                    "Arbeitsaufgaben"),
+}
+
+
+def exam(args):
+    if args and args[0] == "check":
+        return exam_check(args[1:])
+    if not args:
+        die("learn exam <subject> [minutes]   ·   learn exam check <subject> <photos...>")
+    s = where_arg(args[0], need_topic=False)[0]
+    mins, style = EXAM.get(s, (180, "a final exam at Austrian AHS year 8 level"))
+    mins = int(args[1]) if len(args) > 1 and args[1].isdigit() else mins
+    tps = [t for t in L.topics(s) if t["matura"]] or L.topics(s)
+    busy("Claude is writing the mock exam (a few minutes)…")
+    md = clean_md(L.claude(f"""{L.TUTOR}
+Write a full mock Matura exam for {s}, modelled closely on {style}. Working time: {mins} minutes.
+Spread the tasks over these topics: {', '.join(t['slug'] for t in tps)}. {L.speak(s)}
+Use realistic contexts, the official operators, and the official format. Markdown for pandoc, maths in $...$:
+# Probematura <subject> (<date>)
+<the instructions: time, aids allowed (e.g. GeoGebra / a CAS for Teil 2 in maths), how it is marked>
+(the tasks)
+\\newpage
+## Lösungen und Bewertung
+For every task: the solution, the marking points, and on its own line `Thema: <topic slug from the list>`.
+End with the grading key (Notenschlüssel) as used for the SRP.""", timeout=1200))
+    d = os.path.join(L.ROOT, s, "exams")
+    os.makedirs(d, exist_ok=True)
+    base = os.path.join(d, f"probematura-{dt.datetime.now():%Y-%m-%d-%H%M}.md")
+    with open(base, "w", encoding="utf-8") as f:
+        f.write(md + "\n")
+    out = pdf(base, L.lang(s))
+    L.log("events", {"kind": "exam-made", "subject": s, "file": base})
+    print(f"mock exam -> {out}  ({mins} minutes)")
+    print(dim("print the pages before the solutions, or cover them. Then: learn exam check " + s + " <photos of your work>"))
+    subprocess.Popen(["xdg-open", out], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if TTY and yes(f"start a {mins}-minute focus block now?"):
+        subprocess.run(["focus", str(mins), s], stderr=subprocess.DEVNULL)
+
+
+def exam_check(args):
+    if len(args) < 2:
+        die("learn exam check <subject> <photos or files of your work...>")
+    s = where_arg(args[0], need_topic=False)[0]
+    work = [os.path.abspath(a) for a in args[1:]]
+    for w in work:
+        if not os.path.exists(w):
+            die(f"no such file: {w}")
+    d = os.path.join(L.ROOT, s, "exams")
+    exams = sorted(f for f in os.listdir(d) if f.endswith(".md")) if os.path.isdir(d) else []
+    if not exams:
+        die(f"no mock exam for {s} yet: learn exam {s}")
+    ex = os.path.join(d, exams[-1])
+    busy("Claude is marking the exam…")
+    res = L.json_from(L.claude(f"""{L.TUTOR}
+Mark the student's mock Matura. The exam with solutions, marking points and topics: {ex}. Their work (read every
+file; photos of handwriting): {', '.join(work)}. {L.speak(s)} Mark strictly by the marking points, like a Matura
+examiner. Reply with JSON only:
+{{"score": 0-100, "grade": "1-5 (Austrian Note, by the exam's key)", "tasks": [{{"task": "...", "points": "x/y",
+"topic": "slug", "comment": "..."}}], "topics": {{"slug": 0-100}}, "mistakes": [{{"what": "...", "why":
+"concept|method|careless|memory|time"}}], "feedback": "what to work on before the real Matura",
+"cards": ["front :: back for the mistakes, at most 8"]}}""", ["Read"], [ex] + work, timeout=1200)) or {}
+    for slug_, sc in (res.get("topics") or {}).items():
+        if isinstance(sc, (int, float)):
+            L.log("events", {"kind": "exam", "subject": s, "topic": L.slug(slug_), "score": round(sc)})
+    L.log("events", {"kind": "exam-result", "subject": s, "score": res.get("score"), "grade": res.get("grade"), "file": ex})
+    for m in res.get("mistakes") or []:
+        L.add_error(m.get("what", ""), m.get("why", ""), s, "", "exam")
+    print(bold("mock Matura ") + acc(f"{res.get('score')}/100, Note {res.get('grade')}"))
+    for tk in res.get("tasks") or []:
+        print(f"  {str(tk.get('task')):>6}  {acc(tk.get('points', '')):<8} {dim(tk.get('topic', '')):<30} {wrap(tk.get('comment', ''))}")
+    print(wrap(res.get("feedback", "")))
+    cards = [x for x in (L.clean_card(x) for x in res.get("cards") or []) if x]
+    if cards and TTY and yes(f"add {len(cards)} cards for the mistakes?"):
+        print(dim("-> " + L.append_cards(s, "probematura", cards, f"Probematura {dt.date.today()}")))
+
+
+# ---------------------------------------------------------------- essays --
+RUBRIC = {
+    "deutsch": ("de", "the SRP Deutsch Beurteilungsraster: Inhalt (Aufgabenerfüllung aus inhaltlicher Sicht), "
+                      "Textstruktur (Aufgabenerfüllung im Hinblick auf die Textstruktur), Stil und Ausdruck, "
+                      "Normative Sprachrichtigkeit"),
+    "englisch": ("en", "the Austrian English Matura (B2) writing scale: Task Achievement, Organisation and Layout, "
+                       "Lexical Range and Accuracy, Grammatical Range and Accuracy"),
+    "franzoesisch": ("fr", "the Austrian Matura writing scale for French (B1): Erfüllung der Aufgabenstellung, "
+                           "Aufbau und Layout, Spektrum und Richtigkeit des Wortschatzes, Spektrum und Richtigkeit der Strukturen"),
+}
+
+
+def essay(args, text_file=None, as_json=False, yes_=False):
+    """learn essay <deutsch|englisch|franzoesisch> [file] [--task="the task"]: marked like the Matura."""
+    if not args:
+        die('learn essay <deutsch|englisch|franzoesisch> [file]   (the task: --task="…")')
+    s = args[0]
+    if s not in RUBRIC:
+        die("essays: deutsch, englisch or franzoesisch")
+    task = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--task=")), "")
+    src = text_file or (args[1] if len(args) > 1 else None)
+    if src:
+        with open(src, encoding="utf-8") as f:
+            text = f.read()
+    else:
+        text, _ = editor(f"%% Essay ({s}). First line(s) starting with %% task: … are the task; then your text.\n%% task: {task}\n\n")
+        m = re.search(r"^%% task:(.*)$", text, re.M)
+        task = task or (m.group(1).strip() if m else "")
+    text = "\n".join(ln for ln in text.splitlines() if not ln.startswith("%%")).strip()
+    if len(text.split()) < 40:
+        die("that is too short to mark (40 words at least)")
+    lang_, rubric = RUBRIC[s]
+    feedback_lang = "Deutsch" if s in ("deutsch", "franzoesisch") else "English"
+    busy("Claude is marking the essay…")
+    res = L.json_from(L.claude(f"""{L.TUTOR}
+Mark this {'Matura writing task' if task else 'text'} as an Austrian Matura examiner would, with {rubric}.
+Write the feedback in {feedback_lang}. Task: {task or '(not given: judge it as the text type it is)'}
+Words: {len(text.split())}.
+
+=== the text ===
+{text}
+
+Reply with JSON only:
+{{"criteria": [{{"name": "...", "level": "a short verdict (e.g. 'erfüllt', 'überwiegend erfüllt', 'nicht erfüllt' /
+B2 band)", "comment": "two sentences"}}], "grade": "1-5", "score": 0-100,
+"errors": [{{"wrong": "exact words from the text", "right": "the correction", "type": "grammar|spelling|punctuation|
+vocabulary|style|structure|content", "why": "the rule, short"}}],
+"better": "the whole text, revised: the same ideas, corrected and improved", "tips": ["the three things to work on"],
+"cards": ["front :: back for the recurring language mistakes, at most 6"]}}""")) or {}
+    d = os.path.join(L.ROOT, s, "essays")
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, f"{dt.datetime.now():%Y-%m-%d-%H%M}.md")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(f"# Essay {dt.date.today()} — Note {res.get('grade')}\n\n**Task:** {task}\n\n{text}\n\n## Bewertung\n\n")
+        for c in res.get("criteria") or []:
+            f.write(f"- **{c.get('name')}**: {c.get('level')} — {c.get('comment')}\n")
+        f.write("\n## Fehler\n\n" + "".join(f"- {e.get('wrong')} → {e.get('right')} ({e.get('type')}: {e.get('why')})\n"
+                                           for e in res.get("errors") or []))
+        f.write("\n## Überarbeitet\n\n" + (res.get("better") or "") + "\n\n## Tipps\n\n" + "".join(f"- {t}\n" for t in res.get("tips") or []))
+    L.log("events", {"kind": "essay", "subject": s, "topic": "schreiben", "score": res.get("score"), "file": path})
+    for e in res.get("errors") or []:
+        L.add_error(f"{e.get('wrong')} → {e.get('right')} ({e.get('why')})",
+                    "careless" if e.get("type") in ("spelling", "punctuation") else "concept", s, "schreiben", "essay")
+    cards = [x for x in (L.clean_card(x) for x in res.get("cards") or []) if x]
+    if as_json:
+        if yes_ and cards:
+            L.append_cards(s, "schreiben", cards, f"Aus dem Aufsatz ({dt.date.today()})")
+        return print(json.dumps({**res, "file": path, "cards": cards}, ensure_ascii=False))
+    print(bold("essay ") + acc(f"Note {res.get('grade')} ({res.get('score')}/100)") + dim("  " + path))
+    for c in res.get("criteria") or []:
+        print(f"  {bold(c.get('name', ''))}: {acc(c.get('level', ''))} — {wrap(c.get('comment', ''))}")
+    for e in (res.get("errors") or [])[:15]:
+        print(f"  {bad(e.get('wrong', ''))} → {ok(e.get('right', ''))}  {dim(e.get('why', ''))}")
+    for t in res.get("tips") or []:
+        print(acc("  ▸ ") + t)
+    print(dim("the revised text is in the file"))
+    if cards and TTY and yes(f"add {len(cards)} cards for the recurring mistakes?"):
+        L.append_cards(s, "schreiben", cards, f"Aus dem Aufsatz ({dt.date.today()})")
+
+
+# ------------------------------------------------------------------- DSA --
+BLIND75 = {
+    "Arrays & Hashing": "two-sum contains-duplicate valid-anagram group-anagrams top-k-frequent-elements "
+                        "product-of-array-except-self encode-and-decode-strings longest-consecutive-sequence",
+    "Two Pointers": "valid-palindrome 3sum container-with-most-water",
+    "Sliding Window": "best-time-to-buy-and-sell-stock longest-substring-without-repeating-characters "
+                      "longest-repeating-character-replacement minimum-window-substring",
+    "Stack": "valid-parentheses",
+    "Binary Search": "find-minimum-in-rotated-sorted-array search-in-rotated-sorted-array",
+    "Linked List": "reverse-linked-list merge-two-sorted-lists reorder-list remove-nth-node-from-end-of-list "
+                   "linked-list-cycle merge-k-sorted-lists",
+    "Trees": "invert-binary-tree maximum-depth-of-binary-tree same-tree subtree-of-another-tree "
+             "lowest-common-ancestor-of-a-binary-search-tree binary-tree-level-order-traversal validate-binary-search-tree "
+             "kth-smallest-element-in-a-bst construct-binary-tree-from-preorder-and-inorder-traversal "
+             "binary-tree-maximum-path-sum serialize-and-deserialize-binary-tree",
+    "Tries": "implement-trie-prefix-tree design-add-and-search-words-data-structure word-search-ii",
+    "Heap": "find-median-from-data-stream",
+    "Backtracking": "combination-sum word-search",
+    "Graphs": "number-of-islands clone-graph pacific-atlantic-water-flow course-schedule "
+              "number-of-connected-components-in-an-undirected-graph graph-valid-tree",
+    "Advanced Graphs": "alien-dictionary",
+    "1-D Dynamic Programming": "climbing-stairs house-robber house-robber-ii longest-palindromic-substring "
+                               "palindromic-substrings decode-ways coin-change maximum-product-subarray word-break "
+                               "longest-increasing-subsequence",
+    "2-D Dynamic Programming": "unique-paths longest-common-subsequence",
+    "Greedy": "maximum-subarray jump-game",
+    "Intervals": "insert-interval merge-intervals non-overlapping-intervals meeting-rooms meeting-rooms-ii",
+    "Math & Geometry": "rotate-image spiral-matrix set-matrix-zeroes",
+    "Bit Manipulation": "number-of-1-bits counting-bits reverse-bits missing-number sum-of-two-integers",
+}
+
+
+def solved_problems():
+    out = {}
+    for ev in L.read_log("events"):
+        if ev.get("kind") == "problem" and ev.get("name"):
+            k = L.slug(re.sub(r"https?://\S+", "", ev["name"]))
+            m = re.search(r"leetcode\.com/problems/([\w-]+)", ev["name"])
+            for key in filter(None, (k, m.group(1) if m else None)):
+                out[key] = max(out.get(key, 0), ev.get("score") or 0)
+    return out
+
+
+def dsa(args):
+    """learn dsa: the Blind 75, by category: solved (ok), tried (failed), next ones."""
+    solved = solved_problems()
+    nxt, total, done = [], 0, 0
+    for cat, names in BLIND75.items():
+        ps = names.split()
+        ok_ = [p for p in ps if solved.get(p, 0) >= 100]
+        tried = [p for p in ps if p in solved and solved[p] < 100]
+        total += len(ps)
+        done += len(ok_)
+        bar = ok("█" * len(ok_)) + acc("▒" * len(tried)) + dim("·" * (len(ps) - len(ok_) - len(tried)))
+        print(f"  {cat:<26} {bar}  {len(ok_)}/{len(ps)}")
+        nxt += [(cat, p) for p in ps if p not in ok_][:1]
+    print(bold(f"\n{done}/{total} solved") + dim("  (█ solved, ▒ tried)"))
+    print(dim("next, one per category:"))
+    for cat, p in nxt[:6]:
+        print(f"  {p:<48} https://leetcode.com/problems/{p}/")
+    print(dim("solve locally with tests: hub new dsa <name>, then solve new <problem>; or log one: learn problem <name> ok|fail"))
+
+
+def codecards(args):
+    if not args:
+        die("learn codecards <file or folder> [how many]   cards from your own code -> coding/<name>.md")
+    src = os.path.abspath(args[0])
+    n = int(args[1]) if len(args) > 1 and args[1].isdigit() else 12
+    files = [src] if os.path.isfile(src) else [os.path.join(dp, f) for dp, ds, fs in os.walk(src)
+                                                  if not any(x in dp for x in ("/.git", "node_modules", "/target", "/.venv", "__pycache__", "/result"))
+                                                  for f in fs if f.endswith((".py", ".cpp", ".cc", ".h", ".hpp", ".c", ".rs", ".go", ".js", ".ts", ".sh"))]
+    body, used = "", []
+    for f in sorted(files, key=os.path.getsize):
+        try:
+            with open(f, encoding="utf-8", errors="replace") as fh:
+                code = fh.read()
+        except OSError:
+            continue
+        if len(body) + len(code) > 50000:
+            continue
+        body += f"\n=== {os.path.relpath(f, os.path.dirname(src))} ===\n{code}"
+        used.append(f)
+    if not body:
+        die("no code found")
+    name = L.slug(os.path.basename(src.rstrip("/")).rsplit(".", 1)[0])
+    busy(f"Claude is reading {len(used)} file(s)…")
+    out = L.claude(f"""Make at most {n} flashcards that train reading this code (the student's own project).
+Kinds: "What does this print / return?" with a short snippet from it; "What is the time complexity of <function>?";
+"What would break if <line> were removed?"; "What does <function> do, in one sentence?" (as ::? with a model answer).
+Quote short snippets inline with backticks. Lines only, in the forms  front :: back  or  question ::? model answer.
+{body}""")
+    cards = [x for x in (L.clean_card(ln) for ln in out.splitlines()) if x]
+    if not cards:
+        die("no cards came back")
+    p = L.append_cards("coding", name, cards, f"From the code ({dt.date.today()})")
+    for c in cards:
+        print("  " + c)
+    print(f"{len(cards)} cards -> {p}")
+
+
+# ---------------------------------------------------------------- drills --
+def _q(mode):
+    """One question for a mental-maths mode: (text, exact answer as a Fraction)."""
+    F = fractions.Fraction
+    r = random.randint
+    if mode == "mixed80":
+        mode = random.choice(["basic", "basic", "decimals", "fractions", "percent"])
+    if mode == "basic":
+        op = random.choice("+-×÷")
+        a, b = r(2, 100), r(2, 100)
+        if op == "+":
+            return f"{a} + {b}", F(a + b)
+        if op == "-":
+            return f"{a + b} − {a}", F(b)
+        a = r(2, 12)
+        return (f"{a} × {b}", F(a * b)) if op == "×" else (f"{a * b} ÷ {a}", F(b))
+    if mode == "decimals":
+        op = random.choice("+-×")
+        a, b = F(r(11, 999), 10), F(r(11, 99), 10)
+        if op == "×":
+            a, b = F(r(2, 99), 10), r(2, 12)
+            return f"{float(a):g} × {b}", a * b
+        return (f"{float(a):g} + {float(b):g}", a + b) if op == "+" else (f"{float(a + b):g} − {float(a):g}", b)
+    if mode == "fractions":
+        a, b, c, d = r(1, 9), r(2, 9), r(1, 9), r(2, 9)
+        op = random.choice("+×")
+        return (f"{a}/{b} + {c}/{d}", F(a, b) + F(c, d)) if op == "+" else (f"{a}/{b} × {c}/{d}", F(a, b) * F(c, d))
+    if mode == "percent":
+        p = random.choice([5, 10, 12.5, 15, 20, 25, 30, 40, 50, 60, 75, 80, 120, 150])
+        base = random.choice([40, 60, 80, 120, 160, 200, 240, 320, 400, 480, 640, 800])
+        return f"{p:g}% of {base}", F(p).limit_denominator() * base / 100
+    raise ValueError(mode)
+
+
+def _parse(s):
+    try:
+        return fractions.Fraction(s.replace(",", "."))
+    except (ValueError, ZeroDivisionError):
+        return None
+
+
+def drill_math(mode="basic", secs=120):
+    """Mental maths. Modes: basic (like zetamac), decimals, fractions (answer as 7/12), percent, 80in8
+    (80 mixed questions in 8 minutes, like trading firms' tests; Enter skips)."""
+    if mode == "80in8":
+        mode, secs, limit = "mixed80", 480, 80
+    else:
+        limit = 10 ** 6
+    if mode not in ("basic", "decimals", "fractions", "percent", "mixed80"):
+        die("learn drill math [basic|decimals|fractions|percent|80in8] [seconds]")
+    topic = "mental-math" if mode == "basic" else f"mental-{'80in8' if mode == 'mixed80' else mode}"
+    best = L.drill_best().get(topic, {}).get("best", 0)
+    print(bold(f"mental maths: {topic.replace('mental-', '') if mode != 'basic' else 'basic'}, {secs} s")
+          + dim(f"  (best {best})  type it, it moves on when right" + ("; Enter skips" if limit < 10 ** 6 else "") + "; Esc stops"))
+    end, n, asked, t0 = time.time() + secs, 0, 0, time.time()
+    fd = sys.stdin.fileno()
+    old = termios.tcgetattr(fd)
+    try:
+        tty.setcbreak(fd)
+        while time.time() < end and asked < limit:
+            q, r = _q(mode)
+            asked += 1
+            typed = ""
+            while time.time() < end:
+                left = int(end - time.time())
+                sys.stdout.write(f"\r\033[K{dim(str(left).rjust(3))}  {dim(f'{asked}.') if limit < 10 ** 6 else ''} {bold(q)} = {typed}")
+                sys.stdout.flush()
+                if not select.select([fd], [], [], 0.25)[0]:
+                    continue
+                skip = False
+                for ch in os.read(fd, 64).decode(errors="ignore"):
+                    if ch == "\x1b":
+                        end = 0
+                    elif ch in ("\x7f", "\b"):
+                        typed = typed[:-1]
+                    elif ch in ("\r", "\n") and limit < 10 ** 6:
+                        skip = True
+                    elif ch.isdigit() or ch in "-./,":
+                        typed += ch
+                if _parse(typed) == r:
+                    n += 1
+                    break
+                if skip or end == 0:
+                    break
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old)
+    took = time.time() - t0
+    print(f"\r\033[K{bold(str(n))} right" + (f" of {asked}" if limit < 10 ** 6 else "") + dim(f"  ({took / max(n, 1):.1f} s each)")
+          + (acc("  new best!") if n > best else dim(f"  (best {best})")))
+    L.log("events", {"kind": "drill", "subject": "quant", "topic": topic, "n": n, "secs": round(took)})
+
+
+def drill_mm(args):
+    """Market making: 8 hidden cards (1-13), you make a market on their sum each round; a trader who has seen
+    two of the hidden cards trades against bad quotes. A card is shown each round. Settles on the true sum."""
+    cards = [random.randint(1, 13) for _ in range(8)]
+    total = sum(cards)
+    width = int(args[0]) if args and args[0].isdigit() else 6
+    pos, cash, log_ = 0, 0, []
+    print(bold("market making") + dim(f": 8 hidden cards, each 1–13 (13 = K); quote  bid ask  on their SUM, at most {width} wide."))
+    print(dim("A trader who has seen 2 more cards than you hits bad quotes; noise traders trade at random. One card turns per round."))
+    for rnd in range(6):
+        shown = cards[:rnd]
+        fair = sum(shown) + 7 * (8 - rnd)
+        print(f"\n{acc(f'round {rnd + 1}')}  shown: {' '.join(map(str, shown)) or '–'}   position {pos:+d}, cash {cash:+g}")
+        while True:
+            raw = input("bid ask › ").replace(",", " ").split()
+            try:
+                bid, ask = float(raw[0]), float(raw[1])
+                if 0 < ask - bid <= width:
+                    break
+            except (ValueError, IndexError):
+                pass
+            print(dim(f"two numbers, ask above bid, at most {width} apart"))
+        insider = sum(cards[:rnd + 2]) + 7 * (8 - rnd - 2) if rnd + 2 <= 8 else total
+        trades = []
+        if bid > insider + 1:
+            trades.append(("sell", bid, "the informed trader"))
+        elif ask < insider - 1:
+            trades.append(("buy", ask, "the informed trader"))
+        if random.random() < 0.5:
+            side = random.choice(["sell", "buy"])
+            trades.append((side, bid if side == "sell" else ask, "a noise trader"))
+        for side, px, who in trades:
+            if side == "sell":  # they sell to you at your bid
+                pos += 1
+                cash -= px
+                print(f"  {who} sells you one at {px:g}")
+            else:
+                pos -= 1
+                cash += px
+                print(f"  {who} buys one from you at {px:g}")
+        if not trades:
+            print(dim("  no trades"))
+        log_.append({"round": rnd + 1, "shown": shown, "fair": fair, "bid": bid, "ask": ask, "trades": trades})
+    pnl = cash + pos * total
+    print(f"\ncards: {' '.join(map(str, cards))} = {bold(str(total))}.  position {pos:+d} settles at {total}: "
+          + (ok if pnl >= 0 else bad)(f"P&L {pnl:+g}"))
+    for e in log_:
+        mid = (e["bid"] + e["ask"]) / 2
+        print(dim(f"  round {e['round']}: fair (shown + 7 per hidden) {e['fair']}, your mid {mid:g}"
+                  + ("  ← far off" if abs(mid - e["fair"]) > width else "")))
+    L.log("events", {"kind": "drill", "subject": "quant", "topic": "market-making", "n": round(pnl)})
+    if TTY and shutil.which("claude") and yes("Claude's debrief?"):
+        busy("Claude is looking at your quotes…")
+        print(wrap(L.claude(f"""A student played a market-making game: 8 hidden cards 1-13, quote a bid/ask on the sum
+(max width {width}), one card revealed per round; an informed trader sees 2 more cards. Rounds: {json.dumps(log_)}.
+Final sum {total}, P&L {pnl}. In 5 short bullet points: how good the quotes were (centering on expected value,
+updating after each card, skewing after getting filled by the informed trader, width), and the one habit to build.""")))
+
+
+def move(args):
+    """Explain today's move: the biggest mover on your watchlist; you explain why, Claude checks the news."""
+    try:
+        with open(os.path.expanduser("~/dat/mkt/quotes.json")) as f:
+            qs = json.load(f)
+    except (OSError, ValueError):
+        qs = []
+    if not qs:
+        subprocess.run(["mkt"], capture_output=True)
+        try:
+            with open(os.path.expanduser("~/dat/mkt/quotes.json")) as f:
+                qs = json.load(f)
+        except (OSError, ValueError):
+            die("no quotes (mkt): offline?")
+    pick = args[0].upper() if args else None
+    q = next((x for x in qs if x["sym"] == pick), None) if pick else max(qs, key=lambda x: abs(x.get("1d") or 0))
+    if not q:
+        die(f"{pick} is not on the watchlist")
+    print(bold(f"{q['sym']} ({q['name']}) {q.get('1d', 0):+.2f}% today") + dim(f"  1w {q.get('1w') or 0:+.1f}%  ytd {q.get('ytd') or 0:+.1f}%"))
+    print(dim("Why did it move? A few sentences: the cause, and why the market cared (an empty line ends)"))
+    text = lines_in()
+    if len(text) < 15:
+        die("write a few sentences")
+    busy("Claude is checking the news…")
+    res = L.json_from(L.claude(f"""{L.TUTOR}
+{q['sym']} ({q['name']}) moved {q.get('1d', 0):+.2f}% today ({dt.date.today()}). Search the news for the actual reason.
+The student's explanation: {text}
+Reply with JSON only: {{"score": 0-100, "reason": "what actually happened, 2-3 sentences, with the source",
+"feedback": "what they got right or missed", "concept": "the finance concept behind it (e.g. guidance vs. earnings,
+rate expectations, sector rotation), explained in 3 sentences", "card": "front :: back for that concept"}}""",
+                                 ["WebSearch", "WebFetch"])) or {}
+    print(acc(f"{res.get('score')}/100  ") + wrap(res.get("reason", "")))
+    print(wrap(res.get("feedback", "")))
+    print(bold("concept: ") + wrap(res.get("concept", "")))
+    L.log("events", {"kind": "move", "subject": "quant", "topic": "markets", "score": res.get("score"), "sym": q["sym"]})
+    c = L.clean_card(res.get("card") or "")
+    if c and TTY and yes("keep the concept as a card?"):
+        L.append_cards("quant", "markets", [c], f"Markets ({dt.date.today()})")
+
+
+# ----------------------------------------------------------------- coach --
+def coach(args, as_json=False):
+    """Two weeks of logs -> patterns and changes to the plan's settings (you decide)."""
+    since = L.NOW - 14 * L.DAY
+    revs = [r for r in L.read_log("reviews") if r["t"] > since]
+    hours = {}
+    for r in revs:
+        h = dt.datetime.fromtimestamp(r["t"]).hour
+        b = "morning" if h < 12 else "afternoon" if h < 17 else "evening" if h < 21 else "late"
+        e = hours.setdefault(b, [0, 0])
+        e[0] += 1
+        e[1] += r["g"] > 1
+    evs = [e for e in L.read_log("events") if e["t"] > since]
+    errs = [e for e in L.read_log("errors") if e["t"] > since]
+    plans = []
+    for f in sorted(os.listdir(L.LOG)) if os.path.isdir(L.LOG) else []:
+        if f.startswith("plan-") and f[5:15] >= dt.date.fromtimestamp(since).isoformat():
+            with open(os.path.join(L.LOG, f)) as fh:
+                for b in json.load(fh):
+                    plans.append({"kind": b["kind"], "subject": b["subject"], "state": b["state"], "day": f[5:15]})
+    mast = L.mastery()
+    weak = sorted(((f"{s}/{t}", e["m"]) for (s, t), e in mast.items() if e["m"] is not None), key=lambda x: x[1])[:8]
+    facts = {"reviews": len(revs), "remembered_by_time_of_day": {k: f"{round(100 * v[1] / v[0])}% of {v[0]}" for k, v in hours.items() if v[0]},
+             "events": [{k: e.get(k) for k in ("kind", "subject", "topic", "score")} for e in evs][-80:],
+             "errors": [{k: e.get(k) for k in ("what", "why", "subject")} for e in errs][-40:],
+             "plan_blocks": plans[-120:], "weakest": weak, "confidence": L.calibration(), "settings": L.conf(),
+             "time_per_subject_this_week_min": L.tracked(7), "streak": L.progress()["streak"], "matura_days": L.matura_days(),
+             "tests": L.tests(21)}
+    busy("Claude is reading two weeks of logs…")
+    res = L.json_from(L.claude(f"""{L.TUTOR}
+You are the student's learning coach. Here are the facts from the last two weeks of their study system (spaced
+repetition, plan blocks done or skipped, blurt/sheet/exam scores, the error log, confidence before answers):
+{json.dumps(facts, ensure_ascii=False)[:30000]}
+Find the patterns that matter (when they learn best, what they skip, which kind of mistake repeats, over- or
+underconfidence, subjects neglected compared with tests and the Matura) and give concrete advice. Be honest and brief.
+Reply with JSON only: {{"summary": "3 sentences", "patterns": ["..."], "do": ["the 3 changes for next week"],
+"settings": {{"goal": minutes per day, "block": minutes, "new": new cards per day}}, "why_settings": "one sentence"}}""")) or {}
+    d = os.path.join(L.ROOT, "coach")
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, f"{dt.date.today()}.md")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(f"# Coach, {dt.date.today()}\n\n{res.get('summary', '')}\n\n## Patterns\n\n" + "".join(f"- {p}\n" for p in res.get("patterns") or [])
+                + "\n## Next week\n\n" + "".join(f"- {p}\n" for p in res.get("do") or [])
+                + f"\n## Settings\n\n{json.dumps(res.get('settings'))} — {res.get('why_settings', '')}\n")
+    L.log("events", {"kind": "coach", "file": path})
+    if as_json:
+        return print(json.dumps({**res, "file": path}, ensure_ascii=False))
+    print(bold("coach ") + dim(path) + "\n" + wrap(res.get("summary", "")))
+    for p in res.get("patterns") or []:
+        print(dim("  · ") + wrap(p))
+    for p in res.get("do") or []:
+        print(acc("  ▸ ") + wrap(p))
+    st = res.get("settings") or {}
+    cur = L.conf()
+    change = {k: str(v) for k, v in st.items() if k in ("goal", "block", "new") and str(v) != cur.get(k)}
+    if change and TTY:
+        print(dim(res.get("why_settings", "")))
+        if yes("apply " + ", ".join(f"{k} {cur.get(k)} → {v}" for k, v in change.items()) + "?"):
+            for k, v in change.items():
+                L.set_conf(k, v)
+            print(dim("learn.conf changed; tomorrow's plan follows it"))
+
+
+def optimize(args):
+    print(bold("fitting the scheduler to your reviews") + dim(" (a minute or two)"))
+    res = L.optimize()
+    if not res.get("before"):
+        return print(res.get("why"))
+    if res["ok"]:
+        print(ok(f"better: log-loss {res['before']} → {res['after']}") + dim(f"  ({res['n']} reviews; saved {L.ROOT}/fsrs.json)"))
+    else:
+        print(dim(f"no better fit than the current weights ({res['before']}); nothing changed"))
+
+
+# ----------------------------------------------------------------- nudges --
+def nudge(args):
+    """learn nudge morning|evening (user timers): a notification, only when it helps; `look nudges off` stops them."""
+    if subprocess.run(["look", "on", "nudges"], capture_output=True).returncode != 0:
+        return
+    when = args[0] if args else "evening"
+    pr = L.progress()
+    due, new = L.queue()
+    if when == "morning":
+        blocks = L.plan()
+        tests = L.tests(7)
+        body = f"{len(blocks)} blocks, {len(due)} cards due" + (f"; {tests[0]['title']} in {tests[0]['days']} days" if tests else "")
+        notify("Today's plan", body + "  ·  learn go / Super+Ctrl+L")
+    elif when == "evening":
+        if dt.date.today().weekday() == 6 and not any(e.get("kind") == "coach" and e["t"] > L.NOW - 6 * L.DAY for e in L.read_log("events")):
+            notify("Weekly coach", "two weeks of logs, patterns, next week's changes: learn coach")
+        if pr["today"]:
+            return
+        if pr["streak"]:
+            notify(f"Streak {pr['streak']} — not yet today", f"{len(due)} cards due; 10 reviews keep it (about 3 minutes): learn review")
+        elif due:
+            notify("Cards waiting", f"{len(due)} due: learn review")
+
+
+def notify(title, body):
+    subprocess.run(["notify-send", "-a", "learn", "-t", "15000", title, body], stderr=subprocess.DEVNULL)

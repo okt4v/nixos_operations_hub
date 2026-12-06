@@ -20,12 +20,25 @@ AI (claude -p; school subjects in German):
   learn tutor <subject>/<topic>    a Socratic session (asks, never just tells)
   learn find <subject>/<topic>     good resources from the web -> <subject>/resources.md
   learn ocr <photo> <subject>/<topic>   handwritten notes into the topic file
+  learn pretest <subject>/<topic>  guess 5 questions before you read up (it makes the reading stick)
+  learn sheet mixed [subject]      a mixed sheet over the last 4 weeks, no headings (which method fits?)
+  learn essay <deutsch|englisch|franzoesisch> [file]   marked by the Matura criteria, with a revised text
+  learn exam <subject> [minutes]   a full mock Matura (PDF);  learn exam check <subject> <photos...>
+  learn codecards <file|folder>    cards that train reading your own code
+  learn move [symbol]        explain the watchlist's biggest move today; Claude checks the news
+  learn coach                two weeks of logs: patterns, next week's changes, new settings to accept
 Drills:
-  learn drill [math|prob|fermi|ev] mental maths (120 s), or interview questions marked by Claude
-  learn problem "<name or url>" [ok|fail]   a coding problem comes back to be solved again (coding/problems)
+  learn drill math [basic|decimals|fractions|percent|80in8] [s]   mental maths
+  learn drill mm             market making on hidden cards;  learn drill prob|ev|fermi|brain   interview questions
+  learn drill conj [fr|la|en] [focus]   conjugation forms to type
+  learn problem "<name or url>" [ok|fail]   a coding problem comes back to be solved again;  learn dsa   the Blind 75
+Cards: typed answers (front ::= answer), image cards (learn occlude <image> <subject>/<topic>), learn say <lang> <text>,
+  learn voices (natural French/English/German voices), learn leeches [fix] (cards that keep failing, rewritten),
+  learn optimize (fit the scheduler to your reviews, after about 1000). Before the answer: j unsure k fairly l sure.
 Phone and Anki:
   learn export [file]        cards for Anki (File > Import; updates cards imported before)
   learn sync                 swap with the phone page's server (server = in learn.conf)
+  learn nudge morning|evening   the day's notifications (timers; look nudges off stops them)
   learn serve [port]         the phone page here;   learn deploy <user@host> [port]   on your server
 Other: learn init (folders and topic lists), learn conf (settings), learn due [--bar], learn json <what>,
   learn rate <id> <1-4> [seconds], learn app [today|review|blurt|topics|stats] (the window, Super+Ctrl+L)
@@ -37,139 +50,26 @@ import json
 import os
 import random
 import re
-import select
 import shutil
 import subprocess
 import sys
-import tempfile
-import termios
 import time
-import tty
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import learn as L  # noqa: E402
 
-TTY = sys.stdout.isatty()
-_claude = L.claude
-
-
-def _claude_clear(*a, **k):  # the "Claude is …" line goes once the answer is there
-    out = _claude(*a, **k)
-    if TTY:
-        print("\r\033[K", end="", flush=True)
-    return out
-
-
-L.claude = _claude_clear
-
-
-def c(code, s):
-    return f"\033[{code}m{s}\033[0m" if TTY else s
-
-
-def dim(s):
-    return c("2", s)
-
-
-def bold(s):
-    return c("1", s)
-
-
-def acc(s):
-    return c("1;33", s)
-
-
-def ok(s):
-    return c("32", s)
-
-
-def bad(s):
-    return c("31", s)
-
-
-def busy(msg):
-    if TTY:
-        print(dim(msg), end="\r", flush=True)
-
-
-def die(msg):
-    print("learn: " + msg, file=sys.stderr)
-    sys.exit(1)
-
-
-def need_root():
-    if not os.path.isdir(L.ROOT) or not L.subjects():
-        made = L.init()
-        if made:
-            print(dim(f"made {L.ROOT}: " + ", ".join(made)))
-
-
-def where_arg(a, need_topic=True):
-    if not a:
-        die("which topic? <subject>/<topic>, e.g. mathe/integralrechnung (learn topics lists them)")
-    s, _, t = a.partition("/")
-    if s not in L.subjects():
-        close = [x for x in L.subjects() if x.startswith(s[:3])]
-        die(f"no subject '{s}'" + (f" (did you mean {close[0]}?)" if close else f" ({' '.join(L.subjects())})"))
-    if need_topic and not t:
-        die(f"which topic of {s}? learn topics {s}")
-    if t:
-        names = {r["slug"]: r for r in L.topic_table(s)}
-        if L.slug(t) not in names:
-            hits = [k for k in names if L.slug(t) in k]
-            if len(hits) == 1:
-                t = hits[0]
-            elif hits:
-                die(f"'{t}' fits several: {' '.join(hits)}")
-            else:
-                t = L.slug(t)  # a new topic: its file is made when something is written to it
-        else:
-            t = L.slug(t)
-    return s, t
-
-
-def key():
-    fd = sys.stdin.fileno()
-    old = termios.tcgetattr(fd)
-    try:
-        tty.setraw(fd)
-        ch = sys.stdin.read(1)
-    finally:
-        termios.tcsetattr(fd, termios.TCSADRAIN, old)
-    if ch == "\x03":
-        raise KeyboardInterrupt
-    return ch
-
-
-def editor(text="", suffix=".md"):
-    with tempfile.NamedTemporaryFile("w+", suffix=suffix, delete=False, encoding="utf-8") as f:
-        f.write(text)
-        path = f.name
-    t0 = time.time()
-    subprocess.run([os.environ.get("EDITOR", "nvim"), path])
-    with open(path, encoding="utf-8") as f:
-        out = f.read()
-    os.unlink(path)
-    lines = [ln for ln in out.splitlines() if not ln.startswith("%%")]
-    return "\n".join(lines).strip(), time.time() - t0
-
-
-def wrap(s, width=None):
-    width = width or min(100, shutil.get_terminal_size((100, 20)).columns - 2)
-    out = []
-    for para in s.split("\n"):
-        while len(para) > width:
-            cut = para.rfind(" ", 0, width)
-            cut = cut if cut > 20 else width
-            out.append(para[:cut])
-            para = para[cut:].lstrip()
-        out.append(para)
-    return "\n".join(out)
+import more as M  # noqa: E402
+from ui import TTY, acc, bad, bold, busy, dim, die, editor, key, need_root, ok, wrap, where_arg  # noqa: E402
 
 
 # ------------------------------------------------------------------ today --
 def show_today(fresh=False):
     need_root()
+    if L.conf()["server"] and not os.path.exists(L.plan_path()):  # the day's first look: the phone's reviews first
+        try:
+            sync(quiet=True)
+        except SystemExit:
+            print(dim("(could not reach the phone page's server; learn sync later)"))
     blocks = L.plan(fresh)
     pr = L.progress()
     due, new = L.queue()
@@ -244,12 +144,26 @@ def go(args):
     k = b["kind"]
     if k == "review":
         review(where)
+    elif k == "recheck" and b["topic"]:
+        print(dim("this topic is due again: blurt it (from memory), Claude finds what has faded"))
+        blurt(where)
+    elif k == "unclear":
+        print(acc("you noted: ") + b["why"])
+        print(dim("clear it up: ask the tutor, or read and write it into the topic file"))
+        if b["topic"]:
+            if input("tutor now? [Y/n] ").strip().lower() in ("", "y", "j"):
+                return tutor([where])
+            subprocess.run([os.environ.get("EDITOR", "nvim"), L.topic_file(b["subject"], b["topic"])])
+    elif k == "mixed":
+        M.sheet_mixed([b["subject"]])
     elif k in ("test", "weak", "matura") and b["topic"]:
         print(dim("blurt first (what do you remember?), then a practice sheet on what is weak"))
         blurt(where)
         if input("a practice sheet now? [Y/n] ").strip().lower() in ("", "y", "j"):
             sheet([where])
     elif k == "new" and b["topic"]:
+        if not L.material(b["subject"], b["topic"]).strip() and shutil.which("claude"):
+            M.pretest(where)  # guess first: the reading sticks better
         print(dim(f"read up on it (learn find {where} for resources), write notes and cards into the topic file"))
         r = L.material(b["subject"], b["topic"])
         if not r.strip() and input("find resources first? [Y/n] ").strip().lower() in ("", "y", "j"):
@@ -257,17 +171,20 @@ def go(args):
         subprocess.run([os.environ.get("EDITOR", "nvim"), L.topic_file(b["subject"], b["topic"])])
     elif k == "code":
         print("coding: solve a problem (learn problem \"<name>\" ok|fail logs it), or an exercise (exercism)")
+        M.dsa([])
         due, _ = L.queue("coding")
         if due:
             review("coding")
     elif k == "quant":
-        drill(["prob" if random.random() < 0.5 else "math"])
+        drill([random.choice(["prob", "math", "mm", "ev"])])
     elif k in ("blurt", "feynman", "sheet"):
         {"blurt": blurt, "feynman": feynman, "sheet": lambda w: sheet([w])}[k](where)
     b["state"] = "done"
     L.save_plan(blocks)
-    L.log("events", {"kind": "block", "subject": b["subject"], "topic": b["topic"]})
-    print(ok(f"block {b['n']} done.") + dim(" learn: the plan; learn go: the next one"))
+    L.log("events", {"kind": "block", "subject": b["subject"], "topic": b["topic"], "why": b.get("why", "")})
+    print(ok(f"block {b['n']} done."))
+    M.reflect(b)
+    print(dim("learn: the plan; learn go: the next one"))
 
 
 # ----------------------------------------------------------------- review --
@@ -292,16 +209,24 @@ def review(where=""):
             ni += 1
     q += new[ni:]
     done, again, t_start = 0, 0, time.time()
-    print(dim(f"{len(due)} due, {len(new)} new.  Space/Enter: answer  ·  1 again 2 hard 3 good 4 easy  ·  e edit  s skip  q stop"))
+    kitty = bool(os.environ.get("KITTY_WINDOW_ID"))
+    print(dim(f"{len(due)} due, {len(new)} new.  Space: answer, or first how sure: j unsure  k fairly  l sure"
+              "  ·  then 1 again 2 hard 3 good 4 easy  ·  a say it  e edit  s skip  q stop"))
     try:
         while q:
             cd = q.pop(0)
             t0 = time.time()
+            if cd["kind"] == "image" and not kitty:
+                continue  # needs a picture: the app or the phone page show these
             print()
             print(dim(f"{cd['subject']} › {cd['topic']}" + (f" › {cd['section']}" if cd["section"] else "")
                       + f"   ({len(q) + 1} left)"))
-            print(bold(wrap(L.pretty(cd["front"]))))
-            g = None
+            if cd["kind"] == "image":
+                M.show_image(cd)
+                print(bold("what is under the orange box?"))
+            else:
+                print(bold(wrap(L.pretty(cd["front"]))))
+            g, conf = None, None
             if cd["kind"] == "explain" and TTY:
                 print(dim("explain in your words, an empty line ends (Enter alone: just show the answer)"))
                 lines = []
@@ -315,14 +240,28 @@ def review(where=""):
                     print(acc(f"{res.get('score', '?')}/100") + "  " + wrap(L.pretty(res.get("feedback", ""))))
                     g = res.get("rating")
                 print(dim("model answer: ") + wrap(L.pretty(cd["back"])))
+            elif cd["kind"] == "typed" and TTY:
+                ans = input("› ").strip()
+                g = M.typed_mark(ans, cd["back"])
+                mark = {3: ok("right"), 2: acc("almost (accents or case)"), 1: bad("not quite")}[g]
+                print(f"{mark}  {ok(cd['back'])}" + (dim(f"   you: {ans}") if g < 3 and ans else ""))
             else:
-                ch = key()
+                while True:
+                    ch = key()
+                    if ch == "a":
+                        M.say(cd["front"], cd["subject"])
+                        continue
+                    break
                 if ch in ("q", "\x1b"):
                     break
                 if ch == "s":
                     continue
+                conf = {"j": 1, "k": 2, "l": 3}.get(ch)
+                if conf:
+                    print(dim(["", "(unsure)", "(fairly sure)", "(sure)"][conf]))
                 print(ok(wrap(L.pretty(cd["back"]))))
-            print(dim("1 again  2 hard  3 good  4 easy" + (f"   (Enter: {g}, Claude's mark)" if g else "") + "   e edit  q stop"), end="", flush=True)
+            hint = f"   (Enter: {g}" + (", Claude's mark)" if cd["kind"] == "explain" else ")") if g else ""
+            print(dim("1 again  2 hard  3 good  4 easy" + hint + "   a say  e edit  q stop"), end="", flush=True)
             while True:
                 ch = key()
                 if ch in "1234":
@@ -330,18 +269,27 @@ def review(where=""):
                     break
                 if ch in ("\r", "\n") and g:
                     break
+                if ch == "a":
+                    M.say(cd["back"] if cd["kind"] != "cloze" else cd["front"].replace("[…]", cd["back"]), cd["subject"])
                 if ch == "e":
                     subprocess.run([os.environ.get("EDITOR", "nvim"), f"+{cd['line']}", cd["file"]])
                     print(dim("\n(edited: changes count from the next review)"), end="")
                 if ch in ("q", "\x1b"):
                     raise StopIteration
             print("\r\033[K" if TTY else "", end="")
-            L.log("reviews", {"id": cd["id"], "g": g, "s": round(time.time() - t0)})
+            rec = {"id": cd["id"], "g": g, "s": round(time.time() - t0)}
+            if conf:
+                rec["conf"] = conf
+            L.log("reviews", rec)
             done += 1
             if g == 1:
                 again += 1
                 q.insert(min(len(q), 4), cd)  # back in a few cards
-                print(bad("again: it comes back in a moment"))
+                lapses = st.get(cd["id"], {}).get("lapses", 0) + 1
+                print(bad("again: it comes back in a moment")
+                      + (acc(f"  · forgotten {lapses} times: a leech. learn leeches fix rewrites it") if lapses >= L.LEECH else ""))
+                if cd["id"] in st:
+                    st[cd["id"]]["lapses"] = lapses
     except (StopIteration, KeyboardInterrupt, EOFError):
         print()
     mins = (time.time() - t_start) / 60
@@ -385,6 +333,7 @@ def edit(args):
 def show_topics(args):
     need_root()
     mast = L.mastery()
+    tdue = L.topic_due()
     for s in ([where_arg(args[0], False)[0]] if args else L.subjects()):
         rows = L.topic_table(s, mast)
         if not rows:
@@ -394,7 +343,9 @@ def show_topics(args):
             m = r["m"]
             bar = dim("·" * 10) if m is None else (ok if m >= 80 else acc if m >= 50 else bad)("█" * round(m / 10)) + dim("·" * (10 - round(m / 10)))
             cards = f"{r['cards'] or 0} cards" + (f", {r['due']} due" if r["due"] else "")
-            print(f"  {acc('M') if r['matura'] else ' '} {bar} {('–' if m is None else str(m) + '%'):>4}  {r['slug']:<44} {dim(cards)}")
+            td = tdue.get((s, r["slug"]))
+            again = (acc("  blurt again now") if td["due"] <= L.NOW else dim(f"  again {dt.date.fromtimestamp(td['due']):%d.%m}")) if td else ""
+            print(f"  {acc('M') if r['matura'] else ' '} {bar} {('–' if m is None else str(m) + '%'):>4}  {r['slug']:<44} {dim(cards)}{again}")
         print()
 
 
@@ -405,6 +356,7 @@ def stats(as_json=False):
     tw = L.tracked(7)
     errs = [e for e in L.read_log("errors") if e["t"] > L.NOW - 7 * L.DAY]
     data = {**{k: v for k, v in pr.items() if k != "days"}, **rs, "week": tw, "errors": len(errs),
+            "confidence": L.calibration(), "drills": L.drill_best(), "leeches": len(L.leeches()),
             "matura": L.matura_days(), "heat": [pr["days"].get((dt.date.today() - dt.timedelta(days=i)).isoformat(), 0)
                                                  for i in range(83, -1, -1)]}
     if as_json:
@@ -419,6 +371,17 @@ def stats(as_json=False):
         print(bold("week  ") + "  ".join(f"{k} {v // 60}h{v % 60:02d}" for k, v in sorted(tw.items(), key=lambda kv: -kv[1])))
     heat = " ▁▂▃▄▅▆▇█"
     print(bold("12 wk ") + "".join(heat[min(8, (n + 9) // 10)] if n else dim("·") for n in data["heat"]))
+    cal = L.calibration()
+    if any(v["n"] for v in cal.values()):
+        print(bold("sure? ") + "  ".join(f"{name} → knew it {v['ok']}% ({v['n']})" for name, v in
+                                         zip(("unsure", "fairly", "sure"), cal.values()) if v["n"])
+              + dim("  (well calibrated: unsure low, sure near 100)"))
+    best = L.drill_best()
+    if best:
+        print(bold("drills") + "  ".join(f" {k.replace('mental-', '')} best {v['best']} last {v['last']}" for k, v in best.items()))
+    lc = L.leeches()
+    if lc:
+        print(bold("leech ") + f"{len(lc)} cards keep failing: learn leeches fix")
     if errs:
         print(bold("errors") + f" {len(errs)} this week: learn errors")
 
@@ -789,9 +752,15 @@ points. Output only that."""
 def drill(args):
     kind = args[0] if args else "math"
     if kind == "math":
-        return drill_math(int(args[1]) if len(args) > 1 and args[1].isdigit() else 120)
+        mode = next((a for a in args[1:] if not a.isdigit()), "basic")
+        secs = next((int(a) for a in args[1:] if a.isdigit()), 120)
+        return M.drill_math(mode, secs)
+    if kind == "mm":
+        return M.drill_mm(args[1:])
+    if kind == "conj":
+        return M.conj(args[1:])
     if kind not in ("prob", "fermi", "ev", "brain"):
-        die("learn drill [math [seconds]|prob|fermi|ev|brain]")
+        die("learn drill [math [basic|decimals|fractions|percent|80in8] [seconds]|mm|conj [fr|la|en]|prob|fermi|ev|brain]")
     what = {"prob": "a probability question (dice, cards, coins, conditional probability, expected value)",
             "fermi": "a Fermi estimation question (order of magnitude)",
             "ev": "an expected-value / betting game question as asked in trading interviews",
@@ -835,52 +804,6 @@ Reply with JSON only: {{"q": "the question", "answer": "the exact answer (a numb
         print(f"{rounds} question(s), average {total // rounds}/100")
 
 
-def drill_math(secs):
-    best = max((e.get("n", 0) for e in L.read_log("events") if e.get("kind") == "drill" and e.get("topic") == "mental-math"), default=0)
-    print(bold(f"mental maths, {secs} s") + dim(f"  (best {best})  type the answer, it moves on by itself; Esc stops"))
-    end, n = time.time() + secs, 0
-    fd = sys.stdin.fileno()
-    old = termios.tcgetattr(fd)
-    try:
-        tty.setcbreak(fd)
-        while time.time() < end:
-            op = random.choice("+-×÷")
-            a, b = random.randint(2, 100), random.randint(2, 100)
-            if op == "+":
-                q, r = f"{a} + {b}", a + b
-            elif op == "-":
-                q, r = f"{a + b} − {a}", b
-            elif op == "×":
-                a = random.randint(2, 12)
-                q, r = f"{a} × {b}", a * b
-            else:
-                a = random.randint(2, 12)
-                q, r = f"{a * b} ÷ {a}", b
-            typed = ""
-            while time.time() < end:
-                left = int(end - time.time())
-                sys.stdout.write(f"\r\033[K{dim(str(left).rjust(3))}  {bold(q)} = {typed}")
-                sys.stdout.flush()
-                if not select.select([fd], [], [], 0.25)[0]:
-                    continue
-                for ch in os.read(fd, 64).decode(errors="ignore"):  # raw: keys typed fast are not lost in a buffer
-                    if ch == "\x1b":
-                        end = 0
-                    elif ch in ("\x7f", "\b"):
-                        typed = typed[:-1]
-                    elif ch.isdigit() or ch == "-":
-                        typed += ch
-                if typed == str(r):
-                    n += 1
-                    break
-                if end == 0:
-                    break
-    finally:
-        termios.tcsetattr(fd, termios.TCSADRAIN, old)
-    print(f"\r\033[K{bold(str(n))} right" + (acc("  new best!") if n > best else dim(f"  (best {best})")))
-    L.log("events", {"kind": "drill", "subject": "quant", "topic": "mental-math", "n": n, "secs": secs})
-
-
 def problem(args):
     if not args:
         die('learn problem "<name or url>" [ok|fail]')
@@ -898,7 +821,7 @@ def problem(args):
         f.write(f"{front} ::? {idea}\n")
     cid = L.card_id("coding", "problems", "explain", front)
     L.log("reviews", {"id": cid, "g": 3 if res == "ok" else 1, "s": 0})
-    L.log("events", {"kind": "problem", "subject": "coding", "topic": "problems", "score": 100 if res == "ok" else 30})
+    L.log("events", {"kind": "problem", "subject": "coding", "topic": "problems", "score": 100 if res == "ok" else 30, "name": name})
     if res == "fail":
         L.add_error(f"could not solve {name}: {idea}", "method", "coding", "problems", "problem")
     print(f"logged ({res}); it comes back " + ("in a few days" if res == "ok" else "soon"))
@@ -929,10 +852,14 @@ def sync(quiet=False):
     if not shutil.which("rsync"):
         die("rsync is missing")
     root = L.ROOT.rstrip("/") + "/"
-    steps = [["rsync", "-az", "--delete", "--exclude", ".log", "--exclude", "*.pdf", root, srv.rstrip("/") + "/"],
-             ["rsync", "-az", root + ".log/", srv.rstrip("/") + "/.log/"],
-             ["rsync", "-az", srv.rstrip("/") + "/.log/", root + ".log/"]]
-    subprocess.run(["ssh", srv.split(":")[0], "mkdir", "-p", srv.split(":", 1)[1] + "/.log"], check=False)
+    ssh = ["ssh", "-o", "ConnectTimeout=5", "-o", "BatchMode=yes"]
+    rs = ["rsync", "-az", "-e", " ".join(ssh)]
+    steps = [rs + ["--delete", "--exclude", ".log", "--exclude", "*.pdf", root, srv.rstrip("/") + "/"],
+             rs + [root + ".log/", srv.rstrip("/") + "/.log/"],
+             rs + [srv.rstrip("/") + "/.log/", root + ".log/"]]
+    if subprocess.run(ssh + [srv.split(":")[0], "mkdir", "-p", srv.split(":", 1)[1] + "/.log"],
+                      capture_output=True).returncode != 0:
+        die(f"cannot reach {srv.split(':')[0]}")
     for cmd in steps:
         if subprocess.run(cmd).returncode != 0:
             die("sync failed: " + " ".join(cmd))
@@ -977,8 +904,9 @@ WantedBy=default.target
     if "Linger=no" in r.stdout:
         print(acc("it stops when you log out of the server: ") + f"ssh {host} sudo loginctl enable-linger $USER")
     name = host.split("@")[-1]
-    print(f"phone page: http://{name}:{port}/?k={token}\n" + dim("open it on the phone (over Tailscale), add to home screen. "
-          "learn sync swaps reviews (the plan runs it when it starts)"))
+    print(f"phone page: http://{name}:{port}/?k={token}\n" + dim("open it on the phone (over Tailscale), add to home screen; "
+          "learn sync swaps cards and reviews.\nReviews work offline once the cards are loaded. For the page itself to open "
+          f"offline, serve it over HTTPS: ssh {host} tailscale serve --bg {port}, then https://<server>.<tailnet>.ts.net/?k={token}"))
 
 
 # ---------------------------------------------------------- bar, widget, app --
@@ -1016,7 +944,15 @@ def json_cmd(args):
         stats(as_json=True)
     elif what == "topics":
         mast = L.mastery()
-        jdump({s: L.topic_table(s, mast) for s in L.subjects()})
+        tdue = L.topic_due()
+        out = {}
+        for s in L.subjects():
+            rows = L.topic_table(s, mast)
+            for r in rows:
+                td = tdue.get((s, r["slug"]))
+                r["again"] = td["due"] if td else None
+            out[s] = rows
+        jdump(out)
     elif what == "errors":
         errors(args[1:], as_json=True)
     elif what == "grade":  # learn json grade <card id>, the answer on stdin (the app's explain cards)
@@ -1024,6 +960,11 @@ def json_cmd(args):
         if not cd:
             die("no such card")
         jdump(grade_answer(cd["front"], sys.stdin.read(), cd["back"], cd["subject"], quiet=True))
+    elif what == "masked":  # learn json masked <card id>: the image card as a PNG (boxes drawn)
+        cd = next((x for x in L.all_cards() if x["id"] == (args[1] if len(args) > 1 else "")), None)
+        if not cd or cd["kind"] != "image":
+            die("no such image card")
+        jdump({"png": M.masked(cd)})
     elif what == "widget":
         widget(args[1] if len(args) > 1 else "due streak plan tests")
     else:
@@ -1067,8 +1008,11 @@ def widget(fields):
 
 def rate(args):
     if len(args) < 2 or args[1] not in "1234":
-        die("learn rate <card id> <1-4> [seconds]")
-    L.log("reviews", {"id": args[0], "g": int(args[1]), "s": int(args[2]) if len(args) > 2 else 0})
+        die("learn rate <card id> <1-4> [seconds] [confidence 1-3]")
+    rec = {"id": args[0], "g": int(args[1]), "s": int(args[2]) if len(args) > 2 else 0}
+    if len(args) > 3 and args[3] in ("1", "2", "3"):
+        rec["conf"] = int(args[3])  # how sure before the answer
+    L.log("reviews", rec)
     subprocess.run(["pkill", "-RTMIN+15", "waybar"], stderr=subprocess.DEVNULL)
 
 
@@ -1108,7 +1052,12 @@ def main(argv):
     elif cmd == "grade":
         grade(args)
     elif cmd == "sheet":
-        sheet_check(args[1:], as_json) if args and args[0] == "check" else sheet(args)
+        if args and args[0] == "check":
+            sheet_check(args[1:], as_json)
+        elif args and args[0] == "mixed":
+            M.sheet_mixed(args[1:])
+        else:
+            sheet(args)
     elif cmd == "tutor":
         tutor(args)
     elif cmd == "find":
@@ -1117,6 +1066,34 @@ def main(argv):
         ocr(args)
     elif cmd == "drill":
         drill(args)
+    elif cmd == "leeches":
+        M.leeches(args)
+    elif cmd == "pretest":
+        M.pretest(args[0] if args else "")
+    elif cmd == "essay":
+        M.essay(args, opt.get("--text-file"), as_json, yes)
+    elif cmd == "exam":
+        M.exam(args)
+    elif cmd == "occlude":
+        M.occlude(args)
+    elif cmd == "occlusions":  # the window: learn occlusions <img> <subject/topic> < boxes.json
+        print(M.add_occlusions(args[0], args[1], json.load(sys.stdin)))
+    elif cmd == "say":
+        M.say(" ".join(args[1:]) if len(args) > 1 else "", args[0] if args else "")
+    elif cmd == "voices":
+        M.voices()
+    elif cmd == "dsa":
+        M.dsa(args)
+    elif cmd == "codecards":
+        M.codecards(args)
+    elif cmd == "move":
+        M.move(args)
+    elif cmd == "coach":
+        M.coach(args, as_json)
+    elif cmd == "optimize":
+        M.optimize(args)
+    elif cmd == "nudge":
+        M.nudge(args)
     elif cmd == "problem":
         problem(args)
     elif cmd == "export":

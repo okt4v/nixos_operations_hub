@@ -71,7 +71,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 |---|---|
 | add a symbol to the markets watchlist | `hub mkt watch add AAPL` (checked with Yahoo first); `hub mkt watch rm AAPL`, `hub mkt watch` lists it, `hub mkt watch edit` opens `config/market/watchlist`. Symbols as on finance.yahoo.com: `VWCE.DE`, `BTC-EUR`, `EURUSD=X`, `^GSPC` |
 | choose what the markets widget shows | the widgets app (`Super+Ctrl+W`), *markets*: 1d 1w 1m 3m 6m ytd 1y, day range, 52-week position, sparkline; or `hub mkt cols` |
-| start a project | `hub new <template> <name>` (templates: c go node pen py quant rust tex; `hub new` alone asks) creates `~/dev/active/<name>` with its devshell and git. Then, inside it, `pj -s wip`: the *projects* widget shows wip, plan and paused projects |
+| start a project | `hub new <template> <name>` (templates: c dsa go node pen py quant rust tex; `hub new` alone asks) creates `~/dev/active/<name>` with its devshell and git. Then, inside it, `pj -s wip`: the *projects* widget shows wip, plan and paused projects |
 | jump into a project | `Super+P` (`pj`): its tmux session with nvim, as you left it |
 | add a task | `Super+N`, then `t buy milk` (a line starting with `t ` becomes a task); or `task add buy milk due:friday project:home`. Done: `task <id> done`. The *tasks* widget shows the most urgent, due ones in red/amber |
 | note a thought for later | `Super+N` and type it: it lands in `~/doc/notes/inbox.md` (the *inbox* widget); `hub triage` sorts it later |
@@ -92,6 +92,12 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | get a practice sheet | `learn sheet <subject>/<topic>`, then `learn sheet check <subject>/<topic> <photo of your solutions>` |
 | be quizzed | `learn tutor <subject>/<topic>` (Socratic, in German for school subjects); `learn drill prob` for quant interview questions |
 | put a test into the plan | a calendar event like "Mathe SA" with the topics in its description; the plan gives it more blocks as it comes closer |
+| get my essay marked | `learn essay deutsch text.md --task="Kommentar, 400 Wörter"`, or the *Blurt* tab, mode *essay* |
+| write a mock Matura | `learn exam mathe` (PDF, timed), then `learn exam check mathe foto1.jpg foto2.jpg` |
+| make image cards (biology, maps) | `learn occlude zelle.png biologie/zellbiologie`: draw boxes over the labels in the *Images* tab |
+| practise for trading interviews | `learn drill math 80in8`, `learn drill mm` (market making), `learn drill prob`; `learn move` explains today's market |
+| practise coding problems | `learn dsa` (the Blind 75), `hub new dsa practice`, then `solve new two-sum` and `solve test two-sum` |
+| see what to change in how I study | `learn coach` (Sundays it reminds you) |
 | change the topic lists or my daily goal | `learn edit <subject>` (its `topics.md`, `[matura]` marks the Matura pool); `learn conf` (goal, block length, new cards a day, Matura date) |
 
 **What feeds each widget:**
@@ -389,7 +395,7 @@ A mode is one file, `config/mode/<name>.sh`, with an `up()` and a `down()` funct
 ## Projects
 
 - `hub new <template> <name>` creates `~/dev/active/<name>` with its own devshell, direnv and git.
-  Templates: `py`, `quant`, `node`, `c`, `go`, `rust`, `pen`, `tex`.
+  Templates: `py`, `quant`, `dsa` (coding problems with tests, `solve`), `node`, `c`, `go`, `rust`, `pen`, `tex`.
   Libraries belong in the project's `flake.nix`, never in the system.
 - `pj [query]` opens or resumes the project's tmux session (nvim plus a shell) and starts time tracking.
 - `pj -s [plan|wip|paused|done]` sets the status of the project you are in; `pj -l` lists all. Done projects sort last.
@@ -458,12 +464,27 @@ most commands (carapace) in a fuzzy menu. `ls` is plain lsd; `ll`/`la` the long 
 | `question ::? model answer` | an *explain* card: you answer in words, and Claude marks your answer |
 | `a sentence with a {{gap}}` | a cloze card for each `{{gap}}` |
 | `Q:` then `A:` lines, up to a blank line | a card with several lines |
+| `aller, nous, présent ::= allons` | a *typed* card: you type the answer, spelling counts (accents only: "almost"). Several right answers: `a / b` |
+| `[[occlude images/zelle.png x y w h]] :: Mitochondrium` | an *image* card: every box on the picture is covered, you name the orange one. Draw the boxes in the *Images* tab (`learn occlude <image> <subject>/<topic>`), don't type them |
 
 They are scheduled with **FSRS**, the spaced-repetition algorithm modern Anki uses. A card you
 know comes back after 3 days, then 11, 35, 100; a card you forgot comes back in a few minutes.
 `learn review` (or the *Review* tab) goes through what is due, mixing subjects (interleaving):
-Space shows the answer, then 1 again, 2 hard, 3 good, 4 easy. `e` edits the card. Changing a card's
-back keeps its history; changing its front makes it a new card.
+Space shows the answer, then 1 again, 2 hard, 3 good, 4 easy. `e` edits the card, `a` reads it aloud
+(French, English, German, Latin; `learn voices` fetches natural voices, otherwise espeak). Changing a
+card's back keeps its history; changing its front makes it a new card.
+
+- **How sure are you?** Instead of Space, press `j` (unsure), `k` (fairly) or `l` (sure) before the
+  answer shows. `learn stats` then compares how sure you were with how often you were right. Being
+  well calibrated matters in exams and in quant interviews.
+- **Leeches** are cards you have forgotten 4 times or more. Review warns you about them, and
+  `learn leeches fix` has Claude rewrite or split each one (you confirm). A bad card costs more time
+  than anything else.
+- **Your own scheduler.** After about 1000 reviews, `learn optimize` fits the scheduler to how fast
+  *you* forget (saved in `~/doc/learn/fsrs.json` only when it predicts better).
+- **Topics come back too.** A blurt, sheet, essay or mock exam score decides when that topic is due
+  for another blurt: weak in 2 days, good in a week or two, doubling while you keep it up. The plan
+  adds those (*recheck*) and `learn topics` shows when.
 
 **Today's plan** (`learn`, the *Today* tab) is made fresh every morning from:
 - cards due;
@@ -472,7 +493,14 @@ back keeps its history; changing its front makes it a new card.
   description, and the plan revises those;
 - your weakest topics;
 - Matura topics you have not started;
+- topics due for another blurt;
+- what you noted as unclear after a block (`learn go` asks one line "learned" and one line "unclear"
+  when a block ends);
+- on Sundays, a mixed sheet over the last four weeks;
 - a coding or quant block every day.
+
+A block of new material starts with a **pretest**: 5 questions to guess before you read up.
+Guessing first makes the reading stick, even when the guesses are wrong.
 
 It fills `goal` minutes (`learn conf`; 120 to start) with 25-minute blocks, never the same
 subject twice in a row. `learn go` starts the next block: a `focus` block with the block's
@@ -492,9 +520,18 @@ subject, so the time is tracked, plus the block's activity. Change the plan with
 | `learn tutor <subject>/<topic>` | a Socratic session: it asks, gives hints, never just the answer. Say "card" to keep a point |
 | `learn find <subject>/<topic>` | the best free resources (an explanation, a video, practice with solutions) → `<subject>/resources.md` |
 | `learn grade "<question>"` | marks any worded answer |
+| `learn pretest <subject>/<topic>` | 5 questions to guess before you study a topic; they become cards |
+| `learn sheet mixed [subject]` | a mixed sheet over everything from the last 4 weeks, with no headings telling you which method fits (the hard part in an exam) |
+| `learn essay deutsch\|englisch\|franzoesisch [file] --task="…"` | marks a writing task by the Matura criteria (Deutsch: Inhalt, Textstruktur, Stil und Ausdruck, normative Sprachrichtigkeit; English B2: Task Achievement, Organisation, Lexical and Grammatical Range and Accuracy), with a grade, every mistake and its rule, and a revised version → `<subject>/essays/` |
+| `learn exam <subject> [minutes]` | a full mock Matura as a PDF, modelled on the SRP format (maths: Teil 1 and Teil 2), with the marking key; offers to start a focus block for the whole time |
+| `learn exam check <subject> <photos…>` | marks it like an examiner: points per task, a grade, a score per topic (into mastery), the mistakes into the error log |
+| `learn codecards <file\|folder>` | cards that train reading your own code: what does it print, its complexity, what breaks |
+| `learn move [symbol]` | your watchlist's biggest move today: you explain why, Claude checks the news and teaches the concept behind it |
+| `learn coach` | reads two weeks of logs (when you remember best, what you skip, which mistakes repeat, confidence) and suggests next week's changes and new settings, which you accept or not → `~/doc/learn/coach/` |
 
-The *Blurt* tab does blurt and Feynman in the window. The *Topics* tab has these tools as buttons
-on every topic.
+The *Blurt* tab does blurt, Feynman and essays in the window. The *Topics* tab has these tools as
+buttons on every topic (and a mixed sheet and a mock Matura per subject). The *Today* tab has the
+drills under *practice*, and the coach.
 
 **Progress.** Each topic has a **mastery** score: how likely you are to remember its cards today,
 plus your last blurt, sheet and Feynman scores, fading over a month. `learn topics` and the
@@ -514,15 +551,33 @@ puts the week's errors and weakest topics into the weekly note. Practice sheets 
 **Coding and quant:**
 - `learn problem "<name or url>" ok|fail` logs a coding problem. It comes back to be solved again
   (an *explain* card: outline the approach), soon if you failed it.
+- `learn dsa` shows the **Blind 75** (the classic interview list) by category: solved, tried, and the
+  next problem in each category. `hub new dsa <name>` makes a practice project: `solve new two-sum`
+  has Claude write the statement, a stub and tests; `solve test two-sum` runs them and, once they
+  pass, logs it with `learn problem`. `solve giveup` logs a fail.
 - `exercism` gives offline exercises for Python, C++, Rust….
-- `learn drill math` is 120 seconds of mental arithmetic, with your best score kept.
+- `learn drill math [basic|decimals|fractions|percent|80in8]` is timed mental maths; `80in8` is 80
+  mixed questions in 8 minutes, like trading firms' tests (Enter skips). Your best and last scores
+  are kept.
+- `learn drill mm` is a **market-making game**. 8 hidden cards (1–13) and you quote bid and ask on
+  their sum; a card turns each round. A trader who has seen two more cards picks off bad quotes,
+  noise traders trade at random. It settles on the true sum, then shows where your quotes were off,
+  with Claude's debrief if you want it.
 - `learn drill prob|ev|fermi|brain` asks interview questions (probability, expected value, estimation,
   brainteasers), marked by Claude, and a missed one goes into the error log.
+- `learn drill conj fr|la|en [focus]` gives conjugation and declension forms to type.
 
 **Phone.** `learn deploy <user@server>` puts the review page on your server: a small Python server,
 standard library only, run as a systemd user service. It prints a link with a key; open it on the
-phone over Tailscale and add it to the home screen. `learn sync` swaps cards and reviews with it.
-Each device writes its own log, so nothing collides. `learn serve` runs the same page on this machine.
+phone over Tailscale and add it to the home screen.
+- **It works offline.** The phone loads a batch of due cards and keeps your ratings, with their
+  times, until it reaches the server again (on the bus without signal).
+- **Opening it offline.** For the page itself to open without a connection, serve it over HTTPS:
+  `tailscale serve --bg 8765` on the server.
+- **Image cards, typed answers and the confidence buttons** work there too.
+- **Syncing.** `learn sync` swaps cards and reviews, and the day's first `learn` does it by itself.
+  Each device writes its own log, so nothing collides.
+- **On this machine.** `learn serve` runs the same page here.
 
 **Anki.** `learn export` writes `~/doc/learn/anki-export.txt`. In Anki, use File → Import; cards
 imported before are updated, not doubled. Formulas come out as MathJax.
@@ -530,7 +585,9 @@ imported before are updated, not doubled. Formulas come out as MathJax.
 **Where it shows:**
 - the bar shows `cards N` while cards are due (click: review);
 - the *learn* widget shows cards due, streak, today's plan and tests (`widgets fields study`);
-- the mode `school` opens the window.
+- the mode `school` opens the window;
+- **reminders** (`look nudges`, on; the settings window, *system*): today's plan at 08:00. At 19:30,
+  only if you have not studied yet, your streak and how little keeps it. On Sundays, the coach.
 
 ## LaTeX
 

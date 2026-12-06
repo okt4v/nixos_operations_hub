@@ -327,6 +327,7 @@ class Window(Gtk.ApplicationWindow):
         if sysd.get("nightok"):
             p.append(self.switch_row(sysd["night"], "night light", lambda v: self.act("night", "on" if v else "off"), "warmer screen after sunset"))
         p.append(self.look_switch("quiet", "do not disturb from 22:00 to 07:00", "switches do not disturb on at 22:00 and off at 07:00 by itself"))
+        p.append(self.look_switch("nudges", "study reminders", "learn: today's plan at 08:00; at 19:30 your streak, only if you have not studied yet; Sundays the weekly coach"))
         row = hbox(8)
         row.append(label("power"))
         row.append(self.choice([(x, x) for x in ("power-saver", "balanced", "performance")], sysd.get("profile"),

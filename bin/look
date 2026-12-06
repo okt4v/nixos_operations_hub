@@ -31,11 +31,12 @@
 #   updates  "update" in the bar when this machine is behind the repo (upd)
 #   vault    "vlt" in the bar while the vault ~/vlt is open (vault)
 #   quiet    do not disturb from 22:00 to 07:00
+#   nudges   study reminders: today's plan at 08:00, the streak at 19:30 if not studied yet (learn nudge)
 # Stored in ~/.config/pal/look; written into the app files by `theme`.
 set -eu
 
 f=${XDG_CONFIG_HOME:-$HOME/.config}/pal/look
-names="lock blur shadows dim corners osd notifs quick pickers search wsicons toolkit wallpal daily compact calendar media overview updates vault quiet"
+names="lock blur shadows dim corners osd notifs quick pickers search wsicons toolkit wallpal daily compact calendar media overview updates vault quiet nudges"
 default() { case $1 in corners) echo 8 ;; wallpal | daily | quiet) echo off ;; *) echo on ;; esac; }
 get() { sed -n "s/^$1=//p" "$f" 2>/dev/null | grep . || default "$1"; }
 

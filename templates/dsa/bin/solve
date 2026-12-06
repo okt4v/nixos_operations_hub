@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# solve — practise a coding problem with tests, logged to `learn` (spaced re-solving).
+#   solve new <problem> [cpp]   Claude writes <problem>/: the statement, a stub, tests (Python; cpp: C++ too)
+#   solve test <problem>        run its tests; all pass: logged as solved (learn problem ... ok)
+#   solve giveup <problem>      logged as failed: it comes back soon
+#   solve list                  the problems here and whether they pass
+# <problem> is a LeetCode-style slug (two-sum) or any name. `learn dsa` shows the Blind 75 and what is next.
+set -eu
+cmd=${1:-list}
+p=${2:-}
+need() { [ -n "$p" ] || { echo "usage: solve $cmd <problem>" >&2; exit 1; }; }
+case $cmd in
+  new)
+    need
+    [ ! -e "$p" ] || { echo "solve: $p exists" >&2; exit 1; }
+    mkdir -p "$p"
+    lang=${3:-py}
+    extra=""
+    [ "$lang" != cpp ] || extra="Also write solution.cpp (the same function signature as a stub in a class Solution, \
+and a main() that runs the same test cases with assert and prints 'all passed')."
+    claude -p "Set up the coding problem '$p' (the LeetCode problem with this \
+slug if there is one) in the folder $PWD/$p. Write three files there with the Write tool: \
+problem.md (the statement in your own words, constraints, two examples, NO solution, NO hints); \
+solution.py (a class Solution with the method signature and 'raise NotImplementedError', type hints); \
+test_solution.py (pytest: import Solution from solution, at least 10 cases with edge cases: empty, one element, \
+duplicates, negatives, large input for performance). $extra Do not solve it." \
+      --allowedTools Write --add-dir "$PWD/$p" </dev/null >/dev/null
+    echo "$p/problem.md"; cat "$p/problem.md" 2>/dev/null | head -40
+    echo; echo "write solution.py, then: solve test $p"
+    ;;
+  test)
+    need
+    cd "$p"
+    ok=1
+    python3 -m pytest -q test_solution.py || ok=0
+    if [ -f solution.cpp ]; then g++ -std=c++20 -O2 -Wall -o /tmp/solve-$$ solution.cpp && /tmp/solve-$$ || ok=0; rm -f /tmp/solve-$$; fi
+    if [ "$ok" = 1 ]; then
+      echo "all pass."
+      learn problem "$p https://leetcode.com/problems/$p/" ok
+    else
+      echo "not yet. (solve giveup $p logs it as failed; it comes back soon)"
+      exit 1
+    fi
+    ;;
+  giveup) need; learn problem "$p https://leetcode.com/problems/$p/" fail ;;
+  list) for d in */; do [ -f "$d/test_solution.py" ] && printf '%s\n' "${d%/}"; done 2>/dev/null || true ;;
+  *) sed -n '2,8p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
+esac

@@ -176,6 +176,27 @@ in
     Install.WantedBy = [ "timers.target" ];
   };
 
+  # `learn nudge` (look nudges): today's plan in the morning; the streak in the evening if
+  # nothing was studied yet (and the weekly coach on Sundays)
+  systemd.user.services.hub-learn-nudge = {
+    Unit.Description = "Study reminders (learn nudge)";
+    Service = {
+      Type = "oneshot";
+      Environment = "PATH=${osConfig.hub.dir}/bin:/run/wrappers/bin:/etc/profiles/per-user/${config.home.username}/bin:/run/current-system/sw/bin";
+      ExecStart = "${pkgs.writeShellScript "learn-nudge" ''
+        if [ "$(date +%H)" -lt 12 ]; then exec learn nudge morning; else exec learn nudge evening; fi
+      ''}";
+    };
+  };
+  systemd.user.timers.hub-learn-nudge = {
+    Unit.Description = "Study reminders (learn nudge)";
+    Timer.OnCalendar = [
+      "*-*-* 08:00:00"
+      "*-*-* 19:30:00"
+    ];
+    Install.WantedBy = [ "timers.target" ];
+  };
+
   # Weekly: build the updated system in the background and report what would
   # change. Applying stays manual (`hub update`).
   systemd.user.services.hub-update = {
@@ -208,6 +229,8 @@ in
     (hubApp "widgets-app" "widgets.py") # the widgets app (widgets app, Super+Ctrl+W)
     (hubApp "learn-app" "learnapp.py") # the study window (learn app, Super+Ctrl+L)
     (writeShellScriptBin "learn-python" ''exec ${python3}/bin/python3 "$@"'') # `learn` (config/learn): standard library only
+    piper-tts # `learn say`: natural voices for language cards (`learn voices` fetches them)
+    espeak-ng # `learn say` without a piper voice (and Latin)
     glib # gsettings, used by `theme`
     libqalculate # qalc, used by `menu calc`
     bemoji # `menu emoji`

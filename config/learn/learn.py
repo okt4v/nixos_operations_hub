@@ -8,6 +8,8 @@ Matura pool). Cards are lines in the topic files:
     front :: back            a card
     front ::: back           two cards, both directions
     front ::? model answer   explain it in words; Claude marks your answer
+    front ::= answer         type the answer (spelling counts: vocabulary, conjugations)
+    [[occlude img.png x y w h]] :: label   an image card: name the hidden part (the app, the phone)
     text with {{a gap}}      a cloze card per {{gap}}
     Q: front                 several lines: Q: then A:, up to a blank line
     A: back
@@ -79,6 +81,24 @@ def conf():
     return c
 
 
+def set_conf(key, value):
+    """One setting in learn.conf: the line replaced (or uncommented), else added."""
+    path = os.path.join(ROOT, "learn.conf")
+    try:
+        with open(path) as f:
+            lines = f.read().splitlines()
+    except OSError:
+        lines = []
+    for i, line in enumerate(lines):
+        if re.match(rf"\s*#?\s*{re.escape(key)}\s*=", line):
+            lines[i] = f"{key} = {value}"
+            break
+    else:
+        lines.append(f"{key} = {value}")
+    with open(path, "w") as f:
+        f.write("\n".join(lines) + "\n")
+
+
 def lang(subject):
     c = conf()
     return c.get("lang." + subject) or SUBJECTS.get(subject, ("en", ""))[0]
@@ -135,7 +155,17 @@ def parse_file(path, subject, topic):
             if back:
                 add("basic", "\n".join(front), "\n".join(back))
             continue
-        if " ::? " in line:
+        m = re.match(r"\[\[occlude (\S+) ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)\]\]\s*::\s*(.+)", line)
+        if m:
+            img = os.path.normpath(os.path.join(os.path.dirname(path), m.group(1)))
+            box = [float(m.group(k)) for k in (2, 3, 4, 5)]
+            add("image", f"{m.group(1)}#{','.join(m.group(k) for k in (2, 3, 4, 5))}", m.group(6).strip())
+            cards[-1].update(img=img, box=box)
+            continue
+        if " ::= " in line:
+            front, back = line.split(" ::= ", 1)
+            add("typed", front.strip(), back.strip())
+        elif " ::? " in line:
             front, back = line.split(" ::? ", 1)
             add("explain", front.strip(), back.strip())
         elif " ::: " in line:
@@ -180,6 +210,13 @@ def all_cards():
         if c["id"] not in seen:
             seen.add(c["id"])
             uniq.append(c)
+    boxes = {}
+    for c in uniq:
+        if c["kind"] == "image":
+            boxes.setdefault(c["img"], []).append(c["box"])
+    for c in uniq:
+        if c["kind"] == "image":
+            c["boxes"] = boxes[c["img"]]
     return uniq
 
 
@@ -201,9 +238,9 @@ def topics(subject):
 
 
 # ------------------------------------------------------------------- logs --
-def log(kind, rec):
+def log(kind, rec, t=None):
     os.makedirs(LOG, exist_ok=True)
-    rec = {"t": round(time.time(), 1), **rec}
+    rec = {"t": round(t or time.time(), 1), **rec}
     with open(os.path.join(LOG, f"{kind}-{DEVICE}.jsonl"), "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     return rec
@@ -225,9 +262,25 @@ def read_log(kind):
 
 
 # ------------------------------------------------------------------ FSRS-5 --
-W = [0.40255, 1.18385, 3.173, 15.69105, 7.1949, 0.5345, 1.4604, 0.0046, 1.54575, 0.1192, 1.01925,
-     1.9395, 0.11, 0.29605, 2.2698, 0.2315, 2.9898, 0.51655, 0.6621]
+W_DEFAULT = [0.40255, 1.18385, 3.173, 15.69105, 7.1949, 0.5345, 1.4604, 0.0046, 1.54575, 0.1192, 1.01925,
+             1.9395, 0.11, 0.29605, 2.2698, 0.2315, 2.9898, 0.51655, 0.6621]
 DECAY, FACTOR = -0.5, 19 / 81
+LEECH = 4  # forgotten this often: the card itself is the problem
+
+
+def load_w():
+    """The scheduler's 19 weights: fitted to your reviews (learn optimize -> fsrs.json) or FSRS-5's defaults."""
+    try:
+        with open(os.path.join(ROOT, "fsrs.json")) as f:
+            w = json.load(f)["w"]
+        if len(w) == 19:
+            return [float(x) for x in w]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return list(W_DEFAULT)
+
+
+W = load_w()
 
 
 def retrievability(elapsed_days, s):
@@ -238,14 +291,16 @@ def interval(s, r):
     return s / FACTOR * (r ** (1 / DECAY) - 1)
 
 
-def d0(g):
-    return min(10, max(1, W[4] - math.exp(W[5] * (g - 1)) + 1))
+def d0(g, w=None):
+    w = w or W
+    return min(10, max(1, w[4] - math.exp(w[5] * (g - 1)) + 1))
 
 
-def step(st, g, t, r_want):
+def step(st, g, t, r_want, w=None):
     """One review (grade 1 again, 2 hard, 3 good, 4 easy) at time t; returns the new state."""
+    W = w or globals()["W"]  # noqa: N806
     if st is None or st.get("s") is None:
-        s, d = W[g - 1], d0(g)
+        s, d = W[g - 1], d0(g, W)
         lapses = 0
     else:
         elapsed = (t - st["last"]) / DAY
@@ -261,7 +316,7 @@ def step(st, g, t, r_want):
                 s = s * (1 + math.exp(W[8]) * (11 - d) * s ** -W[9] * (math.exp(W[10] * (1 - r)) - 1)
                          * (W[15] if g == 2 else 1) * (W[16] if g == 4 else 1))
         d = d - W[6] * (g - 3)
-        d = W[7] * d0(4) + (1 - W[7]) * d
+        d = W[7] * d0(4, W) + (1 - W[7]) * d
         d = min(10, max(1, d))
     s = max(s, 0.01)
     if g == 1:
@@ -345,6 +400,107 @@ def mastery(cards=None, st=None):
         e["score"] = e["scores"][-1][0] if e["scores"] else None
         del e["rs"], e["scores"]
     return out
+
+
+SCORED = ("blurt", "feynman", "sheet", "exam", "pretest", "essay")
+
+
+def topic_due():
+    """(subject, topic) -> {due, score, n}: when a topic is due for another blurt or sheet. Spaced like cards:
+    a weak score brings it back in 2 days, a good one in a week or two, doubling while you keep it up."""
+    out = {}
+    for ev in read_log("events"):
+        if ev.get("kind") in SCORED and ev.get("score") is not None and ev.get("topic") and ev.get("subject"):
+            e = out.setdefault((ev["subject"], ev["topic"]), {"n": 0})
+            sc = ev["score"]
+            e["n"] = e["n"] + 1 if sc >= 70 else 0
+            base = 2 if sc < 50 else 4 if sc < 70 else 7 if sc < 85 else 12
+            e.update(score=sc, last=ev["t"], due=ev["t"] + base * 2 ** min(max(e["n"] - 1, 0), 4) * DAY)
+    return out
+
+
+def calibration():
+    """How sure you said you were before the answer (1 unsure, 2 fairly, 3 sure) against how often you knew it."""
+    by = {1: [0, 0], 2: [0, 0], 3: [0, 0]}
+    for rv in read_log("reviews"):
+        c = rv.get("conf")
+        if c in by:
+            by[c][0] += 1
+            by[c][1] += rv.get("g", 1) > 1
+    return {k: {"n": n, "ok": round(100 * ok / n) if n else None} for k, (n, ok) in by.items()}
+
+
+def leeches(cards=None, st=None):
+    cards = cards if cards is not None else all_cards()
+    st = st if st is not None else states()
+    return [dict(c, lapses=st[c["id"]]["lapses"]) for c in cards if c["id"] in st and st[c["id"]]["lapses"] >= LEECH]
+
+
+def drill_best():
+    """Best and last result per drill (mental maths kinds, 80-in-8, market making)."""
+    out = {}
+    for ev in read_log("events"):
+        if ev.get("kind") == "drill" and ev.get("n") is not None:
+            k = ev.get("topic", "")
+            e = out.setdefault(k, {"best": 0, "last": 0, "runs": 0})
+            e["best"] = max(e["best"], ev["n"])
+            e["last"] = ev["n"]
+            e["runs"] += 1
+    return out
+
+
+def optimize(log_=print, passes=30):
+    """Fit the scheduler's weights to your reviews: the log-loss of 'would you remember it' at every review
+    after a gap of half a day or more, by coordinate search. Saves fsrs.json only when it predicts better."""
+    seqs = {}
+    for rv in read_log("reviews"):
+        if rv.get("g") in (1, 2, 3, 4) and rv.get("id"):
+            seqs.setdefault(rv["id"], []).append(rv)
+    seqs = [v for v in seqs.values() if len(v) > 1]
+
+    def loss(w):
+        tot, n = 0.0, 0
+        for seq in seqs:
+            st = None
+            for rv in seq:
+                if st is not None:
+                    el = (rv["t"] - st["last"]) / DAY
+                    if el >= 0.5:
+                        r = min(max(retrievability(el, st["s"]), 1e-4), 1 - 1e-4)
+                        tot -= math.log(r) if rv["g"] > 1 else math.log(1 - r)
+                        n += 1
+                st = step(st, rv["g"], rv["t"], 0.9, w)
+        return (tot / n if n else float("inf")), n
+
+    w = list(W)
+    best, n = loss(w)
+    start = best
+    if n < 200:
+        return {"ok": False, "n": n, "why": f"only {n} reviews after a gap so far; about 1000 make a good fit"}
+    h = 0.2
+    for p in range(passes):
+        better = False
+        for i in range(19):
+            for f in (1 + h, 1 - h):
+                trial = list(w)
+                trial[i] = max(1e-4, w[i] * f)
+                if i < 4:
+                    trial[i] = min(trial[i], 365)
+                lo, _ = loss(trial)
+                if lo < best - 1e-6:
+                    w, best, better = trial, lo, True
+                    break
+        log_(f"  pass {p + 1}: log-loss {best:.4f}")
+        if not better:
+            h /= 2
+            if h < 0.01:
+                break
+    res = {"ok": best < start, "n": n, "before": round(start, 4), "after": round(best, 4), "w": [round(x, 5) for x in w]}
+    if best < start:
+        with open(os.path.join(ROOT, "fsrs.json"), "w") as f:
+            json.dump({"w": res["w"], "fitted": dt.date.today().isoformat(), "reviews": n,
+                       "logloss": {"default_or_old": res["before"], "now": res["after"]}}, f, indent=1)
+    return res
 
 
 def topic_table(subject, mast=None):
@@ -507,6 +663,9 @@ ACTS = {
     "new": "something new: read, make cards",
     "matura": "Matura topic not covered yet",
     "code": "coding: a problem, or an exercise",
+    "recheck": "a topic due again: blurt it, check the gaps",
+    "unclear": "something you noted as unclear",
+    "mixed": "a mixed sheet over recent topics",
     "quant": "quant: a drill or a problem",
 }
 
@@ -537,6 +696,26 @@ def make_plan():
             tp = tps[i % len(tps)] if tps else ""
             blocks.append({"kind": "test", "subject": t["subject"], "topic": tp, "min": block,
                            "why": f"{t['title']} in {t['days']} day{'s' if t['days'] != 1 else ''}"})
+    # 2b. topics due for another blurt or sheet (spaced like cards)
+    for (s, tp), e in sorted(((k, e) for k, e in topic_due().items() if e["due"] <= NOW), key=lambda ke: ke[1]["due"])[:2]:
+        blocks.append({"kind": "recheck", "subject": s, "topic": tp, "min": block,
+                       "why": f"blurt it again: last {e['score']}%"})
+    # 2c. what you wrote down as unclear after a block, not cleared up yet
+    cleared = {ev.get("why") for ev in read_log("events") if ev.get("kind") == "block"}
+    for ev in reversed(read_log("events")[-200:]):
+        if ev.get("kind") == "reflect" and ev.get("unclear") and ev["t"] > NOW - 7 * DAY and ev["unclear"] not in cleared:
+            blocks.append({"kind": "unclear", "subject": ev.get("subject", ""), "topic": ev.get("topic", ""),
+                           "min": 15, "why": ev["unclear"]})
+            break
+    # 2d. Sundays: a mixed sheet over the last weeks (which method fits, without a heading telling you)
+    if dt.date.today().weekday() == 6:
+        recent = {}
+        for ev in read_log("events"):
+            if ev["t"] > NOW - 28 * DAY and ev.get("subject") and ev["subject"] not in ("coding", "quant", "inbox"):
+                recent[ev["subject"]] = recent.get(ev["subject"], 0) + 1
+        if recent:
+            s = max(recent, key=recent.get)
+            blocks.append({"kind": "mixed", "subject": s, "topic": "", "min": 40, "why": "weekly mixed sheet, the last 4 weeks"})
     # 3. the weakest topics you have started
     weak = sorted(((k, e) for k, e in mast.items() if e["m"] is not None and e["m"] < 70 and k[0] not in ("inbox",)),
                   key=lambda ke: ke[1]["m"])

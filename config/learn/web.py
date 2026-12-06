@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """web.py [port] — the phone review page for learn (learn serve here, learn deploy on a server).
 
-Standard library only. Reviews go to the same append-only logs as on the laptop
-(.log/reviews-<LEARN_DEVICE>.jsonl), so `learn sync` merges them. With LEARN_TOKEN
-set, every request needs it (?k=<token> once; a cookie keeps it). Keep it on
-your tailnet: it is plain HTTP.
+Standard library only. It hands the phone a batch of due cards; the phone reviews them on its own and keeps the
+ratings (with their times) until it reaches the server again, so it works on the bus without signal. Reviews go
+to the same append-only logs as on the laptop (.log/reviews-<LEARN_DEVICE>.jsonl), so `learn sync` merges them.
+With LEARN_TOKEN set, every request needs it (?k=<token> once; a cookie keeps it). Plain HTTP: keep it on your
+tailnet. Over HTTPS (`tailscale serve`) the page itself also opens without a connection (a service worker).
 """
 
 import http.server
 import json
+import mimetypes
 import os
 import sys
 import time
@@ -19,59 +21,116 @@ import learn as L  # noqa: E402
 
 TOKEN = os.environ.get("LEARN_TOKEN", "")
 
+SW = r"""const C = "learn-v2";
+self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(["./",
+  "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css",
+  "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js",
+  "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"]).catch(() => {}))) });
+self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
+self.addEventListener("fetch", e => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== "GET" || u.pathname.startsWith("/api/")) return;
+  e.respondWith(fetch(e.request).then(r => { const copy = r.clone(); caches.open(C).then(c => c.put(e.request, copy)); return r; })
+    .catch(() => caches.match(e.request, { ignoreSearch: true })));
+});"""
+
+MANIFEST = json.dumps({"name": "learn", "short_name": "learn", "start_url": "./", "display": "standalone",
+                       "background_color": "#111111", "theme_color": "#111111", "icons": []})
+
 PAGE = r"""<!doctype html><html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111"><meta name="apple-mobile-web-app-capable" content="yes">
-<title>learn</title>
+<link rel="manifest" href="manifest.json"><title>learn</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <style>
-:root{--bg:#111;--fg:#e8e8e8;--mute:#888;--acc:#f0a020;--ok:#3c3;--bad:#e44;--card:#1c1c1c}
-@media (prefers-color-scheme:light){:root{--bg:#f6f6f4;--fg:#1a1a1a;--mute:#777;--card:#fff}}
+:root{--bg:#111;--fg:#e8e8e8;--mute:#888;--acc:#f0a020;--ok:#3c3;--bad:#e44;--card:#1c1c1c;--line:#333}
+@media (prefers-color-scheme:light){:root{--bg:#f6f6f4;--fg:#1a1a1a;--mute:#777;--card:#fff;--line:#ddd}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.45 system-ui,sans-serif;
 min-height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
-header{display:flex;justify-content:space-between;align-items:center;padding:12px 0;color:var(--mute);font-size:14px}
-select{background:var(--card);color:var(--fg);border:1px solid #333;border-radius:8px;padding:6px;font-size:14px}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 0;color:var(--mute);font-size:14px}
+select{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px;font-size:14px;max-width:45vw}
 main{flex:1;display:flex;flex-direction:column;gap:14px}
 .crumb{color:var(--mute);font-size:13px}.front{font-size:21px;font-weight:600;white-space:pre-wrap}
-.back{white-space:pre-wrap;border-top:1px solid #333;padding-top:14px;display:none}
+.back{white-space:pre-wrap;border-top:1px solid var(--line);padding-top:14px;display:none}
 .card{background:var(--card);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px}
-textarea{width:100%;min-height:110px;background:var(--bg);color:var(--fg);border:1px solid #333;border-radius:10px;padding:10px;font:inherit}
+textarea,input{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
+textarea{min-height:110px}
+.img{position:relative;display:none}.img img{width:100%;display:block;border-radius:8px}
+.box{position:absolute;background:#9a9a9a;border-radius:3px}.box.ask{background:var(--acc)}
 .bar{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:12px 0 18px}
 button{font:inherit;border:0;border-radius:12px;padding:16px 4px;background:var(--card);color:var(--fg)}
-button small{display:block;color:var(--mute);font-size:12px}
-#show{grid-column:1/-1;background:var(--acc);color:#111;font-weight:600}
+button small{display:block;color:var(--mute);font-size:12px}button.pick{outline:2px solid var(--acc)}
+.show{grid-column:span 4;background:var(--acc);color:#111;font-weight:600}.conf{padding:10px 4px;font-size:14px}
 .g1{color:var(--bad)}.g4{color:var(--ok)}.done{text-align:center;color:var(--mute);margin-top:30vh}
+#net{font-size:12px}.mark{font-size:14px}
 </style></head><body>
-<header><span id="stat">…</span><select id="where"><option value="">alle Fächer</option></select></header>
+<header><span id="stat">…</span><span id="net"></span><select id="where"><option value="">alle Fächer</option></select></header>
 <main><div class="card" id="card"><div class="crumb" id="crumb"></div><div class="front" id="front"></div>
-<textarea id="say" placeholder="in eigenen Worten erklären, dann aufdecken" style="display:none"></textarea>
-<div class="back" id="back"></div></div></main>
-<div class="bar" id="bar"><button id="show">aufdecken</button></div>
+<div class="img" id="img"></div>
+<textarea id="say" placeholder="in eigenen Worten, dann aufdecken" style="display:none"></textarea>
+<input id="typed" placeholder="Antwort tippen, Enter" style="display:none" autocomplete="off" autocapitalize="off">
+<div class="mark" id="mark"></div><div class="back" id="back"></div></div></main>
+<div class="bar" id="bar"></div>
 <script>
-const $=s=>document.querySelector(s);let cur=null,t0=0;
+const $=s=>document.querySelector(s), K="learn-pending", Q="learn-batch";
+let queue=[], cur=null, t0=0, conf=0, sugg=0, streak=0, due=0;
 const math=el=>window.renderMathInElement&&renderMathInElement(el,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false});
-async function api(p,body){const r=await fetch(p,body?{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}:{});return r.json()}
-function bar(revealed){const b=$("#bar");b.innerHTML="";
- if(!revealed){const s=document.createElement("button");s.id="show";s.textContent="aufdecken";s.onclick=reveal;b.append(s);return}
+const pending=()=>{try{return JSON.parse(localStorage.getItem(K)||"[]")}catch(e){return[]}};
+const setPending=p=>{try{localStorage.setItem(K,JSON.stringify(p))}catch(e){}};
+const fold=s=>s.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/\s+/g,"");
+function typedMark(a,right){const opts=right.split(/\s*[;/]\s*/).filter(Boolean);a=a.trim().replace(/\s+/g," ");
+ if(opts.some(o=>o===a))return 3;if(opts.some(o=>fold(o)===fold(a)))return 2;return 1}
+async function sync(){const p=pending();if(!p.length){net();return true}
+ try{const r=await fetch("api/rate-batch",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({items:p})});
+  if(!r.ok)throw 0;setPending(pending().slice(p.length));net();return true}catch(e){net();return false}}
+function net(){const n=pending().length;$("#net").textContent=n?`${n} warten auf Sync`:"";$("#net").style.color=n?"var(--acc)":""}
+async function load(){
+ try{const r=await fetch("api/batch?where="+encodeURIComponent($("#where").value));if(!r.ok)throw 0;const d=await r.json();
+  const done=new Set(pending().map(x=>x.id));queue=d.cards.filter(c=>!done.has(c.id));streak=d.streak;
+  try{localStorage.setItem(Q,JSON.stringify({cards:queue,streak}))}catch(e){}}
+ catch(e){try{const d=JSON.parse(localStorage.getItem(Q)||"{}");const done=new Set(pending().map(x=>x.id));
+  queue=(d.cards||[]).filter(c=>!done.has(c.id));streak=d.streak||0}catch(e2){queue=[]}}
+ next()}
+function bar(state){const b=$("#bar");b.innerHTML="";
+ if(state==="ask"){[["unsicher",1],["eher",2],["sicher",3]].forEach(([n,c])=>{const x=document.createElement("button");x.className="conf";
+   x.textContent=n;x.onclick=()=>{conf=c;reveal()};b.append(x)});
+  const s=document.createElement("button");s.className="conf";s.textContent="zeigen";s.onclick=()=>reveal();b.append(s);return}
+ if(state==="typed"){const s=document.createElement("button");s.className="show";s.textContent="prüfen";s.onclick=()=>checkTyped();b.append(s);return}
  [["1","nochmal"],["2","schwer"],["3","gut"],["4","leicht"]].forEach(([g,n])=>{const x=document.createElement("button");
-  x.className="g"+g;x.innerHTML=n+"<small>"+g+"</small>";x.onclick=()=>rate(+g);b.append(x)})}
-function show(d){$("#stat").textContent=`${d.due} fällig · ${d.new} neu · Serie ${d.streak}`;cur=d.card;
- if(!cur){$("#card").innerHTML='<div class="done">Fertig für jetzt ✓</div>';$("#bar").innerHTML="";return}
- if(!$("#front")){location.reload();return}
+  x.className="g"+g+(sugg==+g?" pick":"");x.innerHTML=n+"<small>"+g+"</small>";x.onclick=()=>rate(+g);b.append(x)})}
+function next(){cur=queue.shift();conf=0;sugg=0;$("#mark").textContent="";
+ $("#stat").textContent=`${queue.length+(cur?1:0)} übrig · Serie ${streak}`;
+ if(!cur){$("#card").style.display="none";$("#bar").innerHTML='<div class="done" style="grid-column:span 4">Fertig für jetzt ✓</div>';sync();return}
+ $("#card").style.display="flex";
  $("#crumb").textContent=cur.subject+" › "+cur.topic+(cur.section?" › "+cur.section:"");
- $("#front").textContent=cur.front;$("#back").textContent=cur.back;$("#back").style.display="none";
- $("#say").style.display=cur.kind==="explain"?"block":"none";$("#say").value="";math($("#card"));bar(false);t0=Date.now()}
-function reveal(){$("#back").style.display="block";bar(true)}
-async function rate(g){show(await api("api/rate",{id:cur.id,g,s:Math.round((Date.now()-t0)/1000),where:$("#where").value}))}
-async function load(){show(await api("api/next?where="+encodeURIComponent($("#where").value)))}
-document.addEventListener("keydown",e=>{if(e.target.tagName==="TEXTAREA")return;if(e.key===" "){e.preventDefault();reveal()}
- if("1234".includes(e.key)&&$("#back").style.display==="block")rate(+e.key)});
-$("#where").onchange=load;
-api("api/subjects").then(s=>{s.forEach(x=>{const o=document.createElement("option");o.value=x.name;o.textContent=`${x.name} (${x.due})`;$("#where").append(o)})});
-window.addEventListener("load",load);
+ const im=$("#img");im.innerHTML="";im.style.display="none";
+ if(cur.kind==="image"){$("#front").textContent="Was ist unter dem orangen Feld?";im.style.display="block";
+  const i=document.createElement("img");i.src="img?p="+encodeURIComponent(cur.imgrel);im.append(i);
+  (cur.boxes||[]).forEach(b=>{const d=document.createElement("div");d.className="box"+(b.join()==cur.box.join()?" ask":"");
+   Object.assign(d.style,{left:b[0]*100+"%",top:b[1]*100+"%",width:b[2]*100+"%",height:b[3]*100+"%"});im.append(d)})}
+ else $("#front").textContent=cur.front;
+ $("#back").textContent=cur.back;$("#back").style.display="none";
+ $("#say").style.display=cur.kind==="explain"?"block":"none";$("#say").value="";
+ $("#typed").style.display=cur.kind==="typed"?"block":"none";$("#typed").value="";
+ math($("#card"));t0=Date.now();
+ if(cur.kind==="typed"){bar("typed");setTimeout(()=>$("#typed").focus(),50)}else bar("ask")}
+function checkTyped(){const a=$("#typed").value;sugg=typedMark(a,cur.back);
+ $("#mark").textContent=sugg===3?"✓ richtig":sugg===2?"≈ fast (Akzente)":"✗ "+(a||"–");reveal()}
+function reveal(){if(cur.kind==="image"){$(".box.ask")&&($(".box.ask").style.background="transparent")}
+ $("#back").style.display="block";bar("rate")}
+function rate(g){const it={id:cur.id,g,s:Math.round((Date.now()-t0)/1000),t:Date.now()/1000};if(conf)it.conf=conf;
+ setPending(pending().concat([it]));net();if(g===1)queue.splice(Math.min(queue.length,4),0,cur);next();sync()}
+document.addEventListener("keydown",e=>{if(/TEXTAREA|INPUT/.test(e.target.tagName)){if(e.key==="Enter"&&e.target.id==="typed"){e.preventDefault();checkTyped()}return}
+ if(e.key===" "){e.preventDefault();reveal()}if("1234".includes(e.key)&&$("#back").style.display==="block")rate(+e.key)});
+$("#where").onchange=load;window.addEventListener("online",sync);setInterval(sync,30000);
+fetch("api/subjects").then(r=>r.json()).then(s=>s.forEach(x=>{const o=document.createElement("option");o.value=x.name;o.textContent=`${x.name} (${x.due})`;$("#where").append(o)})).catch(()=>{});
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+window.addEventListener("load",()=>{sync().then(load)});
 </script></body></html>"""
+
+FIELDS = ("id", "subject", "topic", "section", "kind", "front", "back", "box", "boxes")
 
 
 class H(http.server.BaseHTTPRequestHandler):
@@ -88,7 +147,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def send(self, code, body, ctype="application/json", cookie=False):
         data = body.encode() if isinstance(body, str) else body
         self.send_response(code)
-        self.send_header("Content-Type", ctype + "; charset=utf-8")
+        self.send_header("Content-Type", ctype + ("; charset=utf-8" if ctype.startswith(("text", "application")) else ""))
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         if cookie and TOKEN:
@@ -96,23 +155,37 @@ class H(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def nxt(self, where):
+    def batch(self, where):
         L.NOW = time.time()
         due, new = L.queue(where)
-        q = due + new
-        pr = L.progress()
-        card = {k: q[0][k] for k in ("id", "subject", "topic", "section", "kind", "front", "back")} if q else None
-        return json.dumps({"card": card, "due": len(due), "new": len(new), "streak": pr["streak"]}, ensure_ascii=False)
+        out = []
+        for c in (due + new)[:200]:
+            d = {k: c.get(k) for k in FIELDS if k in c}
+            if c["kind"] == "image":
+                d["imgrel"] = os.path.relpath(c["img"], L.ROOT)
+            out.append(d)
+        return json.dumps({"cards": out, "streak": L.progress()["streak"]}, ensure_ascii=False)
 
     def do_GET(self):
         u = urllib.parse.urlparse(self.path)
         q = urllib.parse.parse_qs(u.query)
+        if u.path == "/manifest.json":
+            return self.send(200, MANIFEST, "application/manifest+json")
         if not self.authed(q):
             return self.send(403, "no", "text/plain")
         if u.path == "/":
             return self.send(200, PAGE, "text/html", cookie=True)
-        if u.path == "/api/next":
-            return self.send(200, self.nxt(q.get("where", [""])[0]))
+        if u.path == "/sw.js":
+            return self.send(200, SW, "text/javascript")
+        if u.path == "/api/batch":
+            return self.send(200, self.batch(q.get("where", [""])[0]))
+        if u.path == "/img":  # image cards: only files under the learn folder
+            rel = q.get("p", [""])[0]
+            path = os.path.realpath(os.path.join(L.ROOT, rel))
+            if not path.startswith(os.path.realpath(L.ROOT) + os.sep) or not os.path.isfile(path):
+                return self.send(404, "{}")
+            with open(path, "rb") as f:
+                return self.send(200, f.read(), mimetypes.guess_type(path)[0] or "application/octet-stream")
         if u.path == "/api/subjects":
             L.NOW = time.time()
             cards, st = L.all_cards(), L.states()
@@ -128,10 +201,21 @@ class H(http.server.BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         if not self.authed(urllib.parse.parse_qs(u.query)):
             return self.send(403, "no", "text/plain")
-        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
-        if u.path == "/api/rate" and body.get("g") in (1, 2, 3, 4) and body.get("id"):
-            L.log("reviews", {"id": str(body["id"])[:20], "g": body["g"], "s": int(body.get("s") or 0)})
-            return self.send(200, self.nxt(body.get("where") or ""))
+        try:
+            body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 2_000_000)) or b"{}")
+        except ValueError:
+            return self.send(400, "{}")
+        if u.path == "/api/rate-batch":
+            now, n = time.time(), 0
+            for it in body.get("items", [])[:2000]:
+                if it.get("g") in (1, 2, 3, 4) and it.get("id"):
+                    rec = {"id": str(it["id"])[:20], "g": it["g"], "s": int(it.get("s") or 0)}
+                    if it.get("conf") in (1, 2, 3):
+                        rec["conf"] = it["conf"]
+                    t = float(it.get("t") or now)
+                    L.log("reviews", rec, t=min(t, now) if t > now - 60 * L.DAY else now)
+                    n += 1
+            return self.send(200, json.dumps({"ok": n}))
         self.send(400, "{}")
 
 
