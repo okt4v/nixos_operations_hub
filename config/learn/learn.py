@@ -3,7 +3,7 @@
 
 Material lives in ~/doc/learn (LEARN_DIR): one folder per subject, one Markdown
 file per topic, `topics.md` per subject (the topic list, `[matura]` marks the
-Matura pool). Cards are lines in the topic files:
+Matura pool; `- [>] topic` is being taught in class now, `- [x] topic` was taught). Cards are lines in the topic files:
 
     front :: back            a card
     front ::: back           two cards, both directions
@@ -47,6 +47,7 @@ DEFAULTS = {
     "goal": "120",  # minutes a day the plan fills
     "block": "25",  # minutes per block
     "new": "20",  # new cards a day
+    "cap": "150",  # reviews a day at most: new cards wait while this many are due (so a pile of AI cards cannot bury you)
     "retention": "0.9",  # how sure you want to be to remember a card when it comes up
     "server": "",  # user@host:path of the phone page (learn sync)
     "model": "",  # claude model for the AI tools (empty: claude's default)
@@ -224,21 +225,55 @@ def all_cards():
     return uniq
 
 
+CLASS = {" ": "", "x": "done", "X": "done", ">": "now"}  # - [>] taught in class now, - [x] taught already
+
+
 def topics(subject):
-    """The subject's topic list: [{name, slug, matura}] from topics.md (lines `- name`)."""
+    """The subject's topic list: [{name, slug, matura, cls}] from topics.md (lines `- name`, `- [x] name`, `- [>] name`)."""
     out = []
     try:
         with open(os.path.join(ROOT, subject, "topics.md"), encoding="utf-8") as f:
             for line in f:
-                m = re.match(r"\s*[-*]\s+(?:\[.\]\s+)?(.+)", line)
+                m = re.match(r"\s*[-*]\s+(?:\[(.)\]\s+)?(.+)", line)
                 if m:
-                    name = m.group(1).strip()
+                    name = m.group(2).strip()
                     matura = "[matura]" in name
                     name = name.replace("[matura]", "").strip()
-                    out.append({"name": name, "slug": slug(name), "matura": matura})
+                    out.append({"name": name, "slug": slug(name), "matura": matura, "cls": CLASS.get(m.group(1) or " ", "")})
     except OSError:
         pass
     return out
+
+
+def set_class(subject, topic, state):
+    """Where school is with a topic: state "now" (- [>]), "done" (- [x]) or "" (not yet). A topic not in the list is added.
+    "now" moves the subject's earlier "now" topics to "done": class moves on."""
+    path = os.path.join(ROOT, subject, "topics.md")
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().split("\n")
+    except OSError:
+        lines = [f"# {subject}", ""]
+    box = {"now": "[>] ", "done": "[x] ", "": ""}[state]
+    found = None
+    for i, line in enumerate(lines):
+        m = re.match(r"(\s*[-*]\s+)(?:\[(.)\]\s+)?(.+)", line)
+        if not m:
+            continue
+        if slug(m.group(3).replace("[matura]", "")) == slug(topic):
+            lines[i] = m.group(1) + box + m.group(3)
+            found = m.group(3).replace("[matura]", "").strip()
+        elif state == "now" and m.group(2) == ">":
+            lines[i] = m.group(1) + "[x] " + m.group(3)
+    if found is None:
+        found = topic.replace("-", " ").capitalize()
+        while lines and not lines[-1].strip():
+            lines.pop()
+        lines += [f"- {box}{found}", ""]
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    log("events", {"kind": "class", "subject": subject, "topic": slug(topic), "state": state})
+    return found
 
 
 # ------------------------------------------------------------------- logs --
@@ -346,19 +381,34 @@ def day_start(t=None):
     return dt.datetime(d.year, d.month, d.day, 4).timestamp() - (DAY if d.hour < 4 else 0)  # a day ends at 4 am
 
 
-def queue(where="", cards=None, st=None, limit_new=True):
-    """Cards to review now: due ones (most overdue first), then new ones up to today's allowance."""
+def queue(where="", cards=None, st=None, limit_new=True, cram=False):
+    """Cards to review now: due ones (most overdue first), then new ones up to today's allowance.
+    The allowance shrinks while many cards are due (cap). cram: every card of `where`, the least sure first (before a test)."""
     cards = cards if cards is not None else all_cards()
     st = st if st is not None else states()
     off = suspended()
     pick = [c for c in cards if match(c, where) and c["id"] not in off]
+    if cram:
+        seen = sorted((c for c in pick if c["id"] in st and st[c["id"]]["last"] < NOW - 1800),  # not the ones just done
+                      key=lambda c: retrievability((NOW - st[c["id"]]["last"]) / DAY, st[c["id"]]["s"]))
+        return seen, [c for c in pick if c["id"] not in st]
     due = sorted((c for c in pick if c["id"] in st and st[c["id"]]["due"] <= NOW), key=lambda c: st[c["id"]]["due"])
     new = [c for c in pick if c["id"] not in st]
     if limit_new:
-        today = day_start()
-        started = sum(1 for v in st.values() if v["first"] >= today)
-        new = new[:max(0, int(conf()["new"]) - started)]
+        new = new[:new_allowance(st)]
     return due, new
+
+
+def new_allowance(st=None):
+    """New cards still allowed today: `new` a day, fewer while the due pile is near `cap`."""
+    st = st if st is not None else states()
+    c = conf()
+    today = day_start()
+    started = sum(1 for v in st.values() if v["first"] >= today)
+    off = suspended()
+    due = sum(1 for k, v in st.items() if v["due"] <= NOW and k not in off)
+    room = int(c["cap"]) - due
+    return max(0, min(int(c["new"]) - started, room // 4))
 
 
 def suspended():
@@ -438,7 +488,7 @@ def mastery(cards=None, st=None):
     return out
 
 
-SCORED = ("blurt", "feynman", "sheet", "exam", "pretest", "essay")
+SCORED = ("blurt", "feynman", "sheet", "exam", "pretest", "essay", "translate")
 
 
 def topic_due():
@@ -453,6 +503,24 @@ def topic_due():
             base = 2 if sc < 50 else 4 if sc < 70 else 7 if sc < 85 else 12
             e.update(score=sc, last=ev["t"], due=ev["t"] + base * 2 ** min(max(e["n"] - 1, 0), 4) * DAY)
     return out
+
+
+def by_hour():
+    """When in the day you remember best: per 3-hour slot, reviews of cards seen a day or more before and how many
+    you knew (last 60 days). [{h: 6, n, ok}] for 6-9, 9-12, ... A slot needs about 30 reviews to mean anything."""
+    r_want = float(conf()["retention"])
+    st2, slots = {}, {}
+    for rv in read_log("reviews"):
+        prev = st2.get(rv["id"])
+        if prev and rv["t"] - prev["last"] > 0.5 * DAY and rv["t"] > NOW - 60 * DAY:
+            h = dt.datetime.fromtimestamp(rv["t"]).hour // 3 * 3
+            e = slots.setdefault(h, [0, 0])
+            e[0] += 1
+            e[1] += rv["g"] > 1
+        if rv.get("g") in (1, 2, 3, 4):
+            st2[rv["id"]] = step(prev, rv["g"], rv["t"], r_want)
+    return [{"h": h, "n": slots.get(h, [0, 0])[0], "ok": round(100 * slots[h][1] / slots[h][0]) if slots.get(h, [0])[0] else None}
+            for h in range(0, 24, 3)]
 
 
 def calibration():
@@ -714,13 +782,15 @@ def topic_table(subject, mast=None):
         seen.add(t["slug"])
     for (s, top), e in sorted(mast.items()):
         if s == subject and top and top not in seen and slug(top) not in seen:
-            rows.append({"subject": s, "name": top, "slug": top, "matura": False,
+            rows.append({"subject": s, "name": top, "slug": top, "matura": False, "cls": "",
                          **{k: e.get(k) for k in ("m", "cards", "due", "seen", "score")}})
     return rows
 
 
 # ------------------------------------------------------------- xp, streak --
-XP = {"review": 1, "blurt": 15, "feynman": 15, "sheet": 25, "grade": 3, "drill": 10, "tutor": 15, "block": 5, "problem": 10}
+BOOKKEEPING = {"class", "suspend", "unsuspend", "seed", "vocab"}  # events that are not studying: no xp, no streak
+XP = {"review": 1, "blurt": 15, "feynman": 15, "sheet": 25, "grade": 3, "drill": 10, "tutor": 15, "block": 5, "problem": 10, "translate": 15,
+      "lesson": 10}
 
 
 def progress():
@@ -730,6 +800,8 @@ def progress():
         days[d] = days.get(d, 0) + 1
         xp += 1 + (rv.get("g", 1) >= 3)
     for ev in read_log("events"):
+        if ev.get("kind") in BOOKKEEPING:
+            continue
         d = dt.date.fromtimestamp(day_start(ev["t"]) + 3600).isoformat()
         days[d] = days.get(d, 0) + 10
         xp += XP.get(ev.get("kind"), 5) + round((ev.get("score") or 0) / 10)
@@ -868,6 +940,8 @@ ACTS = {
     "unclear": "something you noted as unclear",
     "mixed": "a mixed sheet over recent topics",
     "quant": "quant: a drill or a problem",
+    "class": "taught in class now: make it stick today",
+    "cram": "the test is tomorrow: every card of it once more",
 }
 
 
@@ -893,10 +967,19 @@ def make_plan():
             continue
         tps = t["topics"] or [r["slug"] for r in sorted(topic_table(t["subject"], mast), key=lambda r: (r["m"] is not None, r["m"] or 0))[:2]]
         reps = 3 if t["days"] <= 3 else 2 if t["days"] <= 7 else 1
+        if t["days"] <= 1 and any(c["subject"] == t["subject"] for c in cards):
+            blocks.append({"kind": "cram", "subject": t["subject"], "topic": tps[0] if len(tps) == 1 else "", "min": 15,
+                           "why": f"{t['title']} {'today' if t['days'] <= 0 else 'tomorrow'}: every card once more"})
         for i in range(reps):
             tp = tps[i % len(tps)] if tps else ""
             blocks.append({"kind": "test", "subject": t["subject"], "topic": tp, "min": block,
                            "why": f"{t['title']} in {t['days']} day{'s' if t['days'] != 1 else ''}"})
+    # 2a. what class is doing now: the same day it sticks best (only while it is not known well yet)
+    now = [r for s in subjects() for r in topic_table(s, mast) if r.get("cls") == "now" and (r["m"] is None or r["m"] < 80)]
+    random.Random(dt.date.today().toordinal() + 2).shuffle(now)
+    for r in now[:2]:
+        blocks.append({"kind": "class", "subject": r["subject"], "topic": r["slug"], "min": block,
+                       "why": "in class now" + (f", mastery {r['m']}%" if r["m"] is not None else ", nothing done yet")})
     # 2b. topics due for another blurt or sheet (spaced like cards)
     for (s, tp), e in sorted(((k, e) for k, e in topic_due().items() if e["due"] <= NOW), key=lambda ke: ke[1]["due"])[:2]:
         blocks.append({"kind": "recheck", "subject": s, "topic": tp, "min": block,
@@ -912,7 +995,8 @@ def make_plan():
     if dt.date.today().weekday() == 6:
         recent = {}
         for ev in read_log("events"):
-            if ev["t"] > NOW - 28 * DAY and ev.get("subject") and ev["subject"] not in ("coding", "quant", "inbox"):
+            if ev["t"] > NOW - 28 * DAY and ev.get("subject") and ev["subject"] not in ("coding", "quant", "inbox") \
+                    and ev.get("kind") not in BOOKKEEPING:
                 recent[ev["subject"]] = recent.get(ev["subject"], 0) + 1
         if recent:
             s = max(recent, key=recent.get)
@@ -928,9 +1012,10 @@ def make_plan():
     if untouched and md is not None:
         k = 2 if md < 200 else 1
         random.Random(dt.date.today().toordinal()).shuffle(untouched)
+        untouched.sort(key=lambda r: r.get("cls") != "done")  # taught in class but never studied: those first
         for r in untouched[:k]:
             blocks.append({"kind": "matura", "subject": r["subject"], "topic": r["slug"], "min": block,
-                           "why": f"Matura in {md} days, not started"})
+                           "why": f"Matura in {md} days, " + ("taught in class, not studied yet" if r.get("cls") == "done" else "not started")})
     # 5. coding and quant, alternating by day
     alt = dt.date.today().toordinal() % 2
     blocks.append({"kind": "code" if alt else "quant", "subject": "coding" if alt else "quant", "topic": "", "min": block,
@@ -939,6 +1024,7 @@ def make_plan():
     if sum(b["min"] for b in blocks) < goal:
         cand = [r for s in subjects() if s not in ("coding", "quant") for r in topic_table(s, mast) if r["m"] is None or r["m"] < 50]
         random.Random(dt.date.today().toordinal() + 1).shuffle(cand)
+        cand.sort(key=lambda r: {"now": 0, "done": 1}.get(r.get("cls"), 2))  # what school has reached comes first
         taken = {(b["subject"], b["topic"]) for b in blocks}
         for r in cand:
             if sum(b["min"] for b in blocks) >= goal:
@@ -1009,7 +1095,8 @@ def claude(prompt, tools=(), files=(), timeout=600):
     for f in files:
         args += ["--add-dir", os.path.dirname(os.path.abspath(f))]
     try:
-        p = subprocess.run(args, capture_output=True, text=True, timeout=timeout, cwd=ROOT if os.path.isdir(ROOT) else None)
+        p = subprocess.run(args, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL,  # it reads stdin otherwise
+                           cwd=ROOT if os.path.isdir(ROOT) else None)
     except subprocess.TimeoutExpired:
         sys.exit("learn: claude took too long")
     if p.returncode != 0:

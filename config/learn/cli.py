@@ -4,12 +4,21 @@
   learn go [n]               start the next block of the plan (or block n): a focus block + its activity
   learn plan [redo|skip|done|up|down <n>|add <kind> <subject>[/<topic>]]   change today's plan
   learn review [subject[/topic]]   cards due: Space shows the answer, 1 again 2 hard 3 good 4 easy, e edit, q stop
+  learn cram <subject>[/topic]     the night before a test: every card of it, the least sure first, due or not
   learn add <subject>/<topic> "front :: back"   a card (or several lines on stdin)
   learn edit [subject[/topic]]     the topic file (cards and notes), or the subject's topics.md
   learn topics [subject]     mastery per topic (Matura topics marked M)
   learn stats                streak, XP, retention, the week ahead, time per subject
   learn err "what went wrong" [concept|memory|careless|method|time] [subject/topic]   the error log
   learn errors [days]        the error log (default 7 days)
+School:
+  learn class [<subject>/<topic> [now|done|off]]   what class is doing (topics.md: - [>] now, - [x] taught);
+                             the plan reviews today's class topic the same day and studies taught topics first
+  learn lesson <subject> [photos|file|url|-|clip]   today's lesson: notes into the right topic, cards, marked 'now'
+  learn seed <subject>/<topic> [n]   starter cards from the curriculum (learn seed <subject>: every taught topic without cards)
+  learn vocab <englisch|franzoesisch|latein>[/topic] <file|photo|url|-|clip> [n]   vocabulary from a text, none twice
+  learn translate <latein|franzoesisch|englisch> [focus]   a passage to translate, marked per sense unit
+  learn lint [subject[/topic]] [fix]   cards that are hard to learn for how they are written; fix: Claude rewrites
 AI (claude -p; school subjects in German):
   learn cards <file|photo|url|-> <subject>/<topic> [n]   cards from material (PDF, notes, a photo of handwriting)
   learn blurt <subject>/<topic>    write everything you remember; Claude finds what is missing or wrong
@@ -62,6 +71,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import learn as L  # noqa: E402
 
 import more as M  # noqa: E402
+import school as S  # noqa: E402
 from ui import TTY, acc, bad, bold, busy, dim, die, editor, key, need_root, ok, wrap, where_arg  # noqa: E402
 
 
@@ -159,6 +169,19 @@ def go(args):
             subprocess.run([os.environ.get("EDITOR", "nvim"), L.topic_file(b["subject"], b["topic"])])
     elif k == "mixed":
         M.sheet_mixed([b["subject"]])
+    elif k == "cram":
+        review(where, cram=True)
+    elif k == "class" and b["topic"]:
+        if not any(c["subject"] == b["subject"] and c["topic"] == b["topic"] for c in L.all_cards()):
+            print(dim("no cards on it yet: put today's lesson in (photos of the board, or type keywords)"))
+            if input("the lesson now (Enter), or starter cards from the curriculum (s)? ").strip().lower() == "s":
+                S.seed([where])
+            else:
+                S.lesson([b["subject"]])
+        print(dim("now blurt it: what do you remember from class?"))
+        blurt(where)
+        if any(L.queue(where)):
+            review(where)
     elif k in ("test", "weak", "matura") and b["topic"]:
         print(dim("blurt first (what do you remember?), then a practice sheet on what is weak"))
         blurt(where)
@@ -167,6 +190,8 @@ def go(args):
     elif k == "new" and b["topic"]:
         if not L.material(b["subject"], b["topic"]).strip() and shutil.which("claude"):
             M.pretest(where)  # guess first: the reading sticks better
+            if input("starter cards from the curriculum too? [y/N] ").strip().lower() in ("y", "j"):
+                S.seed([where])
         print(dim(f"read up on it (learn find {where} for resources), write notes and cards into the topic file"))
         r = L.material(b["subject"], b["topic"])
         if not r.strip() and input("find resources first? [Y/n] ").strip().lower() in ("", "y", "j"):
@@ -191,13 +216,15 @@ def go(args):
 
 
 # ----------------------------------------------------------------- review --
-def review(where=""):
+def review(where="", cram=False):
     need_root()
     if where and "/" not in where and where not in L.subjects():
         die(f"no subject '{where}'")
     cards = L.all_cards()
     st = L.states()
-    due, new = L.queue(where, cards, st)
+    due, new = L.queue(where, cards, st, cram=cram)
+    if cram:
+        print(acc(f"cram {where}: ") + dim("every card once, the ones you are least sure of first (spacing still counts it)"))
     if not due and not new:
         nxt = min((v["due"] for v in st.values()), default=None)
         return print("nothing due" + (f" (next: {dt.datetime.fromtimestamp(nxt):%a %H:%M})" if nxt else
@@ -939,7 +966,7 @@ def json_cmd(args):
                "level": pr["level"], "xp": pr["xp"], "matura": L.matura_days(), "tests": L.tests(14)})
     elif what == "next":
         where = args[1] if len(args) > 1 else ""
-        due, new = L.queue(where)
+        due, new = L.queue(where, cram="cram" in args[2:])
         q = due + new
         card = dict(q[0], pfront=L.pretty(q[0]["front"]), pback=L.pretty(q[0]["back"]), ivl=L.preview(q[0]["id"])) if q else None
         jdump({"left": len(q), "due": len(due), "new": len(new), "card": card})
@@ -996,7 +1023,8 @@ def json_cmd(args):
     elif what == "history":
         jdump({"days": L.history(int(args[1]) if len(args) > 1 else 90), "confidence": L.calibration(),
                "drills": L.drill_best(), "week": L.tracked(7), "achievements": L.achievements(),
-               "subjects": {s_: [r["m"] for r in L.topic_table(s_) if r["m"] is not None] for s_ in L.subjects()}})
+               "subjects": {s_: [r["m"] for r in L.topic_table(s_) if r["m"] is not None] for s_ in L.subjects()},
+               "hours": L.by_hour()})
     elif what == "library":
         jdump(L.library())
     elif what == "marks":
@@ -1006,10 +1034,15 @@ def json_cmd(args):
         if not cd or cd["kind"] != "image":
             die("no such image card")
         jdump({"png": M.masked(cd)})
+    elif what == "lint":
+        jdump([{"id": c["id"], "subject": c["subject"], "topic": c["topic"], "front": L.pretty(c["front"]), "why": why,
+                "file": c["file"], "line": c["line"]} for c, why in S.lint_cards(args[1] if len(args) > 1 else "")])
+    elif what == "class":
+        jdump({s_: [r for r in L.topics(s_) if r["cls"] == "now"] for s_ in L.subjects()})
     elif what == "widget":
         widget(args[1] if len(args) > 1 else "due streak plan tests")
     else:
-        die("learn json today|next [where]|stats|topics|errors|grade <id>|widget [fields]")
+        die("learn json today|next [where [cram]]|stats|topics|errors|grade <id>|lint [where]|class|widget [fields]")
 
 
 def widget(fields):
@@ -1160,6 +1193,23 @@ def main(argv):
         do_plan(args)
     elif cmd in ("review", "r"):
         review(args[0] if args else "")
+    elif cmd == "cram":
+        if not args:
+            die("learn cram <subject>[/topic]   (every card of it, due or not)")
+        review(args[0], cram=True)
+    elif cmd == "class":
+        need_root()
+        S.class_cmd(args)
+    elif cmd == "seed":
+        S.seed(args, yes, as_json)
+    elif cmd == "lesson":
+        S.lesson(args, opt.get("--text-file"), as_json)
+    elif cmd == "vocab":
+        S.vocab(args, as_json)
+    elif cmd == "translate":
+        S.translate(args)
+    elif cmd == "lint":
+        S.lint(args)
     elif cmd == "add":
         add(args)
     elif cmd == "edit":

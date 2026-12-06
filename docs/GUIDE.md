@@ -99,9 +99,14 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | practise coding problems | `learn dsa` (the Blind 75), `hub new dsa practice`, then `solve new two-sum` and `solve test two-sum` |
 | see what to change in how I study | `learn coach` (Sundays it reminds you) |
 | enter my school marks | the *Grades* page, or `learn marks add mathe 2 "SA 1" 2` (1-5, what, how much it counts); `learn marks need mathe 2` says what the next one needs |
+| put today's lesson in | *Today* › `+ lesson` (keywords or photos of the board), or `learn lesson mathe foto.jpg`: notes and cards in the right topic, reviewed today |
+| tell it what class is doing | `learn class mathe/integralrechnung` (or the button left of each topic on the *Topics* tab): the plan follows school |
+| get cards for a topic I have nothing on | `learn seed mathe/integralrechnung` (starter cards from the curriculum), or *seed* on the topic |
+| learn the words in a text | `learn vocab franzoesisch text.pdf` (a photo works), or *Topics* › `vocab from…` |
+| go over everything before a test | `learn cram mathe/integralrechnung`: every card once, due or not |
 | put a Schularbeit in the calendar | *Today* › `+ test`, or `learn test add 2027-01-14 mathe "Integrale, Ableitungen"` (`learn tests` lists them) |
 | set a card aside | *suspend* in review or on the *Cards* page (`learn suspend <id>`) |
-| change the topic lists or my daily goal | `learn edit <subject>` (its `topics.md`, `[matura]` marks the Matura pool); `learn conf` (goal, block length, new cards a day, Matura date) |
+| change the topic lists or my daily goal | `learn edit <subject>` (its `topics.md`, `[matura]` marks the Matura pool); `learn conf` (goal, block length, new cards a day, the review cap, Matura date) |
 
 **What feeds each widget:**
 
@@ -465,14 +470,16 @@ The window has a sidebar of pages, `Ctrl+1` … `Ctrl+0`:
 | Cards | every card: search, filter (due, new, leeches, suspended, by kind), details, edit, suspend |
 | Grades | your school marks: the average per subject (weighted: a Schularbeit counts 2×), and what the next one needs for the grade you want |
 | Library | every sheet, mock exam, essay, blurt, resource list and coach note, to open |
-| Stats | reviews per day with the remembered-% line, mastery and minutes per subject, calibration, drill records, 18 achievements, the error log | Your material lives in
-`~/doc/learn`, as plain Markdown next to your notes:
+| Stats | reviews per day with the remembered-% line, mastery and minutes per subject, calibration, drill records, when in the day you remember best, a check of badly written cards, 18 achievements, the error log |
+
+Your material lives in `~/doc/learn`, as plain Markdown next to your notes:
 
 - one folder per subject (`mathe deutsch englisch latein franzoesisch physik chemie biologie
   geschichte geografie coding quant`), made by `learn init`;
 - `<subject>/topics.md` lists the subject's topics, one `- name` per line. `[matura]` marks a
   topic from the Matura pool. The starter lists are general (the SRP competences for maths), so
-  change them to match your school;
+  change them to match your school. `- [>] name` is what class is doing now, `- [x] name` what
+  class has done (`learn class mathe/integralrechnung`, or the `·`/`now`/`✓` button on the *Topics* tab);
 - `<subject>/<topic>.md` holds your notes and cards on a topic (`learn edit mathe/integralrechnung`).
 
 **Cards** are lines in those files, so a card stays next to the notes it came from:
@@ -510,9 +517,13 @@ card's back keeps its history; changing its front makes it a new card.
 - cards due;
 - tests in your calendar in the next 3 weeks: an event whose title has Schularbeit, SA, Test,
   Prüfung… and the subject (Mathe, D, E, L, F, Ph…). Write the topics into the event's
-  description, and the plan revises those;
+  description, and the plan revises those. The day before, a *cram* block goes through every card
+  of it once more;
+- what class is doing now (`- [>]` in `topics.md`): learning it the same day is when it sticks
+  best (*class*: put the lesson in if there is nothing yet, blurt it, review its cards);
 - your weakest topics;
-- Matura topics you have not started;
+- Matura topics you have not started, those class has done first (new material too: what school
+  has reached comes before what it has not);
 - topics due for another blurt;
 - what you noted as unclear after a block (`learn go` asks one line "learned" and one line "unclear"
   when a block ends);
@@ -548,6 +559,21 @@ subject, so the time is tracked, plus the block's activity. Change the plan with
 | `learn codecards <file\|folder>` | cards that train reading your own code: what does it print, its complexity, what breaks |
 | `learn move [symbol]` | your watchlist's biggest move today: you explain why, Claude checks the news and teaches the concept behind it |
 | `learn coach` | reads two weeks of logs (when you remember best, what you skip, which mistakes repeat, confidence) and suggests next week's changes and new settings, which you accept or not → `~/doc/learn/coach/` |
+
+**Following school:**
+
+| | What it does |
+|---|---|
+| `learn class [<subject>/<topic> [now\|done\|off]]` | what class is doing now (alone: the list). Marking a topic *now* marks the subject's earlier *now* topic done |
+| `learn lesson <subject> [photos\|file\|url\|-]` | after school: today's lesson, typed as keywords or as photos of the board and the book. Claude picks its topic, writes clean notes into the topic file (saying what it corrected), adds cards and marks the topic *now*. *Today* › `+ lesson` |
+| `learn seed <subject>/<topic> [n]` | starter cards from the curriculum, for a topic you have no notes on yet (check them against class). `learn seed <subject>`: every taught topic without cards. The *seed* button on an empty topic |
+| `learn vocab <englisch\|franzoesisch\|latein>[/topic] <text\|photo\|url\|->` | vocabulary cards from a text: only words worth learning at your level, none you have already; Latin with Stammformen and genitive. *Topics* › `vocab from…` |
+| `learn translate <latein\|franzoesisch\|englisch> [focus]` | Latin: a Matura-style passage into German; French and English: six German sentences, each a grammar trap. Marked per sense unit, the errors into the error log, cards for them. *Today* › practice |
+| `learn cram <subject>[/topic]` | the night before a test: every card of it, the least sure first, due or not (also *⋯* on a topic) |
+| `learn lint [subject[/topic]] [fix]` | cards that are hard to learn for how they are written: long answers, lists, the same question twice. `fix`: Claude rewrites them (you confirm). *Stats* › card check |
+
+New cards wait while many are due: `cap` in `learn conf` (150 reviews a day) holds back new ones
+as the pile grows, so a batch of generated cards cannot bury you.
 
 The *Blurt* tab does blurt, Feynman and essays in the window. The *Topics* tab has these tools as
 buttons on every topic (and a mixed sheet and a mock Matura per subject). The *Today* tab has the
