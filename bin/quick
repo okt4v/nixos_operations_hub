@@ -8,6 +8,7 @@
 #                   sound, battery, power profile, notifications, as icons
 #   quick load      the bar's cpu drawer: an icon, the temperature or memory when high
 #   quick awake     "awake" in the bar while the screen is kept on
+#   quick kept      does anything keep the screen on (stay awake, mode meet|present)? exit code, for swayidle
 #   quick bar       "quick" in the bar (without look compact)
 #   quick do wifi|bt|night|dnd|mute|awake|dwt|profile <name>|vol <0-100>|bright <1-100>
 #   quick do play|next|prev     quick do power lock|suspend|logout|reboot|poweroff
@@ -22,6 +23,7 @@ on() { if "$@" >/dev/null 2>&1; then echo true; else echo false; fi; }
 vol() { pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null | grep -o '[0-9]*%' | head -1 | tr -d % | grep . || echo 0; }
 muted() { pactl get-sink-mute @DEFAULT_SINK@ 2>/dev/null | grep -q yes; }
 dwt() { swaymsg -t get_inputs -r 2>/dev/null | jq -e 'any(.[]; .type == "touchpad" and .libinput.dwt == "enabled")' >/dev/null; }
+inhibitor='^systemd-inhibit .*--who=hub-awake' # "stay awake": it runs while that is on
 json() {
   jq -nc --argjson wifi "$(on sh -c 'rfkill list wlan -n -o SOFT | grep -qx unblocked')" \
     --argjson bt "$(on sh -c 'bluetoothctl show | grep -q "Powered: yes"')" \
@@ -30,7 +32,7 @@ json() {
     --arg profile "$(powerprofilesctl get 2>/dev/null || true)" \
     --argjson night "$([ "$(night status 2>/dev/null)" = on ] && echo true || echo false)" --argjson nightok "$(on command -v wlsunset)" \
     --argjson dnd "$(on sh -c 'makoctl mode | grep -qx dnd')" \
-    --argjson awake "$(on pgrep -x wlinhibit)" \
+    --argjson awake "$(on pgrep -f "$inhibitor")" \
     --argjson dwt "$(on dwt)" --argjson pad "$(on sh -c 'swaymsg -t get_inputs -r | jq -e "any(.[]; .type == \"touchpad\")"')" \
     --arg media "$(playerctl metadata --format '{{status}}	{{title}}	{{artist}}' 2>/dev/null | head -1)" \
     --argjson upd "$(upd json 2>/dev/null || echo '{"text":""}')" \
@@ -81,7 +83,8 @@ case ${1:-} in
     if [ "$temp" -ge 80 ]; then t="$chip $temp°C" c=crit; elif [ "$mem" -ge 90 ]; then t="$chip mem $mem%" c=warn; else t=$chip c=ok; fi
     jq -nc --arg t "$t" --arg c "$c" '{text: $t, class: $c}'
     ;;
-  awake) pgrep -x wlinhibit >/dev/null && echo awake || echo ;;
+  awake) pgrep -f "$inhibitor" >/dev/null && echo awake || echo ;;
+  kept) busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager BlockInhibited 2>/dev/null | grep -qw idle ;;
   bar) if [ "$(look get quick)" = on ]; then echo quick; else echo; fi ;;
   do)
     case ${2:-} in
@@ -90,7 +93,7 @@ case ${1:-} in
       night) night >/dev/null 2>&1 || true ;;
       dnd) notifs dnd ;;
       mute) pactl set-sink-mute @DEFAULT_SINK@ toggle ;;
-      awake) pkill -x wlinhibit || { setsid -f wlinhibit >/dev/null 2>&1; sleep 0.3; } ;; # an idle inhibitor while it runs
+      awake) pkill -f "$inhibitor" || { setsid -f systemd-inhibit --what=idle --who=hub-awake --why="stay awake" sleep infinity >/dev/null 2>&1; sleep 0.3; } ;; # see `quick kept`
       dwt) ~/.config/sway/scripts/toggle-dwt.sh ;;
       play) playerctl play-pause ;;
       charge) # passwordless for exactly this file (modules/power.nix); else ask in a terminal

@@ -237,7 +237,6 @@ in
     kanshi
     eww # wallpaper dashboard, `widgets`
     playerctl # music widget, media in the bar and panel
-    wlinhibit # "stay awake" in the panel
     nvd # package diff for `upd-check`
     nwg-displays # `hub mon`
     wl-mirror # `mode present`

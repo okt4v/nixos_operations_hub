@@ -26,7 +26,7 @@ the arrow (click). The rest appears only while it matters: VPN, problems, unread
 "awake", what plays, and **update**. `look compact off` brings back the full row.
 
 **The side panel** (click the status button, or `Super+Shift+Q`; `Super+Shift+.` too): quick
-settings (wifi, bluetooth, do not disturb, stay awake, night light and its warmth, touchpad while
+settings (wifi, bluetooth, do not disturb, stay awake (no lock, no dark screen when idle), night light and its warmth, touchpad while
 typing, volume and brightness, power profile, charge to 100%), what plays (play/pause, next), the
 next event today, "update" with the new commits when the machine is behind the repo, the
 **notifications** grouped by app (each with its own buttons, such as Open or Reply, while it is

@@ -133,7 +133,7 @@ has theme matugen
 has lock swaylock
 has osd pactl brightnessctl eww
 has notifs makoctl jq eww
-has quick rfkill bluetoothctl pactl brightnessctl powerprofilesctl eww playerctl wlinhibit
+has quick rfkill bluetoothctl pactl brightnessctl powerprofilesctl eww playerctl systemd-inhibit busctl
 has upd git jq nixos-version kitty
 has calendar khal eww
 has popup eww swaymsg jq
