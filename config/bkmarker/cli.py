@@ -14,7 +14,7 @@ from bkmarker.store import Store, parse  # noqa: E402
 from bkmarker.urls import extract  # noqa: E402
 
 HELP = """bkmarker <words>            find links (by words and by meaning); filters: cat:x tag:x site:x is:star|later|unread|dead|failed
-bkmarker app [page]         the window (Super+Ctrl+B): home links videos later ask discover add sort upkeep
+bkmarker app [page] [words] the window (Super+Ctrl+B): home links videos later ask discover add sort upkeep
 bkmarker add [url …]        save links; without one, those in the clipboard (Super+Shift+B)
          --cat x --tags a,b --later --notify
 bkmarker pick               choose from all links in a menu and open one (menu → bookmarks)

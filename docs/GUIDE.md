@@ -713,25 +713,29 @@ Its pages are `Ctrl+1` … `Ctrl+9`:
 | Page | What is on it |
 |---|---|
 | Home | one field that searches, or saves a link you paste; what you saved last, what waits for later, and a handful you saved and never opened (others every day); your categories |
-| Links | categories on the left, the list, and the link you picked on the right: open, favourite, later, category (with a guess from the links most like it), tags, notes (saved by themselves), what it is, the saved text, *more like this*. *find more* looks for similar ones on GitHub or the web. Drag a link onto a category to file it |
+| Links | categories on the left, the list, and the link you picked on the right: open, favourite, later, category (with a guess when enough of the links most like it agree), tags, notes (saved by themselves), what it is, the saved text, *more like this*. *find more* looks for similar ones on GitHub or the web. Drag a link onto a category to file it |
 | Videos | YouTube links with their pictures; what is said in them is found, too |
 | Read later | what you put there with `l` |
 | Ask | ask in your own words ("what do I have for…"): Claude answers from your links and names them |
 | Discover | Claude searches the web for pages you do not have yet; *save* keeps one |
 | Add | paste any text with links in it; import from a browser on this machine, a file (a browser's export, a copy from here, any text) or GitHub stars; export as HTML (for a browser) or JSON (a copy) into `~/dl` |
-| Sort | links without a category or tags, each with a proposal; *let Claude propose* does up to 40 at once, and nothing changes until you accept. Rename or join categories and tags |
+| Sort | links without a category or without tags. Those without a category get a proposal when enough links like them agree on one; *let Claude propose* does up to 40 at once, and nothing changes until you accept. Rename or join categories and tags |
 | Upkeep | pages that are gone (*check every link now*; each has its archived copy), that could not be read, that are saved twice (*join*), and the trash, which keeps a deleted link for 30 days |
 
 Keys on Links, Videos and Read later: `/` search, `↑` `↓` (or `j` `k`), `Enter` open, `s` favourite, `l` later, `c` category, `t` tags, `n` notes,
-`Ctrl+C` copy the address, `Delete` (then `Ctrl+Z`); `Escape` leaves a field, then clears the search, then closes the window. Filters in the
+`Ctrl+C` copy the address, `Delete` (`Ctrl+Z` brings it back). On every page: `Ctrl+F` search, `Ctrl+V` save the links in the clipboard
+(`Ctrl+Shift+V` while you are in a field), or drop a link or a file on the window; `Escape` leaves a field, then clears the search, then closes the window. Filters in the
 search: `cat:chess`, `tag:nix`, `site:github.com`, `is:star`, `is:later`, `is:unread`, `is:dead`, `is:failed`.
 
-In a terminal: `bkmarker <words>`, `bkmarker open <number>`, `bkmarker add`, `bkmarker ask <question>`, `bkmarker help`.
+In a terminal: `bkmarker <words>`, `bkmarker open <number>`, `bkmarker add`, `bkmarker ask <question>`, `bkmarker import`, `bkmarker export`,
+`bkmarker status`; `bkmarker help` has them all.
 
 - **What goes where.** Saving a link asks its site for the page and its icon. The search runs on this machine (a small model, 84 MB, downloaded
-  once). Only *Ask*, *ask Claude*, *let Claude propose* and *Discover* send something to Claude: the links in question, with a part of their text.
+  once). Only *Ask*, *ask Claude*, *let Claude propose* and *Discover* send something to Claude. The first three: the links in question,
+  with a part of their text. *Discover*: what you look for, and the addresses of up to 40 links of yours close to it, so that it leaves them out; it searches the web.
 - GitHub allows 60 questions an hour; after `gh auth login` it is 5000, and *GitHub stars* can import your own without a name.
-- Everything is in `~/.local/share/bkmarker` (the `home` backup has it).
+- Everything is in `~/.local/share/bkmarker`. The snapshots of `/home` have it; a copy on another disk or machine only once a backup
+  is on (`backupExternal`, `backupHomelab`, `backupCloud`, see *Safety*), or when you export one (*Add*, *a copy (JSON)*).
 
 ## LaTeX
 
