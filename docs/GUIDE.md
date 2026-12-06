@@ -85,6 +85,9 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | change colours, wallpaper, fonts | `Super+T` (dark/light), the settings window, *look* |
 | install or remove an app | the settings window, *apps*, then Apply; or `hub apps on <name>` and `hub switch` |
 | find a key binding | `Alt+Ctrl+K` (searchable), or this page's key bindings |
+| save a link | copy it, `Super+Shift+B` (a notification says so). Or `Ctrl+V` in the bkmarker window, or `bkmarker add <url>` |
+| find a page I saved | `Super+Ctrl+B` and type what it was about; `bkmarker <words>` in a terminal; *bookmarks* in the menu (`Super+Shift+Space`) opens one straight away. See *Bookmarks* |
+| bring in my browser's bookmarks | the bkmarker window, *Add* (`Ctrl+7`): the browser's name; or `bkmarker import zen` |
 | study today | `Super+Ctrl+L` (the learn window) or `learn`: today's plan; `learn go` starts the next block. See *Learning* |
 | review my cards | `learn review`, the *Review* tab, or click `cards N` in the bar. The phone page: `learn deploy <user@server>` |
 | make cards | *Cards* › `+ card`, or write `front :: back` lines into a topic file (`learn edit mathe/integralrechnung`); from a PDF or a photo of notes: `learn cards <file> <subject>/<topic>`; from the clipboard: `Super+Ctrl+F` |
@@ -311,6 +314,8 @@ Mono, unscii; more are a line in `fonts.packages` (`modules/desktop.nix`).
 | `Super+T` | Toggle the dark and light palette, everywhere, instantly |
 | `Super+Ctrl+W` | The widgets app (a window): where each wallpaper widget sits and what it shows |
 | `Super+Ctrl+L` | The learn window: today's plan, card review, writing, tutor, school books, topics, grades, stats |
+| `Super+Ctrl+B` | bkmarker, your link library: search, videos, read later, ask Claude, discover, sort |
+| `Super+Shift+B` | Save the link in the clipboard to bkmarker |
 | `Super+Ctrl+S` | SSH: pick one of your machines and connect (`hub ssh`) |
 | `Super+Shift+W` | Settings window: look (palette, wallpaper, effects, lock screen, fonts), apps (default and optional), system (updates, do not disturb, night light, power, mode, features), desktop (bar, side panel, calendar, overview, widgets), help (docs, setup) |
 | `Esc` / `q` | Close the side panel, settings window or calendar while one is open (in the settings window only `Esc`: `q` goes to its find box). Until it closes, other `Super` keys wait |
@@ -318,10 +323,10 @@ Mono, unscii; more are a line in `fonts.packages` (`modules/desktop.nix`).
 | `Alt+Ctrl+L` | Lock (`lock`; themed with the switch `lock`) |
 
 **The menu** (`Super+Shift+Space`) has these sections: windows, projects, modes, widgets, hosts,
-services, notes, links, snip, card, minutes, mail, grab, qr, focus, clipboard, calc, emoji, pw,
+services, notes, links, bookmarks, snip, card, minutes, mail, grab, qr, focus, clipboard, calc, emoji, pw,
 audio, wifi, bluetooth, vpn, night, wall, kill, pass, theme, apps, settings, setup, docs, keys, power. The less obvious ones:
 
-- `links` opens a bookmark from `config/links`; `snip` copies a text snippet from `config/snippets`.
+- `links` opens one of the few quick links in `config/links`; `bookmarks` finds one in your link library (*Bookmarks*); `snip` copies a text snippet from `config/snippets`.
 - `qr` shows the clipboard as a QR code, to get a link onto your phone (`qr <text>` in a terminal).
 - `pw` puts a new 24-character password in the clipboard, for one paste.
 - `vpn` connects, disconnects or picks a country; `wall` picks the wallpaper from `~/med/img/wall` (for the current palette);
@@ -698,6 +703,35 @@ imported before are updated, not doubled. Formulas come out as MathJax.
 - the mode `school` opens the window;
 - **reminders** (`look nudges`, on; the settings window, *system*): today's plan at 08:00. At 19:30,
   only if you have not studied yet, your streak and how little keeps it. On Sundays, the coach.
+
+## Bookmarks
+
+`bkmarker` keeps every link worth keeping. It reads each page you save, so you find it by what it says or is about, not by its
+name: "track aircraft" finds Flightradar24. **The window** is `Super+Ctrl+B` (`bkmarker app [page] [words]`, or *bkmarker* in the launcher).
+Its pages are `Ctrl+1` … `Ctrl+9`:
+
+| Page | What is on it |
+|---|---|
+| Home | one field that searches, or saves a link you paste; what you saved last, what waits for later, and a handful you saved and never opened (others every day); your categories |
+| Links | categories on the left, the list, and the link you picked on the right: open, favourite, later, category (with a guess from the links most like it), tags, notes (saved by themselves), what it is, the saved text, *more like this*. *find more* looks for similar ones on GitHub or the web. Drag a link onto a category to file it |
+| Videos | YouTube links with their pictures; what is said in them is found, too |
+| Read later | what you put there with `l` |
+| Ask | ask in your own words ("what do I have for…"): Claude answers from your links and names them |
+| Discover | Claude searches the web for pages you do not have yet; *save* keeps one |
+| Add | paste any text with links in it; import from a browser on this machine, a file (a browser's export, a copy from here, any text) or GitHub stars; export as HTML (for a browser) or JSON (a copy) into `~/dl` |
+| Sort | links without a category or tags, each with a proposal; *let Claude propose* does up to 40 at once, and nothing changes until you accept. Rename or join categories and tags |
+| Upkeep | pages that are gone (*check every link now*; each has its archived copy), that could not be read, that are saved twice (*join*), and the trash, which keeps a deleted link for 30 days |
+
+Keys on Links, Videos and Read later: `/` search, `↑` `↓` (or `j` `k`), `Enter` open, `s` favourite, `l` later, `c` category, `t` tags, `n` notes,
+`Ctrl+C` copy the address, `Delete` (then `Ctrl+Z`); `Escape` leaves a field, then clears the search, then closes the window. Filters in the
+search: `cat:chess`, `tag:nix`, `site:github.com`, `is:star`, `is:later`, `is:unread`, `is:dead`, `is:failed`.
+
+In a terminal: `bkmarker <words>`, `bkmarker open <number>`, `bkmarker add`, `bkmarker ask <question>`, `bkmarker help`.
+
+- **What goes where.** Saving a link asks its site for the page and its icon. The search runs on this machine (a small model, 84 MB, downloaded
+  once). Only *Ask*, *ask Claude*, *let Claude propose* and *Discover* send something to Claude: the links in question, with a part of their text.
+- GitHub allows 60 questions an hour; after `gh auth login` it is 5000, and *GitHub stars* can import your own without a name.
+- Everything is in `~/.local/share/bkmarker` (the `home` backup has it).
 
 ## LaTeX
 

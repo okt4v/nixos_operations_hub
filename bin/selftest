@@ -143,6 +143,8 @@ has restore fuzzel cksum numfmt
 has rec wf-recorder slurp
 has settings magick
 has learn-books magick age age-keygen
+ok bkmarker bkmarker test
+has bkmarker curl llama-server setpriv yt-dlp pdftotext fuzzel wl-paste notify-send bkmarker-app
 has widgets eww jq swaymsg
 has settings eww jq
 has pj tmux nvim zoxide fzf

@@ -9,7 +9,7 @@ conf=$(dirname "$(dirname "$(readlink -f "$0")")")/config
 
 case ${1:-} in
   "")
-    sec=$(printf '%s\n' windows restore projects modes widgets hosts services notes links snip card minutes mail grab qr focus clipboard calc emoji pw audio wifi bluetooth vpn night wall kill pass theme apps settings setup docs keys energy power | pick menu) || exit 0
+    sec=$(printf '%s\n' windows restore projects modes widgets hosts services notes links bookmarks snip card minutes mail grab qr focus clipboard calc emoji pw audio wifi bluetooth vpn night wall kill pass theme apps settings setup docs keys energy power | pick menu) || exit 0
     exec "$0" "$sec"
     ;;
   windows)
@@ -50,6 +50,7 @@ case ${1:-} in
     url=$(grep -vE '^\s*(#|$)' "$conf/links" | pick link | awk '{ print $NF }') || exit 0
     [ -z "$url" ] || exec xdg-open "$url"
     ;;
+  bookmarks) exec bkmarker pick ;; # the link library
   snip) # config/snippets: name, two or more spaces, text
     line=$(grep -vE '^\s*(#|$)' "$conf/snippets" | pick snippet) || exit 0
     printf '%b' "$(printf '%s' "$line" | sed -E 's/^[^ ]+( [^ ]+)*  +//')" | wl-copy

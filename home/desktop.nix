@@ -46,6 +46,16 @@ in
     terminal = false;
   };
 
+  xdg.desktopEntries.hub-bkmarker = {
+    name = "bkmarker";
+    genericName = "Bookmarks: every page you saved, searchable";
+    comment = "Save links, find them by what they say, ask Claude about them (bkmarker app)";
+    exec = "bkmarker-app";
+    icon = "user-bookmarks";
+    categories = [ "Network" ];
+    terminal = false;
+  };
+
   xdg.configFile = {
     "sway".source = live "config/sway";
     "waybar".source = live "config/waybar";
@@ -249,6 +259,10 @@ in
     (hubApp "settings-app" "settings.py") # the settings window (settings, Super+Shift+W)
     (hubApp "widgets-app" "widgets.py") # the widgets app (widgets app, Super+Ctrl+W)
     (hubApp "learn-app" "learnapp.py") # the study window (learn app, Super+Ctrl+L)
+    (hubApp "bkmarker-app" "bkmarkerapp.py") # the link library (bkmarker app, Super+Ctrl+B)
+    llama-cpp # `bkmarker`: search by meaning, here on the machine
+    yt-dlp # `bkmarker`: a saved video's length and transcript
+    poppler-utils # `bkmarker`: the text of a saved PDF
     (writeShellScriptBin "learn-python" ''exec ${python3}/bin/python3 "$@"'') # `learn` (config/learn): standard library only
     piper-tts # `learn say`: natural voices for language cards (`learn voices` fetches them)
     espeak-ng # `learn say` without a piper voice (and Latin)

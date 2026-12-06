@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# bkmarker [words|command] — your link library: every page you save is read, so it is found by what it says.
+#   bkmarker <words>   find links, by words and by meaning     bkmarker app   the window (Super+Ctrl+B)
+#   bkmarker add       save the link in the clipboard (Super+Shift+B), or the ones given
+#   bkmarker pick      choose one in a menu and open it        bkmarker ask <question>   Claude answers from your links
+#   bkmarker help      everything. Files: ~/.local/share/bkmarker. The program: config/bkmarker/cli.py
+set -eu
+hub=$(dirname "$(dirname "$(readlink -f "$0")")")
+py=$(command -v learn-python || command -v python3) || { echo "bkmarker: python3 is missing (hub switch installs it)" >&2; exit 1; }
+exec "$py" "$hub/config/bkmarker/cli.py" "$@"

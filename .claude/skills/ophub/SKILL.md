@@ -45,6 +45,8 @@ A NixOS distribution as a flake. **First check which machine you are on:**
   its first `[section]`; anywhere else it rejects the whole config and shows nothing.
   `learn` (study: cards with FSRS, daily plan, `claude -p` tutor tools) is Python in `config/learn/`
   behind `bin/learn` (newer commands in `more.py`, the Practice page's steps in `practice.py`, formulas in `formulas.py`, the numbers in `stats.py`, tests, timetable and goals in `planner.py`, WebUntis (timetable, homework, exams; read only) in `untis.py`, school ones in `school.py`, digi4school books and the conversation about them in `books.py`); data in `~/doc/learn`, append-only logs per device; its window is `learnapp.py`.
+  `bkmarker` (the link library: search by words and meaning, its window `bkmarkerapp.py`) is Python in `config/bkmarker/` behind
+  `bin/bkmarker`; data in `~/.local/share/bkmarker`; `bkmarker test` checks it, `BKMARKER_DIR` points it at a trial copy.
   The settings and widgets windows are GTK 4 apps in Python (`config/apps/`, shared bits in
   `hubgtk.py`; they only run the hub commands and read their JSON), not eww.
   eww windows get no keyboard: a popup that should close on Escape/q opens and closes through
