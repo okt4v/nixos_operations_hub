@@ -235,6 +235,10 @@ untex file:
 fava:
     @bin/fava-open
 
+# your machines: pick one and SSH in (tmux resumed); hub ssh <host> [command], hub ssh add|key|info|edit
+ssh *args:
+    @bin/hp {{ args }}
+
 # quotes for the watchlist; `hub mkt cols` the columns (widgets fields markets), `hub mkt hist <symbol>` parquet history
 mkt *args:
     @bin/mkt {{ args }}

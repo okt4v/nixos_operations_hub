@@ -234,6 +234,7 @@ Mono, unscii; more are a line in `fonts.packages` (`modules/desktop.nix`).
 | `Super+Shift+Q` | The side panel: quick settings, media, update, notifications, power (also the bar's status button) |
 | `Super+T` | Toggle the dark and light palette, everywhere, instantly |
 | `Super+Ctrl+W` | The widgets app (a window): where each wallpaper widget sits and what it shows |
+| `Super+Ctrl+S` | SSH: pick one of your machines and connect (`hub ssh`) |
 | `Super+Shift+W` | Settings window: look (palette, wallpaper, effects, lock screen, fonts), apps (default and optional), system (updates, do not disturb, night light, power, mode, features), desktop (bar, side panel, calendar, overview, widgets), help (docs, setup) |
 | `Esc` / `q` | Close the side panel, settings window or calendar while one is open (in the settings window only `Esc`: `q` goes to its find box). Until it closes, other `Super` keys wait |
 | `Super+F1` | The docs in the browser: everything on the machine, every key binding and command, this guide |
@@ -438,7 +439,15 @@ itself, and back to balanced on the charger.
 - `hub probe` shows which homelab services are up. List them in `config/homelab/services`
   (a name and a URL per line). One that is down shows in the bar's health indicator and in the
   `services` widget.
-- `hp` picks a machine from the tailnet or SSH config and opens SSH with a resumed tmux session.
+- `hub ssh` (or `hp`, `Super+Ctrl+S`) picks one of your machines (the tailnet, and every host in
+  `~/.ssh/config`), the last used first, and opens SSH with a resumed tmux session: you find the
+  session as you left it. In a terminal it shows each machine's details (where it really goes,
+  its key, whether it answers); there Enter connects, Ctrl-S opens a plain shell, Ctrl-Y copies
+  the command, Ctrl-K puts your key on it, Ctrl-A adds a machine, Ctrl-E edits the SSH config.
+  `hub ssh <host>` goes straight there, `hub ssh <host> <command>` runs one command;
+  `hub ssh add <name> <user@address> [port]` adds a machine, `hub ssh key <host>` sends your key
+  (no password from then on), `hub ssh info <host>`. In kitty it connects with `kitten ssh`, so
+  the far side knows the terminal (colours, keys work), and sessions to one host share a connection.
 - `hub deploy <host>` rebuilds a remote host from here; `hub install <host> <ip>` installs one. `hub iso` (or `bin/build-iso` on a machine without NixOS) builds the installer into `iso/`, `hub flash` writes it to a USB stick; on boot it starts `hub-install`, a menu-driven installer (whole disk, free space or one partition next to Windows; see docs/INSTALL.md). `hub test-install [whole|dual|replace|tui|fresh]` installs a test host with it in a VM (~10 min; `dual` into free space next to a fake Windows, `replace` over one of its partitions, `tui` through the menus by keystroke, `fresh` with the freshRoot feature). `hub test-tools` boots dev-hub in a VM and runs `hub selftest` in it. `hub test-configs` evaluates every configuration the installer can write (each feature alone, all of them with every app, dual boot, other keyboards and time zones) and every host.
 - `hub net` shows wifi, address, VPN and tailnet state.
 - `ask <question>` queries the local model (needs `hub.ai.enable`); it reads stdin too: `git diff | ask "review this"`.

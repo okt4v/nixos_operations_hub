@@ -149,7 +149,7 @@ has note nvim rg fzf
 has focus timew
 has new git
 has mon nwg-displays kanshi
-has hp tmux ssh
+has hp tmux ssh ssh-copy-id fzf wl-copy
 has night wlsunset
 has review timew task git
 has triage task

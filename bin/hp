@@ -1,28 +1,129 @@
 #!/usr/bin/env bash
-# hp [--bar] — host picker. Lists tailnet machines and SSH-config hosts,
-# opens SSH with a resumed tmux session on the one you pick.
+# hp — your machines, to SSH into (hub ssh, Super+Ctrl+S).
+#   hp                       pick one: tailnet machines and ~/.ssh/config hosts, the last used first
+#                            (in a terminal: fzf with details; keys below. Elsewhere: a menu)
+#   hp <host> [command]      straight there, tmux resumed (or run the command and come back)
+#   hp add <name> <user@address> [port]   a host in ~/.ssh/config (your key, id_ed25519)
+#   hp key <host>            put your public key on it (ssh-copy-id), so no password next time
+#   hp info <host>           where it really goes (user, address, port, key), and is it up?
+#   hp edit                  ~/.ssh/config in the editor
+#   hp --list | --bar        tailnet machines and their state (widgets, status)
+# In the picker: Enter connects (tmux resumed: you find your session as you left it),
+# Ctrl-S a plain shell, Ctrl-Y copies the ssh command, Ctrl-K puts your key there,
+# Ctrl-E edits ~/.ssh/config, Ctrl-A adds a host. In kitty it connects with `kitten ssh`,
+# which brings kitty's terminfo along (no "unknown terminal" there); connections to one
+# host are shared, so a second session opens at once.
 set -eu
 
+cfg=$HOME/.ssh/config
+state=${XDG_STATE_HOME:-$HOME/.local/state}/hub
+recent=$state/hp-recent
+mkdir -p "$state" "$HOME/.ssh/cm"
+
+# name<TAB>state<TAB>detail: tailnet peers (while tailscale runs), then every
+# literal name of a Host line (patterns like 192.168.0.* are not machines)
 hosts() {
   {
-    # after `tailscale down` the status still lists the last peers: only while it runs
-    tailscale status --json 2>/dev/null |
-      jq -r 'select(.BackendState == "Running") | .Peer[]? | "\(.HostName)\t\(if .Online then "online" else "offline" end)"'
-    awk '$1 == "Host" && $2 !~ /[*?]/ { print $2 "\tssh" }' "$HOME/.ssh/config" 2>/dev/null
+    tailscale status --json 2>/dev/null | jq -r 'select(.BackendState == "Running") | .Peer[]?
+      | "\(.HostName)\t\(if .Online then "online" else "offline" end)\t\(.OS // "")  \(.TailscaleIPs[0] // "")"'
+    awk 'tolower($1) == "host" { for (i = 2; i <= NF; i++) if ($i !~ /[*?!]/) print $i "\tssh\t" }' "$cfg" 2>/dev/null
   } | awk -F'\t' '!seen[$1]++'
 }
+# the same, the last used first
+ordered() {
+  local all
+  all=$(hosts)
+  { [ -s "$recent" ] && grep -vx '' "$recent"; cut -f1 <<<"$all"; } | awk '!seen[$0]++' |
+    while read -r h; do grep -m1 "^$h	" <<<"$all" || true; done
+}
+used() { { echo "$1"; grep -vx "$1" "$recent" 2>/dev/null | head -30; } >"$recent.new" && mv "$recent.new" "$recent"; }
 
-if [ "${1:-}" = --bar ]; then
-  hosts | awk -F'\t' '$2 != "ssh" { n++; if ($2 == "online") up++ } END { if (n) printf "hosts %d/%d\n", up, n }'
-  exit 0
-fi
+sshcmd() { # how to connect from here
+  local share=(-o ControlMaster=auto -o "ControlPath=$HOME/.ssh/cm/%C" -o ControlPersist=10m)
+  if [ "${TERM:-}" = xterm-kitty ] && command -v kitten >/dev/null; then echo kitten ssh "${share[*]}"; else echo ssh "${share[*]}"; fi
+}
+go() { # go <host> [plain]: a session there, tmux resumed unless plain
+  used "$1"
+  local how
+  # shellcheck disable=SC2016 # $SHELL is the remote one
+  if [ "${2:-}" = plain ]; then how=(-t); else how=(-t 'tmux new -A -s main 2>/dev/null || exec $SHELL -l'); fi
+  if [ -t 1 ]; then
+    # shellcheck disable=SC2046 # sshcmd prints the words of the command
+    exec $(sshcmd) "$1" "${how[@]}"
+  else
+    exec kitty --title "$1" sh -c 'exec hp "$@"' _ "$1" ${2:+--plain}
+  fi
+}
+info() {
+  local h=$1 t
+  echo "$h"
+  t=$(tailscale status --json 2>/dev/null | jq -r --arg h "$h" '.Peer[]? | select(.HostName == $h)
+    | "  tailnet   \(if .Online then "online" else "offline, last seen \(.LastSeen[:16] | sub("T"; " "))" end)\n  system    \(.OS)\n  address   \(.TailscaleIPs | join("  "))"')
+  [ -z "$t" ] || echo "$t"
+  ssh -G "$h" 2>/dev/null | awk '$1 == "user" { u = $2 } $1 == "hostname" { a = $2 } $1 == "port" { p = $2 }
+    END { printf "  goes to   %s@%s:%s\n", u, a, p }'
+  # the first of its keys that exists (ssh -G also lists the defaults it would try)
+  local k f
+  for k in $(ssh -G "$h" 2>/dev/null | awk '$1 == "identityfile" { print $2 }'); do
+    f=${k/#\~/$HOME}; [ -e "$f" ] && { echo "  key       $k"; break; }
+  done
+  local addr port
+  addr=$(ssh -G "$h" 2>/dev/null | awk '$1 == "hostname" { print $2 }') port=$(ssh -G "$h" 2>/dev/null | awk '$1 == "port" { print $2 }')
+  if timeout 1.5 bash -c "exec 3<>/dev/tcp/$addr/$port" 2>/dev/null; then echo "  ssh port  answers"; else echo "  ssh port  no answer (off, asleep, or another network)"; fi
+}
+add() { # add <name> <user@address> [port]
+  local name=${1:-} target=${2:-} port=${3:-22} user addr
+  if [ -z "$name" ] || [ -z "$target" ]; then
+    [ -t 0 ] || { echo "usage: hp add <name> <user@address> [port]" >&2; exit 1; }
+    read -rp "name (what you will type): " name
+    read -rp "user@address (e.g. admin@192.168.0.20): " target
+    read -rp "port [22]: " port; port=${port:-22}
+  fi
+  [[ $name =~ ^[A-Za-z0-9._-]+$ ]] || { echo "hp: a name is letters, digits, . _ -" >&2; exit 1; }
+  if [[ $target == *@* ]]; then user=${target%@*} addr=${target#*@}; else user=$USER addr=$target; fi
+  [[ $addr =~ ^[A-Za-z0-9.:_-]+$ && $user =~ ^[A-Za-z0-9._-]+$ && $port =~ ^[0-9]+$ ]] || { echo "hp: that address does not look right" >&2; exit 1; }
+  if hosts | cut -f1 | grep -qx "$name"; then echo "hp: '$name' is there already (hp edit)" >&2; exit 1; fi
+  printf '\nHost %s\n    HostName %s\n    User %s\n    Port %s\n' "$name" "$addr" "$user" "$port" >>"$cfg"
+  chmod 600 "$cfg"
+  echo "added $name ($user@$addr:$port). Next: hp key $name (no password next time), then hp $name"
+}
 
-if [ "${1:-}" = --list ]; then
-  hosts | awk -F'\t' '$2 != "ssh" { printf "%-14s %s\n", $1, $2 }'
-  exit 0
-fi
-
-if [ -t 0 ]; then pick=$(hosts | fzf --prompt='host> ' --height=40% --reverse); else pick=$(hosts | fuzzel --dmenu --prompt 'host> '); fi
-host=${pick%%$'\t'*}
-[ -n "$host" ] || exit 0
-exec kitty --title "$host" ssh -t "$host" 'tmux new -A -s main 2>/dev/null || exec $SHELL -l'
+case ${1:-} in
+  --bar) hosts | awk -F'\t' '$2 != "ssh" { n++; if ($2 == "online") up++ } END { if (n) printf "hosts %d/%d\n", up, n }' ;;
+  --list) hosts | awk -F'\t' '$2 != "ssh" { printf "%-14s %s\n", $1, $2 }' ;;
+  info) info "${2:?usage: hp info <host>}" ;;
+  add) shift; add "$@" ;;
+  key) used "${2:?usage: hp key <host>}"; exec ssh-copy-id -i "$HOME/.ssh/id_ed25519.pub" "$2" ;;
+  edit) touch "$cfg"; chmod 600 "$cfg"; exec "${EDITOR:-nvim}" "$cfg" ;;
+  -h | --help) sed -n '2,15p' "$0" | sed 's/^# \?//' ;;
+  "")
+    if [ -t 0 ] && [ -t 1 ]; then
+      # Enter / Ctrl-S end the picker and connect; the others act and come back to it
+      out=$(ordered | fzf --prompt='ssh> ' --reverse --height=60% --delimiter='\t' --with-nth=1,2,3 --tabstop=16 \
+        --header='enter: connect (tmux)  ctrl-s: plain shell  ctrl-y: copy  ctrl-k: send key  ctrl-a: add  ctrl-e: edit' \
+        --preview='hp info {1}' --preview-window=right,50% \
+        --expect=ctrl-s \
+        --bind='ctrl-y:execute-silent(printf "ssh %s" {1} | wl-copy)+abort' \
+        --bind='ctrl-k:execute(hp key {1}; read -rp "Enter: back" _)' \
+        --bind='ctrl-e:execute(hp edit)+reload(hp --pick-list)' \
+        --bind='ctrl-a:execute(hp add; read -rp "Enter: back" _)+reload(hp --pick-list)') || exit 0
+      key=$(head -1 <<<"$out") host=$(sed -n 2p <<<"$out" | cut -f1)
+      [ -n "$host" ] || exit 0
+      if [ "$key" = ctrl-s ]; then go "$host" plain; else go "$host"; fi
+    else
+      pick=$({ ordered | awk -F'\t' '{ printf "%-16s %-8s %s\n", $1, $2, $3 }'; echo "+ add a host…"; } | fuzzel --dmenu --prompt 'ssh> ') || exit 0
+      case $pick in
+        "+ add a host…") exec kitty --title "add a host" sh -c 'hp add; printf "Enter closes this."; read -r _' ;;
+        *) go "${pick%% *}" ;;
+      esac
+    fi
+    ;;
+  --pick-list) ordered ;; # for the picker's reload
+  -*) echo "hp: unknown option $1 (hp --help)" >&2; exit 1 ;;
+  *)
+    host=$1; shift
+    if [ "${1:-}" = --plain ]; then go "$host" plain; fi
+    if [ $# -gt 0 ]; then used "$host"; ssh -o ControlMaster=auto -o "ControlPath=$HOME/.ssh/cm/%C" -o ControlPersist=10m "$host" "$@"; exit; fi
+    go "$host"
+    ;;
+esac
