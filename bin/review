@@ -18,6 +18,14 @@ if [ ! -f "$file" ]; then
       n=$(git -C "$d" log --oneline --since='7 days ago' 2>/dev/null | wc -l)
       [ "$n" -eq 0 ] || echo "- $(basename "$d"): $n"
     done
+    if command -v learn >/dev/null && [ -d "${LEARN_DIR:-$HOME/doc/learn}" ]; then
+      printf '\n## Learning\n\n```\n'
+      learn stats 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g'
+      printf '```\n\n### Errors this week (what to fix)\n\n'
+      learn errors 7 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g; s/^/    /'
+      printf '\n### Weakest topics\n\n'
+      learn topics 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | grep -E '[0-9]+%' | sort -t'%' -k1,1n -s | awk '{ $1 = $1 } 1' | head -5 | sed 's/^/- /'
+    fi
     printf '\n## Open\n\n'
     pj -l 2>/dev/null | awk '$1 == "wip" || $1 == "paused" { print "- " $2 " (" $1 ")" }'
     echo "- inbox: $(grep -c '^- ' "$HOME/doc/notes/inbox.md" 2>/dev/null || echo 0) item(s) — \`triage\`"

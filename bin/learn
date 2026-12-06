@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# learn [command] — study: spaced-repetition cards, a daily plan, AI tutor tools (claude -p), drills.
+#   learn            today's plan, cards due, streak      learn go     start the next block
+#   learn review     cards due (Space, then 1-4)          learn app    the window (Super+Ctrl+L)
+#   learn blurt|feynman|sheet|tutor|cards|find <subject>/<topic>   the AI tools
+#   learn help       everything. Files: ~/doc/learn. The program: config/learn/cli.py
+set -eu
+hub=$(dirname "$(dirname "$(readlink -f "$0")")")
+py=$(command -v learn-python || command -v python3) || { echo "learn: python3 is missing (hub switch installs it)" >&2; exit 1; }
+exec "$py" "$hub/config/learn/cli.py" "$@"

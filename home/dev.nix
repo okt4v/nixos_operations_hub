@@ -55,6 +55,7 @@
     devenv
     unstable.claude-code # moves fast; stable lags ~100 versions
     duckdb
+    exercism # coding exercises with mentors' tests, offline (`learn` coding blocks)
     age
     sops
     texlive.combined.scheme-full

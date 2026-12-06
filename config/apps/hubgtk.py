@@ -73,6 +73,9 @@ def css(p):
     row:selected {{ background: {p['sel']}; }}
     list {{ background: transparent; }}
     switch:checked {{ background: {p['acc']}; }}
+    levelbar trough {{ background: {p['sel']}; border: none; min-height: 6px; }}
+    levelbar block.filled {{ background: {p['acc']}; border: none; }}
+    levelbar block.empty {{ background: transparent; border: none; }}
     stackswitcher button {{ padding: 2px 12px; }}
     .panel {{ border: 1px solid {p['sel']}; padding-bottom: 8px; }}
     .panel .title {{ background: {p['acc']}; color: {p['bg']}; font-weight: bold; padding: 2px 8px; }}

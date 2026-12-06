@@ -85,6 +85,14 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | change colours, wallpaper, fonts | `Super+T` (dark/light), the settings window, *look* |
 | install or remove an app | the settings window, *apps*, then Apply; or `hub apps on <name>` and `hub switch` |
 | find a key binding | `Alt+Ctrl+K` (searchable), or this page's key bindings |
+| study today | `Super+Ctrl+L` (the learn window) or `learn`: today's plan; `learn go` starts the next block. See *Learning* |
+| review my cards | `learn review`, the *Review* tab, or click `cards N` in the bar. The phone page: `learn deploy <user@server>` |
+| make cards | write `front :: back` lines into a topic file (`learn edit mathe/integralrechnung`); from a PDF or a photo of notes: `learn cards <file> <subject>/<topic>`; from the clipboard: `Super+Ctrl+F` |
+| check what I remember | `learn blurt <subject>/<topic>`: write everything down, Claude finds the gaps (or the *Blurt* tab) |
+| get a practice sheet | `learn sheet <subject>/<topic>`, then `learn sheet check <subject>/<topic> <photo of your solutions>` |
+| be quizzed | `learn tutor <subject>/<topic>` (Socratic, in German for school subjects); `learn drill prob` for quant interview questions |
+| put a test into the plan | a calendar event like "Mathe SA" with the topics in its description; the plan gives it more blocks as it comes closer |
+| change the topic lists or my daily goal | `learn edit <subject>` (its `topics.md`, `[matura]` marks the Matura pool); `learn conf` (goal, block length, new cards a day, Matura date) |
 
 **What feeds each widget:**
 
@@ -103,6 +111,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | month | the date |
 | services | `config/homelab/services` |
 | hosts | your machines (`hub ssh`) |
+| study | `learn`: cards due, streak, today's plan, tests from the calendar |
 | welcome | the open setup steps (`hub doctor`) |
 
 ## Changing the system
@@ -279,6 +288,7 @@ Mono, unscii; more are a line in `fonts.packages` (`modules/desktop.nix`).
 | `Super+Shift+Q` | The side panel: quick settings, media, update, notifications, power (also the bar's status button) |
 | `Super+T` | Toggle the dark and light palette, everywhere, instantly |
 | `Super+Ctrl+W` | The widgets app (a window): where each wallpaper widget sits and what it shows |
+| `Super+Ctrl+L` | The learn window: today's plan, card review, blurt, topics, stats |
 | `Super+Ctrl+S` | SSH: pick one of your machines and connect (`hub ssh`) |
 | `Super+Shift+W` | Settings window: look (palette, wallpaper, effects, lock screen, fonts), apps (default and optional), system (updates, do not disturb, night light, power, mode, features), desktop (bar, side panel, calendar, overview, widgets), help (docs, setup) |
 | `Esc` / `q` | Close the side panel, settings window or calendar while one is open (in the settings window only `Esc`: `q` goes to its find box). Until it closes, other `Super` keys wait |
@@ -316,7 +326,7 @@ as a profile that is applied automatically when those monitors are connected.
 
 **Wallpaper widgets**: welcome (the setup steps still open, with a guided setup button; it goes
 away when everything is set up), agenda, tasks, focus, projects, system, net, markets, weather, music,
-inbox, month, services, hosts (your machines, up or down). They show only on empty workspaces, each as small as its contents, with
+inbox, month, services, hosts (your machines, up or down), study (`learn`: cards due, streak, today's plan, tests). They show only on empty workspaces, each as small as its contents, with
 colours from the palette (gains green, losses red, due tasks amber or red, a busy cpu amber).
 
 **The widgets app** (`Super+Ctrl+W`, `widgets app`, also in the settings window) arranges them, in
@@ -343,6 +353,7 @@ follows the two files below, so an edit by hand or by command shows there at onc
 | month | weekdays, weeknums |
 | services | dot, name, state |
 | hosts | dot, name, state, system, address |
+| study | due, streak, plan, tests, matura, weak |
 
 The same from the command line: `widgets fields <name>` (what it can show), `widgets fields <name>
 on|off|up|down <field>`, `widgets fields <name> swap <shown> <other>`, `widgets opt <name> <key>
@@ -417,12 +428,109 @@ most commands (carapace) in a fuzzy menu. `ls` is plain lsd; `ll`/`la` the long 
   sent mail, drafts and trash go to the server's folders (`mail.sent`, `mail.drafts`, `mail.trash`
   in your user file), so mail sent from Thunderbird shows in the Sent folder on your phone too.
 - **Flashcards:** copy the answer (a selection, or a formula with `grab tex`), press `Super+Ctrl+F`
-  and type the question. Cards collect in `~/doc/school/cards.tsv`; in Anki use File → Import.
+  and type the question. The card lands in `~/doc/learn/inbox.md` and is reviewed with the rest
+  (see *Learning*).
 - **Meeting notes** (feature `minutes`): `Super+F10` starts recording your microphone and what you
   hear; press it again to stop. The transcript lands in `~/doc/notes/meetings/`, with a summary on
   top when the feature `ai` is on. The first run downloads the speech model (about 470 MB).
 - **Phone** (feature `phone`): pair from the tray icon. Notifications, clipboard and files then
   move between phone and laptop. It is stopped on untrusted wifi.
+
+## Learning
+
+`learn` is the study system: school subjects, coding, quant and finance. **The window** is
+`Super+Ctrl+L` (`learn app`); everything also works in the terminal. Your material lives in
+`~/doc/learn`, as plain Markdown next to your notes:
+
+- one folder per subject (`mathe deutsch englisch latein franzoesisch physik chemie biologie
+  geschichte geografie coding quant`), made by `learn init`;
+- `<subject>/topics.md` lists the subject's topics, one `- name` per line. `[matura]` marks a
+  topic from the Matura pool. The starter lists are general (the SRP competences for maths), so
+  change them to match your school;
+- `<subject>/<topic>.md` holds your notes and cards on a topic (`learn edit mathe/integralrechnung`).
+
+**Cards** are lines in those files, so a card stays next to the notes it came from:
+
+| You write | You get |
+|---|---|
+| `front :: back` | a card |
+| `front ::: back` | two cards, one each way (vocabulary) |
+| `question ::? model answer` | an *explain* card: you answer in words, and Claude marks your answer |
+| `a sentence with a {{gap}}` | a cloze card for each `{{gap}}` |
+| `Q:` then `A:` lines, up to a blank line | a card with several lines |
+
+They are scheduled with **FSRS**, the spaced-repetition algorithm modern Anki uses. A card you
+know comes back after 3 days, then 11, 35, 100; a card you forgot comes back in a few minutes.
+`learn review` (or the *Review* tab) goes through what is due, mixing subjects (interleaving):
+Space shows the answer, then 1 again, 2 hard, 3 good, 4 easy. `e` edits the card. Changing a card's
+back keeps its history; changing its front makes it a new card.
+
+**Today's plan** (`learn`, the *Today* tab) is made fresh every morning from:
+- cards due;
+- tests in your calendar in the next 3 weeks: an event whose title has Schularbeit, SA, Test,
+  Prüfung… and the subject (Mathe, D, E, L, F, Ph…). Write the topics into the event's
+  description, and the plan revises those;
+- your weakest topics;
+- Matura topics you have not started;
+- a coding or quant block every day.
+
+It fills `goal` minutes (`learn conf`; 120 to start) with 25-minute blocks, never the same
+subject twice in a row. `learn go` starts the next block: a `focus` block with the block's
+subject, so the time is tracked, plus the block's activity. Change the plan with
+`learn plan skip|done|up <n>`, `learn plan add <kind> <subject>/<topic>`, or `learn plan redo`.
+
+**With Claude** (`claude -p`; school subjects in German, the rest in English):
+
+| | What it does |
+|---|---|
+| `learn blurt <subject>/<topic>` | write down everything you remember, without looking. Claude compares it with your notes, lists what is missing and what is wrong, logs the mistakes and offers cards for the gaps |
+| `learn feynman <subject>/<topic>` | explain it as if to a 12-year-old; Claude points out gaps, jargon and vague steps |
+| `learn sheet <subject>/<topic> [n]` | a practice sheet as a PDF (Matura-style for school subjects), with worked solutions and marking points at the end. It includes tasks on what you got wrong recently |
+| `learn sheet check <subject>/<topic> <photo>` | marks your handwritten solutions (a photo works): points per task, the exact mistake and why it happened |
+| `learn cards <pdf\|notes\|photo\|url\|-> <subject>/<topic>` | cards from material, including photos of handwritten notes |
+| `learn ocr <photo> <subject>/<topic>` | handwritten notes typed into the topic file, with cards |
+| `learn tutor <subject>/<topic>` | a Socratic session: it asks, gives hints, never just the answer. Say "card" to keep a point |
+| `learn find <subject>/<topic>` | the best free resources (an explanation, a video, practice with solutions) → `<subject>/resources.md` |
+| `learn grade "<question>"` | marks any worded answer |
+
+The *Blurt* tab does blurt and Feynman in the window. The *Topics* tab has these tools as buttons
+on every topic.
+
+**Progress.** Each topic has a **mastery** score: how likely you are to remember its cards today,
+plus your last blurt, sheet and Feynman scores, fading over a month. `learn topics` and the
+*Topics* tab show it, with Matura topics marked M.
+
+`learn stats` (the *Stats* tab) shows:
+- your streak (a day counts with about 10 reviews or one exercise) and XP and level;
+- how often you remembered due cards;
+- the reviews coming in the next week;
+- time per subject this week (from the focus blocks);
+- 12 weeks of activity.
+
+**The error log** collects every mistake with its reason: concept, memory, careless, method or
+time. Blurts, sheets and drills add to it themselves; add your own with `learn err "…"`. `hub review`
+puts the week's errors and weakest topics into the weekly note. Practice sheets aim at them.
+
+**Coding and quant:**
+- `learn problem "<name or url>" ok|fail` logs a coding problem. It comes back to be solved again
+  (an *explain* card: outline the approach), soon if you failed it.
+- `exercism` gives offline exercises for Python, C++, Rust….
+- `learn drill math` is 120 seconds of mental arithmetic, with your best score kept.
+- `learn drill prob|ev|fermi|brain` asks interview questions (probability, expected value, estimation,
+  brainteasers), marked by Claude, and a missed one goes into the error log.
+
+**Phone.** `learn deploy <user@server>` puts the review page on your server: a small Python server,
+standard library only, run as a systemd user service. It prints a link with a key; open it on the
+phone over Tailscale and add it to the home screen. `learn sync` swaps cards and reviews with it.
+Each device writes its own log, so nothing collides. `learn serve` runs the same page on this machine.
+
+**Anki.** `learn export` writes `~/doc/learn/anki-export.txt`. In Anki, use File → Import; cards
+imported before are updated, not doubled. Formulas come out as MathJax.
+
+**Where it shows:**
+- the bar shows `cards N` while cards are due (click: review);
+- the *learn* widget shows cards due, streak, today's plan and tests (`widgets fields study`);
+- the mode `school` opens the window.
 
 ## LaTeX
 

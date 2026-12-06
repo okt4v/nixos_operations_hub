@@ -195,6 +195,8 @@ in
   home.packages = with pkgs; [
     (hubApp "settings-app" "settings.py") # the settings window (settings, Super+Shift+W)
     (hubApp "widgets-app" "widgets.py") # the widgets app (widgets app, Super+Ctrl+W)
+    (hubApp "learn-app" "learnapp.py") # the study window (learn app, Super+Ctrl+L)
+    (writeShellScriptBin "learn-python" ''exec ${python3}/bin/python3 "$@"'') # `learn` (config/learn): standard library only
     glib # gsettings, used by `theme`
     libqalculate # qalc, used by `menu calc`
     bemoji # `menu emoji`

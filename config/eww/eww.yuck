@@ -22,6 +22,7 @@
 (defpoll show_services :interval "24h" :initial false "widgets is services")
 (defpoll show_welcome :interval "24h" :initial false "widgets is welcome")
 (defpoll show_hosts :interval "24h" :initial false "widgets is hosts")
+(defpoll show_study :interval "24h" :initial false "widgets is study")
 
 (defpoll clock :interval "20s" :initial "" :run-while show_agenda "date '+%H:%M'")
 (defpoll day   :interval "10m" :initial "" :run-while show_agenda "date '+%A %d %B'")
@@ -38,6 +39,7 @@
 (defpoll d_inbox    :interval "1m"  :initial '{"rows":[]}' :run-while show_inbox    "widgets data inbox")
 (defpoll d_month    :interval "1h"  :initial '{"rows":[]}' :run-while show_month    "widgets data month")
 (defpoll d_services :interval "1m"  :initial '{"rows":[]}' :run-while show_services "widgets data services")
+(defpoll d_study    :interval "2m"  :initial '{"rows":[]}' :run-while show_study    "widgets data study")
 (defpoll d_hosts    :interval "1m"  :initial '{"rows":[]}' :run-while show_hosts    "widgets data hosts")
 (defpoll welcome    :interval "10m" :initial "" :run-while show_welcome "doctor --tsv 2>/dev/null | grep '^todo' | cut -f2 | sed 's/^/○ /' | head -6")
 
@@ -97,13 +99,14 @@
 (defwidget w-month [] (card :title "MONTH" :d d_month))
 (defwidget w-services [] (card :title "SERVICES" :d d_services))
 (defwidget w-hosts [] (card :title "HOSTS" :d d_hosts))
+(defwidget w-study [] (card :title "LEARN" :d d_study))
 
 ;; one window per place, as large as what it holds (`widgets watch` opens the used ones).
 ;; The hidden label names the show_ switches: eww reads a poll only when an open
 ;; window uses it, and what is inside (literal) does not count.
 (defwidget place [content]
   (box
-    (label :visible false :text "${show_welcome}${show_agenda}${show_tasks}${show_focus}${show_projects}${show_system}${show_net}${show_markets}${show_weather}${show_music}${show_inbox}${show_month}${show_services}${show_hosts}")
+    (label :visible false :text "${show_welcome}${show_agenda}${show_tasks}${show_focus}${show_projects}${show_system}${show_net}${show_markets}${show_weather}${show_music}${show_inbox}${show_month}${show_services}${show_hosts}${show_study}")
     (literal :content content)))
 (defwindow dash-top-left :monitor 0 :stacking "bg" :exclusive false :focusable false :namespace "eww-dash"
   :geometry (geometry :x "16px" :y "40px" :anchor "top left") (place :content dash_top_left))

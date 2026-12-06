@@ -239,6 +239,10 @@ fava:
 ssh *args:
     @bin/hp {{ args }}
 
+# study: today's plan, spaced-repetition cards, blurt/sheet/tutor with Claude, drills (`hub learn help`)
+learn *args:
+    @bin/learn {{ args }}
+
 # quotes for the watchlist; `hub mkt watch add|rm <symbol>` changes it, `hub mkt cols` the columns, `hub mkt hist <symbol>` parquet history
 mkt *args:
     @bin/mkt {{ args }}
