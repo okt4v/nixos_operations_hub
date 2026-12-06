@@ -374,6 +374,24 @@ def book_dir(key):
     return d
 
 
+def svg_url(web, key, b, n):
+    """Where page n's SVG is: <n>.svg or <n>/<n>.svg, depending on the book. The first time, the page's HTML says
+    (its <object data=...>); the answer is kept as the book's layout."""
+    if b.get("layout") == "dir":
+        return f"{b['base']}{n}/{n}.svg"
+    if b.get("layout") == "flat":
+        return f"{b['base']}{n}.svg"
+    st, _u, out = web.req(f"{b['base']}{n}.html", headers={"Referer": b["base"]})
+    m = re.search(r'<object[^>]*data="([^"]+\.svg)"', text(out)) if st == 200 else None
+    if not m:
+        return f"{b['base']}{n}.svg"
+    layout = "dir" if "/" in m.group(1) else "flat"
+    reg = registry()
+    reg[key]["layout"] = b["layout"] = layout
+    save_registry(reg)
+    return urllib.parse.urljoin(f"{b['base']}{n}.html", m.group(1))
+
+
 def fetch_page(key, n, web=None):
     """The page as an SVG with its images inside (cached), then a PNG at twice the size: (svg, png)."""
     b = ensure_open(key, web)
@@ -383,10 +401,11 @@ def fetch_page(key, n, web=None):
     png = os.path.join(book_dir(key), f"{n}.png")
     if not os.path.exists(svg):
         web = web or Web()
-        url = f"{b['base']}{n}.svg"
+        url = svg_url(web, key, b, n)
         st, _u, out = web.req(url, headers={"Referer": b["base"]})
         if st != 200 or not out.lstrip().startswith(b"<"):
             b = ensure_open(key, web, force=True)  # the book's session ran out: open it again
+            url = svg_url(web, key, b, n)
             st, _u, out = web.req(url, headers={"Referer": b["base"]})
         if st != 200 or b"<svg" not in out[:2000]:
             die(f"could not load page {n} ({st})")
