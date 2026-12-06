@@ -33,44 +33,25 @@ import urllib.parse
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import keep  # noqa: E402
 import learn as L  # noqa: E402
 from ui import dim, die  # noqa: E402
 
 D4S = "https://digi4school.at"
 UA = "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0"
 CACHE = os.path.expanduser("~/.cache/learn/books")
-AGE_KEY = os.path.expanduser("~/.config/sops/age/keys.txt")
 CRED = os.path.expanduser("~/.config/learn/digi4school.age")
 JAR = os.path.join(CACHE, "cookies.txt")
 BOOKS = os.path.join(L.ROOT, "books")
 
 
 # ---------------------------------------------------------------- login --
-def need_age():
-    if not shutil.which("age"):
-        die("the digi4school login is kept encrypted with age, which comes with the dev feature (hub feature on dev)")
-
-
 def save_login(email, password):
-    need_age()
-    rcpt = subprocess.run(["age-keygen", "-y", AGE_KEY], capture_output=True, text=True)
-    if rcpt.returncode != 0:
-        die(f"no age key at {AGE_KEY} (hub sec makes one)")
-    os.makedirs(os.path.dirname(CRED), exist_ok=True)
-    p = subprocess.run(["age", "-e", "-r", rcpt.stdout.strip(), "-o", CRED], input=f"{email}\n{password}\n", text=True)
-    if p.returncode != 0:
-        die("could not encrypt the login")
-    os.chmod(CRED, 0o600)
+    keep.seal(CRED, f"{email}\n{password}\n", "digi4school")
 
 
 def load_login():
-    need_age()
-    if not os.path.exists(CRED):
-        die("not signed in to digi4school: learn book login")
-    p = subprocess.run(["age", "-d", "-i", AGE_KEY, CRED], capture_output=True, text=True)
-    if p.returncode != 0:
-        die("could not decrypt the digi4school login (learn book login sets it again)")
-    email, password = (p.stdout.split("\n") + ["", ""])[:2]
+    email, password = (keep.unseal(CRED, "digi4school", "learn book login").split("\n") + ["", ""])[:2]
     return email, password
 
 

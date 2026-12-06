@@ -49,7 +49,7 @@ declare -A fields=(
   [markets]="name price 1d 1w ytd 52w spark 1m 3m 6m 1y day high"
   [weather]="now forecast" [music]="title artist album time controls player" [inbox]="text"
   [month]="weekdays weeknums" [services]="dot name state" [hosts]="dot name state system address"
-  [study]="due streak plan tests matura weak")
+  [study]="due streak plan tests lessons homework matura weak")
 declare -A defaults=(
   [agenda]="time title" [tasks]="title project due" [focus]="mode block tracked" [projects]="status name"
   [net]="wifi address vpn tailnet" [system]="cpu ram disk health hosts" [markets]="name price 1d 1w ytd 52w spark"
@@ -73,7 +73,8 @@ declare -A label=(
   [inbox.text]="the lines" [month.weekdays]="weekday names" [month.weeknums]="week numbers"
   [services.dot]="● up, ○ down" [services.name]="name" [services.state]="up / down in words"
   [hosts.dot]="● up, ○ down" [hosts.name]="name" [hosts.state]="up / down in words" [hosts.system]="its system (tailnet)" [hosts.address]="its address"
-  [study.due]="cards due and new" [study.streak]="streak, level, xp" [study.plan]="today's blocks" [study.tests]="tests in the next 14 days (khal)"
+  [study.due]="cards due and new" [study.streak]="streak, level, xp" [study.plan]="today's blocks" [study.tests]="tests in the next 14 days (khal, WebUntis)"
+  [study.lessons]="lessons today or on the next school day (WebUntis)" [study.homework]="homework to do (WebUntis)"
   [study.matura]="days to the Matura" [study.weak]="the three weakest topics"
   [opt.days]="days ahead" [opt.max]="at most")
 

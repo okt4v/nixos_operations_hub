@@ -223,7 +223,7 @@ def maths(mode):
 def main(args):
     step, rest = (args[0], args[1:]) if args else ("", [])
     given = {}
-    if step in ("mark", "score", "mm", "debrief", "formsdone", "pretestdone", "translated", "moved", "keep", "problem", "reflect", "track", "interview", "interviewdone", "exammake", "exammark", "settings", "topics", "timetable", "goal", "dropgoal", "nolesson"):
+    if step in ("mark", "score", "mm", "debrief", "formsdone", "pretestdone", "translated", "moved", "keep", "problem", "reflect", "track", "interview", "interviewdone", "exammake", "exammark", "settings", "topics", "timetable", "goal", "dropgoal", "nolesson", "homework", "untisname"):
         raw = sys.stdin.read()
         given = json.loads(raw) if raw.strip() else {}
     g = given.get
@@ -321,6 +321,13 @@ def main(args):
     elif step == "dropgoal":
         planner.drop_goal(g("id"))
         out = {}
+    elif step == "homework":
+        planner.tick(str(g("id")), bool(g("done")))
+        out = {}
+    elif step == "untisname":  # which of your subjects a WebUntis one is
+        with planner.change() as d:
+            d["names"][g("name")] = g("subject") if g("subject") in L.subjects() else ""
+        out = {}
     elif step == "nolesson":
         L.log("events", {"kind": "nolesson", "subject": g("subject")})
         out = {}
@@ -331,5 +338,5 @@ def main(args):
     else:
         die("learn practice overview|question|mark|maths|score|mm|debrief|forms|formsdone|pretest|pretestdone|text|translated|"
             "move|moved|keep|dsa|problem|reflect|track|interview|interviewdone|examsubjects|exammake|exammark|report|reports|settings|"
-            "topics|timetable|goal|dropgoal|nolesson")
+            "topics|timetable|goal|dropgoal|nolesson|homework|untisname")
     print(json.dumps(out, ensure_ascii=False))

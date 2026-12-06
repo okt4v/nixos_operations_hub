@@ -3,6 +3,7 @@ today's lesson into notes and cards, vocabulary from a text, translation practic
 themselves (lint)."""
 
 import datetime as dt
+import getpass
 import json
 import os
 import re
@@ -11,6 +12,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import learn as L  # noqa: E402
+import untis as U  # noqa: E402
 from ui import acc, bad, bold, busy, dim, die, editor, ok, wrap, where_arg  # noqa: E402
 
 FORMS = """Write ONLY the cards, one per line, each in one of these forms:
@@ -151,7 +153,7 @@ def lesson(args, text_file=None, as_json=False):
         tools, files = [], []
         body, _ = editor(f"%% Today's lesson in {s}: what did you do? Keywords are enough, Claude fills in.\n"
                          "%% Save and quit when done. Lines starting with %% are ignored.\n\n")
-    if len(body.strip()) < 10 and not files:
+    if len(body.strip()) < 4 and not files:
         die("nothing to work with")
     rows = L.topics(s)
     listing = "\n".join(f"- {r['slug']}: {r['name']}" + (" (in class now)" if r["cls"] == "now" else "") for r in rows)
@@ -435,3 +437,119 @@ Topic: {c['subject']}/{c['topic']}"""))
             lines[i:i + 1] = new
             with open(c["file"], "w", encoding="utf-8") as f:
                 f.write("\n".join(lines))
+
+
+# --------------------------------------------------------------- WebUntis --
+def untis_login():
+    """Sign in from the terminal: the school, the user, the password (or the key from the website)."""
+    if not sys.stdin.isatty():
+        die("learn untis login asks for your password: run it in a terminal, or use the window (Planner › Timetable)")
+    words = input("your school (name, town): ").strip()
+    if words.startswith("untis://"):  # the QR code's text
+        U.login({"link": words})
+        return
+    found = U.schools(words)
+    if not found:
+        die("no such school on WebUntis")
+    for i, s in enumerate(found[:20], 1):
+        print(f"  {acc(str(i))}  {s['name']}  {dim(s['address'])}")
+    n = input("which? [1] ").strip() or "1"
+    if not n.isdigit() or not 1 <= int(n) <= len(found[:20]):
+        die("a number from the list")
+    d = {"server": found[int(n) - 1]["server"], "school": found[int(n) - 1]["school"], "user": input("user name: ").strip()}
+    print(dim("School signs you in through Microsoft or similar? Press Enter at the password and use the key instead."))
+    d["password"] = getpass.getpass("password (used once, not kept): ")
+    if not d["password"]:
+        print(dim("The key: the WebUntis website › your profile › Freigaben › Untis Mobile › Anzeigen"))
+        d["key"] = getpass.getpass("key: ")
+    try:
+        U.login(d)
+    except U.Refused as e:
+        if e.code != -8519:
+            raise
+        U.login({**d, "code": input("code from your authenticator app: ").strip()})
+
+
+def untis(args, flags=(), as_json=False):
+    """learn untis [week [n]|sync|login|logout]"""
+    import planner
+    what = args[0] if args else ""
+    try:
+        if what == "schools":  # the window's form
+            return print(json.dumps(U.schools(" ".join(args[1:])), ensure_ascii=False))
+        if what == "login":
+            U.login(json.load(sys.stdin)) if as_json else untis_login()
+            U.sync()
+            return print("{}" if as_json else "signed in. learn untis: your lessons and homework")
+        if what == "logout":
+            U.logout()
+            return print("signed out; the key and what was fetched are gone")
+        if what == "sync":
+            if "--quiet" in flags and not os.path.exists(U.CRED):
+                return  # the timer, and nobody signed in
+            older = next((int(f.split("=")[1]) for f in flags if re.fullmatch(r"--older=\d+", f)), 0)
+            new = U.sync(older)
+            if "--notify" in flags and new and subprocess.run(["look", "on", "nudges"], capture_output=True).returncode == 0:
+                from more import notify
+                for title, body in new[:5] if len(new) <= 5 else new[:4] + [("WebUntis", f"and {len(new) - 4} more changes: Super+Ctrl+L, Planner")]:
+                    notify(title, body)
+            if "--quiet" not in flags:
+                print("\n".join(f"{bold(t)}  {b}" for t, b in new) or "nothing new")
+            return
+    except U.Refused as e:
+        die(str(e))
+    if not os.path.exists(U.CRED):
+        die("not signed in to WebUntis: learn untis login, or the window (Planner › Timetable)")
+    un = U.cached()
+    if un.get("error"):
+        print(bad(un["error"]) + dim(f"  (this is from {dt.datetime.fromtimestamp(un['at']):%d.%m. %H:%M})" if un.get("at") else ""))
+    if what == "week":
+        mine = planner.subject_names(un)
+        n = int(args[1]) if len(args) > 1 and args[1].lstrip("-").isdigit() else 0
+        mon = dt.date.today() + dt.timedelta(days=7 * n - dt.date.today().weekday())
+        days = [(mon + dt.timedelta(days=i)).isoformat() for i in range(7)]
+        ps = U.join([p for p in un.get("periods") or [] if p["date"] in days])
+        for d in dict.fromkeys(p["date"] for p in ps):
+            print(bold(f"{dt.date.fromisoformat(d):%A %d.%m.}"))
+            for p in (p for p in ps if p["date"] == d):
+                untis_line({**p, "show": planner.nice_name(p, mine), "say": U.change_word(p) if p["state"] in ("cancelled", "changed") else p["note"]})
+        if not ps:
+            print("no lessons that week" if un.get("from", "") <= days[0] <= un.get("to", "") else "WebUntis does not show that week")
+        return
+    if what:
+        die("learn untis [week [n]|sync|login|logout]")
+    day = planner.school_day()
+    print(bold(f"school {day['when']}") if day else "no school in the next weeks")
+    for p in day["lessons"] if day else []:
+        untis_line(p)
+    homework_cmd([], True)
+    for t in planner.school_tests(60):
+        print(f"  {(bad if t['days'] <= 3 else acc)(t['date'])}  {t['title']}  {dim(t['note'])}")
+    for m in un.get("messages") or []:
+        print(f"\n{acc(m['title'] or 'message')}\n{wrap(m['text'])}")
+
+
+def untis_line(p):
+    off = p["state"] == "cancelled"
+    print(f"  {dim(p['start'] + '–' + p['end'])}  {(dim if off else bold if p.get('now') else str)(p['show'])}  {dim(p['room'])}  "
+          + (bad(p["say"]) if off else acc(p["say"]) if p["state"] else dim(p["say"])))
+
+
+def homework_cmd(args, short=False):
+    """learn homework [done|todo <n>]"""
+    import planner
+    if not os.path.exists(U.CRED):
+        die("homework comes from WebUntis: learn untis login")
+    hs = [h for h in planner.homework() if h["days"] >= -3]
+    if args:
+        if len(args) < 2 or args[0] not in ("done", "todo") or not args[1].isdigit() or not 1 <= int(args[1]) <= len(hs):
+            die(f"learn homework done|todo <1-{len(hs)}>")
+        h = hs[int(args[1]) - 1]
+        planner.tick(h["id"], args[0] == "done")
+        return print(f"{h['show']}: {args[0]}")
+    print(bold("homework") if any(not h["done"] for h in hs) else dim("no homework"))
+    for i, h in enumerate(hs, 1):
+        if h["done"] and short:
+            continue
+        due = U.day_word(h["due"])
+        print(f"  {ok('✓') if h['done'] else acc(str(i))}  {(bad if not h['done'] and h['days'] <= 1 else dim)(due)}  {h['show']}: {h['text']}  {dim(h['remark'])}")

@@ -46,6 +46,7 @@ from learnkit import (LEARN, SPACE, edit_file, edit_term, edited, ell, fold, jso
 from learndraft import DraftPage  # noqa: E402
 from learnexam import ExamPage  # noqa: E402
 from learnplanner import PlannerPage  # noqa: E402
+from learnuntis import UntisPage  # noqa: E402
 from learnpractice import PracticePage  # noqa: E402
 from learnstats import StatsPage  # noqa: E402
 
@@ -54,7 +55,7 @@ OCC_NEXT = os.path.expanduser("~/.cache/learn/occlude-next.json")  # learn occlu
 ROOT = os.path.expanduser(os.environ.get("LEARN_DIR", "~/doc/learn"))
 ESSAYS = ["deutsch", "englisch", "franzoesisch"]  # subjects whose essays Claude marks
 # id, glyph, name, the group it starts, what it is for
-PAGES = [("today", "⌂", "Today", "study", ""), ("planner", "◷", "Planner", "", "tests, your timetable, goals"),
+PAGES = [("today", "⌂", "Today", "study", ""), ("planner", "◷", "Planner", "", "tests, homework, your timetable, goals"),
          ("review", "◆", "Review", "", "Space shows the answer · j k l first: how sure · u takes a grade back"),
          ("practice", "✦", "Practice", "", "questions, mental maths, market making, languages, code"),
          ("write", "✎", "Write", "", "write from memory, Claude checks"), ("tutor", "◐", "Tutor", "", "ask, be asked"),
@@ -64,9 +65,9 @@ PAGES = [("today", "⌂", "Today", "study", ""), ("planner", "◷", "Planner", "
          ("grades", "✓", "Grades", "progress", "your marks and what the next one needs"), ("stats", "▲", "Stats", "", "how it is going")]
 KEYS = [p[0] for p in PAGES if p[0] not in ("library", "planner")]  # Ctrl+1…0: ten pages have a key
 SUB = {"images": ("Image cards", "cards", "boxes over labels become cards"), "draft": ("Drafted cards", "cards", "keep the good ones")}  # pages behind another one: title, its parent, what for
-ALIAS = {"tests": "planner", "goals": "planner", "blurt": "write", "chat": "tutor", "home": "today"}
+ALIAS = {"tests": "planner", "goals": "planner", "homework": "planner", "timetable": "planner", "blurt": "write", "chat": "tutor", "home": "today"}
 KINDS = {"review": "acc", "test": "down", "recheck": "warn", "weak": "warn", "unclear": "warn", "matura": "acc",
-         "new": "", "mixed": "acc", "code": "", "quant": "", "class": "up", "cram": "down"}
+         "new": "", "mixed": "acc", "code": "", "quant": "", "class": "up", "cram": "down", "homework": "warn"}
 LANGS = ("latein", "franzoesisch", "englisch")  # translate and vocab
 CLS_NEXT = {"": ("now", "not yet", "not taught yet: click when class starts it"), "now": ("done", "in class", "in class now: click when class moves on"),
             "done": ("off", "taught ✓", "taught in class: click to unmark")}
@@ -113,6 +114,14 @@ def app_css(p):
     .spaces button {{ padding: 3px 2px; min-height: 0; font-size: 12px; }}
     .spaces button:checked {{ background: {p['acc']}; border-color: {p['acc']}; }}
     .spaces button:checked label {{ color: {p['bg']}; }}
+    button.les {{ padding: 4px 8px; min-height: 0; border-radius: 8px; background: {tile_bg}; border: 1px solid {line}; border-left: 3px solid {p['acc']}; }}
+    button.les:hover {{ border-color: {p['acc']}; }}
+    button.les.over {{ border-left-color: {line}; }}
+    button.les.now {{ border-color: {p['acc']}; }}
+    button.les.changed {{ border-left-color: {p['warn']}; }}
+    button.les.cancelled {{ border-left-color: {p['crit']}; opacity: 0.6; }}
+    button.les.cancelled .b {{ text-decoration: line-through; }}
+    button.les.exam {{ border-color: {p['crit']}; }}
     .tcell {{ padding: 5px 8px; }}
     button.tcell {{ background: transparent; border-color: transparent; min-height: 0; }}
     button.tcell:hover {{ border-color: {p['acc']}; }}
@@ -247,7 +256,7 @@ def load_app_css():
 
 
 # ------------------------------------------------------------------ window --
-class Window(BooksPage, PracticePage, ExamPage, PlannerPage, DraftPage, StatsPage, Gtk.ApplicationWindow):
+class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, DraftPage, StatsPage, Gtk.ApplicationWindow):
     def __init__(self, app, page="today"):
         super().__init__(application=app, title="Learn", default_width=1240, default_height=820)
         self.topics = {}
@@ -700,6 +709,12 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, DraftPage, StatsPag
             qb.append(button(text, lambda d_=did: self.practice(d_), None))
         self.t_quant_box = qb
         right.append(qb)
+        self.t_hw = vbox(6, visible=False)
+        self.t_hw.add_css_class("panel2")
+        right.append(self.t_hw)
+        self.t_day = vbox(4, visible=False)
+        self.t_day.add_css_class("panel2")
+        right.append(self.t_day)
         tb = vbox(4)
         self.t_tests_box = tb
         tb.add_css_class("panel2")
@@ -771,6 +786,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, DraftPage, StatsPag
         self.focus_end = time.time() + left * 60 if left > 0 else 0
         for w, on in ((self.t_ring, left > 0), (self.t_focus_stop, left > 0), (self.t_focus_go, left <= 0)):
             w.set_visible(on)
+        self.un_renew(d["school"], self.load_today)
         if d == self.dash:
             return  # nothing new: the rows stay (and what has the focus)
         self.dash = d
@@ -815,6 +831,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, DraftPage, StatsPag
         self.t_report.set_visible(d["report"])
         self.today_school(d)
         self.today_goals(d)
+        self.un_today(d)
         todo = [b for b in d["plan"] if b["state"] == "todo"]
         done = [b for b in d["plan"] if b["state"] == "done"]
         self.t_head.set_text("TODAY'S PLAN" + (f": {d['space'].upper()}" if d["space"] else "") + (f"  ·  {len(done)} OF {len(d['plan'])} DONE" if d["plan"] else "")
@@ -871,6 +888,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, DraftPage, StatsPag
             r.append(pill(f"{t['days']}d", "down" if t["days"] <= 3 else "warn" if t["days"] <= 7 else ""))
             b_ = button(t["title"], lambda: self.open_planner("tests"), f"{t['date'][8:10]}.{t['date'][5:7]}.: topics and the days up to it", "tcell")
             b_.get_child().set_ellipsize(Pango.EllipsizeMode.END)
+            b_.get_child().set_max_width_chars(18)
             b_.get_child().set_xalign(0)
             b_.set_hexpand(True)
             r.append(b_)
@@ -936,6 +954,10 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, DraftPage, StatsPag
             return self.say("all done for today: Practice, or ⋯ › plan again")
         k, s_, t_ = b["kind"], b["subject"], b["topic"]
         where = f"{s_}/{t_}" if t_ else s_
+        if k == "homework":
+            subprocess.Popen(["focus", str(b["min"]), s_], start_new_session=True)
+            self.open_planner("homework")
+            return self.say("tick it off when it is done: that finishes the block too")
         subprocess.Popen(["focus", str(b["min"]), s_ or "cards"], start_new_session=True)
         block = (k, s_, t_)
         if k in ("review", "cram"):
@@ -1082,10 +1104,14 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, DraftPage, StatsPag
         mb.set_popover(pop)
         return mb
 
-    def open_lesson(self, s_):
-        """The + lesson form, for a subject."""
+    def open_lesson(self, s_, text=""):
+        """The + lesson form, for a subject; text: what the teacher wrote down (WebUntis)."""
+        self.go("today")
         self.t_lesson.popup()
         pick(self.lesson_subject, s_)
+        if text and tv_text(self.lesson_text).strip() in ("", getattr(self, "lesson_given", "")):
+            self.lesson_text.get_buffer().set_text(text)
+            self.lesson_given = text
         self.lesson_text.grab_focus()
 
     # -------------------------------------------------------------- review --

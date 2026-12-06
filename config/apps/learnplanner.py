@@ -1,5 +1,5 @@
 """The Planner page of the learn window (a mixin of its Window), in tabs: tests (topics, how ready you are, the steps up to the
-day), the timetable, goals; and what Today shows of them. The numbers are `learn json planner` (config/learn/planner.py)."""
+day), homework and the timetable (from WebUntis: learnuntis.py), goals; and what Today shows of them. The numbers are `learn json planner` (config/learn/planner.py)."""
 
 import datetime as dt
 
@@ -30,7 +30,7 @@ class PlannerPage:
         bar = hbox(10)
         tabs = Gtk.Box(css_classes=["linked"])
         self.pl_tabs = {}
-        for tid, name in (("tests", "Tests"), ("timetable", "Timetable"), ("goals", "Goals")):
+        for tid, name in (("tests", "Tests"), ("homework", "Homework"), ("timetable", "Timetable"), ("goals", "Goals")):
             t = Gtk.ToggleButton(label=name, active=tid == self.pl_tab)
             if self.pl_tabs:
                 t.set_group(self.pl_tabs["tests"])
@@ -51,7 +51,7 @@ class PlannerPage:
         self.pl_tabs[tab].set_active(True)
 
     def load_planner(self):
-        for tid in ("tests", "timetable"):
+        for tid in ("tests", "homework", "timetable"):
             self.pl_tabs[tid].set_visible(SPACE[0] != "quant")
         if SPACE[0] == "quant":
             self.pl_tabs["goals"].set_active(True)
@@ -59,8 +59,10 @@ class PlannerPage:
         def done(d):
             if not d:
                 return self.say("learn did not answer (learn json planner)")
-            self.pl = d
-            self.fill_planner()
+            same, self.pl = d == self.pl, d
+            if not same or not self.pl_body.get_first_child():
+                self.fill_planner()
+            self.un_renew(d["school"], self.load_planner)
 
         json_async(["planner"], done)
 
@@ -69,14 +71,14 @@ class PlannerPage:
             return
         clear(self.pl_body)
         self.pl_add.set_visible(self.pl_tab == "tests" and SPACE[0] != "quant")
-        {"tests": self.pl_tests, "timetable": self.pl_timetable, "goals": self.pl_goals}[self.pl_tab]()
+        {"tests": self.pl_tests, "homework": self.un_homework, "timetable": self.pl_timetable, "goals": self.pl_goals}[self.pl_tab]()
 
     # --------------------------------------------------------------- tests --
     def pl_tests(self):
         if not self.pl["tests"]:
             self.pl_body.append(self.panel("", label("No tests in the next two months", "b"), label(
                 "Put in a Schularbeit or a test (+ test). You get its topics, how ready you are for each, and a schedule up to the day; every day's plan "
-                "then has that day's step. Tests already in your calendar show up by themselves.", "dim", wrap=True)))
+                "then has that day's step. Tests in your calendar and in WebUntis show up by themselves.", "dim", wrap=True)))
         for t in self.pl["tests"]:
             self.pl_body.append(self.pl_test(t))
 
@@ -86,6 +88,10 @@ class PlannerPage:
         head.append(pill("today" if d <= 0 else "tomorrow" if d == 1 else f"{d} days", "down" if d <= 3 else "warn" if d <= 7 else ""))
         head.append(ell(label(t["title"], "title"), 40))
         head.append(label(nice(t["date"]), "dim"))
+        if t.get("note"):
+            n = ell(label(t["note"].replace("\n", " "), "dim"), 40)
+            n.set_tooltip_text(f"{t['src']}: {t['note']}")
+            head.append(n)
         if not t["subject"]:
             return self.panel("", head, label("no subject of yours is in its name, so there is nothing to prepare here", "dim"))
         kids = [head]
@@ -176,7 +182,10 @@ class PlannerPage:
 
     # ----------------------------------------------------------- timetable --
     def pl_timetable(self):
-        self.pl_body.append(label("Your subjects per day, in any order. After school Today asks what you did in each, and the plan prepares what comes next.",
+        if self.pl["school"]["on"]:
+            return self.un_week()
+        self.pl_body.append(self.un_connect())
+        self.pl_body.append(label("Or by hand: your subjects per day, in any order. After school Today asks what you did in each, and the plan prepares what comes next.",
                                   "dim", wrap=True))
         tt = self.pl["timetable"]
         subjects = [s for s in (learn_json("topics") or {}) if s not in ("quant", "coding")]
@@ -266,16 +275,17 @@ class PlannerPage:
         clear(self.t_school)
         les = d["lessons"]
         hour = dt.datetime.now().hour
-        rows = les["todo"] if d["space"] != "quant" and (hour >= 12 or hour < 4) else []
+        rows = les["todo"] if d["space"] != "quant" and (les["live"] or hour >= 12 or hour < 4) else []
         self.t_school.set_visible(bool(rows))
         if not rows:
             return
         self.t_school.append(label("Today in school: what did you do?", "b"))
-        self.t_school.append(label("Keywords or a photo of the board become notes and cards, and the plan goes over it while it is fresh.", "dim", wrap=True))
+        self.t_school.append(label("Keywords or a photo of the board become notes and cards, and the plan goes over it while it is fresh."
+                                   + (" What your teacher wrote down is filled in already." if any(s_ in les["topics"] for s_ in rows) else ""), "dim", wrap=True))
         fb = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=4, min_children_per_line=2, column_spacing=8, row_spacing=6)
         for s_ in rows:
             one = Gtk.Box(css_classes=["linked"])
-            one.append(button(s_, lambda s_=s_: self.open_lesson(s_), "put the lesson in"))
+            one.append(button(s_, lambda s_=s_: self.open_lesson(s_, les["topics"].get(s_, "")), les["topics"].get(s_) or "put the lesson in"))
             one.append(button("–", lambda s_=s_: step_async(["nolesson"], {"subject": s_}, lambda _r: self.load_today(), self.say), "nothing new, or no lesson"))
             fb.append(one)
         self.t_school.append(fb)

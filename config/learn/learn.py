@@ -65,9 +65,9 @@ SUBJECTS = {  # folder: (language, names used in calendar entries)
     "franzoesisch": ("de", "französisch franzoesisch franz f fr"),
     "physik": ("de", "physik ph"),
     "chemie": ("de", "chemie ch"),
-    "biologie": ("de", "biologie bio bu"),
-    "geschichte": ("de", "geschichte gsp gs"),
-    "geografie": ("de", "geografie geographie gw geo gwk"),
+    "biologie": ("de", "biologie bio bu bub biuk buk"),
+    "geschichte": ("de", "geschichte gsp gs gsk gpb gspb"),
+    "geografie": ("de", "geografie geographie gw geo gwk gwb"),
     "coding": ("en", "coding programming informatik inf"),
     "quant": ("en", "quant finance"),
 }
@@ -932,13 +932,14 @@ TESTWORDS = re.compile(r"schularbeit|\bsa\b|test|prüfung|pruefung|klausur|quiz|
 
 
 def tests(days=21):
-    """Upcoming tests from khal: [{date, days, title, subject, topics}]."""
+    """Upcoming tests from khal and WebUntis: [{date, days, title, subject, topics}]."""
+    import planner
     try:
         out = subprocess.run(["khal", "list", "today", f"{days}d", "--day-format", "",
                               "--format", "{start-date-long}\t{title}\t{description}"],
                              capture_output=True, text=True, timeout=10).stdout
     except (OSError, subprocess.SubprocessError):
-        return []
+        out = ""
     res = []
     for line in out.splitlines():
         parts = line.split("\t")
@@ -956,7 +957,16 @@ def tests(days=21):
         tps = [t["slug"] for t in topics(subj) if t["name"].lower() in text] if subj else []
         res.append({"date": when.isoformat(), "days": (when - dt.date.today()).days, "title": parts[1].strip(),
                     "subject": subj, "topics": tps})
-    import planner
+    for t in planner.school_tests(days):
+        text = t.pop("text")
+        tps = [x["slug"] for x in topics(t["subject"]) if x["name"].lower() in text.lower()] if t["subject"] else []
+        same = next((x for x in res if t["subject"] and (x["date"], x["subject"]) == (t["date"], t["subject"])), None)
+        if same:  # you put it into the calendar too
+            same["topics"] = same["topics"] or tps
+            same.update(note=t["note"], src=t["src"])
+        else:
+            res.append({**t, "topics": tps})
+    res.sort(key=lambda t: t["date"])
     chosen = planner.load()["tests"]  # topics picked on the Planner page
     seen, uniq = set(), []
     for t in res:
@@ -999,6 +1009,7 @@ ACTS = {
     "quant": "quant: a drill or a problem",
     "class": "taught in class now: make it stick today",
     "cram": "the test is tomorrow: every card of it once more",
+    "homework": "homework due soon (WebUntis)",
 }
 
 
@@ -1020,6 +1031,7 @@ def make_plan():
                        "why": f"{len(due)} due, {len(new)} new (" + ", ".join(f"{k} {v}" for k, v in sorted(by.items(), key=lambda kv: -kv[1])[:4]) + ")"})
     # 2. tests coming up: the closer, the more
     import planner  # it needs this module
+    blocks += planner.homework_blocks()
     blocks += planner.test_blocks(mast, block)
     # 2a. what class is doing now: the same day it sticks best (only while it is not known well yet)
     now = [r for s in subjects() for r in topic_table(s, mast) if r.get("cls") == "now" and (r["m"] is None or r["m"] < 80)]
@@ -1094,7 +1106,7 @@ def make_plan():
     blocks = uniq
     keep, total = [], 0
     for b in blocks:
-        if total + b["min"] <= goal + block // 2 or b["kind"] == "review":
+        if total + b["min"] <= goal + block // 2 or b["kind"] in ("review", "homework"):
             keep.append(b)
             total += b["min"]
     order, rest = [], keep[1:] if keep and keep[0]["kind"] == "review" else keep[:]

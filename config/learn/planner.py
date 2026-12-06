@@ -1,5 +1,7 @@
 """What the Planner page keeps and counts: tests (their topics, how ready you are, a schedule up to the day), the
-timetable (which lesson is not put in yet, what is tomorrow) and goals. Kept in ~/doc/learn/planner.json."""
+timetable (which lesson is not put in yet, what is tomorrow), homework and goals. Kept in ~/doc/learn/planner.json.
+Timetable, homework and exams come from WebUntis when you are signed in (untis.py; here only its cache is read); else the
+timetable is the one you clicked together."""
 
 import contextlib
 import datetime as dt
@@ -8,6 +10,7 @@ import json
 import os
 
 import learn as L
+import untis as U
 
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 STEPS = {"learn": "learn it", "blurt": "write down what you know", "sheet": "practice tasks", "recheck": "check it once more", "cram": "every card once more"}
@@ -24,7 +27,9 @@ def load():
             d = json.load(f)
     except (OSError, ValueError):
         d = {}
-    return {"timetable": d.get("timetable") or {}, "tests": d.get("tests") or {}, "goals": d.get("goals") or []}
+    return {"timetable": d.get("timetable") or {}, "tests": d.get("tests") or {}, "goals": d.get("goals") or [],
+            "homework": d.get("homework") or {},  # WebUntis homework you ticked off: its id, the day
+            "names": d.get("names") or {}}  # WebUntis subject: yours ("": none of them), where the guess is wrong
 
 
 @contextlib.contextmanager
@@ -123,12 +128,154 @@ def lessons():
     """{today: subjects, todo: the ones whose lesson is not put in, next: the next school day's subjects, next_day}"""
     tt, d = load()["timetable"], today()
     known = set(L.subjects())
-    of = lambda x: [s for s in dict.fromkeys(tt.get(DAYS[x.weekday()]) or []) if s in known]  # noqa: E731
+    un = U.cached()
+    mine = subject_names()
+    live = lambda x: bool(un.get("to")) and un["from"] <= x.isoformat() <= un["to"]  # noqa: E731
+
+    def had(x):  # WebUntis: the lessons of a day that take place
+        return [p for p in un["periods"] if p["date"] == x.isoformat() and p["state"] != "cancelled"]
+
+    def of(x):
+        return [s for s in dict.fromkeys([mine.get(p["name"]) for p in had(x)] if live(x) else tt.get(DAYS[x.weekday()]) or []) if s in known]
     start = L.day_start()
     done = {e.get("subject") for e in L.read_log("events") if e["t"] >= start and e.get("kind") in ("lesson", "nolesson")}
-    nxt = next((d + dt.timedelta(days=i) for i in range(1, 8) if of(d + dt.timedelta(days=i))), None)
-    return {"set": any(tt.values()), "today": of(d), "todo": [s for s in of(d) if s not in done],
+    nxt = next((d + dt.timedelta(days=i) for i in range(1, 8 if not un.get("to") else 22) if of(d + dt.timedelta(days=i))), None)
+    if live(d):  # only what is over; with what the teacher wrote down
+        clock = dt.datetime.now().isoformat()[:16]
+        over = {mine.get(p["name"]) for p in had(d) if f"{p['date']}T{p['end']}" <= clock}
+        what = {}
+        for p in had(d):
+            t = (un.get("topics") or {}).get(str(p["id"]))
+            if t and t not in what.setdefault(mine.get(p["name"]) or "", []):
+                what[mine.get(p["name"]) or ""].append(t)
+    else:
+        over, what = None, {}
+    return {"set": any(tt.values()) or bool(un.get("to")), "live": live(d), "topics": {k: "\n".join(v) for k, v in what.items() if v},
+            "today": of(d), "todo": [s for s in of(d) if s not in done and (over is None or s in over)],
             "next": of(nxt) if nxt else [], "next_day": nxt.isoformat() if nxt else None, "next_in": (nxt - d).days if nxt else None}
+
+
+# ---------------------------------------------------------------- WebUntis --
+def subject_names(un=None):
+    """{WebUntis subject: yours, or ""}: what you said, else a guess."""
+    un = un if un is not None else U.cached()
+    said = load()["names"]
+    every = {x["name"]: x["long"] for k in ("periods", "homework", "exams") for x in un.get(k) or [] if x["name"]}
+    return {n: said[n] if n in said else U.guess(n, long_) for n, long_ in every.items()}
+
+
+def nice_name(x, mine=None):
+    """A subject as it is shown: WebUntis' long name, shortened where it is a whole sentence."""
+    return x["long"] if x["long"] and len(x["long"]) <= 22 else (mine or {}).get(x["name"], "").capitalize() or x["name"] or x["long"] or "lesson"
+
+
+def homework(un=None):
+    """Homework, what is still to do first: each with its subject, the days left and whether it is done."""
+    un = un if un is not None else U.cached()
+    mine, ticked, out = subject_names(un), load()["homework"], []
+    for h in un.get("homework") or []:
+        d = (dt.date.fromisoformat(h["due"]) - today()).days
+        out.append({**h, "subject": mine.get(h["name"], ""), "show": nice_name(h, mine), "days": d, "done": bool(ticked[h["id"]]) if h["id"] in ticked else h["done"]})
+    return sorted(out, key=lambda h: (h["done"], abs(h["days"]) if h["done"] or h["days"] < 0 else h["days"]))
+
+
+def open_homework():
+    """Still to do: what is due, and what was due in the last days (it may have been forgotten)."""
+    return [h for h in homework() if not h["done"] and h["days"] >= -3]
+
+
+def tick(i, done):
+    with change() as d:
+        d["homework"][i] = today().isoformat() if done else ""
+        ids = {h["id"] for h in U.cached().get("homework") or []}
+        d["homework"] = {k: v for k, v in d["homework"].items() if k in ids or k == i}
+    if os.path.exists(L.plan_path()):
+        blocks = L.plan()
+        for b in blocks:
+            if b.get("hw") == i and b["state"] != "skipped":
+                b["state"] = "done" if done else "todo"
+        L.save_plan(blocks)
+
+
+def homework_blocks():
+    """Homework due by the day after tomorrow, as blocks of the day's plan."""
+    out = []
+    for h in open_homework():
+        if 0 <= h["days"] <= 2 and len(out) < 4:
+            when = ("today", "tomorrow", "in 2 days")[h["days"]]
+            out.append({"kind": "homework", "subject": h["subject"] or L.slug(h["show"]) or "school", "topic": "", "min": 20, "hw": h["id"],
+                        "why": f"due {when}: {' '.join((h['text'] or h['remark'] or 'see WebUntis').split())[:160]}"})
+    return out
+
+
+def follow(old, new):
+    """After a sync: today's plan takes in new homework, and a test that was moved keeps the topics you chose."""
+    was = {e["id"]: e for e in old.get("exams") or []}
+    mine = {**subject_names(old), **subject_names(new)}
+    moved = {key(exam_row(was[e["id"]], mine)): key(exam_row(e, mine)) for e in new["exams"] if e["id"] in was}
+    moved = {a: b for a, b in moved.items() if a != b}
+    if any(a in load()["tests"] for a in moved):
+        with change() as d:
+            d["tests"] = {moved.get(k, k): v for k, v in d["tests"].items()}
+    if os.path.exists(L.plan_path()):
+        blocks = L.plan()
+        have = {b.get("hw") for b in blocks}
+        more = [{**b, "state": "todo"} for b in homework_blocks() if b["hw"] not in have]
+        if more:
+            at = next((i for i, b in enumerate(blocks) if b["state"] == "todo" and b["kind"] != "review"), len(blocks))
+            L.save_plan(blocks[:at] + more + blocks[at:])
+
+
+def exam_row(e, mine):
+    """An exam as a test: "Mathe SA: 1. Schularbeit", nothing twice."""
+    s = mine.get(e["name"], "")
+    title = s.capitalize() or e["long"] or e["name"]
+    for x in (e["kind"], e["title"]):
+        if x and x.lower() not in title.lower():
+            title += f" {x}"
+    return {"date": e["date"], "title": title.strip() or "Test", "subject": s}
+
+
+def school_tests(days):
+    un = U.cached()
+    mine, out = subject_names(un), []
+    for e in un.get("exams") or []:
+        n = (dt.date.fromisoformat(e["date"]) - dt.date.today()).days
+        if 0 <= n <= days:
+            note = "  ·  ".join(x for x in (f"{e['start']}–{e['end']}" if e["start"] not in ("", "00:00") else "", e["room"], e["text"]) if x)
+            out.append({**exam_row(e, mine), "days": n, "note": note, "src": "WebUntis", "text": f"{e['title']} {e['text']}"})
+    return out
+
+
+def school():
+    """What the window shows of WebUntis: {on: False}, or everything there is."""
+    un = U.cached()
+    if not os.path.exists(U.CRED):
+        return {"on": False}
+    mine = subject_names(un)
+    ps = [{**p, "subject": mine.get(p["name"], ""), "show": nice_name(p, mine), "topic": (un.get("topics") or {}).get(str(p["id"]), ""),
+           "say": U.change_word(p) if p["state"] in ("cancelled", "changed") else p["note"]} for p in un.get("periods") or []]
+    longs = {x["name"]: x["long"] for k in ("periods", "homework", "exams") for x in un.get(k) or []}
+    return {"on": True, "at": un.get("at") or 0, "tried": un.get("tried") or 0, "error": un.get("error") or "", "again": bool(un.get("again")), "user": un.get("user") or "",
+            "school": un.get("school") or "", "from": un.get("from") or "", "to": un.get("to") or "", "hidden": un.get("hidden") or [],
+            "periods": ps, "homework": homework(un), "absences": un.get("absences") or [], "messages": un.get("messages") or [], "holidays": un.get("holidays") or [],
+            "names": [{"name": n, "long": longs.get(n, ""), "subject": s} for n, s in sorted(mine.items())]}
+
+
+def school_day():
+    """For Today, the widget and the terminal: the lessons of today while there are any left, else of the next school day."""
+    un = U.cached()
+    if not un.get("periods"):
+        return None
+    mine, clock = subject_names(un), dt.datetime.now().isoformat()[:16]
+    left = [p for p in un["periods"] if f"{p['date']}T{p['end']}" > clock]
+    day = next((p["date"] for p in left if p["state"] != "cancelled"), None)
+    if not day:
+        return None
+    ps = U.join([p for p in un["periods"] if p["date"] == day])
+    return {"date": day, "when": U.day_word(day), "in": (dt.date.fromisoformat(day) - dt.date.today()).days,
+            "lessons": [{"start": p["start"], "end": p["end"], "show": nice_name(p, mine), "room": p["room"], "state": p["state"], "say": U.change_word(p) if p["state"] in ("cancelled", "changed") else p["note"],
+                         "now": f"{day}T{p['start']}" <= clock < f"{day}T{p['end']}", "over": f"{day}T{p['end']}" <= clock} for p in ps]}
 
 
 # ------------------------------------------------------------------- goals --
@@ -206,5 +353,6 @@ def drop_goal(i):
 def overview(space=""):
     """The Planner page, and what Today shows of it."""
     return {"tests": [t for t in tests(60) if L.in_space(t["subject"] or "school", space)] if space != "quant" else [], "timetable": load()["timetable"],
+            "school": school() if space != "quant" else {"on": False}, "day": school_day() if space != "quant" else None, "homework": open_homework() if space != "quant" else [],
             "lessons": lessons(), "goals": [g for g in goals() if not space or not g["of"] or g["of"] == space or (g["of"] not in ("school", "quant") and L.in_space(g["of"], space))],
             "kinds": {k: {"unit": u, "per": p} for k, (u, p) in GOALS.items()}}

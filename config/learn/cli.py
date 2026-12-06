@@ -12,6 +12,8 @@
   learn err "what went wrong" [concept|memory|careless|method|time] [subject/topic]   the error log
   learn errors [days]        the error log (default 7 days)
 School:
+  learn untis [week [n]|sync|login|logout]   WebUntis: your lessons with their changes, homework, tests, messages
+  learn homework [done|todo <n>]     what is to do; done also ticks it in today's plan
   learn class [<subject>/<topic> [now|done|off]]   what class is doing (topics.md: - [>] now, - [x] taught);
                              the plan reviews today's class topic the same day and studies taught topics first
   learn lesson <subject> [photos|file|url|-|clip]   today's lesson: notes into the right topic, cards, marked 'now'
@@ -57,7 +59,7 @@ School: learn marks [add <subject> <1-5> [what] [weight] | need <subject> <targe
   learn serve [port]         the phone page here;   learn deploy <user@host> [port]   on your server
 Other: learn init (folders and topic lists), learn conf (settings), learn due [--bar], learn json <what>,
   learn rate <id> <1-4> [seconds], learn unrate <id> (takes the last grade back),
-  learn app [today|review|practice|write|tutor|books|topics|cards|images|library|grades|stats] (the window, Super+Ctrl+L)
+  learn app [today|planner|homework|timetable|review|practice|write|tutor|books|topics|cards|images|library|grades|stats] (the window, Super+Ctrl+L)
 Files: ~/doc/learn (LEARN_DIR): <subject>/<topic>.md, <subject>/topics.md, learn.conf, .log/.
 """
 
@@ -122,8 +124,9 @@ def do_plan(args):
     cmd = args[0]
     if cmd == "redo":
         done = [b for b in blocks if b["state"] != "todo"]
-        gone = {(d["kind"], d["subject"], d["topic"]) for d in done}
-        L.save_plan(done + [b for b in L.make_plan() if (b["kind"], b["subject"], b["topic"]) not in gone])
+        what = lambda b: (b["kind"], b["subject"], b["topic"], b.get("hw"))  # noqa: E731
+        gone = {what(b) for b in done}
+        L.save_plan(done + [b for b in L.make_plan() if what(b) not in gone])
         return show_today()
     if cmd == "add":
         if len(args) < 3:
@@ -136,6 +139,8 @@ def do_plan(args):
     if len(args) < 2 or not args[1].isdigit() or not 1 <= int(args[1]) <= len(blocks):
         die(f"learn plan {cmd} <block number 1-{len(blocks)}>")
     i = int(args[1]) - 1
+    if blocks[i].get("hw") and cmd in ("done", "todo"):
+        planner.tick(blocks[i]["hw"], cmd == "done")
     if cmd in ("skip", "done", "todo"):
         blocks[i]["state"] = {"skip": "skipped", "done": "done", "todo": "todo"}[cmd]
         if cmd == "done":
@@ -171,6 +176,10 @@ def go(args):
     elif k == "recheck" and b["topic"]:
         print(dim("this topic is due again: blurt it (from memory), Claude finds what has faded"))
         blurt(where)
+    elif k == "homework":
+        print(b["why"])
+        if input("done? [Y/n] ").strip().lower() not in ("", "y", "j"):
+            return print(dim(f"learn plan done {b['n']} when it is"))
     elif k == "unclear":
         print(acc("you noted: ") + b["why"])
         print(dim("clear it up: ask the tutor, or read and write it into the topic file"))
@@ -222,6 +231,8 @@ def go(args):
         {"blurt": blurt, "feynman": feynman, "sheet": lambda w: sheet([w])}[k](where)
     b["state"] = "done"
     L.save_plan(blocks)
+    if b.get("hw"):
+        planner.tick(b["hw"], True)
     L.log("events", {"kind": "block", "subject": b["subject"], "topic": b["topic"], "why": b.get("why", "")})
     print(ok(f"block {b['n']} done."))
     M.reflect(b)
@@ -892,7 +903,7 @@ Restart=on-failure
 WantedBy=default.target
 """
     subprocess.run(["ssh", host, f"mkdir -p {app} learn/.log .config/systemd/user"], check=True)
-    subprocess.run(["rsync", "-az", os.path.join(here, "learn.py"), os.path.join(here, "formulas.py"), os.path.join(here, "planner.py"), os.path.join(here, "web.py"), f"{host}:{app}/"], check=True)
+    subprocess.run(["rsync", "-az", os.path.join(here, "learn.py"), os.path.join(here, "formulas.py"), os.path.join(here, "planner.py"), os.path.join(here, "untis.py"), os.path.join(here, "web.py"), f"{host}:{app}/"], check=True)
     subprocess.run(["ssh", host, "cat > .config/systemd/user/learn-web.service"], input=unit, text=True, check=True)
     cf = os.path.join(L.ROOT, "learn.conf")
     with open(cf, encoding="utf-8") as f:
@@ -1020,6 +1031,17 @@ def widget(fields):
         elif f == "tests":
             for t in L.tests(14)[:3]:
                 rows.append({"c": [{"t": f"{t['days']}d", "c": "down" if t["days"] <= 3 else "warn"}, {"t": t["title"][:30]}]})
+        elif f == "lessons":
+            day = planner.school_day()
+            for p in (day or {"lessons": []})["lessons"]:
+                off = p["state"] == "cancelled"
+                rows.append({"c": [{"t": p["start"], "c": "acc" if p["now"] else "dim"}, {"t": p["show"][:22], "c": "dim" if off or p["over"] else "b" if p["now"] else ""},
+                                   {"t": "cancelled" if off else p["room"], "c": "down" if off else "warn" if p["state"] == "changed" else "dim"}]})
+            if day:
+                rows.insert(len(rows) - len(day["lessons"]), {"c": [{"t": f"school {day['when']}", "c": "dim"}]})
+        elif f == "homework":
+            for h in planner.open_homework()[:4]:
+                rows.append({"c": [{"t": "late" if h["days"] < 0 else f"{h['days']}d", "c": "down" if h["days"] <= 1 else "warn"}, {"t": f"{h['show']}: {' '.join(h['text'].split())}"[:34]}]})
         elif f == "plan":
             for b in L.plan()[:6]:
                 what = b["topic"] or b["subject"] or "cards"
@@ -1147,6 +1169,10 @@ def main(argv):
     elif cmd == "class":
         need_root()
         S.class_cmd(args)
+    elif cmd == "untis":
+        S.untis(args, flags, as_json)
+    elif cmd in ("homework", "hw"):
+        S.homework_cmd(args)
     elif cmd == "seed":
         S.seed(args, yes, as_json, "--draft" in flags)
     elif cmd == "lesson":

@@ -114,7 +114,8 @@ def dashboard(space=""):
     marks = [m["avg"] for m in L.marks().values() if m["avg"]]
     asked = [e["score"] for e in L.events("quant") if e.get("kind") == "drill" and e.get("topic") == "interview" and e.get("score") is not None]
     pl = planner.overview(space)
-    return {"lessons": pl["lessons"], "goals": pl["goals"], "report": bool(M.report_due()), "space": space, "due": len(due), "new": len(new), "streak": pr["streak"], "best": pr["best"], "done": pr["today"],
+    return {"lessons": pl["lessons"], "day": pl["day"], "homework": pl["homework"],
+            "school": {k: pl["school"].get(k) for k in ("on", "at", "tried", "error", "again")}, "goals": pl["goals"], "report": bool(M.report_due()), "space": space, "due": len(due), "new": len(new), "streak": pr["streak"], "best": pr["best"], "done": pr["today"],
             "level": pr["level"], "xp": pr["xp"], "this": pr["this"], "next": pr["next"], "matura": L.matura_days(),
             "tests": [t for t in pl["tests"] if t["days"] <= 21], "plan": plan,
             "retention": rs["retention"], "forecast": rs["forecast"], "learned": rs["learned"], "mature": rs["mature"],

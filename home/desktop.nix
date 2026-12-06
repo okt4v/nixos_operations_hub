@@ -197,6 +197,27 @@ in
     Install.WantedBy = [ "timers.target" ];
   };
 
+  # `learn untis sync`: timetable changes, homework and tests from WebUntis, with a notification for new ones
+  # (look nudges). Does nothing until you signed in (learn window, Planner › Timetable)
+  systemd.user.services.hub-learn-untis = {
+    Unit.Description = "WebUntis (learn untis sync)";
+    Service = {
+      Type = "oneshot";
+      Environment = "PATH=${osConfig.hub.dir}/bin:/run/wrappers/bin:/etc/profiles/per-user/${config.home.username}/bin:/run/current-system/sw/bin";
+      ExecStart = "${osConfig.hub.dir}/bin/learn untis sync --quiet --notify --older=20";
+      SuccessExitStatus = "1"; # offline, or WebUntis is down: the window says so
+    };
+  };
+  systemd.user.timers.hub-learn-untis = {
+    Unit.Description = "WebUntis (learn untis sync)";
+    Timer = {
+      OnCalendar = "*-*-* 06..22:00/30:00";
+      RandomizedDelaySec = "5min";
+      Persistent = true;
+    };
+    Install.WantedBy = [ "timers.target" ];
+  };
+
   # Weekly: build the updated system in the background and report what would
   # change. Applying stays manual (`hub update`).
   systemd.user.services.hub-update = {
