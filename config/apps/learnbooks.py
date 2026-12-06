@@ -1299,6 +1299,7 @@ class BooksPage:
 
     def draw_page(self, cr, d, pix, active):
         z = self.bk["zoom"]
+        self.bk["page_w"] = d["w"]  # texts and notes wrap at the page's right edge
         cr.save()
         cr.scale(d["w"] * z / pix.get_width(), d["h"] * z / pix.get_height())
         Gdk.cairo_set_source_pixbuf(cr, pix, 0, 0)
@@ -1363,7 +1364,8 @@ class BooksPage:
         """A text box in its font (Klee One, installed by modules/desktop.nix): its line height is the browser's."""
         cr.set_source_rgb(*css_rgb(t.get("color")))
         x, y = px(t.get("left")), px(t.get("top"))
-        ext = self.pango_at(cr, t.get("plain") or "", x, y, px(t.get("size")) or 15, t.get("font-family") or "Klee One")
+        room = max(40.0, (self.bk.get("page_w") or 844) - x - 6)  # as in the browser: no wider than the page leaves
+        ext = self.pango_at(cr, t.get("plain") or "", x, y, px(t.get("size")) or 15, t.get("font-family") or "Klee One", room)
         if i is not None:
             self.bk["hits"].append((self.bk.get("hit_slot", 0), "text", i, x - 3, y - 3, x + max(ext.width, 12) + 3, y + max(ext.height, 12) + 3))
 
@@ -1402,6 +1404,13 @@ class BooksPage:
         if nt.get("open") == "true" or nt.get("_show"):
             tw = max(px(nt.get("tWidth")) or 200, 120)
             cx, cy = x + 30, y
+            pw = self.bk.get("page_w") or 844
+            if cx + tw > pw - 6:  # no room on the right: narrower, or open to the left of the note
+                if pw - 6 - cx >= 140:
+                    tw = pw - 6 - cx
+                else:
+                    tw = min(tw, max(120.0, x - 10))
+                    cx = x - 6 - tw
             lay = PangoCairo.create_layout(cr)
             fd = Pango.FontDescription.from_string("sans")
             fd.set_absolute_size(12.5 * Pango.SCALE)
@@ -1426,7 +1435,7 @@ class BooksPage:
                 cr.set_source_rgba(0, 0, 0, 0.5)
                 cr.arc(cx + tw - 9, cy + 12, 2.5, 0, 2 * math.pi)
                 cr.fill()
-            hit = [x - 2, y - 2, cx + tw, max(y + 26, cy + th)]
+            hit = [min(x - 2, cx), y - 2, max(x + 26, cx + tw), max(y + 26, cy + th)]
         if i is not None:
             self.bk["hits"].append((self.bk.get("hit_slot", 0), "notes", i, *hit))
 

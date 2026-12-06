@@ -23,6 +23,7 @@ import os
 import re
 import shutil
 import subprocess
+import textwrap
 import sys
 import time
 import urllib.error
@@ -871,8 +872,12 @@ def page_png_with_marks(key, b, n, png):
             lx, ty = float(x["left"][:-2]), float(x["top"][:-2])
         except (KeyError, ValueError):
             continue
-        t = x["plain"].replace("'", "’").replace("\n", " / ")[:120]
-        draw += ["-stroke", "none", "-fill", "#0000ff", "-pointsize", "26", "-draw", f"text {lx * 2},{ty * 2 + 26} '{t}'"]
+        size = float(str(x.get("size", "15px")).replace("px", "") or 15)
+        per_line = max(6, int(((page_size(b, n)[0]) - lx - 6) / (size * 0.55)))  # wraps at the page's edge, as on screen
+        lines = [w for para in x["plain"].replace("'", "’").split("\n") for w in (textwrap.wrap(para, per_line) or [""])][:12]
+        for k, ln in enumerate(lines):
+            draw += ["-stroke", "none", "-fill", "#0000ff", "-pointsize", str(round(size * 2)),
+                     "-draw", f"text {lx * 2},{(ty + size * 1.3 * k) * 2 + size * 2} '{ln}'"]
     subprocess.run(["magick", png] + draw + [out], capture_output=True)
     return out if os.path.exists(out) else png
 
