@@ -206,6 +206,14 @@ def _paint(name, cr):
         s()
         _lines(cr, (8, 7), (8, 4), (20, 4), (20, 16), (16, 16))
         s()
+    elif name == "spread":  # two pages side by side
+        _rrect(cr, 3, 5, 8.5, 14, 1.5)
+        s()
+        _rrect(cr, 12.5, 5, 8.5, 14, 1.5)
+        s()
+    elif name == "page":
+        _rrect(cr, 7, 4, 10, 16, 1.5)
+        s()
     elif name == "zoom":
         cr.arc(10.5, 10.5, 6, 0, 2 * math.pi)
         s()

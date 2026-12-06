@@ -37,6 +37,7 @@ COLORS = [("blue", "#0000ff"), ("red", "#e32c00"), ("green", "#058a1b"), ("black
           ("violet", "#9642fc"), ("yellow", "#ffff00"), ("pink", "#ff8faa")]
 WIDTHS = [("fine", 1.5), ("normal", 2.5), ("bold", 5)]
 CLAUDE_COLORS = {"red": (0.89, 0.17, 0.0), "blue": (0.2, 0.2, 1.0), "green": (0.02, 0.54, 0.1), "orange": (0.95, 0.58, 0.0)}
+GAP = 16  # page units between the two pages of a spread
 TOOLS = [("view", "pointer", "Look: drag moves the page, a note or a text; a click edits it", "V"), ("pen", "pen", "Pen", "P"),
          ("marker", "marker", "Highlighter", "H"), ("box", "box", "Box", "B"), ("text", "text", "Text on the page (a click on one edits it)", "T"),
          ("note", "note", "Sticky note (a click on one edits it)", "N"), ("eraser", "eraser", "Eraser: yours and Claude's", "E")]
@@ -188,7 +189,8 @@ class BooksPage:
         self.bk = {"key": None, "n": 1, "data": None, "pix": None, "zoom": 1.0, "fit": "width", "tool": "view",
                    "color": "#0000ff", "width": 2.5, "drag": None, "undo": [], "show_mine": True, "show_claude": True,
                    "books": [], "synced": set(), "sync_timer": 0, "toc": [], "marked": {}, "chat": {}, "focus": False,
-                   "ui": {"left": ui.get("left", True), "right": ui.get("right", False), "tab": ui.get("tab", "books")},
+                   "ui": {"left": ui.get("left", True), "right": ui.get("right", False), "tab": ui.get("tab", "books"),
+                          "spread": ui.get("spread", False)},
                    "thumbs": {}, "thumb_key": None, "last_w": 0, "busy": False}
         root = vbox(0)
         root.add_css_class("bk")
@@ -224,7 +226,7 @@ class BooksPage:
 
         nav = Gtk.Box(css_classes=["linked"], sensitive=False)
         self.bk_nav = nav
-        nav.append(ibutton("left", lambda: self.book_page(self.bk["n"] - 1), "Previous page (← or PgUp)"))
+        nav.append(ibutton("left", lambda: self.turn(-1), "Previous page (← or PgUp)"))
         self.bk_entry = Gtk.Entry(width_chars=4, max_width_chars=4, xalign=0.5,
                                   tooltip_text="Go to a page as printed in the book (#12: the file's 12th page)")
         self.bk_entry.connect("activate", lambda e: (self.goto_label(e.get_text()), self.bk_canvas.grab_focus()))
@@ -232,7 +234,7 @@ class BooksPage:
         self.bk_of = Gtk.Button(label="/ –", tooltip_text="All pages as thumbnails", sensitive=False)
         self.bk_of.connect("clicked", lambda *_: self.bk_show_tab("pages"))
         nav.append(self.bk_of)
-        nav.append(ibutton("right", lambda: self.book_page(self.bk["n"] + 1), "Next page (→ or PgDn)"))
+        nav.append(ibutton("right", lambda: self.turn(1), "Next page (→ or PgDn)"))
         bar.append(nav)
 
         zoom = Gtk.Box(css_classes=["linked"], sensitive=False)
@@ -248,6 +250,9 @@ class BooksPage:
         zoom.append(self.bk_zoom_btn)
         zoom.append(ibutton("plus", lambda: self.book_zoom(1.15), "Bigger (Ctrl +, Ctrl+scroll)"))
         bar.append(zoom)
+        self.bk_spread = itoggle("spread", "Two pages side by side, as in the book (D)", active=bool(self.bk["ui"].get("spread")))
+        self.bk_spread.connect("toggled", lambda b: b.get_active() != bool(self.bk["ui"].get("spread")) and self.toggle_spread(b.get_active()))
+        bar.append(self.bk_spread)
 
         self.bk_sync = flat(ibutton("check", lambda: self.book_sync(True), "Swap marks with digi4school now (happens by itself after a change)",
                                     text="synced", size=14))
@@ -691,7 +696,7 @@ class BooksPage:
         same = key == self.bk["key"]
         self.bk.update(key=key, undo=[])
         if not same:
-            self.bk.update(toc=[], marked={}, data=None, pix=None)
+            self.bk.update(toc=[], marked={}, data=None, pix=None, slots=None, active=0, parity=None)
             self.bk_grid_reset()
         self.fill_book_list()
         self.book_page(n or 1, first=True)
@@ -766,7 +771,9 @@ class BooksPage:
         if not d:
             return
         ch = self.chapter_of(d["n"])
-        self.bk_where.set_text(" · ".join(x for x in (f"page {d['label']}", ch["title"] if ch else "") if x))
+        sl = self.slots()
+        where = f"pages {sl[0]['data']['label']}–{sl[-1]['data']['label']}" if len(sl) > 1 else f"page {d['label']}"
+        self.bk_where.set_text(" · ".join(x for x in (where, ch["title"] if ch else "") if x))
         if ch:
             for i, x in enumerate(self.bk["toc"]):
                 if x is ch:
@@ -787,40 +794,55 @@ class BooksPage:
         def got(d):
             if not d or key != self.bk["key"]:
                 return
-            back = self.bk["data"] and d["n"] < self.bk["data"]["n"] and d["n"] == self.bk["data"]["n"] - 1
-            self.bk["data"] = d
-            self.bk["n"] = d["n"]
-            self.bk["undo"] = []
-            self.bk["pix"] = GdkPixbuf.Pixbuf.new_from_file(d["png"])
-            self.bk_title.set_text(re.sub(r"\s*(\+|und|mit)\s*E-Book.*", "", d["title"]))
-            self.bk_entry.set_text(d["label"])
-            self.bk_of.set_label(f"/ {d['pages']}")
-            self.bk_of.set_sensitive(True)
-            self.bk_empty.set_visible(False)
-            for w in (self.bk_palette, self.bk_sync, self.bk_release):
-                w.set_visible(True)
-            self.show_released()
-            for w in (self.bk_nav, self.bk_zoombox):
-                w.set_sensitive(True)
-            self.set_audio(d)
-            self.book_zoom(None)
-            self.show_where()
-            self.fill_chips()
-            self.fill_chat()
-            self.fill_marked()
-            adj = self.bk_scroll.get_vadjustment()
-            GLib.idle_add(lambda: (adj.set_value(adj.get_upper() if back and self.bk.get("turned_by_key") else 0), False)[1])
-            self.bk["turned_by_key"] = False
-            with open(LAST, "w") as f:
-                json.dump({"key": key, "n": d["n"]}, f)
-            if d["n"] + 1 <= d["pages"]:  # the next page ready before you turn to it
-                Gio.Subprocess.new([LEARN, "book", "page", key, f"#{d['n'] + 1}"],
-                                   Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
-            if self.bk["ui"]["tab"] == "pages" and self.bk_left.get_reveal_child():
-                self.load_thumbs()
-            self.mark_thumb_current()
+            if not self.bk["ui"].get("spread"):
+                return self.show_pages(d, [d])
+            others = [x for x in self.pair(d) if x != d["n"]]
+            if not others:
+                return self.show_pages(d, [d])
+            self.bk_json(["book", "page", key, f"#{others[0]}"],
+                         lambda d2: key == self.bk["key"] and self.show_pages(d, sorted([d] + ([d2] if d2 else []), key=lambda x: x["n"])))
 
         self.bk_json(["book", "page", key, f"#{n}"], got)
+
+    def show_pages(self, d, pages):
+        """Put the page (or the two of a spread) on screen; d is the one asked for and becomes the active one."""
+        key = self.bk["key"]
+        back = self.bk["data"] and d["n"] < self.bk["data"]["n"]
+        slots = [{"data": x, "pix": GdkPixbuf.Pixbuf.new_from_file(x["png"])} for x in pages]
+        self.bk["slots"] = slots if len(slots) > 1 else None
+        k = next(i for i, x in enumerate(pages) if x["n"] == d["n"])
+        self.bk["active"] = k
+        self.bk["data"], self.bk["pix"] = slots[k]["data"], slots[k]["pix"]
+        self.bk["n"] = d["n"]
+        self.bk["undo"] = []
+        self.bk_title.set_text(re.sub(r"\s*(\+|und|mit)\s*E-Book.*", "", d["title"]))
+        self.bk_entry.set_text(d["label"])
+        self.bk_of.set_label(f"/ {d['pages']}")
+        self.bk_of.set_sensitive(True)
+        self.bk_empty.set_visible(False)
+        for w in (self.bk_palette, self.bk_sync, self.bk_release):
+            w.set_visible(True)
+        self.show_released()
+        for w in (self.bk_nav, self.bk_zoombox):
+            w.set_sensitive(True)
+        self.set_audio(d)
+        self.book_zoom(None)
+        self.show_where()
+        self.fill_chips()
+        self.fill_chat()
+        self.fill_marked()
+        adj = self.bk_scroll.get_vadjustment()
+        GLib.idle_add(lambda: (adj.set_value(adj.get_upper() if back and self.bk.get("turned_by_key") else 0), False)[1])
+        self.bk["turned_by_key"] = False
+        with open(LAST, "w") as f:
+            json.dump({"key": key, "n": d["n"]}, f)
+        last = max(x["n"] for x in pages)
+        for nxt in range(last + 1, min(last + len(pages), d["pages"]) + 1):  # the next page(s) ready before you turn
+            Gio.Subprocess.new([LEARN, "book", "page", key, f"#{nxt}"],
+                               Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
+        if self.bk["ui"]["tab"] == "pages" and self.bk_left.get_reveal_child():
+            self.load_thumbs()
+        self.mark_thumb_current()
 
     def goto_label(self, text):
         if not self.bk["key"] or not text.strip():
@@ -828,15 +850,18 @@ class BooksPage:
         self.bk_json(["book", "page", self.bk["key"], text.strip()], lambda d: d and self.book_page(d["n"]))
 
     def reload_marks(self):
-        if self.bk["key"] and self.bk["data"]:
-            key, n = self.bk["key"], self.bk["n"]
+        if not (self.bk["key"] and self.bk["data"]):
+            return
+        key = self.bk["key"]
+        for slot in self.slots():
+            d0 = slot["data"]
 
-            def got(d):
-                if d and key == self.bk["key"] and n == self.bk["n"]:
-                    self.bk["data"]["marks"] = d["marks"]
+            def got(d, d0=d0):
+                if d and key == self.bk["key"]:
+                    d0["marks"] = d["marks"]
                     self.bk_canvas.queue_draw()
 
-            self.bk_json(["book", "page", key, f"#{n}"], got)
+            self.bk_json(["book", "page", key, f"#{d0['n']}"], got)
 
     def set_audio(self, d):
         b = next((x for x in self.bk["books"] if x["key"] == self.bk["key"]), {})
@@ -1080,7 +1105,7 @@ class BooksPage:
     def page_offset(self, z):
         """Where the page starts inside the scrolled area at zoom z: centred while narrower than the view, 16 from the top."""
         vw = self.bk_scroll.get_width() or 900
-        return max(0.0, (vw - self.bk["data"]["w"] * z) / 2), 16.0
+        return max(0.0, (vw - self.content_size()[0] * z) / 2), 16.0
 
     def book_zoom(self, factor, anchor=None):
         """factor: zoom by it, keeping the page point under `anchor` (the pointer, in the view's coordinates; else the
@@ -1107,7 +1132,8 @@ class BooksPage:
         elif self.bk["fit"]:
             aw = (self.bk_scroll.get_width() or 900) - 2 * 72  # the palette's gutter on both sides, so the page stays centred
             ah = (self.bk_scroll.get_height() or 700) - 34
-            self.bk["zoom"] = max(0.25, aw / d["w"] if self.bk["fit"] == "width" else min(aw / d["w"], ah / d["h"]))
+            cw, ch = self.content_size()
+            self.bk["zoom"] = max(0.15, aw / cw if self.bk["fit"] == "width" else min(aw / cw, ah / ch))
         self.apply_zoom()
 
     def apply_pending_scroll(self):
@@ -1127,8 +1153,9 @@ class BooksPage:
         if not d:
             return
         z = self.bk["zoom"]
-        self.bk_canvas.set_content_width(int(d["w"] * z))
-        self.bk_canvas.set_content_height(int(d["h"] * z))
+        cw, ch = self.content_size()
+        self.bk_canvas.set_content_width(int(cw * z))
+        self.bk_canvas.set_content_height(int(ch * z))
         self.bk_zoom_btn.set_label({"width": "Fit width", "page": "Fit page"}.get(self.bk["fit"], f"{round(z * 100)}%"))
         self.bk_canvas.queue_draw()
 
@@ -1171,15 +1198,106 @@ class BooksPage:
             self.bk["pan"] = None
             self.bk_scroll.set_cursor(None)
 
-    def to_page(self, x, y):
+    def to_page(self, x, y, pick=False):
+        """Canvas pixels -> a point on the active page (pick: the page under the pointer becomes the active one)."""
         z = self.bk["zoom"] or 1
-        return x / z, y / z
+        if pick:
+            self.activate(self.slot_at(x))
+        return x / z - self.slot_x(self.bk.get("active", 0)), y / z
+
+    # ------------------------------------------------------------ spread --
+    def slots(self):
+        """The pages on screen: one, or two side by side (a spread). Each {data, pix}."""
+        if self.bk.get("slots"):
+            return self.bk["slots"]
+        return [{"data": self.bk["data"], "pix": self.bk["pix"]}] if self.bk["data"] and self.bk["pix"] else []
+
+    def slot_x(self, k):
+        """Where page k of the spread starts, in page units (the pages sit GAP apart)."""
+        return sum(s["data"]["w"] + GAP for s in self.slots()[:k])
+
+    def slot_at(self, x):
+        z = self.bk["zoom"] or 1
+        sl = self.slots()
+        for k in range(len(sl) - 1, 0, -1):
+            if x / z >= self.slot_x(k) - GAP / 2:
+                return k
+        return 0
+
+    def content_size(self):
+        sl = self.slots()
+        if not sl:
+            return 844, 1125
+        return sum(s["data"]["w"] for s in sl) + GAP * (len(sl) - 1), max(s["data"]["h"] for s in sl)
+
+    def activate(self, k):
+        """The page your tools, the Claude panel and the page number follow (in a spread: the one you clicked)."""
+        sl = self.slots()
+        if k >= len(sl) or (k == self.bk.get("active", 0) and self.bk["data"] is sl[k]["data"]):
+            return
+        self.bk["active"] = k
+        self.bk["data"], self.bk["pix"] = sl[k]["data"], sl[k]["pix"]
+        self.bk["n"] = self.bk["data"]["n"]
+        self.bk["undo"] = []
+        self.bk_entry.set_text(self.bk["data"]["label"])
+        self.show_where()
+        self.fill_chat()
+        self.mark_thumb_current()
+        self.bk_canvas.queue_draw()
+
+    def pair(self, d):
+        """The two pages of the spread page d belongs to: the even printed page on the left, as in the book."""
+        if self.bk.get("parity") is None or self.bk.get("parity_key") != self.bk["key"]:
+            lab = d.get("label", "")
+            if lab.isdigit():
+                self.bk["parity"] = d["n"] % 2 if int(lab) % 2 == 0 else 1 - d["n"] % 2
+                self.bk["parity_key"] = self.bk["key"]
+        par = self.bk.get("parity") if self.bk.get("parity_key") == self.bk["key"] else 0
+        n = d["n"]
+        left = n if n % 2 == (par or 0) else n - 1
+        return [x for x in (left, left + 1) if 1 <= x <= d["pages"]]
+
+    def turn(self, step):
+        """The next or previous page; in a spread the next or previous two."""
+        sl = self.slots()
+        if self.bk["ui"].get("spread") and sl:
+            ns = [x["data"]["n"] for x in sl]
+            self.book_page(max(ns) + 1 if step > 0 else min(ns) - 1)
+        else:
+            self.book_page(self.bk["n"] + step)
+
+    def toggle_spread(self, on=None):
+        on = (not self.bk["ui"].get("spread")) if on is None else on
+        self.bk["ui"]["spread"] = on
+        self.save_ui()
+        if self.bk_spread.get_active() != on:
+            self.bk_spread.set_active(on)
+        if self.bk["data"]:
+            self.book_page(self.bk["n"])
+        self.toast("two pages" if on else "one page")
 
     # ----------------------------------------------------------------- draw --
     def draw_book(self, _a, cr, w, h):
-        d, pix = self.bk["data"], self.bk["pix"]
-        if not d or not pix:
+        sl = self.slots()
+        if not sl:
             return
+        z = self.bk["zoom"]
+        self.bk["hits"] = []
+        act = self.bk.get("active", 0)
+        for k, slot in enumerate(sl):
+            cr.save()
+            cr.translate(self.slot_x(k) * z, 0)
+            self.bk["hit_slot"] = k
+            self.draw_page(cr, slot["data"], slot["pix"], k == act)
+            if len(sl) > 1 and k == act:  # which of the two pages your tools and Claude work on
+                c = self.bk_canvas.get_color()
+                cr.set_source_rgba(c.red, c.green, c.blue, 0.35)
+                cr.set_line_width(2)
+                cr.rectangle(-3, -3, slot["data"]["w"] * z + 6, slot["data"]["h"] * z + 6)
+                cr.stroke()
+            cr.restore()
+
+    def draw_page(self, cr, d, pix, active):
         z = self.bk["zoom"]
         cr.save()
         cr.scale(d["w"] * z / pix.get_width(), d["h"] * z / pix.get_height())
@@ -1189,13 +1307,13 @@ class BooksPage:
         cr.save()
         cr.scale(z, z)
         m = d.get("marks") or {}
+
         def shown(x):  # Claude's marks are digi4school marks too, tagged "by": "claude"
             return self.bk["show_claude"] if isinstance(x, dict) and x.get("by") == "claude" else self.bk["show_mine"]
 
         for s in m.get("sketch") or []:
             if shown(s):
                 self.draw_stroke(cr, s)
-        self.bk["hits"] = []
         for i, t in enumerate(m.get("text") or []):
             if shown(t):
                 self.draw_text(cr, t, i)
@@ -1209,9 +1327,9 @@ class BooksPage:
             for c in m.get("claude") or []:
                 self.draw_claude(cr, c)
         dr = self.bk["drag"]
-        if dr and dr.get("pts") and self.bk["tool"] in ("pen", "marker"):
+        if active and dr and dr.get("pts") and self.bk["tool"] in ("pen", "marker"):
             self.draw_stroke(cr, self.stroke_of(dr["pts"]))
-        elif dr and self.bk["tool"] == "box" and dr.get("end"):
+        elif active and dr and self.bk["tool"] == "box" and dr.get("end"):
             self.draw_stroke(cr, self.box_of(dr["start"], dr["end"]))
         cr.restore()
 
@@ -1247,7 +1365,7 @@ class BooksPage:
         x, y = px(t.get("left")), px(t.get("top"))
         ext = self.pango_at(cr, t.get("plain") or "", x, y, px(t.get("size")) or 15, t.get("font-family") or "Klee One")
         if i is not None:
-            self.bk["hits"].append(("text", i, x - 3, y - 3, x + max(ext.width, 12) + 3, y + max(ext.height, 12) + 3))
+            self.bk["hits"].append((self.bk.get("hit_slot", 0), "text", i, x - 3, y - 3, x + max(ext.width, 12) + 3, y + max(ext.height, 12) + 3))
 
     def draw_note(self, cr, nt, i=None):
         """A sticky note: a small folded note on the page; open (pinned, or while you read it) a paper card beside it."""
@@ -1310,7 +1428,7 @@ class BooksPage:
                 cr.fill()
             hit = [x - 2, y - 2, cx + tw, max(y + 26, cy + th)]
         if i is not None:
-            self.bk["hits"].append(("notes", i, *hit))
+            self.bk["hits"].append((self.bk.get("hit_slot", 0), "notes", i, *hit))
 
     def rr(self, cr, x, y, w, h, r):
         cr.new_sub_path()
@@ -1409,10 +1527,11 @@ class BooksPage:
                 "stroke-opacity": 1, "stroke-width": self.bk["width"], "stroke-linecap": "round", "stroke-linejoin": "round",
                 "transform": []}
 
-    def hit_at(self, p, kinds=("notes", "text")):
-        """The topmost note or text box at page point p: (kind, index) or None."""
-        for kind, i, x0, y0, x1, y1 in reversed(self.bk.get("hits") or []):
-            if kind in kinds and x0 <= p[0] <= x1 and y0 <= p[1] <= y1:
+    def hit_at(self, p, kinds=("notes", "text"), slot=None):
+        """The topmost note or text box at page point p (on the active page, or `slot`): (kind, index) or None."""
+        slot = self.bk.get("active", 0) if slot is None else slot
+        for k, kind, i, x0, y0, x1, y1 in reversed(self.bk.get("hits") or []):
+            if k == slot and kind in kinds and x0 <= p[0] <= x1 and y0 <= p[1] <= y1:
                 return kind, i
         return None
 
@@ -1420,7 +1539,7 @@ class BooksPage:
         if not self.bk["data"]:
             return
         self.bk_canvas.grab_focus()
-        p = self.to_page(x, y)
+        p = self.to_page(x, y, pick=True)
         self.bk["drag"] = {"start": p, "pts": [p], "end": None}
         self.bk["moving"] = None
         t = self.bk["tool"]
@@ -1489,7 +1608,9 @@ class BooksPage:
         """The pointer says what a click does: a hand over notes and texts you can move or edit."""
         if not self.bk["data"] or self.bk.get("moving"):
             return
-        over = self.bk["tool"] in ("view", "text", "note") and self.hit_at(self.to_page(x, y))
+        k = self.slot_at(x)
+        z = self.bk["zoom"] or 1
+        over = self.bk["tool"] in ("view", "text", "note") and self.hit_at((x / z - self.slot_x(k), y / z), slot=k)
         name = "grab" if over else self.tool_cursor()
         if name != self.bk.get("cursor_now"):
             self.bk["cursor_now"] = name
@@ -1529,6 +1650,7 @@ class BooksPage:
         z = self.bk["zoom"]
         rect = Gdk.Rectangle()
         ax, ay = (px(item.get("left")), px(item.get("top"))) if item else p
+        ax += self.slot_x(self.bk.get("active", 0))
         rect.x, rect.y, rect.width, rect.height = int(ax * z), int(ay * z), int(26 * z) if note else 1, int(26 * z) if note else 1
         pop.set_pointing_to(rect)
         b = margins(vbox(8), 10)
@@ -1727,10 +1849,12 @@ class BooksPage:
                 return True
             return False
         if kv in (Gdk.KEY_Right, Gdk.KEY_Page_Down, Gdk.KEY_space):
-            self.book_page(self.bk["n"] + 1)
+            self.turn(1)
         elif kv in (Gdk.KEY_Left, Gdk.KEY_Page_Up, Gdk.KEY_BackSpace):
             self.bk["turned_by_key"] = kv == Gdk.KEY_Page_Up
-            self.book_page(self.bk["n"] - 1)
+            self.turn(-1)
+        elif not ctrl and kv == Gdk.KEY_d:
+            self.toggle_spread()
         elif kv == Gdk.KEY_Home and self.bk["data"]:
             self.book_page(1)
         elif kv == Gdk.KEY_End and self.bk["data"]:
