@@ -6,8 +6,10 @@ for the window and for Claude). Your marks live in ~/doc/learn/books/<book>.json
             text boxes `<id>pg<n>text`, stamps `<id>pg<n>stamps`, bookmarks `<id>d4sbookmarks`), each {val, t, dirty}.
             learn book sync swaps it with digi4school: the newer side wins per page and kind, so a drawing made in the
             browser shows here and one made here shows in the browser.
-  "claude": what Claude drew, per page: [{kind: box|arrow|circle|note|highlight, x, y, w, h, text, color}] in
-            page units (0-1 of the page's width and height), a layer of its own that never goes to digi4school.
+  Claude's marks (boxes, circles, arrows, labels) become digi4school marks too, tagged "by": "claude", so they show
+            in the browser and can still be hidden or removed together. ("claude" holds older ones until converted.)
+  A book can be released to the browser (only one place can have it open): learn then works from the pages kept
+            here and queues marks until it is resumed.
 The login (email, password) is kept encrypted with your age key (~/.config/sops/age/keys.txt), so nothing asks
 again; learn book login sets it."""
 
@@ -16,6 +18,7 @@ import getpass
 import html
 import http.cookiejar
 import json
+import math
 import os
 import re
 import shutil
@@ -312,12 +315,20 @@ def find_book(name):
     die(f"which book? {' '.join(hits) if hits else 'learn book list shows them'}")
 
 
+def online(b, what="that"):
+    """A released book is the browser's: learn does not reach digi4school for it (it would take the book back)."""
+    if b.get("released"):
+        die(f"{b.get('title', 'the book')} is released to the browser, so {what} waits: resume it (learn book resume, "
+            "or Resume in the window) when you are done there")
+
+
 def ensure_open(key, web=None, force=False):
     """The book's pages known (count, sizes, labels, base URL); a book with parts becomes one entry per part."""
     reg = registry()
     b = reg[key]
     if b.get("kind") != "d4s" or (b.get("base") and not force):
         return b
+    online(b, "opening it")
     web = web or Web()
     code = b["code"] if not b.get("part") else reg[b["parent"]]["code"]
     url, page = launch(web, code)
@@ -403,6 +414,7 @@ def fetch_page(key, n, web=None):
     svg = os.path.join(book_dir(key), f"{n}.svg")
     png = os.path.join(book_dir(key), f"{n}.png")
     if not os.path.exists(svg):
+        online(b, f"page {index_to_label(b, n)} (not kept here)")
         web = web or Web()
         url = svg_url(web, key, b, n)
         st, _u, out = web.req(url, headers={"Referer": b["base"]})
@@ -478,6 +490,12 @@ def thumbs(key, first, last, web=None):
     b = ensure_open(key, web)
     web = web or Web()
     first, last = max(1, first), min(b.get("pages") or 1, last)
+    if b.get("released"):  # only what is kept here
+        out = []
+        for n in range(first, last + 1):
+            pth = os.path.join(book_dir(key), f"t{n}.jpg")
+            out.append({"n": n, "label": index_to_label(b, n), "path": pth if os.path.exists(pth) else None})
+        return out
     jobs = [(f"{b['base']}thumbnails/{n}.jpg", b["base"], os.path.join(book_dir(key), f"t{n}.jpg")) for n in range(first, last + 1)]
     got = fetch_many(web, jobs)
     if not any(got) and jobs:  # the session ran out
@@ -493,6 +511,8 @@ def toc(key, web=None):
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:
             return json.load(f)
+    if b.get("released"):
+        return []
     web = web or Web()
     st, _u, out = web.req(f"{b['base']}bookmarks/bookmarks.js", headers={"Referer": b["base"]})
     m = re.search(r"=\s*(\[.*\])\s*;?\s*$", text(out), re.S) if st == 200 else None
@@ -520,8 +540,16 @@ def marked_pages(key, b):
     out = {}
     for name, v in m["para"].items():
         mm = re.match(re.escape(str(b.get("para_id"))) + r"pg(\d+)", name)
-        if mm and v.get("val") not in (None, "", "[]"):
-            out[int(mm.group(1))] = "mine"
+        if not mm or v.get("val") in (None, "", "[]"):
+            continue
+        try:
+            items = json.loads(v["val"])
+        except ValueError:
+            continue
+        n = int(mm.group(1))
+        for x in items:
+            who = "claude" if isinstance(x, dict) and x.get("by") == "claude" else "mine"
+            out[n] = who if out.get(n) in (None, who) else "both"
     for n, items in m["claude"].items():
         if items:
             out[int(n)] = "both" if out.get(int(n)) == "mine" else "claude"
@@ -555,9 +583,88 @@ def save_marks(key, m):
     os.replace(tmp, marks_path(key))
 
 
-def page_marks(key, b, n, m=None):
-    """Everything on page n: {sketch, notes, text, stamps} in digi4school's own form, and Claude's layer."""
+# digi4school's viewer reads text boxes, notes and stamps with patterns that expect the keys in this order
+# (loadText: {"left":…,"top":…,"size":…,"color":…,"text":…}); anything else is silently not shown in the browser.
+ORDER = {"text": ("left", "top", "size", "color", "text", "font-family"),
+         "notes": ("left", "top", "open", "color", "tWidth", "tHeight", "text"),
+         "stamps": ("left", "top", "size", "color", "stamp")}
+D4S_COLORS = {"red": "#e32c00", "blue": "#3333ff", "green": "#058a1b", "orange": "#f39500"}
+
+
+def in_order(kind, item):
+    keys = ORDER.get(kind)
+    if not keys:
+        return item
+    out = {k: item[k] for k in keys if k in item}
+    out.update({k: v for k, v in item.items() if k not in out})
+    return out
+
+
+def claude_native(marks):
+    """Claude's marks as digi4school's own: strokes for boxes, circles, lines and arrows, text boxes for labels.
+    Each carries "by": "claude", so they can be hidden or removed together (the browser shows them as any other)."""
+    sketch, texts = [], []
+
+    def stroke(path, col, width=2.5, opacity=1.0):
+        sketch.append({"type": "path", "fill": "none", "stroke": col, "path": path, "stroke-opacity": opacity,
+                       "stroke-width": width, "stroke-linecap": "round", "stroke-linejoin": "round", "transform": [], "by": "claude"})
+
+    for c in marks:
+        col = D4S_COLORS.get(c.get("color"), D4S_COLORS["red"])
+        try:
+            x, y, w, h = (float(c.get(k) or 0) for k in ("x", "y", "w", "h"))
+        except (TypeError, ValueError):
+            continue
+        kind = c.get("kind", "box")
+        if kind == "box":
+            x0, y0, x1, y1 = x - 2, y - 2, x + w + 2, y + h + 2
+            stroke(f"M{x0:.1f},{y0:.1f}L{x1:.1f},{y0:.1f}L{x1:.1f},{y1:.1f}L{x0:.1f},{y1:.1f}L{x0:.1f},{y0:.1f}", col)
+        elif kind == "circle":
+            cx, cy, rx, ry = x + w / 2, y + h / 2, w / 2 + 4, h / 2 + 4
+            pts = [(cx + rx * math.cos(2 * math.pi * i / 36), cy + ry * math.sin(2 * math.pi * i / 36)) for i in range(37)]
+            stroke("M" + "L".join(f"{a:.1f},{b_:.1f}" for a, b_ in pts), col)
+        elif kind == "underline":
+            stroke(f"M{x:.1f},{y + h + 2:.1f}L{x + w:.1f},{y + h + 2:.1f}", col)
+        elif kind == "highlight":
+            stroke(f"M{x:.1f},{y + h / 2:.1f}L{x + w:.1f},{y + h / 2:.1f}", "#ffff00", max(h, 8), 0.4)
+        elif kind == "arrow":
+            x2, y2 = x + w, y + h
+            a = math.atan2(y2 - y, x2 - x)
+            heads = "".join(f"M{x2:.1f},{y2:.1f}L{x2 + 12 * math.cos(a + d):.1f},{y2 + 12 * math.sin(a + d):.1f}" for d in (2.6, -2.6))
+            stroke(f"M{x:.1f},{y:.1f}L{x2:.1f},{y2:.1f}" + heads, col)
+        if c.get("text"):
+            tx, ty = (x, y) if kind == "note" else (x - 4, y - 18) if kind == "arrow" else (x + w + 6, y)
+            r, g, b_ = (int(col[i:i + 2], 16) for i in (1, 3, 5))
+            texts.append(in_order("text", {"left": f"{tx:.1f}px", "top": f"{ty:.1f}px", "size": "13px",
+                                           "color": f"rgb({r}, {g}, {b_})", "text": enc(html.escape(str(c["text"]))),
+                                           "font-family": "Arial", "by": "claude"}))
+    return sketch, texts
+
+
+def add_native(key, b, n, sketch, texts, m=None):
+    """Append strokes and text boxes to a page's digi4school marks (to be synced)."""
     m = m or load_marks(key)
+    for kind, items in (("sketch", sketch), ("text", texts)):
+        if not items:
+            continue
+        name = f"{b.get('para_id')}pg{n}{'' if kind == 'sketch' else kind}"
+        prev = m["para"].get(name, {})
+        try:
+            cur = json.loads(prev.get("val") or "[]")
+        except ValueError:
+            cur = []
+        m["para"][name] = {"val": json.dumps(cur + items, ensure_ascii=False, separators=(",", ":")), "t": time.time() * 1000,
+                           "dirty": True, "server_t": prev.get("server_t", 0)}
+    save_marks(key, m)
+    return m
+
+
+def page_marks(key, b, n, m=None):
+    """Everything on page n: {sketch, notes, text, stamps} in digi4school's own form (Claude's among them, "by": "claude")."""
+    m = m or load_marks(key)
+    if m["claude"].get(str(n)):  # Claude's marks from before they went to digi4school: there now
+        sk, tx = claude_native(m["claude"].pop(str(n)))
+        m = add_native(key, b, n, sk, tx, m)
     out = {}
     for k in KINDS:
         v = m["para"].get(f"{b.get('para_id')}pg{n}{k}")
@@ -569,7 +676,7 @@ def page_marks(key, b, n, m=None):
         for x in out[k]:
             x["plain"] = re.sub(r"<br\s*/?>|</div>", "\n", urllib.parse.unquote(x.get("text", "")))
             x["plain"] = html.unescape(re.sub(r"<[^>]+>", "", x["plain"])).strip()
-    out["claude"] = m["claude"].get(str(n), [])
+    out["claude"] = []
     return out
 
 
@@ -577,11 +684,23 @@ def set_mark(key, n, kind, items):
     """Replace one kind of mark on a page (the window sends the whole list), to be synced."""
     b = registry()[key]
     m = load_marks(key)
-    for x in items:
-        x.pop("plain", None)
+    items = [in_order(kind, {k: v for k, v in x.items() if k != "plain" and not k.startswith("_")}) for x in items]
     name = f"{b.get('para_id')}pg{n}{'' if kind == 'sketch' else kind}"
-    if kind == "claude":
-        m["claude"][str(n)] = items
+    if kind == "claude":  # "remove Claude's marks": his strokes and text boxes off the page
+        m["claude"].pop(str(n), None)
+        for k in ("", "text"):
+            nm = f"{b.get('para_id')}pg{n}{k}"
+            v = m["para"].get(nm)
+            if not v:
+                continue
+            try:
+                cur = json.loads(v.get("val") or "[]")
+            except ValueError:
+                continue
+            keep = [x for x in cur if not (isinstance(x, dict) and x.get("by") == "claude")]
+            if len(keep) != len(cur):
+                m["para"][nm] = {"val": json.dumps(keep, ensure_ascii=False, separators=(",", ":")), "t": time.time() * 1000,
+                                 "dirty": True, "server_t": v.get("server_t", 0)}
     else:
         prev = m["para"].get(name, {})
         m["para"][name] = {"val": json.dumps(items, ensure_ascii=False, separators=(",", ":")), "t": time.time() * 1000,
@@ -601,8 +720,10 @@ def enc(s):  # JavaScript's encodeURIComponent
 
 def sync(key, web=None, quiet=False):
     """Swap marks with digi4school: per page and kind, the side changed last wins. (pulled, pushed)"""
-    web = web or Web()
     b = ensure_open(key, web)
+    if b.get("released"):
+        return 0, 0
+    web = web or Web()
     st, body = para_call(web, b, "get_para")
     try:
         server = json.loads(body) if st == 200 else None
@@ -672,8 +793,9 @@ def describe_marks(pm):
         out.append(f"- your sticky note at ({float(x['left'][:-2]):.0f},{float(x['top'][:-2]):.0f}): {x['plain']}")
     if pm["sketch"]:
         out.append(f"- {len(pm['sketch'])} pen strokes or boxes of yours (drawn in blue/red on the page image)")
-    for x in pm["claude"]:
-        out.append(f"- your tutor's earlier mark ({x.get('kind')}): {x.get('text', '')}")
+    mine = sum(1 for s in pm["sketch"] if s.get("by") == "claude")
+    if mine:
+        out.append(f"- {mine} of the strokes are your tutor's own earlier marks")
     return "\n".join(out)
 
 
@@ -715,13 +837,14 @@ when no marks are needed.)"""
         print(dim(busy_msg), end="\r", flush=True)
     res = L.json_from(L.claude(prompt, ["Read"], files)) or {}
     marks = [x for x in res.get("marks") or [] if isinstance(x, dict) and "x" in x and "y" in x]
-    if marks:
-        m = load_marks(key)
-        layer = [x for x in m["claude"].get(str(n), [])]
-        stamp = time.time()
-        layer += [dict(x, t=stamp, q=question[:120]) for x in marks]
-        m["claude"][str(n)] = layer
-        save_marks(key, m)
+    if marks:  # into digi4school's own marks, so they show in the browser too
+        sk, tx = claude_native(marks)
+        add_native(key, b, n, sk, tx)
+        if not b.get("released"):
+            try:
+                sync(key, quiet=True)
+            except SystemExit:
+                pass
     L.log("events", {"kind": "book", "subject": subj, "topic": "", "book": key, "page": n, "q": question[:200]})
     out = {"answer": L.pretty(res.get("answer") or "(no answer I could read)"), "marks": marks, "page": n,
            "label": index_to_label(b, n)}
@@ -799,6 +922,47 @@ in a corner at the top or bottom)? Reply with JSON only: {{"printed": <the numbe
     return n - res["printed"]
 
 
+def release(key, around=None):
+    """Hand the book to the browser: first keep the chapter you are in (and its thumbnails) here, then stop reaching
+    digi4school for it. Your marks keep working and wait to be synced."""
+    b = ensure_open(key)
+    if b.get("released"):
+        return []
+    kept = []
+    if around:
+        items = [x for x in toc(key) if x["n"] > 0]
+        starts = sorted({x["n"] for x in items})
+        first = max([s_ for s_ in starts if s_ <= around] or [around])
+        nxt = min([s_ for s_ in starts if s_ > around] or [first + 30])
+        last = min(nxt - 1, first + 59, b.get("pages") or first)
+        web = Web()
+        sync(key, web, quiet=True)
+        for n in range(max(1, min(first, around)), max(last, around) + 1):
+            try:
+                fetch_page(key, n, web)
+                kept.append(n)
+            except SystemExit:
+                break
+        thumbs(key, 1, b.get("pages") or 1, web)
+    reg = registry()
+    reg[key]["released"] = True
+    save_registry(reg)
+    return kept
+
+
+def resume(key):
+    """Take the book back: open it again (the browser's tab loses it) and swap the marks made meanwhile."""
+    reg = registry()
+    reg[key]["released"] = False
+    save_registry(reg)
+    ensure_open(key, force=True)
+    return sync(key)
+
+
+def waiting(key):
+    return sum(1 for v in load_marks(key)["para"].values() if v.get("dirty"))
+
+
 # ---------------------------------------------------------------- audio --
 def audio(key, which):
     b = ensure_open(key)
@@ -847,7 +1011,7 @@ def add_web(args):
 # ----------------------------------------------------------------- main --
 def book_json(key, b, n=None):
     cover = os.path.join(CACHE, key, "cover.jpg")
-    out = {"key": key, **{k: b.get(k) for k in ("title", "kind", "subject", "year", "pages", "url", "parent")},
+    out = {"key": key, **{k: b.get(k) for k in ("title", "kind", "subject", "year", "pages", "url", "parent", "released")},
            "audio": len(b.get("audio") or []), "cover": cover if os.path.exists(cover) else None}
     if n:
         w, h = page_size(b, n)
@@ -880,7 +1044,8 @@ def main(args, as_json=False):
         n = label_to_index(b, rest[1] if len(rest) > 1 else "#1")
         _svg, png = fetch_page(key, n)
         if as_json:
-            return print(json.dumps({**book_json(key, b, n), "png": png, "marks": page_marks(key, b, n)}, ensure_ascii=False))
+            return print(json.dumps({**book_json(key, b, n), "png": png, "marks": page_marks(key, b, n), "waiting": waiting(key)},
+                                    ensure_ascii=False))
         print(png)
     elif sub == "mark":  # learn book mark <book> <n> <sketch|notes|text|stamps|claude>  < json list (the window)
         key, _b = find_book(rest[0])
@@ -921,6 +1086,17 @@ def main(args, as_json=False):
         print(f"{key}: printed page p is page {'p' if not off else f'p{off:+d}'} of the file")
     elif sub == "audio":
         audio(find_book(rest[0])[0], " ".join(rest[1:]))
+    elif sub == "release":  # learn book release <book> [page you are on]: the browser may have it now
+        key, b = find_book(rest[0])
+        b = ensure_open(key)
+        kept = release(key, label_to_index(b, rest[1]) if len(rest) > 1 else None)
+        msg = f"{key} is released: open it in the browser. " + (f"Pages {index_to_label(b, kept[0])}–{index_to_label(b, kept[-1])} are kept here. " if kept else "")
+        print(json.dumps({"kept": kept}) if as_json else msg + "learn book resume takes it back.")
+    elif sub == "resume":
+        key, _b = find_book(rest[0])
+        pulled, pushed = resume(key)
+        print(json.dumps({"pulled": pulled, "pushed": pushed}) if as_json else
+              f"{key} is back: {pulled} from digi4school, {pushed} to it (close it in the browser: only one place can have it)")
     elif sub == "covers":
         print(json.dumps(covers(), ensure_ascii=False) if as_json else "\n".join(covers().values()))
     elif sub == "thumbs":  # learn book thumbs <book> <first> <last>

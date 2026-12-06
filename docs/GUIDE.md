@@ -108,6 +108,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | go over everything before a test | `learn cram mathe/integralrechnung`: every card once, due or not |
 | put a Schularbeit in the calendar | *Today* › `+ test`, or `learn test add 2027-01-14 mathe "Integrale, Ableitungen"` (`learn tests` lists them) |
 | set a card aside | *suspend* in review or on the *Cards* page (`learn suspend <id>`) |
+| pick which Claude answers | the *Claude model* list in the window's sidebar (also on Tutor, Write and Books): Fable, Opus, Sonnet, Haiku or Claude's default, for every AI tool in the window; in the terminal `model = …` in `learn conf`, or `LEARN_MODEL=haiku learn …` |
 | change the topic lists or my daily goal | `learn edit <subject>` (its `topics.md`, `[matura]` marks the Matura pool); `learn conf` (goal, block length, new cards a day, the review cap, Matura date) |
 
 **What feeds each widget:**
@@ -468,7 +469,7 @@ The window has a sidebar of pages, `Ctrl+1` … `Ctrl+0`:
 | Write | blurt, Feynman or an essay, with a timer and word count, and the feedback next to it |
 | Tutor | a chat about a topic: Socratic (leads you there), explain-then-check, or quiz me. *cards from it* turns the conversation into cards |
 | Images | draw boxes over a diagram's labels: image cards |
-| Books | your digi4school books, page by page. The page gets the room: the left panel (☰, Ctrl+B) has your books with covers (this school year first, older years folded), the book's contents (and the pages you marked) and all pages as thumbnails; the right panel (Claude, Ctrl+K) is a conversation about the page you are on (buttons for explain, a hint, check my answer, mark what matters; *mark it on the page* has Claude box, circle and label things on a layer of its own). A palette on the page: look, pen, highlighter, box, text, sticky note, eraser, colour and line, undo, what to show; your marks are synced with digi4school, so they show in the browser too. Keys: ← → (Space, Backspace) turn pages, Home End, Ctrl+G a page, P H B T N E V tools, Ctrl+Z undo, Ctrl+scroll zooms where the pointer is (Ctrl ± around the middle), the middle mouse button (or the left one with the hand) moves the page, F focus (the page alone), Esc back |
+| Books | your digi4school books, page by page. The page gets the room: the left panel (☰, Ctrl+B) has your books with covers (this school year first, older years folded), the book's contents (and the pages you marked) and all pages as thumbnails; the right panel (Claude, Ctrl+K) is a conversation about the page you are on (buttons for explain, a hint, check my answer, mark what matters; *mark it on the page* has Claude box, circle and label things: they show in digi4school too, and *Claude's marks* (◉) hides or removes them). A palette on the page: look, pen, highlighter, box, text, sticky note, eraser, colour and line, undo, what to show; your marks are synced with digi4school, so they show in the browser too. Keys: ← → (Space, Backspace) turn pages, Home End, Ctrl+G a page, P H B T N E V tools, Ctrl+Z undo, Ctrl+scroll zooms where the pointer is (Ctrl ± around the middle), the middle mouse button (or the left one with the hand) moves the page, F focus (the page alone), Esc back |
 | Topics | subjects with their mastery and cards due; per topic cards, blurt, tutor and ⋯ (pretest, sheet, resources, cards from a file, edit); a mixed sheet and a mock Matura per subject |
 | Cards | every card: search, filter (due, new, leeches, suspended, by kind), details, edit, suspend |
 | Grades | your school marks: the average per subject (weighted: a Schularbeit counts 2×), and what the next one needs for the grade you want |
@@ -570,9 +571,10 @@ with your age key in `~/.config/learn/digi4school.age`); then the *Books* page, 
 |---|---|
 | `learn book list [--refresh]` | your shelf, newest school year first (short names: `mathematik-verstehen-7`, `big-bang-7`; any part of the name works) |
 | `learn book open <book> [page]` | the window on that page. Pages are the numbers printed in the book; `#12` is the file's 12th page. A book without printed labels learns its offset once: `learn book offset <book>` (Claude reads a page number) or `learn book offset <book> 2` |
-| `learn book ask <book> <page> "question" [--draw]` | Claude reads the page (with your marks) and answers like a tutor: a hint first for tasks. "Markiere…", "circle…" or `--draw` puts its marks on the page |
+| `learn book ask <book> <page> "question" [--draw]` | Claude reads the page (with your marks) and answers like a tutor: a hint first for tasks. "Markiere…", "circle…" or `--draw` puts its marks on the page, in digi4school too (reload the page in the browser) |
 | `learn book cards <book> 43-45 mathe/ableitungsregeln` | cards from book pages into a topic |
 | `learn book sync [book]` | swaps your marks with digi4school (the window does this by itself): per page and kind, the side changed last wins |
+| `learn book release <book> [page]` / `resume <book>` | digi4school lets only one place have a book open. *Release* (in the window: ⏏ Release) keeps the chapter you are in here and stops reaching digi4school, so the browser or the digi4school app can open it; your marks keep working and wait. *Resume* takes it back (close it in the browser first) and syncs them |
 | `learn book audio <book> [track]` | a book's audio tracks (Best Shots) |
 | `learn book add <url> [subject] [title]` | a book on another website: opens in the browser; `learn book ask` reads it there |
 

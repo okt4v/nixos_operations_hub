@@ -738,8 +738,8 @@ Their material:
     first = ("Hallo! Frag mich ab — beginne mit einer Frage, was ich schon weiß." if L.lang(s) == "de"
              else "Hi! Quiz me, start by finding out what I already know.")
     args2 = ["claude", "--append-system-prompt", sysprompt, "--add-dir", os.path.join(L.ROOT, s)]
-    if L.conf()["model"]:
-        args2 += ["--model", L.conf()["model"]]
+    if L.claude_model():
+        args2 += ["--model", L.claude_model()]
     os.execvp("claude", args2 + [first])
 
 
@@ -1161,8 +1161,8 @@ def chat(args, opt):
     mode = opt.get("--mode", "socratic")
     sid = opt.get("--session", "")
     cmd = ["claude", "-p", msg, "--output-format", "json"]
-    if L.conf()["model"]:
-        cmd += ["--model", L.conf()["model"]]
+    if L.claude_model():
+        cmd += ["--model", L.claude_model()]
     if sid:
         cmd += ["--resume", sid]
     else:

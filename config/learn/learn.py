@@ -50,7 +50,7 @@ DEFAULTS = {
     "cap": "150",  # reviews a day at most: new cards wait while this many are due (so a pile of AI cards cannot bury you)
     "retention": "0.9",  # how sure you want to be to remember a card when it comes up
     "server": "",  # user@host:path of the phone page (learn sync)
-    "model": "",  # claude model for the AI tools (empty: claude's default)
+    "model": "",  # claude model for the AI tools: fable, opus, sonnet, haiku or a full name (empty: claude's default)
 }
 SUBJECTS = {  # folder: (language, names used in calendar entries)
     "mathe": ("de", "mathe mathematik m am"),
@@ -1082,12 +1082,17 @@ def save_plan(blocks):
 
 
 # --------------------------------------------------------------------- AI --
+def claude_model():
+    """The model for Claude: LEARN_MODEL (the window's picker sets it), else `model` in learn.conf, else claude's own."""
+    return os.environ.get("LEARN_MODEL") or conf()["model"]
+
+
 def claude(prompt, tools=(), files=(), timeout=600):
     """One answer from `claude -p`. tools: claude's tools it may use (Read, WebSearch, WebFetch)."""
     if not shutil.which("claude"):
         sys.exit("learn: claude is not installed (it comes with the dev feature)")
     args = ["claude", "-p", prompt, "--output-format", "text"]
-    model = conf()["model"]
+    model = claude_model()
     if model:
         args += ["--model", model]
     if tools:

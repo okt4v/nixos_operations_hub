@@ -54,6 +54,15 @@ CLS_NEXT = {"": ("now", "·", "not taught yet: click when class starts it"), "no
             "done": ("off", "✓", "taught in class: click to unmark")}
 
 
+MODELS = [("Claude's default", ""), ("Fable", "fable"), ("Opus", "opus"), ("Sonnet", "sonnet"), ("Haiku", "haiku")]
+MODEL_FILE = os.path.expanduser("~/.cache/learn/model")
+try:  # the model picked last time; every `learn` the window runs gets it as LEARN_MODEL
+    with open(MODEL_FILE) as _f:
+        os.environ["LEARN_MODEL"] = _f.read().strip()
+except OSError:
+    pass
+
+
 # ------------------------------------------------------------------ helpers --
 def learn_json(*args):
     p = subprocess.run([LEARN, "json", *args], capture_output=True, text=True)
@@ -464,6 +473,8 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         side.append(Gtk.Box(vexpand=True))
         self.side_info = label("", "brandsub", wrap=True)
         side.append(self.side_info)
+        side.append(label("CLAUDE MODEL", "section"))
+        side.append(self.model_picker())
         root.append(side)
 
         main = vbox(10, hexpand=True)
@@ -495,6 +506,35 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         self.add_controller(keys)
         self.go(PAGE if PAGE in [p[0] for p in PAGES] else "today")
         GLib.timeout_add_seconds(15, self.tick)
+
+    # --------------------------------------------------------------- model --
+    def model_picker(self):
+        """A dropdown of Claude models. Every picker in the window shows the same choice: it is one setting
+        (LEARN_MODEL for every `learn` run from here, kept in ~/.cache/learn/model)."""
+        if not hasattr(self, "model_pickers"):
+            self.model_pickers = []
+        dd = Gtk.DropDown.new_from_strings([n for n, _m in MODELS])
+        dd.set_tooltip_text("Which Claude answers here (every AI tool in the window). "
+                            "Fable and Opus think deepest; Sonnet is quicker; Haiku the quickest")
+        cur = os.environ.get("LEARN_MODEL", "")
+        ids = [m for _n, m in MODELS]
+        dd.set_selected(ids.index(cur) if cur in ids else 0)
+        dd.connect("notify::selected", self.on_model)
+        self.model_pickers.append(dd)
+        return dd
+
+    def on_model(self, dd, _p):
+        m = MODELS[dd.get_selected()][1]
+        if os.environ.get("LEARN_MODEL", "") == m:
+            return
+        os.environ["LEARN_MODEL"] = m
+        os.makedirs(os.path.dirname(MODEL_FILE), exist_ok=True)
+        with open(MODEL_FILE, "w") as f:
+            f.write(m)
+        for other in self.model_pickers:
+            if other is not dd and other.get_selected() != dd.get_selected():
+                other.set_selected(dd.get_selected())
+        self.say(f"Claude: {MODELS[dd.get_selected()][0]} from now on")
 
     # ---------------------------------------------------------- navigation --
     def go(self, pid):
@@ -1104,6 +1144,7 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         top.append(self.w_topic)
         self.w_time = pill("0:00")
         top.append(self.w_time)
+        top.append(self.model_picker())
         left.append(top)
         self.w_task = Gtk.Entry(placeholder_text="essay only: the task (text type, topic, word count)")
         left.append(self.w_task)
@@ -1225,6 +1266,7 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         top.append(self.c_topic)
         self.c_mode = Gtk.DropDown.new_from_strings(["Socratic: leads me there", "explain, then check", "quiz me"])
         top.append(self.c_mode)
+        top.append(self.model_picker())
         top.append(button("new chat", self.new_chat, "forget this conversation"))
         top.append(button("cards from it", self.chat_cards, "Claude turns the conversation into cards for the topic"))
         box.append(top)

@@ -251,6 +251,9 @@ class BooksPage:
         self.bk_sync.set_visible(False)
         self.bk_sync.add_css_class("bksync")
         bar.append(self.bk_sync)
+        self.bk_release = button("⏏ Release", self.toggle_release, None)
+        self.bk_release.set_visible(False)
+        bar.append(self.bk_release)
         self.bk_audio = Gtk.MenuButton(label="♪", tooltip_text="The book's audio tracks", visible=False)
         self.bk_audio.add_css_class("flat")
         bar.append(self.bk_audio)
@@ -423,6 +426,7 @@ class BooksPage:
         head = hbox(6)
         self.bk_chat_title = label("Claude", "b", hexpand=True)
         head.append(self.bk_chat_title)
+        head.append(self.model_picker())
         more = Gtk.MenuButton(label="⋯", tooltip_text="More")
         more.add_css_class("flat")
         mp = Gtk.Popover()
@@ -783,8 +787,9 @@ class BooksPage:
             self.bk_of.set_label(f"/ {d['pages']}")
             self.bk_of.set_sensitive(True)
             self.bk_empty.set_visible(False)
-            for w in (self.bk_palette, self.bk_sync):
+            for w in (self.bk_palette, self.bk_sync, self.bk_release):
                 w.set_visible(True)
+            self.show_released()
             for w in (self.bk_nav, self.bk_zoombox):
                 w.set_sensitive(True)
             self.set_audio(d)
@@ -850,6 +855,9 @@ class BooksPage:
         self.bk_sync.set_label("↻ syncing")
         key = self.bk["key"]
 
+        if (self.bk["data"] or {}).get("released"):
+            return self.show_released()
+
         def done(d):
             self.bk_sync.set_label("✓ synced" if d else "⚠ not synced")
             self.bk_sync.set_tooltip_text(("Synced with digi4school at " + time.strftime("%H:%M")) if d else "Could not reach digi4school; click to try again")
@@ -870,8 +878,57 @@ class BooksPage:
             self.book_sync(False)
             return False
 
+        if (self.bk["data"] or {}).get("released"):
+            self.bk["data"]["waiting"] = (self.bk["data"].get("waiting") or 0) + 1
+            return self.show_released()
         self.bk["sync_timer"] = GLib.timeout_add_seconds(3, fire)
         self.bk_sync.set_label("• changed")
+
+    # ---------------------------------------------------- release, resume --
+    def show_released(self):
+        d = self.bk["data"] or {}
+        rel = bool(d.get("released"))
+        self.bk_release.set_label("▶ Resume" if rel else "⏏ Release")
+        self.bk_release.set_tooltip_text(
+            "Take the book back from the browser: learn opens it again (close it there first: only one place can have it) "
+            "and syncs the marks you made meanwhile" if rel else
+            "Let the browser or the digi4school app have this book (only one place can have it open): learn keeps this "
+            "chapter's pages, then stops reaching digi4school. Your marks keep working and wait until you Resume")
+        (self.bk_release.add_css_class if rel else self.bk_release.remove_css_class)("suggested-action")
+        if rel:
+            w = d.get("waiting") or 0
+            self.bk_sync.set_label("⏸ released" + (f" · {w} waiting" if w else ""))
+            self.bk_sync.set_tooltip_text("Released to the browser: nothing goes to digi4school until you Resume")
+
+    def toggle_release(self):
+        d = self.bk["data"]
+        if not d:
+            return
+        key = self.bk["key"]
+        if d.get("released"):
+            self.bk_release.set_sensitive(False)
+
+            def back(r):
+                self.bk_release.set_sensitive(True)
+                if r is not None:
+                    self.toast(f"back here · {r.get('pushed', 0)} sent, {r.get('pulled', 0)} from the browser")
+                    self.book_page(self.bk["n"])
+                    self.load_toc()
+
+            self.bk_sync.set_label("↻ taking it back")
+            self.bk_json(["book", "resume", key], back)
+        else:
+            self.bk_release.set_sensitive(False)
+            self.bk_sync.set_label("↓ keeping this chapter")
+
+            def gone(r):
+                self.bk_release.set_sensitive(True)
+                if r is not None:
+                    k = r.get("kept") or []
+                    self.toast(f"released: open it in the browser · {len(k)} pages kept here", 3)
+                    self.book_page(self.bk["n"])
+
+            self.bk_json(["book", "release", key, f"#{self.bk['n']}"], gone)
 
     # ------------------------------------------------------------ thumbs --
     def bk_grid_reset(self):
@@ -980,8 +1037,18 @@ class BooksPage:
             self.toast("nothing to undo on this page")
 
     def clear_claude(self):
-        if self.marks_of("claude"):
-            self.save_kind("claude", [])
+        """Claude's strokes and labels off this page (here and in digi4school)."""
+        if not self.bk["data"]:
+            return
+        if not any(x.get("by") == "claude" for k in ("sketch", "text") for x in self.marks_of(k)):
+            return self.toast("no marks of Claude's on this page")
+        self.bk["undo"] += [(k, json.loads(json.dumps(self.marks_of(k)))) for k in ("sketch", "text")]
+        subprocess.run([LEARN, "book", "mark", self.bk["key"], str(self.bk["n"]), "claude"], input="[]", text=True, capture_output=True)
+        for k in ("sketch", "text"):
+            self.bk["data"]["marks"][k] = [x for x in self.marks_of(k) if x.get("by") != "claude"]
+        self.bk_canvas.queue_draw()
+        self.sync_soon()
+        self.toast("Claude's marks removed")
 
     # ---------------------------------------------------------------- zoom --
     def book_fit(self, fit):
@@ -1102,11 +1169,16 @@ class BooksPage:
         cr.save()
         cr.scale(z, z)
         m = d.get("marks") or {}
-        if self.bk["show_mine"]:
-            for s in m.get("sketch") or []:
+        def shown(x):  # Claude's marks are digi4school marks too, tagged "by": "claude"
+            return self.bk["show_claude"] if isinstance(x, dict) and x.get("by") == "claude" else self.bk["show_mine"]
+
+        for s in m.get("sketch") or []:
+            if shown(s):
                 self.draw_stroke(cr, s)
-            for t in m.get("text") or []:
+        for t in m.get("text") or []:
+            if shown(t):
                 self.draw_text(cr, t)
+        if self.bk["show_mine"]:
             for st in m.get("stamps") or []:
                 cr.set_source_rgb(*css_rgb(st.get("color")))
                 self.pango_at(cr, STAMPS.get(st.get("stamp", ""), "●"), px(st.get("left")), px(st.get("top")), px(st.get("size")) or 20)
