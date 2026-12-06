@@ -51,12 +51,15 @@ END;
 ADDED = {"video_channel": "TEXT NOT NULL DEFAULT ''", "video_published": "TEXT NOT NULL DEFAULT ''", "video_seconds": "INTEGER NOT NULL DEFAULT -1",
          "starred": "INTEGER NOT NULL DEFAULT 0", "later": "INTEGER NOT NULL DEFAULT 0", "opened": "INTEGER NOT NULL DEFAULT 0",
          "opened_at": "INTEGER NOT NULL DEFAULT 0", "deleted_at": "INTEGER NOT NULL DEFAULT 0", "summary": "TEXT NOT NULL DEFAULT ''",
-         "embedded_at": "REAL NOT NULL DEFAULT 0"}
-# fetch_status: pending | readme (GitHub facts known, README still to get) | ok | failed | limited (GitHub says wait)
-QUEUED = "fetch_status IN ('pending','readme','fetching') AND deleted_at=0"  # 'fetching': the old app, interrupted
+         "embedded_at": "REAL NOT NULL DEFAULT 0", "archived": "INTEGER NOT NULL DEFAULT 0"}  # archived: the text is the Wayback Machine's
+# fetch_status: pending | readme (GitHub facts known, README still to get) | archive (its archived copy is wanted) | ok | failed |
+# limited (GitHub says wait)
+QUEUED = "fetch_status IN ('pending','readme','archive','fetching') AND deleted_at=0"  # 'fetching': the old app, interrupted
+QUEUED_NOW = "fetch_status IN ('pending','readme','fetching') AND deleted_at=0"  # while archive.org wants a pause
 UNINDEXED = "embed_model<>? AND fetch_status IN ('ok','failed','limited') AND deleted_at=0"
 ROW = ("id,url,host,title,description,notes,tags,category,source,added_at,fetch_status,http_status,checked_at,dead,gh_stars,gh_language,"
-       "gh_pushed_at,gh_topics,video_channel,video_published,video_seconds,starred,later,opened,opened_at,deleted_at,summary")
+       "gh_pushed_at,gh_topics,video_channel,video_published,video_seconds,starred,later,opened,opened_at,deleted_at,summary,archived")
+MINE = ("title", "tags", "notes", "category", "starred", "later", "deleted_at")
 VIDEO = "links.url LIKE 'https://www.youtube.com/watch?v=%'"
 SORTS = {"newest": "added_at DESC, id DESC", "oldest": "added_at, id", "title": "title COLLATE NOCASE", "most opened": "opened DESC, added_at DESC",
          "GitHub stars": "gh_stars DESC, title COLLATE NOCASE", "never opened": "opened, added_at DESC"}
@@ -221,10 +224,15 @@ class Store:
         """Changes when another process wrote."""
         return self.one("PRAGMA data_version")
 
+    def queued(self):
+        """The SQL for what can be read now."""
+        return QUEUED_NOW if int(self.meta("archive_until", "0")) > time.time() else QUEUED
+
     def counts(self):
         r = self.db.execute(f"""SELECT COUNT(*) total, COALESCE(SUM({VIDEO}),0) videos, COALESCE(SUM(later),0) later, COALESCE(SUM(starred),0) starred,
             COALESCE(SUM(category=''),0) unsorted, COALESCE(SUM(dead),0) dead, COALESCE(SUM(fetch_status='failed'),0) failed,
-            COALESCE(SUM(fetch_status='limited'),0) limited, COALESCE(SUM({QUEUED}),0) fetching, COALESCE(SUM({UNINDEXED}),0) indexing,
+            COALESCE(SUM(fetch_status='limited'),0) limited, COALESCE(SUM({self.queued()}),0) fetching,
+            COALESCE(SUM({QUEUED}),0)-COALESCE(SUM({self.queued()}),0) archive_waits, COALESCE(SUM({UNINDEXED}),0) indexing,
             COALESCE(SUM(opened=0),0) unread, COALESCE(MAX(checked_at),0) checked FROM links WHERE deleted_at=0""", (MODEL,)).fetchone()
         return dict(r) | {"trash": self.one("SELECT COUNT(*) FROM links WHERE deleted_at>0")}
 
@@ -262,8 +270,24 @@ class Store:
             meaning = [i for s, i in near if i in here and s >= FLOOR and s >= near[0][0] - MARGIN]
         ids = fuse(words or [], meaning)
         if sort in SORTS:
-            return self.rows(f"WHERE id IN ({','.join(map(str, ids))}) ORDER BY {SORTS[sort]}")
-        return self.many(ids)
+            rows = self.rows(f"WHERE id IN ({','.join(map(str, ids))}) ORDER BY {SORTS[sort]}")
+        else:
+            rows = self.many(ids)
+        hits = self.hits(match, [r["id"] for r in rows if r["id"] in set(words)][:40]) if words else {}
+        for r in rows:
+            r["hit"] = hits.get(r["id"], "")
+        return rows
+
+    def hits(self, match, ids):
+        """{id: the place in a note or the page's text that has the words, they themselves between char 1 and char 2}. Only for the first ones:
+        it reads the whole text."""
+        out = {}
+        for i, note, body in self.db.execute("SELECT rowid, snippet(links_fts,3,char(1),char(2),'…',16), snippet(links_fts,5,char(1),char(2),'…',16) FROM links_fts "
+                                             f"WHERE links_fts MATCH ? AND rowid IN ({','.join(map(str, ids))})", (match,)):
+            hit = next((x for x in (note, body) if "\1" in (x or "")), "")
+            if hit:
+                out[i] = " ".join(hit.split())
+        return out
 
     def for_question(self, text, vec=None, n=18):
         """The links worth showing Claude for a question: closest in meaning, and any that share its words."""
@@ -359,6 +383,16 @@ class Store:
         for i, t in self.db.execute("SELECT id, tags FROM links WHERE (','||tags||',') LIKE ? ESCAPE '\\'", (f"%,{like(old)},%",)).fetchall():
             self.edit(i, tags=",".join(new if x == old else x for x in t.split(",")))
 
+    def snapshot(self, ids, fields=MINE):
+        """These fields of these links as they are now, for put_back: only what is about to change, or taking it back would also
+        take what you wrote into the others since."""
+        return [{k: r[k] for k in ("id", *fields)} for r in self.many(ids)]
+
+    def put_back(self, rows):
+        for r in rows:
+            f = [k for k in r if k in MINE]
+            self.db.execute(f"UPDATE links SET {', '.join(k + '=:' + k for k in f)}, embed_model='' WHERE id=:id", r)
+
     def trash(self, ids):
         self.db.executemany("UPDATE links SET deleted_at=? WHERE id=?", [(int(time.time()), i) for i in ids])
 
@@ -377,12 +411,12 @@ class Store:
                   starred=max(r["starred"] for r in rows), later=max(r["later"] for r in rows))
         self.trash([r["id"] for r in rows[1:]])
 
-    def again(self, ids=None):
-        """Read these pages again (None: every one that failed)."""
+    def again(self, ids=None, how="pending"):
+        """Read these pages again (None: every one that failed). how: archive = their archived copies."""
         if ids is None:
-            self.db.execute("UPDATE links SET fetch_status='pending' WHERE fetch_status='failed' AND deleted_at=0")
+            self.db.execute("UPDATE links SET fetch_status=? WHERE fetch_status='failed' AND deleted_at=0", (how,))
         else:
-            self.db.executemany("UPDATE links SET fetch_status='pending' WHERE id=?", [(i,) for i in ids])
+            self.db.executemany("UPDATE links SET fetch_status=? WHERE id=?", [(how, i) for i in ids])
 
     def open(self, link):
         """In the browser, counted; what you read is no longer for later only when you say so."""
@@ -394,9 +428,10 @@ class Store:
     def fetched(self, i, d):
         """What reading a page gave. A title you or an import gave stays; what was found before stays if this found nothing."""
         self.db.execute("""UPDATE links SET title=CASE WHEN title='' THEN ? ELSE title END, description=CASE WHEN ?='' THEN description ELSE ? END,
-            body=CASE WHEN ?='' THEN body ELSE ? END, fetch_status=?, http_status=?, dead=CASE WHEN ?='ok' THEN 0 ELSE dead END, embed_model='' WHERE id=?""",
+            body=CASE WHEN ?='' THEN body ELSE ? END, fetch_status=?, http_status=?, dead=CASE WHEN ? THEN 0 ELSE dead END,
+            archived=CASE WHEN ?='ok' THEN ? ELSE archived END, embed_model='' WHERE id=?""",
                         (d.get("title", ""), d.get("description", ""), d.get("description", ""), d.get("body", ""), d.get("body", ""),
-                         d["status"], d.get("http", 0), d["status"], i))
+                         d["status"], d.get("http", 0), d["status"] == "ok" and not d.get("archived"), d["status"], int(d.get("archived", 0)), i))
         g, v = d.get("gh"), d.get("video")
         if g:
             self.db.execute("UPDATE links SET gh_stars=?, gh_language=?, gh_pushed_at=?, gh_topics=? WHERE id=?", (g["stars"], g["language"], g["pushed"], g["topics"], i))

@@ -19,7 +19,7 @@ import sys
 import time
 
 from bkmarker import fetch as F
-from bkmarker.store import MODEL, QUEUED, UNINDEXED, VIDEO
+from bkmarker.store import MODEL, UNINDEXED, VIDEO
 from bkmarker.urls import youtube_id
 
 MODEL_URL = f"https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/resolve/main/{MODEL}.gguf"
@@ -210,7 +210,7 @@ def cycle(store):
                 store.db.execute("UPDATE links SET fetch_status='pending' WHERE fetch_status='limited' AND deleted_at=0 AND id NOT IN (%s)" % ",".join(map(str, running.values())))
             if not offline:
                 busy_ids = ",".join(map(str, running.values()))
-                for (i,) in store.db.execute(f"SELECT id FROM links WHERE {QUEUED} AND id NOT IN ({busy_ids}) ORDER BY id DESC LIMIT ?", (10 - len(running),)).fetchall():
+                for (i,) in store.db.execute(f"SELECT id FROM links WHERE {store.queued()} AND id NOT IN ({busy_ids}) ORDER BY id DESC LIMIT ?", (10 - len(running),)).fetchall():
                     running[pool.submit(one_link, store.data, store.get(i), until)] = i
             todo = None if model_says else next_unindexed(store)
             for f in cf.wait(running, 0 if todo else 2, cf.FIRST_COMPLETED).done if running else ():
@@ -222,6 +222,9 @@ def cycle(store):
                     d = {"status": "failed"}
                 if d.get("no_server") and not F.online():
                     offline = True  # it stays queued
+                    continue
+                if d.get("wait"):
+                    store.set_meta("archive_until", d["wait"])
                     continue
                 if d.get("until"):
                     store.set_meta("github_until", d["until"])
@@ -268,7 +271,7 @@ def check(store):
             store.set_meta("check", "no network: nothing checked")
             return "no network: nothing checked"
         links = store.rows("WHERE deleted_at=0 ORDER BY checked_at")
-        dead = 0
+        dead, missed = 0, []
         with cf.ThreadPoolExecutor(12) as pool:
             jobs = {pool.submit(F.alive, l): l for l in links}
             for n, f in enumerate(cf.as_completed(jobs), 1):
@@ -279,9 +282,19 @@ def check(store):
                     pool.shutdown(cancel_futures=True)
                     store.set_meta("check", f"the network went away after {n} links")
                     return store.meta("check")
+                if no_server:
+                    missed.append(jobs[f])  # a name server hiccups, a site restarts: asked once more below
+                    continue
                 dead += gone
                 store.db.execute("UPDATE links SET dead=?, http_status=?, checked_at=? WHERE id=?", (int(gone), status, int(time.time()), jobs[f]["id"]))
                 if n % 5 == 0:
                     store.set_meta("check", f"checked {n} of {len(links)}")
+        if missed:
+            store.set_meta("check", f"asking {len(missed)} silent sites once more")
+            time.sleep(20)
+            with cf.ThreadPoolExecutor(6) as pool:
+                for link, (gone, status, _none) in zip(missed, pool.map(F.alive, missed)):
+                    dead += gone
+                    store.db.execute("UPDATE links SET dead=?, http_status=?, checked_at=? WHERE id=?", (int(gone), status, int(time.time()), link["id"]))
         store.set_meta("check", f"checked {len(links)} links, {dead} gone")
         return store.meta("check")

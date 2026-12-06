@@ -33,7 +33,7 @@ from hubgtk import button, clear, hbox, label, reload_css, vbox  # noqa: E402
 from learnkit import pill, scrolled, section, tile  # noqa: E402
 
 # id, glyph, name, the group it starts, what it is for
-PAGES = [("home", "⌂", "Home", "library", ""), ("links", "☰", "Links", "", "Enter opens · s star · l later · c category · t tags · n notes"),
+PAGES = [("home", "⌂", "Home", "library", ""), ("links", "☰", "Links", "", "Enter opens · s star · l later · c category · t tags · n notes · Ctrl+click: several"),
          ("videos", "▶", "Videos", "", "found by what is said in them, too"), ("later", "◷", "Read later", "", "l takes a link off again"),
          ("ask", "◐", "Ask", "find", "Claude answers from what you saved"), ("discover", "✦", "Discover", "", "pages you do not have yet"),
          ("add", "+", "Add", "keep", "save, import, take with you"), ("sort", "▤", "Sort", "", "categories and tags"),
@@ -99,9 +99,11 @@ class Window(ListPage, TidyPages, Gtk.ApplicationWindow):
         head.append(self.title)
         self.subtitle = label("", "subtitle", hexpand=True)
         self.subtitle.set_valign(Gtk.Align.END)
+        self.subtitle.set_ellipsize(3)
         head.append(self.subtitle)
         main.append(head)
-        self.stack = Gtk.Stack(vexpand=True, transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=120)
+        self.stack = Gtk.Stack(vexpand=True, transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=120,
+                               hhomogeneous=False)
         for pid, build in (("home", self.page_home), ("browse", self.page_browse), ("ask", self.page_ask), ("discover", self.page_discover), ("add", self.page_add),
                            ("sort", self.page_sort), ("upkeep", self.page_upkeep)):
             self.stack.add_named(build(), pid)
@@ -130,6 +132,11 @@ class Window(ListPage, TidyPages, Gtk.ApplicationWindow):
         self.start_work()
         GLib.timeout_add(1000, self.tick)
         GLib.timeout_add_seconds(5, self.keep_working)
+
+    def do_size_allocate(self, width, height, baseline):
+        Gtk.ApplicationWindow.do_size_allocate(self, width, height, baseline)
+        if hasattr(self, "page"):
+            GLib.idle_add(lambda: (self.narrow(width < 1130), False)[1])
 
     # -------------------------------------------------------------- vectors --
     def embed_loop(self, data):
@@ -231,7 +238,8 @@ class Window(ListPage, TidyPages, Gtk.ApplicationWindow):
             self.badge[pid].set_visible(n > 0)
         check = self.store.meta("check") if work.busy(self.store, "check") else ""
         self.working.set_text("  ·  ".join(x for x in (f"reading {c['fetching']}" if c["fetching"] else "", f"indexing {c['indexing']}" if c["indexing"] else "",
-                                                       f"{c['limited']} wait for GitHub" if c["limited"] else "", check, self.store.meta("state")) if x))
+                                                       f"{c['limited']} wait for GitHub" if c["limited"] else "",
+                                                       f"{c['archive_waits']} wait for archive.org" if c["archive_waits"] else "", check, self.store.meta("state")) if x))
 
     def say(self, msg):
         self.said = time.time()
@@ -265,7 +273,7 @@ class Window(ListPage, TidyPages, Gtk.ApplicationWindow):
             self.q.grab_focus()
             return True
         if ctrl and kv == Gdk.KEY_z and not self.typing():
-            self.undo_trash()
+            self.undo_last()
             return True
         if kv == Gdk.KEY_Escape:
             find = self.on_browse() and self.q.get_focus_child()
@@ -279,7 +287,7 @@ class Window(ListPage, TidyPages, Gtk.ApplicationWindow):
                 self.close()
             return True
         if self.on_browse() and (not self.typing() or self.q.get_focus_child()):
-            return self.browse_key(kv, ctrl)
+            return self.browse_key(kv, ctrl, shift)
         if kv == Gdk.KEY_slash and not self.typing():
             self.go("links")
             return True

@@ -8,7 +8,7 @@ from gi.repository import GLib, Gtk
 
 from bkmarkerkit import CategoryButton, SiteIcon, ago, in_thread, meta, mini, name_of
 from bkmarker import ai, fetch, files, work
-from bkmarker.store import TRASH_DAYS, Store
+from bkmarker.store import MINE, TRASH_DAYS, Store
 from bkmarker.urls import extract
 from hubgtk import button, clear, hbox, label, vbox
 from learnkit import markup, rich, scrolled, section, text_view, tile, tv_text
@@ -367,11 +367,11 @@ class TidyPages:
             b.set_hexpand(True)
             row.append(b)
             row.append(label(str(n), "meta"))
-            row.append(self.rename_button(c, "a name that exists already joins the two; empty: its links have none", lambda new, c=c: self.store.rename_category(c, new)))
+            row.append(self.rename_button(c, "a name that exists already joins the two; empty: its links have none", lambda new, c=c: (self.remember(self.ids_of("category=? COLLATE NOCASE", c), "category"), self.store.rename_category(c, new))))
             self.so_cats.append(row)
         self.so_tags.remove_all()
         for t, n in self.store.tags()[:150]:
-            self.so_tags.append(self.rename_button(t, f"{n} links. A name that exists already joins the two; empty: the tag goes", lambda new, t=t: self.store.rename_tag(t, new), f"{t} {n}", t))
+            self.so_tags.append(self.rename_button(t, f"{n} links. A name that exists already joins the two; empty: the tag goes", lambda new, t=t: (self.remember(self.ids_of("(','||tags||',') LIKE ?", f"%,{t},%"), "tags"), self.store.rename_tag(t, new)), f"{t} {n}", t))
 
     def rename_button(self, old, tip, do, text="✎", find=None):
         mb = Gtk.MenuButton(label=text, tooltip_text=tip)
@@ -400,6 +400,9 @@ class TidyPages:
 
         mb.set_create_popup_func(make)
         return mb
+
+    def ids_of(self, cond, *val):
+        return [r[0] for r in self.store.db.execute(f"SELECT id FROM links WHERE {cond}", val)]
 
     def open_cat(self, c):
         self.flush()
@@ -446,10 +449,12 @@ class TidyPages:
         return row
 
     def file_under(self, r, c):
+        self.remember([r["id"]], "category")
         self.store.edit(r["id"], category=c)
         GLib.idle_add(lambda: (self.changed(f"filed under {c}"), False)[1])
 
     def accept(self, ids):
+        self.remember(ids, "category", "tags")
         for i in ids:
             cat, tags = self.so_hints.pop(i)
             r = self.store.get(i)
@@ -484,6 +489,8 @@ class TidyPages:
         self.up_say = label("", "dim", hexpand=True, wrap=True)
         row.append(self.up_say)
         self.up_act = button("", lambda: self.up_do(), None, "go")
+        self.up_arc = button("read their archived copies", self.read_archive, "asks archive.org, the Wayback Machine, for each: then the search finds what these pages say")
+        row.append(self.up_arc)
         row.append(self.up_act)
         box.append(row)
         self.up_list = vbox(6)
@@ -511,6 +518,7 @@ class TidyPages:
                         "trash": (f"Links here are gone for good after {TRASH_DAYS} days.", "empty the trash", self.empty_trash)}[what]
         self.up_say.set_text(self.store.meta("check") + ".  " + say if what == "gone" and self.store.meta("check") else say)
         self.up_act.set_label(act)
+        self.up_arc.set_visible(what in ("gone", "unreadable") and bool(self.archive_wanted()))
         self.up_do = do
         rows = {"gone": "dead=1 AND deleted_at=0", "unreadable": "fetch_status='failed' AND deleted_at=0", "trash": "deleted_at>0"}.get(what)
         rows = self.store.rows(f"WHERE {rows} ORDER BY deleted_at DESC, title COLLATE NOCASE LIMIT 300") if rows else []
@@ -548,15 +556,27 @@ class TidyPages:
         self.changed("back again")
 
     def throw(self, r):
+        self.remember([r["id"]], "deleted_at")
         self.store.trash([r["id"]])
-        self.undo.append([r["id"]])
         self.changed(f"in the trash: {name_of(r)[:60]}   (Ctrl+Z brings it back)")
 
     def join(self, groups):
+        self.remember([r["id"] for g in groups for r in g], *MINE)
         for g in groups:
             self.store.merge([r["id"] for r in g])
         self.start_work()
         self.changed(f"{len(groups)} joined")
+
+    def archive_wanted(self):
+        """The links of the page whose text nobody has yet."""
+        return [r[0] for r in self.store.db.execute("SELECT id FROM links WHERE deleted_at=0 AND archived=0 AND body='' AND "
+                                                    + ("dead=1" if self.up_what == "gone" else "fetch_status='failed'"))]
+
+    def read_archive(self):
+        ids = self.archive_wanted()
+        self.store.again(ids, "archive")
+        self.start_work()
+        self.changed(f"looking for archived copies of {len(ids)} pages; the ones there are none of come back here")
 
     def retry_all(self):
         self.store.again()

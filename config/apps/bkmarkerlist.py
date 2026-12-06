@@ -7,7 +7,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk
 
 from bkmarkerkit import CategoryButton, Item, SiteIcon, ago, in_thread, link_factory, mini, name_of, shot, texture, video_factory
 from bkmarker import ai, fetch
-from bkmarker.store import DATA, SORTS, parse
+from bkmarker.store import DATA, SORTS, parse, tags_of
 from bkmarker.urls import duration, github_repo, quote, youtube_id
 from hubgtk import button, clear, hbox, label, vbox
 from learnkit import menu_button, padded, scrolled, section, text_view, tv_text
@@ -31,11 +31,14 @@ class ListPage:
         self.sort = Gtk.DropDown.new_from_strings(["best first", *SORTS])
         self.sort.set_tooltip_text("the order: best first means the newest while nothing is searched")
         self.sort.connect("notify::selected", lambda *_: self.search(True))
+        self.cat_pick = CategoryButton(lambda: self.store.categories(self.section), self.filter_cat, none="all categories")
+        self.cat_pick.set_visible(False)
+        top.append(self.cat_pick)
         top.append(self.sort)
         box.append(top)
 
         body = hbox(12, vexpand=True)
-        cats = vbox(4)
+        cats = self.cat_side = vbox(4)
         cats.add_css_class("cats")
         cats.set_size_request(190, -1)
         self.cat_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE, tab_behavior=Gtk.ListTabBehavior.ITEM)
@@ -44,9 +47,9 @@ class ListPage:
         body.append(cats)
 
         self.model = Gio.ListStore(item_type=Item)
-        self.sel = Gtk.SingleSelection(model=self.model, autoselect=False, can_unselect=True)
-        self.sel.connect("notify::selected", self.on_pick)
-        self.lv = Gtk.ListView(model=self.sel, factory=link_factory(), tab_behavior=Gtk.ListTabBehavior.ITEM)
+        self.sel = Gtk.MultiSelection(model=self.model)
+        self.sel.connect("selection-changed", self.on_pick)
+        self.lv = Gtk.ListView(model=self.sel, factory=link_factory(lambda r: self.chosen() if r["id"] in self.chosen() else [r["id"]]), tab_behavior=Gtk.ListTabBehavior.ITEM)
         self.gv = Gtk.GridView(factory=video_factory(), min_columns=1, max_columns=5, tab_behavior=Gtk.ListTabBehavior.ITEM)
         for v in (self.lv, self.gv):
             v.connect("activate", lambda _v, i: self.open_link(self.rows[i]))
@@ -118,6 +121,7 @@ class ListPage:
 
     def show_rows(self, rows, top):
         keep = self.cur["id"] if self.cur else None
+        several = [] if top else self.chosen()
         old, self.rows = self.rows, rows
         self.filling = True
         if [r["id"] for r in old] == [r["id"] for r in rows]:  # the same links: touch only what changed, the list stays where it is
@@ -134,6 +138,13 @@ class ListPage:
                                       "later": "Nothing to read later.\nPress l on a link to put it here."}[self.section])
             return self.pick(None)
         ids = [r["id"] for r in rows]
+        if len(several) > 1 and len(left := [i for i, x in enumerate(ids) if x in several]) > 1:
+            self.filling = True
+            self.sel.unselect_all()
+            for i in left:
+                self.sel.select_item(i, False)
+            self.filling = False
+            return self.on_pick()
         searching = top and self.q.get_text() and self.q.get_focus_child()
         i = ids.index(keep) if keep in ids and not searching else 0
         if keep not in ids and not top and self.editing():  # never swap the link under a field you are writing in
@@ -143,25 +154,42 @@ class ListPage:
     def select(self, i, scroll=True):
         if not 0 <= i < len(self.rows):
             return
-        self.sel.set_selected(i)
+        self.filling = True
+        self.sel.select_item(i, True)
+        self.filling = False
+        self.detail.set_visible_child_name("one")
         if scroll:
             view = self.gv if self.section == "videos" else self.lv
-            GLib.idle_add(lambda: (view.get_model() and i < len(self.rows) and view.scroll_to(i, Gtk.ListScrollFlags.NONE, None), False)[1])
+            GLib.idle_add(lambda: (view.get_model() and i < len(self.rows) and view.scroll_to(i, Gtk.ListScrollFlags.FOCUS if view.get_focus_child() else Gtk.ListScrollFlags.NONE, None), False)[1])
         if not self.cur or self.cur["id"] != self.rows[i]["id"]:
             self.pick(self.rows[i]["id"])
         elif not self.editing():
             self.pick(self.cur["id"])
 
+    def chosen(self):
+        """The ids that are selected in the list."""
+        b = self.sel.get_selection()
+        return [self.rows[b.get_nth(n)]["id"] for n in range(b.get_size()) if b.get_nth(n) < len(self.rows)]
+
+    def index(self):
+        """Where the link on the right is in the list, or -1."""
+        return next((i for i, r in enumerate(self.rows) if self.cur and r["id"] == self.cur["id"]), -1)
+
     def on_pick(self, *_):
-        i = self.sel.get_selected()
-        if not self.filling and i < len(self.rows) and (not self.cur or self.cur["id"] != self.rows[i]["id"]):
+        ids = [] if self.filling else self.chosen()
+        if len(ids) == 1:
+            self.detail.set_visible_child_name("one")
+            if not self.cur or self.cur["id"] != ids[0]:
+                self.moved = True
+                self.pick(ids[0])
+        elif ids:
+            self.flush()
             self.moved = True
-            self.pick(self.rows[i]["id"])
+            self.show_many(ids)
 
     def move(self, d):
         self.moved = True
-        i = self.sel.get_selected()
-        self.select(max(0, min(len(self.rows) - 1, (i if i < len(self.rows) else -1) + d)))
+        self.select(max(0, min(len(self.rows) - 1, self.index() + d)))
 
     def columns(self):
         """How many videos are side by side, so that ↑ ↓ go a row."""
@@ -182,6 +210,7 @@ class ListPage:
 
     # ----------------------------------------------------------- categories --
     def fill_cats(self):
+        self.cat_pick.show_cat(self.cat or "")
         rows = [("Everything", None, None), *((c, c, n) for c, n in self.store.categories(self.section))]
         n = len(self.store.search({"text": "", "section": self.section, "category": ""}))
         if n:
@@ -211,17 +240,29 @@ class ListPage:
             self.cat_list.select_row(self.cat_list.get_row_at_index(0))
         self.filling = False
 
+    def narrow(self, yes):
+        """Beside another window there is no room for the column of categories: a button next to the search has them."""
+        if self.cat_side.get_visible() == yes:
+            self.cat_side.set_visible(not yes)
+            self.cat_pick.set_visible(yes)
+
+    def filter_cat(self, c):
+        self.flush()
+        self.cat = c or None
+        self.fill_cats()
+        self.search(True)
+
     def on_cat(self, _lb, row):
         if row and not self.filling and row.cat != self.cat:
             self.flush()
             self.cat = row.cat
+            self.cat_pick.show_cat(self.cat or "")
             self.search(True)
 
     def drop_on_cat(self, v, cat):
         if not v.startswith("bk:"):
             return self.add_text(v, {"category": cat})
-        self.store.edit(int(v[3:]), category=cat)
-        self.changed(f"filed under {cat}" if cat else "no category any more")
+        self.edit_many([int(x) for x in v[3:].split(",")], f"filed under {cat}" if cat else "no category any more", category=cat)
         return True
 
     # ---------------------------------------------------------- the link --
@@ -254,6 +295,7 @@ class ListPage:
         acts.append(menu_button("⋯", "more", [
             ("read the page again", self.again, "its title, text and facts may have changed"),
             ("open the archived copy", lambda: self.browse_to("https://web.archive.org/web/" + self.cur["url"]), "the Wayback Machine's: for pages that are gone"),
+            ("read its archived copy", lambda: self.again("archive"), "for a page that is gone or turns robots away: the Wayback Machine's text, so that the search finds it"),
             ("share as QR code", lambda: subprocess.Popen(["qr", self.cur["url"]], start_new_session=True), "onto your phone"),
             ("move to the trash", self.trash_cur, "Delete; Ctrl+Z brings it back")]))
         d.append(acts)
@@ -273,7 +315,7 @@ class ListPage:
         row.append(self.d_hint)
         form.append(row)
         self.d_tags = Gtk.Entry(placeholder_text="tags, with commas between")
-        self.d_title = Gtk.Entry(placeholder_text="title")
+        self.d_title = Gtk.Entry(placeholder_text="title", tooltip_text="leave it empty and read the page again (⋯) to get the page's own")
         self.d_notes = text_view(height_request=70)
         self.d_notes.set_vexpand(False)
         self.d_notes.set_tooltip_text("your notes: found by the search too. Saved by itself")
@@ -325,13 +367,100 @@ class ListPage:
         self.d_state = label("", "meta", wrap=True)
         d.append(self.d_state)
 
-        self.detail = scrolled(d, width_request=370)
+        self.one = scrolled(d)
+        self.detail = Gtk.Stack(width_request=370)
         self.detail.add_css_class("detail")
+        self.detail.add_named(self.one, "one")
+        self.detail.add_named(self.build_many(), "many")
         return self.detail
+
+    # -------------------------------------------------------- several at once --
+    def build_many(self):
+        """What can be done with all the selected links (Ctrl+click, Shift+click, Ctrl+A)."""
+        v = padded(vbox(10), 14)
+        self.m_name = label("", "name")
+        v.append(self.m_name)
+        self.m_list = label("", "meta", wrap=True)
+        v.append(self.m_list)
+        p = vbox(8)
+        p.add_css_class("panel2")
+        p.append(section("file them all under"))
+        self.m_cat = CategoryButton(lambda: self.store.categories(), lambda c: self.edit_many(self.chosen(), f"filed under {c}" if c else "no category any more", category=c))
+        p.append(self.m_cat)
+        p.append(section("tags"))
+        row = hbox(6)
+        self.m_tags = Gtk.Entry(placeholder_text="tags, with commas between", hexpand=True)
+        self.m_tags.connect("activate", lambda *_: self.tag_many(True))
+        row.append(self.m_tags)
+        row.append(button("add", lambda: self.tag_many(True), "to all of them (Enter)"))
+        row.append(button("take off", lambda: self.tag_many(False), "from all that have them"))
+        p.append(row)
+        v.append(p)
+        g = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=2, min_children_per_line=2, column_spacing=6, row_spacing=6, homogeneous=True)
+        for text, cb, tip in (("★ favourites", lambda: self.flag_many("starred"), "s; again: no longer"), ("for later", lambda: self.flag_many("later"), "l; again: no longer"),
+                              ("open", self.open_many, "each in a tab"), ("copy addresses", self.copy_url, "one a line (Ctrl+C)"),
+                              ("read again", self.again, "their pages may have changed"), ("to the trash", self.trash_cur, "Delete; Ctrl+Z brings them back")):
+            g.append(button(text, cb, tip))
+        v.append(g)
+        v.append(label("Ctrl+Z takes back a category, tags, a mark or the trash.", "dim"))
+        return v
+
+    def show_many(self, ids):
+        rows = self.store.many(ids)
+        self.detail.set_visible(True)
+        self.detail.set_visible_child_name("many")
+        self.m_name.set_text(f"{len(rows)} links")
+        self.m_list.set_text("\n".join(name_of(r)[:60] for r in rows[:8]) + (f"\n… and {len(rows) - 8} more" if len(rows) > 8 else ""))
+        cats = {r["category"] for r in rows}
+        self.m_cat.none = "no category" if cats == {""} else "several"
+        self.m_cat.show_cat(cats.pop() if len(cats) == 1 else "")
+
+    def many(self):
+        return self.detail.get_visible_child_name() == "many"
+
+    def targets(self):
+        """What a key or button means: the selected links, or the one on the right."""
+        return self.chosen() if self.many() else [self.cur["id"]] if self.cur else []
+
+    def remember(self, ids, *fields):
+        """Before a change to these fields: Ctrl+Z brings them back as they are now."""
+        self.undo.append(self.store.snapshot(ids, fields))
+        del self.undo[:-50]
+
+    def edit_many(self, ids, msg, **f):
+        self.flush()
+        self.remember(ids, *f)
+        for i in ids:
+            self.store.edit(i, **f)
+        self.changed(msg + (f": {len(ids)} links" if len(ids) > 1 else ""))
+
+    def tag_many(self, add):
+        ids, tags = self.chosen(), tags_of(self.m_tags.get_text())
+        if not tags:
+            return
+        self.remember(ids, "tags")
+        for r in self.store.many(ids):
+            have = tags_of(r["tags"])
+            self.store.edit(r["id"], tags=",".join(have + tags if add else [t for t in have if t not in tags]))
+        self.m_tags.set_text("")
+        self.changed(f"{' '.join('#' + t for t in tags)} {'on' if add else 'off'} {len(ids)} links")
+
+    def flag_many(self, what):
+        rows = self.store.many(self.targets())
+        on = int(not all(r[what] for r in rows))
+        self.edit_many([r["id"] for r in rows], {"starred": ("no longer a favourite", "a favourite"), "later": ("no longer for later", "kept for later")}[what][on], **{what: on})
+
+    def open_many(self):
+        rows = self.store.many(self.chosen())
+        if len(rows) > 15:
+            return self.say(f"{len(rows)} tabs at once are too many: pick up to 15")
+        for r in rows:
+            self.store.open(r)
+        self.changed(f"opened {len(rows)} links")
 
     def editing(self):
         f = self.get_focus()
-        return f is not None and any(f is w or f.is_ancestor(w) for w in (self.d_tags, self.d_title, self.d_notes))
+        return f is not None and any(f is w or f.is_ancestor(w) for w in (self.d_tags, self.d_title, self.d_notes, self.m_tags))
 
     def flush(self):
         """Save what was written in the fields of the link."""
@@ -402,7 +531,7 @@ class ListPage:
         self.d_text.set_text(r["body"][:6000] + ("…" if len(r["body"]) > 6000 else ""))
         if other:
             self.d_exp.set_expanded(False)
-            self.detail.get_vadjustment().set_value(0)
+            self.one.get_vadjustment().set_value(0)
 
         clear(self.d_more)
         what = [("with Claude, on the web", lambda: self.discover_like(self.cur), "good pages like this one that you do not have yet")]
@@ -420,7 +549,7 @@ class ListPage:
             self.d_rel.append(label("not indexed yet", "dim"))
         why = {"failed": f"The page could not be read{' (HTTP %d)' % r['http_status'] if r['http_status'] else ''}, so only its title, tags and notes are found. "
                          "Many sites turn robots away: it may open fine in the browser.", "limited": "GitHub wants a pause (60 requests an hour; `gh auth login` lifts it): the facts come later.",
-               "ok": ""}.get(r["fetch_status"], "being read…")
+               "ok": "The text is from the Wayback Machine's copy." if r["archived"] else "", "archive": "its archived copy is wanted: one after the other, archive.org is slow"}.get(r["fetch_status"], "being read…")
         if vid and r["fetch_status"] == "ok" and not r["video_seconds"]:
             why = "Only the title and channel so far: ⋯, read the page again."
         n = r["opened"]
@@ -439,48 +568,49 @@ class ListPage:
 
     def copy_url(self):
         if self.cur:
-            self.get_clipboard().set(self.cur["url"])
+            self.get_clipboard().set("\n".join(r["url"] for r in self.store.many(self.targets())))
             self.say("copied")
 
     def toggle_star(self):
         if self.cur:
-            self.store.edit(self.cur["id"], starred=int(not self.cur["starred"]))
-            self.changed()
+            self.flag_many("starred")
 
     def toggle_later(self):
         if self.cur:
-            self.store.edit(self.cur["id"], later=int(not self.cur["later"]))
-            self.changed("no longer for later" if self.cur["later"] else "kept for later")
+            self.flag_many("later")
 
     def set_cat(self, c):
         if self.cur:
-            self.flush()
-            self.store.edit(self.cur["id"], category=c)
-            self.changed(f"filed under {c}" if c else "no category any more")
+            self.edit_many([self.cur["id"]], f"filed under {c}" if c else "no category any more", category=c)
 
-    def again(self):
+    def again(self, how="pending"):
         if self.cur:
-            self.store.again([self.cur["id"]])
+            self.store.again(self.targets(), how)
             self.start_work()
-            self.changed("reading it again")
+            self.changed("reading again" if how == "pending" else "looking for an archived copy")
 
     def trash_cur(self):
-        if not self.cur:
+        ids = self.targets()
+        if not ids:
             return
         self.flush()
-        r, i = self.cur, self.sel.get_selected()
-        self.store.trash([r["id"]])
-        self.undo.append([r["id"]])
-        rest = [x["id"] for x in self.rows if x["id"] != r["id"]]
-        self.cur = self.store.get(rest[min(i, len(rest) - 1)]) if rest else None  # the next one, not the top of the list
-        self.changed(f"in the trash: {name_of(r)[:60]}   (Ctrl+Z brings it back)")
+        at = next((n for n, r in enumerate(self.rows) if r["id"] in ids), 0)
+        self.remember(ids, "deleted_at")
+        self.store.trash(ids)
+        rest = [r["id"] for r in self.rows if r["id"] not in ids]
+        self.cur = self.store.get(rest[min(at, len(rest) - 1)]) if rest else None  # the next one, not the top of the list
+        what = f"{len(ids)} links" if len(ids) > 1 else name_of(self.store.get(ids[0]))[:60]
+        self.changed(f"in the trash: {what}   (Ctrl+Z brings {'them' if len(ids) > 1 else 'it'} back)")
 
-    def undo_trash(self):
-        if self.undo:
-            ids = self.undo.pop()
-            self.store.restore(ids)
-            self.cur = self.store.get(ids[0])  # picked again, where it was
-            self.changed("back again")
+    def undo_last(self):
+        if not self.undo:
+            return self.say("nothing to take back")
+        self.flush()
+        rows = self.undo.pop()
+        self.store.put_back(rows)
+        if self.on_browse() and len(rows) == 1:
+            self.cur = self.store.get(rows[0]["id"])  # picked again, where it was
+        self.changed(f"taken back: {len(rows)} links" if len(rows) > 1 else "taken back")
 
     def summarize(self):
         r = self.cur
@@ -500,9 +630,14 @@ class ListPage:
 
         in_thread(lambda: ai.summary(r), done)
 
-    def browse_key(self, kv, ctrl):
+    def browse_key(self, kv, ctrl, shift=False):
         """Keys of the list while you are not writing (the search box passes ↑ ↓ and Enter on)."""
         find = self.q.get_focus_child() is not None
+        if ctrl and kv == Gdk.KEY_a and not (find and self.q.get_text()):
+            self.sel.select_all()
+            return True
+        if shift and not find and kv in (Gdk.KEY_Up, Gdk.KEY_Down, Gdk.KEY_Left, Gdk.KEY_Right):
+            return False  # the list itself adds the next one to the selection
         step = {Gdk.KEY_Down: self.columns(), Gdk.KEY_Up: -self.columns()}
         if not find:
             step |= {Gdk.KEY_j: self.columns(), Gdk.KEY_k: -self.columns()}
@@ -512,7 +647,7 @@ class ListPage:
             self.move(step[kv])
             return True
         if kv in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and (find or not isinstance(self.get_focus(), (Gtk.Button, Gtk.ListBoxRow, Gtk.Expander))):
-            self.open_link(self.cur)
+            self.open_many() if self.many() else self.open_link(self.cur)
             return True
         if find:
             return False
@@ -522,8 +657,8 @@ class ListPage:
                 return False
             self.copy_url()
             return True
-        act = {Gdk.KEY_slash: self.q.grab_focus, Gdk.KEY_s: self.toggle_star, Gdk.KEY_l: self.toggle_later, Gdk.KEY_c: self.d_cat.popup,
-               Gdk.KEY_Delete: self.trash_cur, Gdk.KEY_n: self.d_notes.grab_focus, Gdk.KEY_t: self.d_tags.grab_focus}.get(kv)
+        act = {Gdk.KEY_slash: self.q.grab_focus, Gdk.KEY_s: self.toggle_star, Gdk.KEY_l: self.toggle_later, Gdk.KEY_c: (self.m_cat if self.many() else self.d_cat).popup,
+               Gdk.KEY_Delete: self.trash_cur, Gdk.KEY_n: self.d_notes.grab_focus, Gdk.KEY_t: (self.m_tags if self.many() else self.d_tags).grab_focus}.get(kv)
         if act and not ctrl:
             act()
             return True

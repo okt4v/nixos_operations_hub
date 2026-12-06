@@ -79,6 +79,7 @@ def css():
     gridview > child:hover {{ background: {side}; }}
     gridview > child:selected {{ background: {tile}; box-shadow: inset 0 0 0 1px {p['acc']}; }}
     .meta {{ color: {p['mute']}; font-size: 12px; }}
+    .hit {{ color: {mix(p['bg'], p['fg'], 0.7)}; font-size: 12px; }}
     .gone {{ color: {p['mute']}; text-decoration: line-through; }}
     .star {{ color: {p['warn']}; }}
     .avatar {{ background: {line}; color: {p['mute']}; border-radius: 6px; font-weight: 800; font-size: 12px; }}
@@ -101,6 +102,10 @@ def css():
     button.mini {{ background: transparent; border-color: transparent; padding: 4px 6px; font-weight: normal; border-radius: 9px; }}
     button.mini:hover {{ background: {tile}; border-color: {line}; }}
     .big {{ font-size: 40px; color: {p['mute']}; }}
+    /* GTK's own file dialog, where no portal shows one: its light grounds under our light text */
+    headerbar, filechooser, filechooser .view, filechooser columnview, filechooser listview, filechooser stack, placessidebar, placessidebar list,
+    filechooser actionbar > revealer > box, filechooser #pathbarbox {{ background: {p['bg']}; color: {p['fg']}; box-shadow: none; }}
+    filechooser header > button {{ border-radius: 0; border: none; }}
     window.dropping {{ box-shadow: inset 0 0 0 3px {p['acc']}; }}
     """
 
@@ -198,7 +203,7 @@ def meta(r, cat=True):
     else:
         s += [r["host"], f"★ {r['gh_stars']:,}" if r["gh_stars"] >= 0 else "", r["gh_language"]]
     s.append("  ".join("#" + t for t in r["tags"].split(",") if t and t != "video"))
-    s.append({"pending": "reading…", "readme": "reading…", "fetching": "reading…", "failed": "could not be read", "limited": "waiting for GitHub"}.get(r["fetch_status"], ""))
+    s.append({"pending": "reading…", "readme": "reading…", "archive": "reading its copy…", "fetching": "reading…", "failed": "could not be read", "limited": "waiting for GitHub"}.get(r["fetch_status"], ""))
     return "  ·  ".join(x for x in s if x)
 
 
@@ -226,8 +231,13 @@ class Item(GObject.Object):
         self.r = r
 
 
-def link_factory():
-    """The rows of the Links list."""
+def hit_markup(hit):
+    """A found place, its words in bold."""
+    return GLib.markup_escape_text(hit).replace("\1", "<b>").replace("\2", "</b>").replace("&#x1;", "<b>").replace("&#x2;", "</b>")
+
+
+def link_factory(drag_ids):
+    """The rows of the Links list. drag_ids(link): the links that go along when this one is dragged."""
     f = Gtk.SignalListItemFactory()
 
     def setup(_f, it):
@@ -238,13 +248,15 @@ def link_factory():
         b.name, b.meta = ell(label(""), 30), ell(label("", "meta"), 30)
         v.append(b.name)
         v.append(b.meta)
+        b.hit = ell(label("", "hit"), 30)
+        v.append(b.hit)
         b.append(v)
         b.star, b.later, b.dead = label("★", "star"), pill("later"), pill("gone", "down")
         for w in (b.star, b.later, b.dead):
             w.set_valign(Gtk.Align.CENTER)
             b.append(w)
         drag = Gtk.DragSource(actions=Gdk.DragAction.COPY)
-        drag.connect("prepare", lambda *_: Gdk.ContentProvider.new_for_value(f"bk:{it.get_item().r['id']}") if it.get_item() else None)
+        drag.connect("prepare", lambda *_: Gdk.ContentProvider.new_for_value("bk:" + ",".join(map(str, drag_ids(it.get_item().r)))) if it.get_item() else None)
         b.add_controller(drag)
         it.set_child(b)
 
@@ -254,6 +266,9 @@ def link_factory():
         b.name.set_text(name_of(r))
         (b.name.add_css_class if r["dead"] else b.name.remove_css_class)("gone")
         b.meta.set_text(meta(r))
+        b.hit.set_visible(bool(r.get("hit")))
+        if r.get("hit"):
+            b.hit.set_markup(hit_markup(r["hit"]))
         b.star.set_visible(r["starred"])
         b.later.set_visible(r["later"])
         b.dead.set_visible(r["dead"])

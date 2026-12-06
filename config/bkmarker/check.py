@@ -37,6 +37,7 @@ def check_reading():
     d, cap = fetch.read_video({"title": "V", "channel": "C", "upload_date": "20240102", "duration": 61.5, "automatic_captions": {"en": [{"ext": "vtt", "url": "a"}, {"ext": "json3", "url": "b"}]}})
     assert cap == "b" and d["video"] == {"channel": "C", "published": "2024-01-02", "seconds": 61}
     assert fetch.read_captions({"events": [{"segs": [{"utf8": "a\n"}, {"utf8": "b"}]}, {}]}) == "a b"
+    assert fetch.read_captions({"events": [{"segs": [{"utf8": "a 3."}]}, {"segs": [{"utf8": "It's"}]}]}) == "a 3. It's"
     assert fetch.Reply(404).dead and not fetch.Reply(403).dead and not fetch.Reply(0, 28).dead and fetch.Reply(0, 6).dead
     ico = struct.pack("<HHH", 0, 1, 2) + struct.pack("<BBBBHHII", 16, 16, 0, 0, 1, 32, 3, 38) + struct.pack("<BBBBHHII", 0, 0, 0, 0, 1, 32, 5, 41)
     assert fetch.one_size(ico + b"abc\x89PNG!") == b"\x89PNG!" and fetch.one_size(ico[:9]) == ico[:9]
@@ -72,6 +73,29 @@ def check_store(tmp):
     s.embedded(b, vb)
     assert [r["id"] for r in s.search(parse("sauerkraut"), [1.0, 0.0])] == [a]  # only its meaning fits
     assert [r["id"] for r in s.related(a)[0]] == [b]
+    assert s.search(parse("cabbage"))[0]["hit"] == "fermentation of \1cabbage\2 and cowork"
+    old = s.snapshot([a, b])
+    s.edit(a, category="x", tags="y", later=1)
+    s.trash([a, b])
+    s.put_back(old)
+    assert s.snapshot([a, b]) == old and a in ids("")
+    old = s.snapshot([a], ["category"])
+    s.edit(a, category="x")
+    s.edit(a, notes="since")
+    s.put_back(old)
+    assert s.get(a)["notes"] == "since" and s.get(a)["category"] == "Dev"
+    s.edit(a, notes="a note")
+    s.again([a], "archive")
+    assert s.counts()["fetching"] == 4 - 1 and not s.counts()["archive_waits"], s.counts()
+    s.set_meta("archive_until", 9e9.__int__())
+    assert s.counts()["fetching"] == 2 and s.counts()["archive_waits"] == 1
+    s.fetched(a, {"status": "failed", "http": 403})
+    s.db.execute("UPDATE links SET dead=1 WHERE id=?", (a,))
+    s.fetched(a, {"status": "ok", "archived": 1})
+    assert s.get(a)["dead"] and s.get(a)["archived"]  # its copy can be read, the page is still gone
+    s.fetched(a, {"status": "ok"})
+    assert not s.get(a)["dead"] and not s.get(a)["archived"]
+    s.embedded(a, va)
     s.edit(c, category="dEv")
     assert s.categories() == [("Dev", 3)]
     s.rename_category("dev", "DEV")

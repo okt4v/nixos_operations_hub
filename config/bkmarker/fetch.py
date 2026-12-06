@@ -23,6 +23,7 @@ TRANSCRIPT = 100_000  # about two hours of speech
 AGENT = "Mozilla/5.0 (X11; Linux x86_64) bkmarker/1.0"
 API = "https://api.github.com"
 videos = threading.Semaphore(2)  # YouTube turns away whoever asks for many at once
+archive, ARCHIVE_PAUSE = threading.Lock(), 5  # the Wayback Machine, too, and for minutes: one page at a time, seconds between them
 
 
 class Reply:
@@ -146,7 +147,7 @@ def read_html(text):
     p.close()
     main, all_ = squeeze(" ".join(p.main)), squeeze(" ".join(p.all))
     return {"title": squeeze(p.title or p.meta.get("og:title", ""))[:300], "body": (main if len(main) > 400 else all_)[:BODY], "icon": p.icon,
-            "description": squeeze(p.meta.get("description") or p.meta.get("og:description", ""))[:2000]}
+            "description": squeeze(p.meta.get("citation_abstract") or p.meta.get("description") or p.meta.get("og:description", ""))[:2000]}
 
 
 def read_markdown(md):
@@ -178,6 +179,11 @@ def page(url):
     d = {"status": "ok", "http": r.status}
     if r.body[:5] == b"%PDF-":
         title, body = read_pdf(r.body)
+        paper = re.match(r"https?://(?:www\.)?arxiv\.org/pdf/([\w./-]+?)(?:\.pdf)?$", url)
+        if paper:  # its page has the title and the abstract, the file begins with whatever it likes
+            about = read_html(http(f"https://arxiv.org/abs/{paper.group(1)}").text())
+            if about["title"]:
+                return d | {"title": re.sub(r"^\[[^\]]*\]\s*", "", about["title"]), "description": about["description"], "body": body}
         return d | {"title": title or urllib.parse.unquote(url.split("?")[0].rsplit("/", 1)[-1]), "body": body}
     if r.kind and "html" not in r.kind and "text/" not in r.kind:
         return d
@@ -185,6 +191,24 @@ def page(url):
         return d | {"body": read_markdown(r.text())}
     got = read_html(r.text())
     return d | got | {"icon": urllib.parse.urljoin(url, got["icon"]) if got["icon"] else ""}
+
+
+def archived(link):
+    """The newest good copy the Wayback Machine has. Its own "newest" is often the same refusal we got, so ask which one is good
+    first; id_: the page as it was, without the machine's frame."""
+    with archive:
+        j = http(f"https://archive.org/wayback/available?url={quote(link['url'])}", seconds=40).json()
+        when = (((j if isinstance(j, dict) else {}).get("archived_snapshots") or {}).get("closest") or {}).get("timestamp", "")
+        r = http(f"https://web.archive.org/web/{when}id_/{link['url']}", seconds=60) if when.isdigit() else Reply()
+        time.sleep(ARCHIVE_PAUSE)
+    if r.curl == 7 or r.status in (429, 503):  # it does not even let us connect: not this page's fault, later again
+        return {"status": "archive", "wait": int(time.time()) + 600}
+    if not r.ok or (r.kind and "html" not in r.kind):
+        return {"status": "failed", "http": link["http_status"], "no_server": r.no_server}
+    got = read_html(r.text())
+    if len(got["body"]) < 80 and not got["description"]:  # an archived "please enable JavaScript" says nothing
+        return {"status": "failed", "http": link["http_status"]}
+    return got | {"status": "ok", "http": link["http_status"], "archived": 1, "icon": ""}
 
 
 # ------------------------------------------------------------------ github --
@@ -280,7 +304,7 @@ def read_video(j):
 def read_captions(j):
     if not isinstance(j, dict):
         return ""
-    return squeeze("".join(seg.get("utf8", "") for ev in j.get("events") or [] for seg in ev.get("segs") or []))[:TRANSCRIPT]
+    return squeeze(" ".join("".join(seg.get("utf8", "") for seg in ev.get("segs") or []) for ev in j.get("events") or []))[:TRANSCRIPT]
 
 
 def video(url, vid):
@@ -305,6 +329,8 @@ def video(url, vid):
 # --------------------------------------------------------------- one link --
 def fetch(link, limited=0):
     """What is at a link. limited: GitHub's API wants a pause until then."""
+    if link["fetch_status"] == "archive":
+        return archived(link)
     vid, gh = youtube_id(link["url"]), github_repo(link["url"])
     return video(link["url"], vid) if vid else repo(link, *gh, limited) if gh else page(link["url"])
 

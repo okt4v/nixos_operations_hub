@@ -53,6 +53,8 @@ def show(rows):
     for r in rows:
         dim = " · ".join(x for x in (r["category"], r["url"], "gone" if r["dead"] else "") if x)
         print(f"{r['id']:>5}  {r['title'] or r['url']}\n       " + (f"\033[2m{dim}\033[0m" if tty else dim))
+        if r.get("hit"):
+            print("       " + (r["hit"].replace("\1", "\033[1m").replace("\2", "\033[0m") if tty else r["hit"].replace("\1", "").replace("\2", "")))
 
 
 def said(new, known):

@@ -29,6 +29,8 @@ let
           ]
         )
       }
+      # GTK's own settings: without them its file dialog ends the app
+      export XDG_DATA_DIRS=${pkgs.gtk4}/share/gsettings-schemas/${pkgs.gtk4.name}:$XDG_DATA_DIRS
       exec ${
         pkgs.python3.withPackages (p: [ p.pygobject3 ])
       }/bin/python3 ${osConfig.hub.dir}/config/apps/${file} "$@"
