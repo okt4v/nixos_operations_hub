@@ -1,5 +1,5 @@
 ;; Wallpaper dashboard. Which widgets are on, and where, is config/eww/widgets.conf;
-;; what each shows is config/eww/fields.conf (`widgets`, the widgets app below).
+;; what each shows is config/eww/fields.conf (`widgets`, the widgets app: config/widgets-app).
 ;; A widget's poll only runs while it is on. To add one: a show_<name> poll, a
 ;; d_<name> poll with :run-while, a (defwidget w-<name> []) (mostly a card), its
 ;; data and fields in bin/widgets, and a line in widgets.conf. Colours are classes
@@ -331,7 +331,7 @@
           (button :class "row" :tooltip "config/eww/widgets.conf: places, rows, order" :timeout "10s" :onclick "settings do widgets edit"
             "edit the layout file"))
         (button :class "row on" :tooltip "where each widget sits, what it shows (Super+Ctrl+W)" :timeout "10s"
-          :onclick "eww close settings; widgets app" "open the widgets app: places, order, what each shows"))
+          :onclick "eww close settings; popup sync; widgets app &" "open the widgets app: places, order, what each shows"))
       (label :class "dim" :xalign 0 :text "same as: look, widgets"))
 
     ;; HELP: docs, keys, open setup steps
@@ -537,73 +537,3 @@
       (for r in overview
         (box :class "body" :spacing 10 :space-evenly false
           (ocard :w {r[0]}) (ocard :w {r[1]}) (ocard :w {r[2]}) (ocard :w {r[3]}))))))
-
-;; The widgets app (`widgets app`, Super+Ctrl+W): where each widget sits and what
-;; it shows. Filled by `widgets app json`; a click runs `widgets ...`, the same as
-;; the command line, which fills it again. Two loops side by side, none inside another.
-(defpoll wapp :interval "24h" :initial '{"widgets":[],"fields":[],"opts":[],"sel":"","about":"","hidden":false}' "widgets app json")
-(defvar wapp_swap "") ;; the shown field to swap for the next one picked
-(defwindow widgets-app
-  :monitor 0 :stacking "overlay" :exclusive false :focusable false :namespace "eww-popup"
-  :geometry (geometry :anchor "center" :width "1000px" :height "82%")
-  (box :class "popup" :orientation "v" :space-evenly false :spacing 10
-    (box :class "title" :space-evenly false
-      (label :hexpand true :xalign 0 :text "WIDGETS   on the wallpaper of empty workspaces")
-      (button :class "close" :timeout "10s" :onclick "widgets app" "×"))
-    (box :space-evenly false :spacing 16 :vexpand true
-      ;; left: every widget: on/off, open it, its place, its order
-      (scroll :vscroll true :hscroll false :width 400
-        (box :class "body" :orientation "v" :space-evenly false :spacing 4
-          (box :spacing 4
-            (button :class "row ${wapp.hidden ? '' : 'on'}" :timeout "10s" :onclick "widgets ${wapp.hidden ? 'show' : 'hide'}"
-              "${wapp.hidden ? '○' : '●'} dashboard")
-            (button :class "row" :tooltip "config/eww/widgets.conf: places, rows, order" :timeout "10s" :onclick "widgets edit &" "layout file")
-            (button :class "row" :tooltip "config/eww/fields.conf: what each shows" :timeout "10s" :onclick "widgets edit fields &" "fields file"))
-          (label :class "dim" :xalign 0 :text "a name opens it on the right; the place moves on")
-          (box :orientation "v" :space-evenly false :spacing 4
-          (for w in {wapp.widgets}
-            (box :space-evenly false :spacing 4
-              (button :class "row ${w.on ? 'on' : ''}" :width 30 :tooltip "on / off" :timeout "10s"
-                :onclick "widgets ${w.on ? 'off' : 'on'} ${w.name}" {w.on ? "●" : "○"})
-              (button :class "row ${w.sel ? 'sel' : ''}" :hexpand true :timeout "10s" :onclick "eww update wapp_swap=; widgets app sel ${w.name}"
-                (label :xalign 0 :text "${w.sel ? '▸ ' : ''}${w.name}"))
-              (button :class "row" :width 100 :tooltip "top-left top top-right left center right bottom-left bottom bottom-right" :timeout "10s"
-                :onclick "widgets move ${w.name} next" {w.place})
-              (button :class "row" :tooltip "earlier" :timeout "10s" :onclick "widgets move ${w.name} up" "↑")
-              (button :class "row" :tooltip "later" :timeout "10s" :onclick "widgets move ${w.name} down" "↓")
-              (button :class "row" :tooltip "a new row starts here (again: joins the row before)" :timeout "10s" :onclick "widgets row ${w.name}" "↵"))))))
-      ;; right: what the chosen widget shows, in order; its options; how it looks
-      (scroll :vscroll true :hscroll false :hexpand true :width 520
-        (box :class "body" :orientation "v" :space-evenly false :spacing 6
-          (label :class "head" :xalign 0 :text "${wapp.sel}   ${wapp.about}")
-          (label :class "dim" :xalign 0 :visible {arraylength(wapp.fields) == 0} :text "nothing to choose here")
-          ;; (two labels: eww drops the backslash of \n)
-          (label :class "dim" :xalign 0 :visible {arraylength(wapp.fields) > 0}
-            :text {wapp_swap == "" ? "● shown, in this order (a click hides it)   ○ a click shows it" : "pick what goes in the place of ${wapp_swap}"})
-          (label :class "dim" :xalign 0 :visible {arraylength(wapp.fields) > 0}
-            :text {wapp_swap == "" ? "⇄ puts another one in its place   ↑ ↓ the order" : "(⇄ again: never mind)"})
-          ;; each loop in a box of its own: eww adds a loop's items at the end of its parent
-          (box :orientation "v" :space-evenly false :spacing 4
-          (for f in {wapp.fields}
-            (box :space-evenly false :spacing 4
-              (button :class "row ${f.on ? 'on' : ''} ${wapp_swap == f.k ? 'sel' : ''}" :hexpand true :timeout "10s"
-                :onclick {wapp_swap != "" && !f.on ? "eww update wapp_swap=; widgets fields ${wapp.sel} swap ${wapp_swap} ${f.k}" : "widgets fields ${wapp.sel} ${f.on ? 'off' : 'on'} ${f.k}"}
-                (box :space-evenly false :spacing 10
-                  (label :class "mono" :width 80 :xalign 0 :text "${f.on ? '●' : (wapp_swap != '' ? '⇄' : '○')} ${f.k}")
-                  (label :class "dim" :xalign 0 :text {f.label})))
-              (button :class "row ${wapp_swap == f.k ? 'on' : ''}" :visible {f.on} :tooltip "put another field in its place" :timeout "10s"
-                :onclick "eww update wapp_swap=${wapp_swap == f.k ? '' : f.k}" "⇄")
-              (button :class "row" :visible {f.on} :tooltip "earlier" :timeout "10s" :onclick "widgets fields ${wapp.sel} up ${f.k}" "↑")
-              (button :class "row" :visible {f.on} :tooltip "later" :timeout "10s" :onclick "widgets fields ${wapp.sel} down ${f.k}" "↓"))))
-          (label :class "head" :xalign 0 :visible {arraylength(wapp.opts) > 0} :text "OPTIONS")
-          (box :orientation "v" :space-evenly false :spacing 4
-          (for o in {wapp.opts}
-            (box :space-evenly false :spacing 4
-              (label :class "row" :hexpand true :xalign 0 :text {o.label})
-              (button :class "row" :timeout "10s" :onclick "widgets opt ${wapp.sel} ${o.k} -" "−")
-              (label :class "mono" :width 40 :text {o.v})
-              (button :class "row" :timeout "10s" :onclick "widgets opt ${wapp.sel} ${o.k} +" "+"))))
-          (label :class "head" :xalign 0 :text "PREVIEW")
-          (scroll :hscroll true :vscroll false
-            (box :halign "start" (literal :content {wapp.sel == "" ? "(box)" : "(w-${wapp.sel})"}))))))
-    (label :class "dim" :xalign 0 :text "same as: widgets on|off|move|row|fields|opt   Escape or q closes")))

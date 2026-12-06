@@ -232,7 +232,7 @@ Mono, unscii; more are a line in `fonts.packages` (`modules/desktop.nix`).
 | `Super+C` / `Super+.` | Clipboard history / emoji (switch `pickers`) |
 | `Super+Shift+Q` | The side panel: quick settings, media, update, notifications, power (also the bar's status button) |
 | `Super+T` | Toggle the dark and light palette, everywhere, instantly |
-| `Super+Ctrl+W` | The widgets app: where each wallpaper widget sits and what it shows |
+| `Super+Ctrl+W` | The widgets app (a window): where each wallpaper widget sits and what it shows |
 | `Super+Shift+W` | Settings window: look (palette, wallpaper, effects, lock screen, fonts), apps (default and optional), system (updates, do not disturb, night light, power, mode, features), desktop (bar, side panel, calendar, overview, widgets), help (docs, setup) |
 | `Esc` / `q` | Close the side panel, settings window or calendar while one is open (in the settings window only `Esc`: `q` goes to its find box). Until it closes, other `Super` keys wait |
 | `Super+F1` | The docs in the browser: everything on the machine, every key binding and command, this guide |
@@ -272,12 +272,14 @@ away when everything is set up), agenda, tasks, focus, projects, system, net, ma
 inbox, month, services. They show only on empty workspaces, each as small as its contents, with
 colours from the palette (gains green, losses red, due tasks amber or red, a busy cpu amber).
 
-**The widgets app** (`Super+Ctrl+W`, `widgets app`; Escape or q closes it) arranges them. On the
-left, every widget: on/off, its place (a click moves it on: top-left top top-right left center
-right bottom-left bottom bottom-right), ↑ ↓ its order, ↵ a new row. A name opens it on the right:
-what it can show, ● the fields it shows in order (↑ ↓ to reorder, a click hides one), ○ the rest
-(a click adds it), ⇄ to put another field in one's place (say the 1-month change where the
-intraday change was), its options (days ahead, how many lines) and a preview. The fields per widget:
+**The widgets app** (`Super+Ctrl+W`, `widgets app`, also in the settings window) arranges them, in
+a normal window (it starts floating; move it, resize it, tile it like any other). On the left,
+every widget by place: on/off, its place (top-left top top-right left center right bottom-left
+bottom bottom-right), ↑ ↓ its order, ↵ a new row starts there. A name opens it on the right: the
+fields it shows in order (↑ ↓ to reorder, ✕ to hide one, "⇄ swap for…" to put another field in
+exactly its place, say the 1-month change where the intraday change was), the fields it could also
+show (a click adds one), its options (days ahead, how many lines) and a preview with live data. It
+follows the two files below, so an edit by hand or by command shows there at once. The fields per widget:
 
 | Widget | Fields (options) |
 |---|---|

@@ -4,12 +4,33 @@
   config,
   osConfig,
   pkgs,
+  lib,
   ...
 }:
 
 let
   live = path: config.lib.file.mkOutOfStoreSymlink "${osConfig.hub.dir}/${path}";
   pal = "${config.xdg.configHome}/pal/current";
+  # the widgets app (`widgets app`): GTK 4 from Python; its source stays live in the repo
+  widgetsApp = pkgs.writeShellScriptBin "widgets-app" ''
+    export GI_TYPELIB_PATH=${
+      lib.makeSearchPath "lib/girepository-1.0" (
+        with pkgs;
+        [
+          gtk4
+          pango.out
+          gdk-pixbuf
+          harfbuzz
+          graphene
+          glib.out
+          gobject-introspection
+        ]
+      )
+    }
+    exec ${
+      pkgs.python3.withPackages (p: [ p.pygobject3 ])
+    }/bin/python3 ${osConfig.hub.dir}/config/widgets-app/app.py "$@"
+  '';
 in
 {
   xdg.configFile = {
@@ -170,6 +191,7 @@ in
   };
 
   home.packages = with pkgs; [
+    widgetsApp # widgets app: the wallpaper widgets in a window
     glib # gsettings, used by `theme`
     libqalculate # qalc, used by `menu calc`
     bemoji # `menu emoji`
