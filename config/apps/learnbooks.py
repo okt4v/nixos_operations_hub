@@ -26,18 +26,20 @@ gi.require_version("PangoCairo", "1.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, PangoCairo  # noqa: E402
 
 from hubgtk import button, clear, hbox, label, tool, vbox  # noqa: E402
+from hubicons import ibutton, icon, imenu, itoggle, set_icon, set_text  # noqa: E402
 
 LEARN = tool("learn")
 OPEN_NEXT = os.path.expanduser("~/.cache/learn/book-open.json")
 UI_STATE = os.path.expanduser("~/.cache/learn/books-ui.json")
 LAST = os.path.expanduser("~/.cache/learn/book-last.json")
+NOTE_COLORS = ["#ffffaf", "#ffff00", "#ffba9f", "#ff8faa", "#fdafff", "#dcaaff", "#c1c1ff", "#d7fc9a", "#d9d9d9"]  # digi4school's
 COLORS = [("blue", "#0000ff"), ("red", "#e32c00"), ("green", "#058a1b"), ("black", "#000000"), ("orange", "#f39500"),
           ("violet", "#9642fc"), ("yellow", "#ffff00"), ("pink", "#ff8faa")]
 WIDTHS = [("fine", 1.5), ("normal", 2.5), ("bold", 5)]
 CLAUDE_COLORS = {"red": (0.89, 0.17, 0.0), "blue": (0.2, 0.2, 1.0), "green": (0.02, 0.54, 0.1), "orange": (0.95, 0.58, 0.0)}
-TOOLS = [("view", "✋", "Look and scroll · a click opens a note", "V"), ("pen", "✎", "Pen", "P"),
-         ("marker", "▌", "Highlighter", "H"), ("box", "▭", "Box", "B"), ("text", "T", "Text on the page", "T"),
-         ("note", "▤", "Sticky note", "N"), ("eraser", "⌫", "Eraser: yours and Claude's", "E")]
+TOOLS = [("view", "pointer", "Look: drag moves the page, a note or a text; a click edits it", "V"), ("pen", "pen", "Pen", "P"),
+         ("marker", "marker", "Highlighter", "H"), ("box", "box", "Box", "B"), ("text", "text", "Text on the page (a click on one edits it)", "T"),
+         ("note", "note", "Sticky note (a click on one edits it)", "N"), ("eraser", "eraser", "Eraser: yours and Claude's", "E")]
 STAMPS = {"check": "✓", "times": "✗", "close": "✗", "question": "?", "exclamation": "!", "star": "★", "heart": "♥",
           "thumbs-up": "👍", "thumbs-o-up": "👍", "smile-o": "☺", "frown-o": "☹", "lightbulb-o": "💡", "flag": "⚑"}
 CHIPS = {"de": [("Erklär die Seite", "Erklär mir das Wichtigste auf dieser Seite, kurz.", False),
@@ -208,7 +210,7 @@ class BooksPage:
     def bk_header(self):
         bar = hbox(8)
         bar.add_css_class("bkbar")
-        self.bk_tl = Gtk.ToggleButton(label="☰", active=self.bk["ui"]["left"], tooltip_text="Books, contents and pages (Ctrl+B)")
+        self.bk_tl = itoggle("sidebar", "Books, contents and pages (Ctrl+B)", active=self.bk["ui"]["left"])
         self.bk_tl.connect("toggled", lambda b: self.bk_panel("left", b.get_active()))
         bar.append(flat(self.bk_tl))
         where = vbox(0, hexpand=True)
@@ -222,7 +224,7 @@ class BooksPage:
 
         nav = Gtk.Box(css_classes=["linked"], sensitive=False)
         self.bk_nav = nav
-        nav.append(button("‹", lambda: self.book_page(self.bk["n"] - 1), "Previous page (← or PgUp)"))
+        nav.append(ibutton("left", lambda: self.book_page(self.bk["n"] - 1), "Previous page (← or PgUp)"))
         self.bk_entry = Gtk.Entry(width_chars=4, max_width_chars=4, xalign=0.5,
                                   tooltip_text="Go to a page as printed in the book (#12: the file's 12th page)")
         self.bk_entry.connect("activate", lambda e: (self.goto_label(e.get_text()), self.bk_canvas.grab_focus()))
@@ -230,12 +232,12 @@ class BooksPage:
         self.bk_of = Gtk.Button(label="/ –", tooltip_text="All pages as thumbnails", sensitive=False)
         self.bk_of.connect("clicked", lambda *_: self.bk_show_tab("pages"))
         nav.append(self.bk_of)
-        nav.append(button("›", lambda: self.book_page(self.bk["n"] + 1), "Next page (→ or PgDn)"))
+        nav.append(ibutton("right", lambda: self.book_page(self.bk["n"] + 1), "Next page (→ or PgDn)"))
         bar.append(nav)
 
         zoom = Gtk.Box(css_classes=["linked"], sensitive=False)
         self.bk_zoombox = zoom
-        zoom.append(button("−", lambda: self.book_zoom(1 / 1.15), "Smaller (Ctrl −, Ctrl+scroll)"))
+        zoom.append(ibutton("minus", lambda: self.book_zoom(1 / 1.15), "Smaller (Ctrl −, Ctrl+scroll)"))
         self.bk_zoom_btn = Gtk.MenuButton(label="100%", tooltip_text="Zoom")
         pop = Gtk.Popover()
         zb = margins(vbox(2), 6)
@@ -244,23 +246,24 @@ class BooksPage:
         pop.set_child(zb)
         self.bk_zoom_btn.set_popover(pop)
         zoom.append(self.bk_zoom_btn)
-        zoom.append(button("+", lambda: self.book_zoom(1.15), "Bigger (Ctrl +, Ctrl+scroll)"))
+        zoom.append(ibutton("plus", lambda: self.book_zoom(1.15), "Bigger (Ctrl +, Ctrl+scroll)"))
         bar.append(zoom)
 
-        self.bk_sync = flat(button("", lambda: self.book_sync(True), "Swap marks with digi4school now (happens by itself after a change)"))
+        self.bk_sync = flat(ibutton("check", lambda: self.book_sync(True), "Swap marks with digi4school now (happens by itself after a change)",
+                                    text="synced", size=14))
         self.bk_sync.set_visible(False)
         self.bk_sync.add_css_class("bksync")
         bar.append(self.bk_sync)
-        self.bk_release = button("⏏ Release", self.toggle_release, None)
+        self.bk_release = ibutton("eject", self.toggle_release, None, text="Release")
         self.bk_release.set_visible(False)
         bar.append(self.bk_release)
-        self.bk_audio = Gtk.MenuButton(label="♪", tooltip_text="The book's audio tracks", visible=False)
-        self.bk_audio.add_css_class("flat")
+        self.bk_audio = imenu("music", "The book's audio tracks", cls="flat")
+        self.bk_audio.set_visible(False)
         bar.append(self.bk_audio)
-        self.bk_tr = Gtk.ToggleButton(label="◐ Claude", active=self.bk["ui"]["right"], tooltip_text="Ask Claude about this page (Ctrl+K)")
+        self.bk_tr = itoggle("sparkle", "Ask Claude about this page (Ctrl+K)", text="Claude", active=self.bk["ui"]["right"])
         self.bk_tr.connect("toggled", lambda b: self.bk_panel("right", b.get_active()))
         bar.append(self.bk_tr)
-        bar.append(flat(button("⛶", self.toggle_focus, "Focus: only the page (F; Esc comes back)")))
+        bar.append(flat(ibutton("focus", self.toggle_focus, "Focus: only the page (F; Esc comes back)")))
         return bar
 
     # -------------------------------------------------------- left: library --
@@ -325,6 +328,9 @@ class BooksPage:
         drag.connect("drag-update", self.book_drag_update)
         drag.connect("drag-end", self.book_drag_end)
         self.bk_canvas.add_controller(drag)
+        hover = Gtk.EventControllerMotion()
+        hover.connect("motion", self.book_hover)
+        self.bk_canvas.add_controller(hover)
         scroll = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.VERTICAL)
         scroll.connect("scroll", self.book_scroll)
         self.bk_scroll.add_controller(scroll)
@@ -346,7 +352,9 @@ class BooksPage:
         ov.set_child(self.bk_scroll)
 
         self.bk_empty = vbox(8, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
-        self.bk_empty.append(label("▣", "bkbig", xalign=0.5))
+        big = icon("book", 64)
+        big.add_css_class("bkbig")
+        self.bk_empty.append(big)
         self.bk_empty.append(label("Pick a book", "title", xalign=0.5))
         self.bk_empty.append(label("Your digi4school shelf is on the left (☰).\nSign in once with “Sign in”.", "dim", xalign=0.5))
         ov.add_overlay(self.bk_empty)
@@ -357,7 +365,7 @@ class BooksPage:
         self.bk_tool_buttons = {}
         group = None
         for tid, glyph, tip, keyname in TOOLS:
-            tb = Gtk.ToggleButton(label=glyph, tooltip_text=f"{tip} ({keyname})")
+            tb = itoggle(glyph, f"{tip} ({keyname})", size=20)
             if group:
                 tb.set_group(group)
             group = group or tb
@@ -371,8 +379,8 @@ class BooksPage:
         self.bk_color_btn.set_child(self.bk_color_sw)
         self.bk_color_btn.set_popover(self.bk_color_popover())
         pal.append(self.bk_color_btn)
-        pal.append(button("↶", self.book_undo, "Undo (Ctrl+Z)"))
-        layers = Gtk.MenuButton(label="◉", tooltip_text="What to show")
+        pal.append(ibutton("undo", self.book_undo, "Undo (Ctrl+Z)", size=20))
+        layers = imenu("eye", "What to show", size=20)
         lp = Gtk.Popover()
         lb = margins(vbox(4), 8)
         self.bk_mine = Gtk.CheckButton(label="My marks", active=True)
@@ -430,8 +438,7 @@ class BooksPage:
         self.bk_chat_title = label("Claude", "b", hexpand=True)
         head.append(self.bk_chat_title)
         head.append(self.model_picker())
-        more = Gtk.MenuButton(label="⋯", tooltip_text="More")
-        more.add_css_class("flat")
+        more = imenu("more", "More", cls="flat")
         mp = Gtk.Popover()
         mb = margins(vbox(2), 6)
         mb.append(flat(button("Cards from this page…", lambda: (mp.popdown(), self.book_cards_dialog()))))
@@ -457,7 +464,7 @@ class BooksPage:
         self.bk_drawq = Gtk.CheckButton(label="mark it on the page", tooltip_text="Claude also boxes, circles and labels things on the page")
         row.append(self.bk_drawq)
         row.append(Gtk.Box(hexpand=True))
-        self.bk_send = button("Ask", lambda: self.book_ask(), "Send (Ctrl+Enter)", "go")
+        self.bk_send = ibutton("send", lambda: self.book_ask(), "Send (Ctrl+Enter)", text="Ask", cls="go")
         row.append(self.bk_send)
         panel.append(row)
         self.fill_chips()
@@ -855,14 +862,14 @@ class BooksPage:
     def book_sync(self, loud):
         if not self.bk["key"]:
             return
-        self.bk_sync.set_label("↻ syncing")
+        self.sync_label("↻ syncing")
         key = self.bk["key"]
 
         if (self.bk["data"] or {}).get("released"):
             return self.show_released()
 
         def done(d):
-            self.bk_sync.set_label("✓ synced" if d else "⚠ not synced")
+            self.sync_label("✓ synced" if d else "⚠ not synced")
             self.bk_sync.set_tooltip_text(("Synced with digi4school at " + time.strftime("%H:%M")) if d else "Could not reach digi4school; click to try again")
             if key == self.bk["key"]:
                 self.reload_marks()
@@ -885,13 +892,20 @@ class BooksPage:
             self.bk["data"]["waiting"] = (self.bk["data"].get("waiting") or 0) + 1
             return self.show_released()
         self.bk["sync_timer"] = GLib.timeout_add_seconds(3, fire)
-        self.bk_sync.set_label("• changed")
+        self.sync_label("• changed")
+
+    def sync_label(self, text):
+        """The sync button: an icon for the state (✓ ↻ ⚠ • ⏸ ↓ in the text pick it) and the words."""
+        icons = {"✓": "check", "↻": "sync", "⚠": "close", "•": "pen", "⏸": "pause", "↓": "sync"}
+        set_icon(self.bk_sync, icons.get(text[:1], "check"))
+        set_text(self.bk_sync, text[1:].strip() if text[:1] in icons else text)
 
     # ---------------------------------------------------- release, resume --
     def show_released(self):
         d = self.bk["data"] or {}
         rel = bool(d.get("released"))
-        self.bk_release.set_label("▶ Resume" if rel else "⏏ Release")
+        set_text(self.bk_release, "Resume" if rel else "Release")
+        set_icon(self.bk_release, "play" if rel else "eject")
         self.bk_release.set_tooltip_text(
             "Take the book back from the browser: learn opens it again (close it there first: only one place can have it) "
             "and syncs the marks you made meanwhile" if rel else
@@ -900,7 +914,7 @@ class BooksPage:
         (self.bk_release.add_css_class if rel else self.bk_release.remove_css_class)("suggested-action")
         if rel:
             w = d.get("waiting") or 0
-            self.bk_sync.set_label("⏸ released" + (f" · {w} waiting" if w else ""))
+            self.sync_label("⏸ released" + (f" · {w} waiting" if w else ""))
             self.bk_sync.set_tooltip_text("Released to the browser: nothing goes to digi4school until you Resume")
 
     def toggle_release(self):
@@ -918,11 +932,11 @@ class BooksPage:
                     self.book_page(self.bk["n"])
                     self.load_toc()
 
-            self.bk_sync.set_label("↻ taking it back")
+            self.sync_label("↻ taking it back")
             self.bk_json(["book", "resume", key], back)
         else:
             self.bk_release.set_sensitive(False)
-            self.bk_sync.set_label("↓ keeping this chapter")
+            self.sync_label("↓ keeping this chapter")
 
             def gone(r):
                 self.bk_release.set_sensitive(True)
@@ -1136,6 +1150,9 @@ class BooksPage:
     # ----------------------------------------------------------------- pan --
     def pan_begin(self, g, x, y):
         btn = g.get_current_button()
+        if self.bk.get("moving"):  # the press was on a note or a text: that moves, not the page
+            self.bk["pan"] = None
+            return
         if btn == 2 or (btn == 1 and self.bk["tool"] == "view"):
             h, v = self.bk_scroll.get_hadjustment(), self.bk_scroll.get_vadjustment()
             self.bk["pan"] = (h.get_value(), v.get_value())
@@ -1178,15 +1195,16 @@ class BooksPage:
         for s in m.get("sketch") or []:
             if shown(s):
                 self.draw_stroke(cr, s)
-        for t in m.get("text") or []:
+        self.bk["hits"] = []
+        for i, t in enumerate(m.get("text") or []):
             if shown(t):
-                self.draw_text(cr, t)
+                self.draw_text(cr, t, i)
         if self.bk["show_mine"]:
             for st in m.get("stamps") or []:
                 cr.set_source_rgb(*css_rgb(st.get("color")))
                 self.pango_at(cr, STAMPS.get(st.get("stamp", ""), "●"), px(st.get("left")), px(st.get("top")), px(st.get("size")) or 20)
-            for nt in m.get("notes") or []:
-                self.draw_note(cr, nt)
+            for i, nt in enumerate(m.get("notes") or []):
+                self.draw_note(cr, nt, i)
         if self.bk["show_claude"]:
             for c in m.get("claude") or []:
                 self.draw_claude(cr, c)
@@ -1223,29 +1241,84 @@ class BooksPage:
         PangoCairo.show_layout(cr, lay)
         return lay.get_pixel_extents()[1]
 
-    def draw_text(self, cr, t):
+    def draw_text(self, cr, t, i=None):
         """A text box in its font (Klee One, installed by modules/desktop.nix): its line height is the browser's."""
         cr.set_source_rgb(*css_rgb(t.get("color")))
-        self.pango_at(cr, t.get("plain") or "", px(t.get("left")), px(t.get("top")), px(t.get("size")) or 15, t.get("font-family") or "Klee One")
+        x, y = px(t.get("left")), px(t.get("top"))
+        ext = self.pango_at(cr, t.get("plain") or "", x, y, px(t.get("size")) or 15, t.get("font-family") or "Klee One")
+        if i is not None:
+            self.bk["hits"].append(("text", i, x - 3, y - 3, x + max(ext.width, 12) + 3, y + max(ext.height, 12) + 3))
 
-    def draw_note(self, cr, nt):
+    def draw_note(self, cr, nt, i=None):
+        """A sticky note: a small folded note on the page; open (pinned, or while you read it) a paper card beside it."""
         x, y = px(nt.get("left")), px(nt.get("top"))
-        cr.set_source_rgb(*css_rgb(nt.get("color"), (1, 1, 0)))
-        cr.rectangle(x, y, 22, 22)
-        cr.fill_preserve()
-        cr.set_source_rgba(0, 0, 0, 0.5)
-        cr.set_line_width(1)
-        cr.stroke()
-        cr.set_source_rgb(0.2, 0.2, 0.2)
-        self.pango_at(cr, "✎", x + 4, y + 2, 15, "sans")
+        col = css_rgb(nt.get("color"), (1, 1, 0))
+        dark = tuple(c * 0.72 for c in col)
+        # the note: shadow, paper, the folded corner, two lines
+        cr.set_source_rgba(0, 0, 0, 0.22)
+        self.rr(cr, x + 1.5, y + 2, 24, 24, 3)
+        cr.fill()
+        cr.set_source_rgb(*col)
+        cr.move_to(x + 3, y)
+        cr.line_to(x + 24, y)
+        cr.line_to(x + 24, y + 17)
+        cr.line_to(x + 17, y + 24)
+        cr.line_to(x + 3, y + 24)
+        cr.arc_negative(x + 3, y + 21, 3, math.pi / 2, math.pi)
+        cr.line_to(x, y + 3)
+        cr.arc(x + 3, y + 3, 3, math.pi, 3 * math.pi / 2)
+        cr.fill()
+        cr.set_source_rgb(*dark)
+        cr.move_to(x + 24, y + 17)
+        cr.line_to(x + 17, y + 17)
+        cr.line_to(x + 17, y + 24)
+        cr.close_path()
+        cr.fill()
+        cr.set_source_rgba(0, 0, 0, 0.45)
+        cr.set_line_width(1.2)
+        for ly, lw in ((8, 12), (12.5, 8)):
+            cr.move_to(x + 6, y + ly)
+            cr.line_to(x + 6 + lw, y + ly)
+            cr.stroke()
+        hit = [x - 2, y - 2, x + 26, y + 26]
         if nt.get("open") == "true" or nt.get("_show"):
-            tw = px(nt.get("tWidth")) or 200
-            cr.set_source_rgba(*css_rgb(nt.get("color"), (1, 1, 0.6)), 0.96)
-            lay_h = max(px(nt.get("tHeight")) or 60, 40)
-            cr.rectangle(x + 26, y, tw, lay_h)
+            tw = max(px(nt.get("tWidth")) or 200, 120)
+            cx, cy = x + 30, y
+            lay = PangoCairo.create_layout(cr)
+            fd = Pango.FontDescription.from_string("sans")
+            fd.set_absolute_size(12.5 * Pango.SCALE)
+            lay.set_font_description(fd)
+            lay.set_width(int((tw - 20) * Pango.SCALE))
+            lay.set_wrap(Pango.WrapMode.WORD_CHAR)
+            lay.set_text(nt.get("plain") or "", -1)
+            th = max(px(nt.get("tHeight")) or 60, lay.get_pixel_extents()[1].height + 22, 44)
+            cr.set_source_rgba(0, 0, 0, 0.25)
+            self.rr(cr, cx + 2, cy + 3, tw, th, 4)
             cr.fill()
-            cr.set_source_rgb(0.1, 0.1, 0.1)
-            self.pango_at(cr, nt.get("plain") or "", x + 32, y + 4, 13, "sans", tw - 12)
+            cr.set_source_rgb(*col)
+            self.rr(cr, cx, cy, tw, th, 4)
+            cr.fill()
+            cr.set_source_rgba(*dark, 1)
+            self.rr(cr, cx, cy, tw, 5, 2)
+            cr.fill()
+            cr.set_source_rgb(0.12, 0.12, 0.12)
+            cr.move_to(cx + 10, cy + 11)
+            PangoCairo.show_layout(cr, lay)
+            if nt.get("open") == "true":  # pinned: a small pin on the card
+                cr.set_source_rgba(0, 0, 0, 0.5)
+                cr.arc(cx + tw - 9, cy + 12, 2.5, 0, 2 * math.pi)
+                cr.fill()
+            hit = [x - 2, y - 2, cx + tw, max(y + 26, cy + th)]
+        if i is not None:
+            self.bk["hits"].append(("notes", i, *hit))
+
+    def rr(self, cr, x, y, w, h, r):
+        cr.new_sub_path()
+        cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+        cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+        cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+        cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+        cr.close_path()
 
     def draw_claude(self, cr, c):
         col = CLAUDE_COLORS.get(c.get("color"), CLAUDE_COLORS["red"])
@@ -1311,8 +1384,8 @@ class BooksPage:
         elif t == "pen" and self.bk["color"] in ("#ffff00", "#ff8faa"):
             self.set_color("#0000ff")
         if hasattr(self, "bk_canvas"):
-            self.bk_canvas.set_cursor(Gdk.Cursor.new_from_name(
-                {"view": "default", "text": "text", "note": "copy", "eraser": "cell"}.get(t, "crosshair")))
+            self.bk["cursor_now"] = None
+            self.bk_canvas.set_cursor(Gdk.Cursor.new_from_name(self.tool_cursor()))
             if t != "view":
                 self.toast(dict((x[0], x[2]) for x in TOOLS)[t].split(":")[0].split(" ·")[0])
 
@@ -1336,13 +1409,31 @@ class BooksPage:
                 "stroke-opacity": 1, "stroke-width": self.bk["width"], "stroke-linecap": "round", "stroke-linejoin": "round",
                 "transform": []}
 
+    def hit_at(self, p, kinds=("notes", "text")):
+        """The topmost note or text box at page point p: (kind, index) or None."""
+        for kind, i, x0, y0, x1, y1 in reversed(self.bk.get("hits") or []):
+            if kind in kinds and x0 <= p[0] <= x1 and y0 <= p[1] <= y1:
+                return kind, i
+        return None
+
     def book_drag_begin(self, g, x, y):
         if not self.bk["data"]:
             return
         self.bk_canvas.grab_focus()
         p = self.to_page(x, y)
         self.bk["drag"] = {"start": p, "pts": [p], "end": None}
-        if self.bk["tool"] == "eraser":
+        self.bk["moving"] = None
+        t = self.bk["tool"]
+        if t in ("view", "text", "note"):
+            hit = self.hit_at(p)
+            if hit:  # a note or a text: drag moves it, a click edits it
+                kind, i = hit
+                item = self.marks_of(kind)[i]
+                self.bk["moving"] = {"kind": kind, "i": i, "p0": p, "lt": (px(item.get("left")), px(item.get("top"))),
+                                     "moved": False, "before": json.loads(json.dumps(self.marks_of(kind)))}
+                self.bk_canvas.set_cursor(Gdk.Cursor.new_from_name("grabbing"))
+                return
+        if t == "eraser":
             self.erase_at(p)
 
     def book_drag_update(self, g, dx, dy):
@@ -1351,6 +1442,16 @@ class BooksPage:
             return
         _ok, sx, sy = g.get_start_point()
         p = self.to_page(sx + dx, sy + dy)
+        mv = self.bk.get("moving")
+        if mv:
+            ddx, ddy = p[0] - mv["p0"][0], p[1] - mv["p0"][1]
+            if abs(ddx) + abs(ddy) > 2:
+                mv["moved"] = True
+            item = self.marks_of(mv["kind"])[mv["i"]]
+            item["left"] = f"{mv['lt'][0] + ddx:.3f}px"
+            item["top"] = f"{mv['lt'][1] + ddy:.3f}px"
+            self.bk_canvas.queue_draw()
+            return
         dr["end"] = p
         if self.bk["tool"] in ("pen", "marker"):
             lx, ly = dr["pts"][-1]
@@ -1362,7 +1463,17 @@ class BooksPage:
 
     def book_drag_end(self, g, dx, dy):
         dr, self.bk["drag"] = self.bk["drag"], None
+        mv, self.bk["moving"] = self.bk.get("moving"), None
         if not dr or not self.bk["data"]:
+            return
+        if mv:
+            self.bk_canvas.set_cursor(Gdk.Cursor.new_from_name(self.tool_cursor()))
+            if mv["moved"]:
+                self.bk["undo"].append((mv["kind"], mv["before"]))
+                self.save_kind(mv["kind"], self.marks_of(mv["kind"]), undo=False)
+                self.toast("moved")
+            else:
+                self.item_editor(mv["kind"], mv["i"], dr["start"])
             return
         t = self.bk["tool"]
         moved = abs(dx) + abs(dy) > 3
@@ -1371,18 +1482,21 @@ class BooksPage:
         elif t == "box" and moved and dr.get("end"):
             self.save_kind("sketch", self.marks_of("sketch") + [self.box_of(dr["start"], dr["end"])])
         elif t in ("text", "note") and not moved:
-            self.ask_text(t, dr["start"])
-        elif t == "view" and not moved:
-            self.toggle_note(dr["start"])
+            self.item_editor(t if t == "text" else "notes", None, dr["start"])
         self.bk_canvas.queue_draw()
 
-    def toggle_note(self, p):
-        for nt in self.marks_of("notes"):
-            x, y = px(nt.get("left")), px(nt.get("top"))
-            if x <= p[0] <= x + 22 and y <= p[1] <= y + 22:
-                nt["_show"] = not nt.get("_show") and nt.get("open") != "true"
-                self.bk_canvas.queue_draw()
-                return
+    def book_hover(self, _c, x, y):
+        """The pointer says what a click does: a hand over notes and texts you can move or edit."""
+        if not self.bk["data"] or self.bk.get("moving"):
+            return
+        over = self.bk["tool"] in ("view", "text", "note") and self.hit_at(self.to_page(x, y))
+        name = "grab" if over else self.tool_cursor()
+        if name != self.bk.get("cursor_now"):
+            self.bk["cursor_now"] = name
+            self.bk_canvas.set_cursor(Gdk.Cursor.new_from_name(name))
+
+    def tool_cursor(self):
+        return {"view": "default", "text": "text", "note": "copy", "eraser": "cell"}.get(self.bk["tool"], "crosshair")
 
     def erase_at(self, p):
         x, y = p
@@ -1391,58 +1505,149 @@ class BooksPage:
         keep = [s for s in sk if not any(abs(px_ - x) < r and abs(py_ - y) < r for sub in parse_path(s.get("path", "")) for px_, py_ in sub)]
         if len(keep) != len(sk):
             self.save_kind("sketch", keep)
-        for kind, wbox, hbox_ in (("text", 140, 24), ("notes", 22, 22), ("stamps", 24, 24)):
-            items = self.marks_of(kind)
-            keep = [t for t in items if not (px(t.get("left")) - 4 <= x <= px(t.get("left")) + wbox and px(t.get("top")) - 4 <= y <= px(t.get("top")) + hbox_)]
-            if len(keep) != len(items):
-                self.save_kind(kind, keep)
-        cl = self.marks_of("claude")
-        keep = [c for c in cl if not (float(c.get("x") or 0) - r <= x <= float(c.get("x") or 0) + abs(float(c.get("w") or 0)) + r
-                                      and float(c.get("y") or 0) - r <= y <= float(c.get("y") or 0) + abs(float(c.get("h") or 0)) + r)]
-        if len(keep) != len(cl):
-            self.save_kind("claude", keep)
+        hit = self.hit_at(p)
+        if hit:
+            kind, i = hit
+            items = list(self.marks_of(kind))
+            del items[i]
+            self.save_kind(kind, items)
+        st = self.marks_of("stamps")
+        keep = [t for t in st if not (px(t.get("left")) - 4 <= x <= px(t.get("left")) + 24 and px(t.get("top")) - 4 <= y <= px(t.get("top")) + 24)]
+        if len(keep) != len(st):
+            self.save_kind("stamps", keep)
 
-    def ask_text(self, kind, p):
+    def item_editor(self, kind, i, p):
+        """Write or change a sticky note or a text on the page: its text, colour, size, (notes) pinned open; or delete it."""
+        items = self.marks_of(kind)
+        item = dict(items[i]) if i is not None else {}
+        note = kind == "notes"
+        if note and i is not None:  # show it while it is edited
+            items[i]["_show"] = True
+            self.bk_canvas.queue_draw()
         pop = Gtk.Popover()
         pop.set_parent(self.bk_canvas)
         z = self.bk["zoom"]
         rect = Gdk.Rectangle()
-        rect.x, rect.y, rect.width, rect.height = int(p[0] * z), int(p[1] * z), 1, 1
+        ax, ay = (px(item.get("left")), px(item.get("top"))) if item else p
+        rect.x, rect.y, rect.width, rect.height = int(ax * z), int(ay * z), int(26 * z) if note else 1, int(26 * z) if note else 1
         pop.set_pointing_to(rect)
-        b = margins(vbox(6), 8)
-        tv = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR)
-        tv.set_size_request(260, 80)
+        b = margins(vbox(8), 10)
+        b.add_css_class("noteedit")
+        head = hbox(8)
+        head.append(icon("note" if note else "text", 18))
+        head.append(label(("Sticky note" if note else "Text on the page") + (" · new" if i is None else ""), "b", hexpand=True))
+        state = {"color": item.get("color") or ("rgb(255, 255, 175)" if note else hex_to_css(self.bk["color"] if self.bk["color"] not in ("#ffff00", "#ff8faa") else "#0000ff")),
+                 "open": item.get("open", "false"), "size": item.get("size", "15px"), "font": item.get("font-family", "Klee One"),
+                 "w": item.get("tWidth", "220px"), "h": item.get("tHeight", "120px")}
+
+        def delete():
+            pop.popdown()
+            cur = list(self.marks_of(kind))
+            del cur[i]
+            self.save_kind(kind, cur)
+            self.toast("deleted · Ctrl+Z brings it back")
+
+        if i is not None:
+            head.append(ibutton("trash", delete, "Delete it (Ctrl+Z brings it back)", cls="flat destructive"))
+        b.append(head)
+        tv = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, accepts_tab=False)
+        tv.set_size_request(300, 110)
         tv.add_css_class("editor")
-        b.append(label("A sticky note (yours; also in digi4school)" if kind == "note" else "Text on the page", "dim"))
+        for s_ in ("top", "bottom", "left", "right"):
+            getattr(tv, f"set_{s_}_margin")(8)
+        tv.get_buffer().set_text(item.get("plain") or "")
         b.append(tv)
 
-        def add():
+        sw = Gtk.Box(spacing=4)
+        swatches = NOTE_COLORS if note else [hx for _n, hx in COLORS if hx not in ("#ffff00", "#ff8faa")]
+        group = None
+        for hx in swatches:
+            cb = Gtk.ToggleButton(tooltip_text=hx, active=hex_to_css(hx) == state["color"].replace("  ", " "))
+            cb.add_css_class("swatch")
+            cb.set_child(swatch(hx, 18))
+            if group:
+                cb.set_group(group)
+            group = group or cb
+            cb.connect("toggled", lambda t, hx=hx: t.get_active() and state.update(color=hex_to_css(hx)))
+            sw.append(cb)
+        b.append(sw)
+
+        opts = hbox(8)
+        sizes = (("S", "160px", "90px", "11px"), ("M", "220px", "120px", "15px"), ("L", "300px", "180px", "22px"))
+        sz = Gtk.Box(css_classes=["linked"])
+        g2 = None
+        for name, w_, h_, fs in sizes:
+            cur = (state["w"] == w_) if note else (state["size"] == fs)
+            tb = Gtk.ToggleButton(label=name, active=cur, tooltip_text="size")
+            if g2:
+                tb.set_group(g2)
+            g2 = g2 or tb
+            tb.connect("toggled", lambda t, w_=w_, h_=h_, fs=fs: t.get_active() and state.update(w=w_, h=h_, size=fs))
+            sz.append(tb)
+        opts.append(sz)
+        if note:
+            pin = itoggle("pin", "Keep it open on the page (also in digi4school)", text="open on the page", active=state["open"] == "true")
+            pin.connect("toggled", lambda t: state.update(open="true" if t.get_active() else "false"))
+            opts.append(pin)
+        else:
+            font = Gtk.Box(css_classes=["linked"])
+            g3 = None
+            for name, fam in (("handwriting", "Klee One"), ("print", "Arial")):
+                tb = Gtk.ToggleButton(label=name, active=state["font"] == fam)
+                if g3:
+                    tb.set_group(g3)
+                g3 = g3 or tb
+                tb.connect("toggled", lambda t, fam=fam: t.get_active() and state.update(font=fam))
+                font.append(tb)
+            opts.append(font)
+        b.append(opts)
+
+        def save():
             buf = tv.get_buffer()
             text = buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False).strip()
             pop.popdown()
             if not text:
+                if i is not None:
+                    return delete()
                 return
             html = "<br>".join(GLib.markup_escape_text(ln) for ln in text.split("\n"))
-            item = {"left": f"{p[0]:.3f}px", "top": f"{p[1]:.3f}px", "text": enc(html), "plain": text}
-            if kind == "text":
-                item.update(size="15px", color=hex_to_css(self.bk["color"] if self.bk["color"] not in ("#ffff00", "#ff8faa") else "#0000ff"))
-                item["font-family"] = "Klee One"
-                self.save_kind("text", self.marks_of("text") + [item])
+            new = dict(item)
+            new.pop("_show", None)
+            if i is None:
+                new.update(left=f"{p[0]:.3f}px", top=f"{p[1]:.3f}px")
+            new.update(text=enc(html), plain=text, color=state["color"])
+            if note:
+                new.update(open=state["open"], tWidth=state["w"], tHeight=state["h"])
             else:
-                item.update(open="false", color="rgb(255, 255, 0)", tWidth="220px", tHeight="120px")
-                self.save_kind("notes", self.marks_of("notes") + [item])
+                new["size"] = state["size"]
+                new["font-family"] = state["font"]
+            cur = list(self.marks_of(kind))
+            if i is None:
+                cur.append(new)
+            else:
+                cur[i] = new
+            self.save_kind(kind, cur)
 
         keys = Gtk.EventControllerKey()
-        keys.connect("key-pressed", lambda _c, kv, _k, st: (add(), True)[1] if kv == Gdk.KEY_Return and st & Gdk.ModifierType.CONTROL_MASK else False)
+        keys.connect("key-pressed", lambda _c, kv, _k, st: (save(), True)[1] if kv == Gdk.KEY_Return and st & Gdk.ModifierType.CONTROL_MASK else False)
         tv.add_controller(keys)
         row = hbox(6)
-        row.append(label("Ctrl+Enter", "dim", hexpand=True))
-        row.append(button("Add", add, None, "go"))
+        row.append(label("Ctrl+Enter saves · Esc cancels" + (" · empty deletes" if i is not None else ""), "dim", hexpand=True))
+        row.append(ibutton("check", save, "Save (Ctrl+Enter)", text="Save", cls="go"))
         b.append(row)
         pop.set_child(b)
-        pop.connect("closed", lambda *_: GLib.idle_add(pop.unparent))
+
+        def closed(*_):
+            if note and i is not None and i < len(self.marks_of(kind)):
+                self.marks_of(kind)[i].pop("_show", None)
+                self.bk_canvas.queue_draw()
+            GLib.idle_add(pop.unparent)
+
+        pop.connect("closed", closed)
         pop.popup()
         tv.grab_focus()
+        buf = tv.get_buffer()
+        buf.place_cursor(buf.get_end_iter())
 
     # ------------------------------------------------------------ cards --
     def book_cards_dialog(self):

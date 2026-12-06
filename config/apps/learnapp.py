@@ -264,7 +264,13 @@ def app_css(p):
     .bkpalette button {{ min-width: 34px; min-height: 34px; padding: 0; border-radius: 9px;
                   background: transparent; border: none; box-shadow: none; }}
     .bkpalette button.toggle:checked {{ background: {p['acc']}; color: {p['bg']}; }}
-    .bkpalette button.toggle:checked label {{ color: {p['bg']}; }}
+    .bkpalette button.toggle:checked label, .bkpalette button.toggle:checked {{ color: {p['bg']}; }}
+    .noteedit {{ min-width: 320px; }}
+    button.swatch {{ min-width: 26px; min-height: 26px; padding: 2px; border-radius: 999px; background: transparent;
+                     border: 2px solid transparent; box-shadow: none; }}
+    button.swatch:checked {{ border-color: {p['fg']}; }}
+    button.destructive {{ color: {p['crit']}; }}
+    button.go {{ font-weight: 800; }}
     .bkpalette separator {{ margin: 4px 6px; }}
     .bktoast {{ background: {tile_bg}; border: 1px solid {line}; border-radius: 999px; padding: 6px 16px;
                 box-shadow: 0 4px 16px rgba(0,0,0,0.35); }}
