@@ -9,3 +9,4 @@ config/sway/workspaces
 # made by bin/theme: the current palette for eww and waybar
 config/eww/pal.scss
 config/waybar/pal.css
+__pycache__/
