@@ -12,7 +12,7 @@
 #   hp wake <host> [<mac>]                wake it over the network (wake-on-LAN; same network only)
 #   hp edit                  ~/.ssh/config in the editor
 #   hp status                every machine: up or down, system, address (the hosts widget)
-#   hp --list | --bar        tailnet machines and their state (status bar)
+#   hp --list | --bar        tailnet machines and their state (status bar; nothing while Tailscale is off)
 # In the picker: Enter connects (tmux resumed: you find your session as you left it),
 # Ctrl-S a plain shell, Ctrl-O its files, Ctrl-W wakes it, Ctrl-Y copies the ssh command,
 # Ctrl-K puts your key there, Ctrl-E edits ~/.ssh/config, Ctrl-A adds a host.
@@ -212,8 +212,9 @@ case ${1:-} in
   get) shift; get "$@" ;;
   files) shift; files "$@" ;;
   wake) shift; wake "$@" ;;
-  --bar) hosts | awk -F'\t' '$2 != "ssh" { n++; if ($2 == "online") up++ } END { if (n) printf "hosts %d/%d\n", up, n }' ;;
-  --list) hosts | awk -F'\t' '$2 != "ssh" { printf "%-14s %s\n", $1, $2 }' ;;
+  # the bar and the system widget: tailnet machines only while Tailscale is on (off is not "down")
+  --bar) ts_on || exit 0; hosts | awk -F'\t' '$2 != "ssh" { n++; if ($2 == "online") up++ } END { if (n) printf "hosts %d/%d\n", up, n }' ;;
+  --list) ts_on || exit 0; hosts | awk -F'\t' '$2 != "ssh" { printf "%-14s %s\n", $1, $2 }' ;;
   info) info "${2:?usage: hp info <host>}" ;;
   add) shift; add "$@" ;;
   key) tailscale_for "${2:?usage: hp key <host>}"; used "$2"; exec ssh-copy-id -i "$HOME/.ssh/id_ed25519.pub" "$2" ;;
