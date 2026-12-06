@@ -157,7 +157,9 @@
           (label :class "dim" :text {it.sub}))))
     (label :class "dim" :xalign 0 :visible {arraylength(quick_items) == 0} :text "nothing found")))
 (defwidget more [kind]
-  (button :class "more ${quick_list == kind ? 'on' : ''}" :width 30 :timeout "10s" :onclick "connect ${kind}" {quick_list == kind ? "▾" : "▸"}))
+  (button :class "more ${quick_list == kind ? 'on' : ''}" :width 30 :timeout "10s" :onclick "connect ${kind}"
+    :tooltip {kind == "wifi" ? "the networks around; a click on one connects" : kind == "bt" ? "paired and nearby devices; a click connects" : "where the sound goes: speakers, headphones, screens"}
+    {quick_list == kind ? "▾" : "▸"}))
 (defwidget qbtn [on label cmd ?tip]
   (button :class "row ${on ? 'on' : ''}" :tooltip {tip ?: ""} :timeout "10s" :onclick "quick do ${cmd}" "${on ? '●' : '○'} ${label}"))
 (defwidget act [n i]
@@ -175,8 +177,8 @@
     (box :orientation "v" :space-evenly false :spacing 8
     (box :orientation "v" :space-evenly false :spacing 8 :visible {quick.look.quick ?: true}
       (box :class "body" :spacing 4
-        (box :space-evenly false (box :hexpand true (qbtn :on {quick.wifi} :label "wifi" :cmd "wifi")) (more :kind "wifi"))
-        (box :space-evenly false (box :hexpand true (qbtn :on {quick.bt} :label "bluetooth" :cmd "bt")) (more :kind "bt")))
+        (box :space-evenly false (box :hexpand true (qbtn :on {quick.wifi} :label "wifi" :cmd "wifi" :tip "wifi on or off")) (more :kind "wifi"))
+        (box :space-evenly false (box :hexpand true (qbtn :on {quick.bt} :label "bluetooth" :cmd "bt" :tip "bluetooth on or off")) (more :kind "bt")))
       (items :kinds "wifi bt")
       (box :class "body" :spacing 4
         (qbtn :on {quick.dnd} :label {quick.dnd && notifs.until != "" ? "quiet until ${notifs.until}" : "do not disturb"} :cmd "dnd")
@@ -188,7 +190,7 @@
         (box :visible {quick.nightok} (qbtn :on {quick.night} :label "night light" :cmd "night"))
         (box :visible {quick.pad} (qbtn :on {!quick.dwt} :label "touchpad while typing" :cmd "dwt")))
       (box :class "body" :space-evenly false :spacing 8
-        (button :class "row ${quick.muted ? 'on' : ''}" :width 70 :timeout "10s" :onclick "quick do mute" {quick.muted ? "muted" : "volume"})
+        (button :class "row ${quick.muted ? 'on' : ''}" :width 70 :tooltip "a click mutes or unmutes" :timeout "10s" :onclick "quick do mute" {quick.muted ? "muted" : "volume"})
         (scale :hexpand true :min 0 :max 101 :value {quick.vol} :timeout "10s" :onchange "quick do vol {}")
         (label :width 36 :xalign 1 :text "${quick.vol}%")
         (more :kind "audio"))
@@ -204,6 +206,7 @@
       (box :class "body" :spacing 4
         (for p in '["power-saver","balanced","performance"]'
           (button :class "row ${quick.profile == p ? 'on' : ''}" :timeout "10s" :onclick "quick do profile ${p}"
+            :tooltip {p == "power-saver" ? "slower and quieter, the battery lasts longest" : p == "balanced" ? "the everyday setting" : "fastest; more heat, fan noise and battery use"}
             {p == "power-saver" ? "saver" : p})))
       (box :class "body" :visible {quick.charge > 0}
         (button :class "row ${quick.charge >= 100 ? 'on' : ''}" :timeout "20s"
@@ -233,7 +236,7 @@
       (box :class "body" :space-evenly false :spacing 4
         (label :class "head" :hexpand true :xalign 0 :text "NOTIFICATIONS   ${arraylength(notifs.items)}")
         (button :class "row ${notifs.dnd ? 'on' : ''}" :visible {!(quick.look.quick ?: true)} :timeout "10s" :onclick "notifs dnd" "${notifs.dnd ? '●' : '○'} dnd")
-        (button :class "row" :timeout "10s" :onclick "notifs clear" "clear all"))
+        (button :class "row" :timeout "10s" :tooltip "dismiss every notification" :onclick "notifs clear" "clear all"))
       (label :class "dim" :xalign 0 :visible {arraylength(notifs.items) == 0} :text "nothing new")
       (box :visible {arraylength(notifs.items) > 0}
         (box :class "body" :orientation "v" :spacing 6 :space-evenly false
@@ -251,9 +254,9 @@
                 (box :spacing 4 :visible {arraylength(n.actions) > 0}
                   (act :n n :i 0) (act :n n :i 1) (act :n n :i 2))))))))
     (box :class "body" :spacing 4
-      (button :class "row" :timeout "10s" :onclick "quick do power lock" "lock")
-      (button :class "row" :timeout "10s" :onclick "quick do power suspend" "sleep")
-      (button :class "row" :timeout "10s" :onclick "quick do power logout" "log out")
+      (button :class "row" :timeout "10s" :tooltip "lock the screen; your password unlocks it" :onclick "quick do power lock" "lock")
+      (button :class "row" :timeout "10s" :tooltip "suspend: everything stays as it is, almost no power" :onclick "quick do power suspend" "sleep")
+      (button :class "row" :timeout "10s" :tooltip "end the session; open apps close" :onclick "quick do power logout" "log out")
       (button :class "row" :timeout "10s" :onclick "quick do power reboot" "restart")
       (button :class "row" :timeout "10s" :onclick "quick do power poweroff" "off"))
     (box :class "body"

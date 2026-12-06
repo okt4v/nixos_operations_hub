@@ -49,7 +49,7 @@ class Window(Gtk.ApplicationWindow):
         top.append(label("WIDGETS", "head"))
         top.append(label("on the wallpaper of empty workspaces", "dim", hexpand=True))
         top.append(label("dashboard", "dim"))
-        self.dash = Gtk.Switch(valign=Gtk.Align.CENTER)
+        self.dash = Gtk.Switch(valign=Gtk.Align.CENTER, tooltip_text="show or hide all widgets; they show only on workspaces with no windows")
         self.dash.connect("notify::active", self.on_dash)
         top.append(self.dash)
         top.append(button("layout file", lambda: self.act("edit"), "config/eww/widgets.conf: places, rows, order"))
@@ -165,8 +165,8 @@ class Window(Gtk.ApplicationWindow):
             dd.set_size_request(150, -1)
             dd.connect("notify::selected", lambda d, _p, n=w["name"]: self.act("move", n, places[d.get_selected()]))
             box.append(dd)
-            box.append(button("↑", lambda n=w["name"]: self.act("move", n, "up"), "earlier"))
-            box.append(button("↓", lambda n=w["name"]: self.act("move", n, "down"), "later"))
+            box.append(button("↑", lambda n=w["name"]: self.act("move", n, "up"), "earlier in its place: more to the left, or a row up"))
+            box.append(button("↓", lambda n=w["name"]: self.act("move", n, "down"), "later in its place: more to the right, or a row down"))
             box.append(button("↵", lambda n=w["name"]: self.act("row", n),
                               "a new row starts here" if not w["brk"] else "a row starts here: a click joins it to the row before",
                               "on" if w["brk"] else None))
@@ -200,8 +200,8 @@ class Window(Gtk.ApplicationWindow):
             box = Gtk.Box(spacing=6)
             box.append(label(f["k"], "mono", "b"))
             box.append(label(f["label"], "dim", hexpand=True))
-            box.append(button("↑", lambda k=f["k"]: self.act("fields", n, "up", k), "earlier"))
-            box.append(button("↓", lambda k=f["k"]: self.act("fields", n, "down", k), "later"))
+            box.append(button("↑", lambda k=f["k"]: self.act("fields", n, "up", k), "earlier: more to the left (a column) or higher (a line)"))
+            box.append(button("↓", lambda k=f["k"]: self.act("fields", n, "down", k), "later: more to the right (a column) or lower (a line)"))
             if other:
                 # swap: another field in exactly this place
                 dd = Gtk.DropDown.new_from_strings(["⇄ swap for…"] + [o["k"] for o in other])
@@ -209,11 +209,11 @@ class Window(Gtk.ApplicationWindow):
                 dd.connect("notify::selected", lambda d, _p, k=f["k"], o=other:
                            d.get_selected() and self.act("fields", n, "swap", k, o[d.get_selected() - 1]["k"]))
                 box.append(dd)
-            box.append(button("✕", lambda k=f["k"]: self.act("fields", n, "off", k), "hide it"))
+            box.append(button("✕", lambda k=f["k"]: self.act("fields", n, "off", k), "stop showing it (it moves to MORE below)"))
             self.shown.append(box)
         clear(self.more)
         for f in other:
-            b = button(f"+ {f['k']}", lambda k=f["k"]: self.act("fields", n, "on", k), f["label"])
+            b = button(f"+ {f['k']}", lambda k=f["k"]: self.act("fields", n, "on", k), f"{f['label']}: show it too (at the end)")
             self.more.append(b)
         clear(self.opts)
         self.opts_head.set_visible(bool(s["opts"]))
@@ -221,6 +221,7 @@ class Window(Gtk.ApplicationWindow):
             box = Gtk.Box(spacing=8)
             box.append(label(o["label"], hexpand=True))
             sp = Gtk.SpinButton.new_with_range(o["min"], o["max"], 1)
+            sp.set_tooltip_text(f"{o['label']}: from {o['min']} to {o['max']}")
             sp.set_value(o["v"])
             sp.connect("value-changed", lambda w, k=o["k"]: self.act("opt", n, k, str(int(w.get_value()))))
             box.append(sp)

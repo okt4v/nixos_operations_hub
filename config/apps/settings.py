@@ -32,15 +32,23 @@ DESKTOP = [
     ("quick", "side panel: quick settings", "wifi, bluetooth, volume, brightness, power, night light, dnd, stay awake"),
     ("notifs", "side panel: notifications, by app", "their buttons, dismiss one, an app's or all"),
     ("media", "what plays, in the bar and the panel", "play/pause, next, previous"),
-    ("calendar", "a click on the date: month and agenda", None),
-    ("overview", "Super+X: every window at once", None),
-    ("osd", "level popup on the volume and brightness keys", None),
-    ("wsicons", "app icons on the bar's workspaces", None),
+    ("calendar", "a click on the date: month and agenda", "the bar's date opens a month, the weather and your events"),
+    ("overview", "Super+X: every window at once", "all windows as cards; a click or its number goes there"),
+    ("osd", "level popup on the volume and brightness keys", "a small bar that shows the new level for a moment"),
+    ("wsicons", "app icons on the bar's workspaces", "each workspace button shows the icons of its windows"),
     ("vault", "\"vlt\" in the bar while the vault is open", "a click on it closes the vault"),
     ("updates", "\"update\" in the bar when the repo is ahead", "it only looks (every hour); nothing updates until you click"),
-    ("pickers", "Super+C clipboard history, Super+. emoji", None),
-    ("search", "search box in this window", None),
+    ("pickers", "Super+C clipboard history, Super+. emoji", "menus to paste something copied earlier, or an emoji"),
+    ("search", "search box in this window", "the find box at the top of this window"),
 ]
+
+
+# what each default-app role opens
+ROLES = {
+    "browser": "opens links (web pages) from every app", "mail": "opens mailto: links (write a mail)",
+    "pdf": "opens PDF files", "image": "opens pictures", "video": "plays video files", "audio": "plays music and sound files",
+    "text": "opens plain text files", "files": "opens folders (the file manager)",
+}
 
 
 def esc(s):
@@ -63,7 +71,8 @@ class Window(Gtk.ApplicationWindow):
 
         top = hbox(8)
         top.append(label("SETTINGS", "head"))
-        self.search = Gtk.SearchEntry(hexpand=True, placeholder_text="find: wallpaper, blur, browser, wifi, keys…")
+        self.search = Gtk.SearchEntry(hexpand=True, placeholder_text="find: wallpaper, blur, browser, wifi, keys…",
+                                      tooltip_text="a word jumps to the tab that has it")
         self.search.connect("activate", self.on_search)
         self.search.connect("search-changed", self.on_search)
         top.append(self.search)
@@ -162,11 +171,11 @@ class Window(Gtk.ApplicationWindow):
         on = self.s["look"].get(key, True)
         return self.switch_row(on, text, lambda v: self.act("look", key, "on" if v else "off", restyle=True), tip)
 
-    def choice(self, items, current, cb, cls=""):
-        """A row of buttons, the current one marked."""
+    def choice(self, items, current, cb, cls="", tips=None):
+        """A row of buttons, the current one marked; tips: value -> tooltip."""
         row = hbox(4)
         for value, text in items:
-            row.append(button(text, lambda v=value: cb(v), cls=("on " if value == current else "") + cls))
+            row.append(button(text, lambda v=value: cb(v), (tips or {}).get(value), ("on " if value == current else "") + cls))
         return row
 
     # ---- the pages ----
@@ -188,7 +197,7 @@ class Window(Gtk.ApplicationWindow):
         flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=3, column_spacing=4, row_spacing=4)
         for pal in s["palettes"]:
             sw = "".join(f'<span foreground="#{pal[k]}">■</span>' for k in ("acc", "fg", "ok", "crit"))
-            b = Gtk.Button()
+            b = Gtk.Button(tooltip_text=f"every app in the {pal['name']} colours: bar, terminal, editor, popups, GTK apps (theme {pal['name']})")
             lb = Gtk.Label(xalign=0)
             lb.set_markup(f'<span background="#{pal["bg"]}"> {sw} </span>  {"● " if pal["current"] else ""}{esc(pal["name"])}')
             b.set_child(lb)
@@ -204,7 +213,7 @@ class Window(Gtk.ApplicationWindow):
         else:
             flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=3, column_spacing=6, row_spacing=6)
             for w in s["walls"]:
-                b = Gtk.Button(tooltip_text=w["name"])
+                b = Gtk.Button(tooltip_text=f"{w['name']}: the wallpaper for this palette (each palette keeps its own)")
                 b.add_css_class("thumb")
                 if w["current"]:
                     b.add_css_class("on")
@@ -215,32 +224,36 @@ class Window(Gtk.ApplicationWindow):
                 b.connect("clicked", lambda *_, n=w["name"]: self.act("theme", "wall", n, restyle=True))
                 flow.append(b)
             p.append(flow)
-            p.append(button("make a palette from this wallpaper now", lambda: self.act("theme", "wall-palette", restyle=True)))
+            p.append(button("make a palette from this wallpaper now", lambda: self.act("theme", "wall-palette", restyle=True),
+                            "picks eight colours from the image (matugen) and switches to them, as the palette \"wallpaper\""))
         p.append(self.look_switch("wallpal", "palette from the wallpaper (on each change)", "matugen picks the colours; the palette is called wallpaper"))
-        p.append(self.look_switch("daily", "a new random wallpaper every day"))
+        p.append(self.look_switch("daily", "a new random wallpaper every day", "picked from ~/med/img/wall each morning"))
 
         p.append(label("EFFECTS", "head"))
         p.append(self.look_switch("blur", "blur behind the bar, popups and terminal", "makes them see-through"))
-        p.append(self.look_switch("shadows", "shadows under windows and popups"))
-        p.append(self.look_switch("dim", "dim windows without focus"))
+        p.append(self.look_switch("shadows", "shadows under windows and popups", "a soft dark edge that lifts them off the wallpaper"))
+        p.append(self.look_switch("dim", "dim windows without focus", "every window but the one you type in gets a little darker"))
         row = hbox(8)
         row.append(label("corners"))
         row.append(self.choice([(c, "square" if c == 0 else f"{c}px") for c in (0, 4, 8, 12)], s["look"].get("corners"),
-                               lambda c: self.act("look", "corners", str(c), restyle=True)))
+                               lambda c: self.act("look", "corners", str(c), restyle=True),
+                               tips={c: "how round the corners of windows, popups and widgets are" for c in (0, 4, 8, 12)}))
         p.append(row)
 
         p.append(label("LOCK SCREEN AND APPS", "head"))
         p.append(self.look_switch("lock", "themed lock screen: blurred wallpaper, clock", "off: plain black"))
-        p.append(button("lock now, to see it", lambda: self.act("lock")))
+        p.append(button("lock now, to see it", lambda: self.act("lock"), "locks the screen right away; your password unlocks it"))
         p.append(self.look_switch("toolkit", "GTK and Qt apps in the palette's colours", "apps pick it up when they start"))
 
         p.append(label("FONTS   each shown in itself; a click sets it everywhere", "head"))
         sysd = s["sys"]
-        p.append(self.choice([("ui", f"interface: {sysd['ui']}"), ("mono", f"mono: {sysd['mono']}")], self.font_kind, self.set_font_kind))
+        p.append(self.choice([("ui", f"interface: {sysd['ui']}"), ("mono", f"mono: {sysd['mono']}")], self.font_kind, self.set_font_kind,
+                             tips={"ui": "list the fonts for the bar, widgets, launcher, notifications and GTK apps",
+                                   "mono": "list the fonts for the terminal, the editor and code"}))
         cur = sysd["ui"] if self.font_kind == "ui" else sysd["mono"]
         lst = vbox(4)
         for f in sysd["fonts"] if self.font_kind == "ui" else sysd["monos"]:
-            b = Gtk.Button()
+            b = Gtk.Button(tooltip_text=f"use {f} for the {'interface' if self.font_kind == 'ui' else 'terminal and code'}, everywhere at once")
             if f == cur:
                 b.add_css_class("on")
             col = vbox(2)
@@ -264,6 +277,7 @@ class Window(Gtk.ApplicationWindow):
         for r in s["defaults"]:
             row = hbox(8)
             row.append(label(r["role"], hexpand=True))
+            row.set_tooltip_text(ROLES.get(r["role"], f"what opens {r['role']}"))
             apps = r.get("apps", [])
             if apps:
                 dd = Gtk.DropDown.new_from_strings([a["name"] for a in apps])
@@ -278,7 +292,8 @@ class Window(Gtk.ApplicationWindow):
 
         p.append(label("APPS   installed by Apply (hub switch)", "head"))
         for a in s["apps"]:
-            p.append(self.switch_row(a["on"], f"{a['name']}   {a['desc']}", lambda v, n=a["name"]: self.act("apps", "on" if v else "off", n)))
+            p.append(self.switch_row(a["on"], f"{a['name']}   {a['desc']}", lambda v, n=a["name"]: self.act("apps", "on" if v else "off", n),
+                                     "picked here, installed or removed by Apply below (hub apps)"))
         p.append(self.apply_button("install / remove now"))
         p.append(label("same as: defaults, hub apps", "dim"))
 
@@ -297,24 +312,28 @@ class Window(Gtk.ApplicationWindow):
         if u.get("log"):
             p.append(label(u["log"], "dim", "mono", wrap=True))
         row = hbox(4)
-        row.append(button("check now", lambda: self.act("upd", "fetch")))
+        row.append(button("check now", lambda: self.act("upd", "fetch"), "asks the repo for new commits; changes nothing on this machine"))
         row.append(button("update now", lambda: self.act("upd", "run"), "shows the new commits, then pulls and switches (hub pull, hub switch)",
                           "go" if u.get("text") else None))
         if u.get("pkgs"):
-            row.append(button(f"install {u['pkgs']} package updates", lambda: self.act("term", "hub update")))
+            row.append(button(f"install {u['pkgs']} package updates", lambda: self.act("term", "hub update"),
+                              "the newer packages the weekly check found; installs them in a terminal (hub update)"))
         if u.get("fw"):
-            row.append(button(f"firmware ({u['fw']})", lambda: self.act("term", "hub firmware")))
+            row.append(button(f"firmware ({u['fw']})", lambda: self.act("term", "hub firmware"), "BIOS and device firmware updates (hub firmware)"))
         p.append(row)
 
         p.append(label("NOW", "head"))
         p.append(self.switch_row(sysd["dnd"], "do not disturb", lambda v: self.act("dnd"), "hold notifications"))
         if sysd.get("nightok"):
             p.append(self.switch_row(sysd["night"], "night light", lambda v: self.act("night", "on" if v else "off"), "warmer screen after sunset"))
-        p.append(self.look_switch("quiet", "do not disturb from 22:00 to 07:00"))
+        p.append(self.look_switch("quiet", "do not disturb from 22:00 to 07:00", "switches do not disturb on at 22:00 and off at 07:00 by itself"))
         row = hbox(8)
         row.append(label("power"))
         row.append(self.choice([(x, x) for x in ("power-saver", "balanced", "performance")], sysd.get("profile"),
-                               lambda x: self.act("energy", "saver" if x == "power-saver" else x)))
+                               lambda x: self.act("energy", "saver" if x == "power-saver" else x),
+                               tips={"power-saver": "slower, quieter, the battery lasts longest; screen dimmer, idle services off",
+                                     "balanced": "the everyday setting",
+                                     "performance": "fastest; more heat, fan noise and battery use"}))
         p.append(row)
         ch = s.get("charge", -1)
         if ch and ch > 0:
@@ -326,6 +345,7 @@ class Window(Gtk.ApplicationWindow):
                         lambda: self.act("restore"), "an older version of a file, or a deleted one, from the hourly snapshots of /home"))
 
         p.append(label(f"MODE   {sysd.get('mode') or 'none'}", "head"))
+        p.append(label("a mode sets up the machine for one kind of work; a click starts it, again ends it", "dim", wrap=True))
         flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=4, column_spacing=4, row_spacing=4)
         for m in sysd.get("modes", []):
             on = m == sysd.get("mode")
@@ -342,7 +362,8 @@ class Window(Gtk.ApplicationWindow):
 
         p.append(label("FEATURES   applied by Apply (hub switch)", "head"))
         for f in s["features"]:
-            p.append(self.switch_row(f["on"], f"{f['name']}   {f['desc']}", lambda v, n=f["name"]: self.act("feature", "on" if v else "off", n)))
+            p.append(self.switch_row(f["on"], f"{f['name']}   {f['desc']}", lambda v, n=f["name"]: self.act("feature", "on" if v else "off", n),
+                                     "picked here, built in by Apply below (hub feature, then hub switch)"))
         p.append(self.apply_button("switch now"))
         p.append(label("same as: upd, mode, energy, night, look, hub feature, hub update", "dim"))
 
@@ -357,10 +378,11 @@ class Window(Gtk.ApplicationWindow):
         for m in s.get("muted", []):
             p.append(button(f"× {m['name']}", lambda i=m["i"]: self.act("unmute", str(i)), "show its notifications again"))
         p.append(label("WIDGETS   on the wallpaper of empty workspaces", "head"))
-        p.append(self.switch_row(not s.get("hidden"), "dashboard", lambda v: self.act("widgets", "show" if v else "hide")))
+        p.append(self.switch_row(not s.get("hidden"), "dashboard", lambda v: self.act("widgets", "show" if v else "hide"),
+                                 "the widgets on the wallpaper; they show only on workspaces with no windows"))
         row = hbox(4)
         row.append(button("open the widgets app", lambda: self.spawn(tool("widgets"), "app"), "where each widget sits, what it shows (Super+Ctrl+W)", "go"))
-        row.append(button("layout file", lambda: self.act("widgets", "edit"), "config/eww/widgets.conf"))
+        row.append(button("layout file", lambda: self.act("widgets", "edit"), "where each widget sits, as text, in the editor (config/eww/widgets.conf)"))
         p.append(row)
         p.append(label("same as: look, widgets", "dim"))
 
@@ -368,8 +390,9 @@ class Window(Gtk.ApplicationWindow):
         s = self.s
         p.append(label("DOCS", "head"))
         for args, text, tip in ((("reference",), "the full reference: everything on this machine", "every program, feature, app, mode and setting (Super+F1)"),
-                                (("keys",), "every key binding", None), (("commands",), "every hub command", None),
-                                (("guide",), "the guide: how things fit together", None)):
+                                (("keys",), "every key binding", "all shortcuts, in the browser"),
+                                (("commands",), "every hub command", "what `hub` can do, in the browser"),
+                                (("guide",), "the guide: how things fit together", "docs/GUIDE.md, in the browser")):
             p.append(button(text, lambda a=args: self.spawn(tool("docs"), *a), tip))
         p.append(button("search key bindings", lambda: self.spawn("kitty", "--app-id", "keys", tool("keys")), "in a terminal (Alt+Ctrl+K)"))
         steps = s.get("setup", [])
@@ -380,11 +403,12 @@ class Window(Gtk.ApplicationWindow):
             lb.set_tooltip_text(t["fix"])
             row.append(lb)
             if t.get("run"):
-                row.append(button("fix", lambda st=t["step"]: self.act("fix", st), t["fix"], "go"))
+                row.append(button("fix", lambda st=t["step"]: self.act("fix", st), f"does it for you, in a terminal: {t['fix']}", "go"))
             p.append(row)
             p.append(label(t["fix"], "dim", wrap=True))
         if steps:
-            p.append(button("guided setup: go through all of them", lambda: self.act("term", "hub setup")))
+            p.append(button("guided setup: go through all of them", lambda: self.act("term", "hub setup"),
+                            "one step after the other in a terminal, each explained (hub setup)"))
 
 
 class App(Gtk.Application):
