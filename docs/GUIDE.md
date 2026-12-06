@@ -439,7 +439,7 @@ most commands (carapace) in a fuzzy menu. `ls` is plain lsd; `ll`/`la` the long 
 ## Learning
 
 `learn` is the study system: school subjects, coding, quant and finance. **The window** is
-`Super+Ctrl+L` (`learn app`); everything also works in the terminal. Your material lives in
+`Super+Ctrl+L` (`learn app`, or *Learn* in the launcher, `Super+Space`); everything also works in the terminal. Your material lives in
 `~/doc/learn`, as plain Markdown next to your notes:
 
 - one folder per subject (`mathe deutsch englisch latein franzoesisch physik chemie biologie

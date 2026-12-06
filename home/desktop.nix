@@ -35,6 +35,17 @@ let
     '';
 in
 {
+  # the launcher (fuzzel, Super+Space) lists these
+  xdg.desktopEntries.hub-learn = {
+    name = "Learn";
+    genericName = "Study: cards, today's plan, AI tutor";
+    comment = "Spaced-repetition cards, today's plan, blurt and practice sheets with Claude, stats (learn app)";
+    exec = "learn-app";
+    icon = "accessories-dictionary";
+    categories = [ "Education" ];
+    terminal = false;
+  };
+
   xdg.configFile = {
     "sway".source = live "config/sway";
     "waybar".source = live "config/waybar";
