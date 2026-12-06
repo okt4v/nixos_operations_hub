@@ -297,7 +297,25 @@ def read_log(kind):
                         out.append(json.loads(line))
                     except ValueError:
                         pass
+    if kind == "reviews":  # a grade taken back (learn unrate) counts nowhere
+        gone = {(r.get("id"), r["undo"]) for r in out if r.get("undo")}
+        if gone:
+            out = [r for r in out if not r.get("undo") and (r.get("id"), r.get("t")) not in gone]
     return sorted(out, key=lambda r: r.get("t", 0))
+
+
+def unrate(cid):
+    """Take back this device's last grade of a card (the log is append-only: a line that names it). True if there was one."""
+    mine = os.path.join(LOG, f"reviews-{DEVICE}.jsonl")
+    try:
+        with open(mine, encoding="utf-8") as f:
+            times = {json.loads(ln).get("t") for ln in f if ln.strip()}
+    except (OSError, ValueError):
+        return False
+    last = next((r for r in reversed(read_log("reviews")) if r.get("id") == cid and r["t"] in times), None)
+    if last:
+        log("reviews", {"id": cid, "undo": last["t"]})
+    return bool(last)
 
 
 # ------------------------------------------------------------------ FSRS-5 --
@@ -1158,7 +1176,7 @@ def append_cards(subject, topic, lines, heading):
 
 def clean_card(line):
     line = line.strip().lstrip("-*• ").strip()
-    if " :: " in line or " ::? " in line or " ::: " in line or CLOZE.search(line):
+    if any(f" {sep} " in line for sep in ("::", "::?", ":::", "::=")) or CLOZE.search(line):
         return line.replace("\n", " ")
     return None
 

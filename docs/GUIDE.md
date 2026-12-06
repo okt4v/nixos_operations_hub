@@ -87,14 +87,14 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | find a key binding | `Alt+Ctrl+K` (searchable), or this page's key bindings |
 | study today | `Super+Ctrl+L` (the learn window) or `learn`: today's plan; `learn go` starts the next block. See *Learning* |
 | review my cards | `learn review`, the *Review* tab, or click `cards N` in the bar. The phone page: `learn deploy <user@server>` |
-| make cards | write `front :: back` lines into a topic file (`learn edit mathe/integralrechnung`); from a PDF or a photo of notes: `learn cards <file> <subject>/<topic>`; from the clipboard: `Super+Ctrl+F` |
-| check what I remember | `learn blurt <subject>/<topic>`: write everything down, Claude finds the gaps (or the *Blurt* tab) |
+| make cards | *Cards* › `+ card`, or write `front :: back` lines into a topic file (`learn edit mathe/integralrechnung`); from a PDF or a photo of notes: `learn cards <file> <subject>/<topic>`; from the clipboard: `Super+Ctrl+F` |
+| check what I remember | `learn blurt <subject>/<topic>`: write everything down, Claude finds the gaps (or the *Write* page) |
 | get a practice sheet | `learn sheet <subject>/<topic>`, then `learn sheet check <subject>/<topic> <photo of your solutions>` |
 | be quizzed | `learn tutor <subject>/<topic>` (Socratic, in German for school subjects); `learn drill prob` for quant interview questions |
 | put a test into the plan | a calendar event like "Mathe SA" with the topics in its description; the plan gives it more blocks as it comes closer |
-| get my essay marked | `learn essay deutsch text.md --task="Kommentar, 400 Wörter"`, or the *Blurt* tab, mode *essay* |
+| get my essay marked | `learn essay deutsch text.md --task="Kommentar, 400 Wörter"`, or the *Write* page, mode *essay* |
 | write a mock Matura | `learn exam mathe` (PDF, timed), then `learn exam check mathe foto1.jpg foto2.jpg` |
-| make image cards (biology, maps) | `learn occlude zelle.png biologie/zellbiologie`: draw boxes over the labels in the *Images* tab |
+| make image cards (biology, maps) | `learn occlude zelle.png biologie/zellbiologie`: draw boxes over the labels (or *Cards* › `image cards…`) |
 | practise for trading interviews | `learn drill math 80in8`, `learn drill mm` (market making), `learn drill prob`; `learn move` explains today's market |
 | practise coding problems | `learn dsa` (the Blind 75), `hub new dsa practice`, then `solve new two-sum` and `solve test two-sum` |
 | see what to change in how I study | `learn coach` (Sundays it reminds you) |
@@ -102,13 +102,13 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | look at a page of my school book with Claude | *Books*, the page, write the question, *ask* (or *+ mark* to have it marked); `learn book ask mathematik 43 "Hinweis zu 2.91"` |
 | draw in my book | *Books*: pen, highlighter, box, text, note; it shows in digi4school too |
 | put today's lesson in | *Today* › `+ lesson` (keywords or photos of the board), or `learn lesson mathe foto.jpg`: notes and cards in the right topic, reviewed today |
-| tell it what class is doing | `learn class mathe/integralrechnung` (or the button left of each topic on the *Topics* tab): the plan follows school |
+| tell it what class is doing | `learn class mathe/integralrechnung` (or the *not yet* / *in class* / *taught ✓* button of each topic on *Topics*): the plan follows school |
 | get cards for a topic I have nothing on | `learn seed mathe/integralrechnung` (starter cards from the curriculum), or *seed* on the topic |
 | learn the words in a text | `learn vocab franzoesisch text.pdf` (a photo works), or *Topics* › `vocab from…` |
 | go over everything before a test | `learn cram mathe/integralrechnung`: every card once, due or not |
 | put a Schularbeit in the calendar | *Today* › `+ test`, or `learn test add 2027-01-14 mathe "Integrale, Ableitungen"` (`learn tests` lists them) |
 | set a card aside | *suspend* in review or on the *Cards* page (`learn suspend <id>`) |
-| pick which Claude answers | the *Claude model* list in the window's sidebar (also on Tutor, Write and Books): Fable, Opus, Sonnet, Haiku or Claude's default, for every AI tool in the window; in the terminal `model = …` in `learn conf`, or `LEARN_MODEL=haiku learn …` |
+| pick which Claude answers | the *Claude model* list in the window's sidebar (also on Books): Fable, Opus, Sonnet, Haiku or Claude's default, for every AI tool in the window; in the terminal `model = …` in `learn conf`, or `LEARN_MODEL=haiku learn …` |
 | change the topic lists or my daily goal | `learn edit <subject>` (its `topics.md`, `[matura]` marks the Matura pool); `learn conf` (goal, block length, new cards a day, the review cap, Matura date) |
 
 **What feeds each widget:**
@@ -305,7 +305,7 @@ Mono, unscii; more are a line in `fonts.packages` (`modules/desktop.nix`).
 | `Super+Shift+Q` | The side panel: quick settings, media, update, notifications, power (also the bar's status button) |
 | `Super+T` | Toggle the dark and light palette, everywhere, instantly |
 | `Super+Ctrl+W` | The widgets app (a window): where each wallpaper widget sits and what it shows |
-| `Super+Ctrl+L` | The learn window: today's plan, card review, blurt, topics, stats |
+| `Super+Ctrl+L` | The learn window: today's plan, card review, writing, tutor, school books, topics, grades, stats |
 | `Super+Ctrl+S` | SSH: pick one of your machines and connect (`hub ssh`) |
 | `Super+Shift+W` | Settings window: look (palette, wallpaper, effects, lock screen, fonts), apps (default and optional), system (updates, do not disturb, night light, power, mode, features), desktop (bar, side panel, calendar, overview, widgets), help (docs, setup) |
 | `Esc` / `q` | Close the side panel, settings window or calendar while one is open (in the settings window only `Esc`: `q` goes to its find box). Until it closes, other `Super` keys wait |
@@ -460,21 +460,21 @@ most commands (carapace) in a fuzzy menu. `ls` is plain lsd; `ll`/`la` the long 
 `learn` is the study system: school subjects, coding, quant and finance. **The window** is
 `Super+Ctrl+L` (`learn app [page]`, or *Learn* in the launcher, `Super+Space`); everything also works in the terminal.
 
-The window has a sidebar of pages, `Ctrl+1` … `Ctrl+0`:
+The window has a sidebar of ten pages, `Ctrl+1` … `Ctrl+0`, in three groups: **study** (Today, Review, Write,
+Tutor, Books), **material** (Topics, Cards, Library) and **progress** (Grades, Stats). The number on *Review* is the cards waiting.
 
 | Page | What is on it |
 |---|---|
-| Today | tiles (streak, cards due, level, today's reviews, memory, days to the Matura); the plan; a focus ring with 25/50-minute blocks; tests coming up (`+ test` puts one into the calendar); the weakest topics; half a year of activity as a heatmap; the reviews of the week ahead; *practice* (all drills) and the coach |
-| Review | the card; `j k l` say how sure you are, Space shows the answer; each grade button shows the pause it would give (again 5m, good 9d…); a session bar; say, edit, suspend |
-| Write | blurt, Feynman or an essay, with a timer and word count, and the feedback next to it |
-| Tutor | a chat about a topic: Socratic (leads you there), explain-then-check, or quiz me. *cards from it* turns the conversation into cards |
-| Images | draw boxes over a diagram's labels: image cards |
+| Today | tiles (cards waiting: click to review, today's reviews, streak, days to the Matura, memory, level); *start* begins the plan's next block; `+ lesson`; *practice* (all drills); ⋯ (plan again, coach, settings); the plan, what is left first (▶ start, ↑ earlier, ✓ done, skip; a skipped block can be brought back). A review block counts as done when its cards are through, so you can stop and go on later. On the right the tests coming up (`+ test` puts one into the calendar), 25/50-minute focus blocks, the weakest topics, the reviews of the week ahead |
+| Review | the card; `j k l` say how sure you are, Space shows the answer; each grade button shows the pause it would give (again 5m, good 9d…); `u` or *undo* takes the last grade back; a session bar; say, edit, suspend. The list at the top has the subjects, and the topic you came from |
+| Write | blurt, Feynman or an essay (with its task), with a timer and word count, and the feedback next to it; Ctrl+Enter checks it |
+| Tutor | a chat about a topic: Socratic (leads you there), explain-then-check, or quiz me. Another topic or manner starts a new conversation. *cards from it* turns the conversation into cards |
 | Books | your digi4school books, page by page. The page gets the room: the left panel (☰, Ctrl+B) has your books with covers (this school year first, older years folded), the book's contents (and the pages you marked) and all pages as thumbnails; the right panel (Claude, Ctrl+K) is a conversation about the page you are on (buttons for explain, a hint, check my answer, mark what matters; *mark it on the page* has Claude box, circle and label things: they show in digi4school too, and *Claude's marks* (◉) hides or removes them). A palette on the page: look, pen, highlighter, box, text, sticky note, eraser, colour and line, undo, what to show. Sticky notes and texts: drag one to move it, click it to edit (text, colour, size, *open on the page* for a note, handwriting or print for a text, delete; Ctrl+Enter saves, an empty text deletes); your marks are synced with digi4school, so they show in the browser too. Two pages side by side as in the book (the spread button, D): the even page on the left, page turns go by two, and a click on a page makes it the one your tools and Claude work on (outlined). Keys: ← → (Space, Backspace) turn pages, Home End, Ctrl+G a page, P H B T N E V tools, Ctrl+Z undo, Ctrl+scroll zooms where the pointer is (Ctrl ± around the middle), the middle mouse button (or the left one with the hand) moves the page, F focus (the page alone), Esc back |
-| Topics | subjects with their mastery and cards due; per topic cards, blurt, tutor and ⋯ (pretest, sheet, resources, cards from a file, edit); a mixed sheet and a mock Matura per subject |
-| Cards | every card: search, filter (due, new, leeches, suspended, by kind), details, edit, suspend |
-| Grades | your school marks: the average per subject (weighted: a Schularbeit counts 2×), and what the next one needs for the grade you want |
-| Library | every sheet, mock exam, essay, blurt, resource list and coach note, to open |
-| Stats | reviews per day with the remembered-% line, mastery and minutes per subject, calibration, drill records, when in the day you remember best, a check of badly written cards, 18 achievements, the error log |
+| Topics | subjects with their mastery and cards due; per topic its mastery, where class is (*not yet*, *in class*, *taught ✓*: click to move on), cards, blurt, tutor and ⋯ (write a card, cards from a file, image cards, starter cards, pretest, cram, sheet, resources, edit); a mixed sheet and a mock Matura per subject |
+| Cards | every card: `+ card` writes one (basic, both ways, typed, explain), search, filter (due, new, leeches, suspended, by kind), details, edit, suspend. *image cards…* opens a page where you draw boxes over a diagram's labels (Esc goes back) |
+| Library | every sheet, mock exam, essay, blurt, resource list and coach note, to open; by kind and subject |
+| Grades | your school marks: the average per subject (weighted: a Schularbeit counts 2×), and what the next one needs for the grade you want; a click on a mark can remove it |
+| Stats | reviews per day with the remembered-% line, half a year as a heatmap, minutes and mastery per subject, calibration, when in the day you remember best, drill records, the error log (add your own), a check of badly written cards, the Anki export, 18 achievements |
 
 Your material lives in `~/doc/learn`, as plain Markdown next to your notes:
 
@@ -483,7 +483,7 @@ Your material lives in `~/doc/learn`, as plain Markdown next to your notes:
 - `<subject>/topics.md` lists the subject's topics, one `- name` per line. `[matura]` marks a
   topic from the Matura pool. The starter lists are general (the SRP competences for maths), so
   change them to match your school. `- [>] name` is what class is doing now, `- [x] name` what
-  class has done (`learn class mathe/integralrechnung`, or the `·`/`now`/`✓` button on the *Topics* tab);
+  class has done (`learn class mathe/integralrechnung`, or the *not yet* / *in class* / *taught ✓* button on the *Topics* page);
 - `<subject>/<topic>.md` holds your notes and cards on a topic (`learn edit mathe/integralrechnung`).
 
 **Cards** are lines in those files, so a card stays next to the notes it came from:
@@ -496,7 +496,7 @@ Your material lives in `~/doc/learn`, as plain Markdown next to your notes:
 | `a sentence with a {{gap}}` | a cloze card for each `{{gap}}` |
 | `Q:` then `A:` lines, up to a blank line | a card with several lines |
 | `aller, nous, présent ::= allons` | a *typed* card: you type the answer, spelling counts (accents only: "almost"). Several right answers: `a / b` |
-| `[[occlude images/zelle.png x y w h]] :: Mitochondrium` | an *image* card: every box on the picture is covered, you name the orange one. Draw the boxes in the *Images* tab (`learn occlude <image> <subject>/<topic>`), don't type them |
+| `[[occlude images/zelle.png x y w h]] :: Mitochondrium` | an *image* card: every box on the picture is covered, you name the orange one. Draw the boxes in the window (*Cards* › `image cards…`) (`learn occlude <image> <subject>/<topic>`), don't type them |
 
 They are scheduled with **FSRS**, the spaced-repetition algorithm modern Anki uses. A card you
 know comes back after 3 days, then 11, 35, 100; a card you forgot comes back in a few minutes.
@@ -596,13 +596,13 @@ Pages are fetched as you open them and kept in `~/.cache/learn/books`; your mark
 New cards wait while many are due: `cap` in `learn conf` (150 reviews a day) holds back new ones
 as the pile grows, so a batch of generated cards cannot bury you.
 
-The *Blurt* tab does blurt, Feynman and essays in the window. The *Topics* tab has these tools as
+The *Write* page does blurt, Feynman and essays in the window. The *Topics* tab has these tools as
 buttons on every topic (and a mixed sheet and a mock Matura per subject). The *Today* tab has the
 drills under *practice*, and the coach.
 
 **Progress.** Each topic has a **mastery** score: how likely you are to remember its cards today,
 plus your last blurt, sheet and Feynman scores, fading over a month. `learn topics` and the
-*Topics* tab show it, with Matura topics marked M.
+*Topics* page show it, with Matura topics marked.
 
 `learn stats` (the *Stats* tab) shows:
 - your streak (a day counts with about 10 reviews or one exercise) and XP and level;

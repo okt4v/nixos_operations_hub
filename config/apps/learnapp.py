@@ -1,27 +1,29 @@
 #!/usr/bin/env python3
 """learn-app: the study window (GTK 4), over the `learn` command (config/learn).
 
-A sidebar of pages (Ctrl+1…0):
-- Today: tiles (streak, cards, level, today, memory, Matura), the plan, the focus ring, tests, weak spots,
-  half a year of activity, the week ahead.
-- Review: the card, how sure you are (j k l), the grade buttons with the pause each would give.
+A sidebar of ten pages (Ctrl+1…0) in three groups.
+Study
+- Today: tiles (cards, today, streak, Matura, memory, level), the plan, tests, focus, weak spots, the week ahead.
+- Review: the card, how sure you are (j k l), the grade buttons with the pause each would give, u takes one back.
 - Write: blurt, Feynman, essay (marked by Claude).
 - Tutor: a chat (Socratic, explain, or quiz).
-- Images: boxes over a diagram become cards.
+- Books: the school books (learnbooks.py).
+Material
 - Topics: mastery per subject and topic, the tools a click away.
-- Cards: search, filter, suspend.
-- Grades: school marks, averages, what the next one needs.
+- Cards: add, search, filter, suspend; image cards (boxes over a diagram) are a page behind it.
 - Library: sheets, exams, essays, notes.
-- Stats: charts, calibration, drills, achievements, the error log.
+Progress
+- Grades: school marks, averages, what the next one needs.
+- Stats: charts, calibration, drills, the error log, achievements.
 
 It only runs `learn ...` and shows what comes back (`learn json ...`); what needs a terminal (an editor, a
 drill) opens in kitty. Colours and fonts come from the palette (hubgtk). Escape closes (not while you write).
 """
 
+import datetime
 import json
 import math
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -41,17 +43,23 @@ from learnbooks import BooksPage  # noqa: E402
 
 LEARN = tool("learn")
 warnings.filterwarnings("ignore", category=DeprecationWarning)  # Gdk.cairo_set_source_pixbuf: still the way to paint a pixbuf
-PAGE = sys.argv[1] if len(sys.argv) > 1 else "today"  # learn app <page>
 OCC_NEXT = os.path.expanduser("~/.cache/learn/occlude-next.json")  # learn occlude <image> hands it over
 ROOT = os.path.expanduser(os.environ.get("LEARN_DIR", "~/doc/learn"))
-PAGES = [("today", "⌂", "Today"), ("review", "◆", "Review"), ("write", "✎", "Write"), ("tutor", "◐", "Tutor"),
-         ("images", "▦", "Images"), ("topics", "☰", "Topics"), ("cards", "⌕", "Cards"), ("grades", "✓", "Grades"),
-         ("library", "▤", "Library"), ("stats", "▲", "Stats"), ("books", "▣", "Books")]
+ESSAYS = ["deutsch", "englisch", "franzoesisch"]  # subjects whose essays Claude marks
+# id, glyph, name, the group it starts, what it is for. Ctrl+1…0 follow this order: keep it at ten
+PAGES = [("today", "⌂", "Today", "study", ""), ("review", "◆", "Review", "", "Space shows the answer · j k l first: how sure · u takes a grade back"),
+         ("write", "✎", "Write", "", "write from memory, Claude checks"), ("tutor", "◐", "Tutor", "", "ask, be asked"),
+         ("books", "▣", "Books", "", "your school books: draw, ask Claude, synced with digi4school"),
+         ("topics", "☰", "Topics", "material", "how well you know each topic, and what to do about it"),
+         ("cards", "⌕", "Cards", "", "every card, searchable"), ("library", "▤", "Library", "", "everything you made"),
+         ("grades", "✓", "Grades", "progress", "your marks and what the next one needs"), ("stats", "▲", "Stats", "", "how it is going")]
+SUB = {"images": ("Image cards", "cards", "boxes over labels become cards")}  # pages behind another one: title, its parent, what for
+ALIAS = {"blurt": "write", "chat": "tutor", "home": "today"}
 KINDS = {"review": "acc", "test": "down", "recheck": "warn", "weak": "warn", "unclear": "warn", "matura": "acc",
          "new": "", "mixed": "acc", "code": "", "quant": "", "class": "up", "cram": "down"}
 LANGS = ("latein", "franzoesisch", "englisch")  # translate and vocab
-CLS_NEXT = {"": ("now", "·", "not taught yet: click when class starts it"), "now": ("done", "now", "in class now: click when class moves on"),
-            "done": ("off", "✓", "taught in class: click to unmark")}
+CLS_NEXT = {"": ("now", "not yet", "not taught yet: click when class starts it"), "now": ("done", "in class", "in class now: click when class moves on"),
+            "done": ("off", "taught ✓", "taught in class: click to unmark")}
 
 
 MODELS = [("Claude's default", ""), ("Fable", "fable"), ("Opus", "opus"), ("Sonnet", "sonnet"), ("Haiku", "haiku")]
@@ -100,9 +108,21 @@ def term(*args):
     subprocess.Popen(["kitty", "--class", "hub.learn.term", LEARN, *args], start_new_session=True)
 
 
+edited = False  # a file was opened in the editor: the page reads its data again when the window is back
+
+
 def edit_file(path, line=1):
+    global edited
+    edited = True
     subprocess.Popen(["kitty", "--class", "hub.learn.term", os.environ.get("EDITOR", "nvim"), f"+{line}", path],
                      start_new_session=True)
+
+
+def edit_term(*args):
+    """`learn edit …`: what it changes shows when the window is back."""
+    global edited
+    edited = True
+    term(*args)
 
 
 def scrolled(child, **kw):
@@ -124,13 +144,56 @@ def tv_text(tv):
     return b.get_text(b.get_start_iter(), b.get_end_iter(), False)
 
 
-def set_strings(dd, items):
-    """A dropdown's choices, replaced only when they changed (the selection stays otherwise)."""
-    if getattr(dd, "_items", None) != list(items):
-        dd._items = list(items)
-        dd.set_model(Gtk.StringList.new(list(items)))
-        return True
-    return False
+def set_strings(dd, items, shown=None):
+    """A dropdown's choices, replaced only when they changed; what was picked stays picked if it is still there.
+    shown: the text per item, where it is not the item itself (a topic's name for its slug)."""
+    items, shown = list(items), list(shown or items)
+    if getattr(dd, "_items", None) == items and getattr(dd, "_shown", None) == shown:
+        return False
+    old = picked(dd)
+    dd._items, dd._shown = items, shown
+    dd.set_model(Gtk.StringList.new(shown))
+    if old in items:
+        dd.set_selected(items.index(old))
+    return True
+
+
+def pick(dd, item):
+    if item in getattr(dd, "_items", []):
+        dd.set_selected(dd._items.index(item))
+
+
+def topic_dropdown():
+    """A dropdown whose button shortens long names (the list shows them whole), so it never widens the window."""
+    dd = Gtk.DropDown.new_from_strings(["…"])
+    fac = Gtk.SignalListItemFactory()
+    fac.connect("setup", lambda _f, it: it.set_child(Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END, width_chars=8)))
+    fac.connect("bind", lambda _f, it: it.get_child().set_text(it.get_item().get_string()))
+    whole = Gtk.SignalListItemFactory()
+    whole.connect("setup", lambda _f, it: it.set_child(Gtk.Label(xalign=0)))
+    whole.connect("bind", lambda _f, it: it.get_child().set_text(it.get_item().get_string()))
+    dd.set_factory(fac)
+    dd.set_list_factory(whole)
+    dd.set_hexpand(True)
+    return dd
+
+
+def menu_button(text, tip, items):
+    """A button with a list of actions under it: [(text, callback, tooltip)]."""
+    mb = Gtk.MenuButton(label=text, tooltip_text=tip)
+    pop = Gtk.Popover()
+    pv = vbox(3)
+    for t, cb, tp in items:
+        pv.append(button(t, lambda cb=cb: (pop.popdown(), cb()), tp))
+    pop.set_child(pv)
+    mb.set_popover(pop)
+    return mb
+
+
+def padded(b, px=8):
+    for s_ in ("top", "bottom", "start", "end"):
+        getattr(b, f"set_margin_{s_}")(px)
+    return b
 
 
 def picked(dd):
@@ -192,8 +255,8 @@ def mix(a, b, t):
 
 
 def ago(t):
-    d = time.time() - t
-    return "today" if d < 86400 else f"{int(d // 86400)}d ago" if d < 30 * 86400 else time.strftime("%d.%m.%y", time.localtime(t))
+    d = (datetime.date.today() - datetime.date.fromtimestamp(t)).days
+    return "today" if d < 1 else "yesterday" if d == 1 else f"{d} days ago" if d < 30 else time.strftime("%d.%m.%y", time.localtime(t))
 
 
 # ------------------------------------------------------------------- style --
@@ -209,7 +272,9 @@ def app_css(p):
     .side list {{ background: transparent; }}
     .side row {{ padding: 7px 12px; border-radius: 9px; margin: 1px 2px; }}
     .side row:selected {{ background: {tile_bg}; }}
+    .navgroup {{ color: {p['mute']}; font-size: 10px; font-weight: 700; letter-spacing: 2px; padding: 12px 14px 4px 14px; }}
     .side row:selected label {{ color: {p['acc']}; }}
+    .side row:selected label.pill {{ color: {p['bg']}; }}
     .side .glyph {{ font-family: "{p['mono']}"; min-width: 22px; color: {p['mute']}; }}
     .brand {{ font-weight: 900; color: {p['acc']}; font-size: 17px; letter-spacing: 3px; padding: 4px 12px 2px 12px; }}
     .brandsub {{ color: {p['mute']}; font-size: 11px; padding: 0 12px 12px 12px; }}
@@ -228,6 +293,9 @@ def app_css(p):
     .pill.up {{ background: {p['ok']}; color: {p['bg']}; }}
     .planrow {{ background: {tile_bg}; border: 1px solid {line}; border-radius: 10px; padding: 6px 10px; }}
     .planrow.done {{ opacity: 0.5; }}
+    .planrow.next {{ border-color: {p['acc']}; }}
+    button.tile:hover {{ border-color: {p['acc']}; }}
+    paned > separator {{ background: transparent; min-width: 12px; border: none; }}
     .face {{ background: {tile_bg}; border: 1px solid {line}; border-radius: 18px; padding: 28px 32px; }}
     .front {{ font-size: 24px; font-weight: 700; }}
     .answer {{ font-size: 18px; color: {p['ok']}; }}
@@ -247,8 +315,12 @@ def app_css(p):
     .ach.got {{ border-color: {p['acc']}; }}
     .ach.locked {{ opacity: 0.4; }}
     .editor {{ background: {tile_bg}; border-radius: 10px; font-family: "{p['font']}"; font-size: 15px; }}
+    progressbar trough, progressbar progress {{ border: none; box-shadow: none; margin: 0; }}
+    .tile progressbar trough {{ min-width: 40px; }}
     progressbar trough {{ background: {line}; min-height: 6px; border-radius: 3px; }}
     progressbar progress {{ background: {p['acc']}; min-height: 6px; border-radius: 3px; }}
+    popover > contents {{ background: {p['bg']}; color: {p['fg']}; border: 1px solid {line}; border-radius: 12px; }}
+    popover > arrow {{ background: {p['bg']}; border: 1px solid {line}; }}
     .navkey {{ color: {p['mute']}; font-size: 10px; font-family: "{p['mono']}"; }}
     .bkbar {{ padding: 0 0 10px 0; }}
     .bkbar button.toggle {{ background: transparent; border-color: {line}; box-shadow: none; }}
@@ -380,7 +452,7 @@ def draw_heat(cr, w, h, days):
             rgb(cr, mix(P["bg"], P["fg"], 0.08))
         rounded(cr, x, y, cell - gap, cell - gap, 2)
         cr.fill()
-    for row, name in ((0, "Mo"), (2, "Mi"), (4, "Fr"), (6, "So")):
+    for row, name in ((0, "Mo"), (2, "We"), (4, "Fr"), (6, "Su")):
         text_at(cr, 0, row * cell + cell * 0.7, name, 9)
 
 
@@ -400,7 +472,7 @@ def draw_bars(cr, w, h, values, labels, color="acc", fmt=str, line=None):
         if n <= 14 and v:
             text_at(cr, 5 + i * bw + bw / 2, base - bh - 3, fmt(v), 10, "fg", False, "center")
         if labels and (n <= 14 or i % max(1, n // 8) == 0):
-            text_at(cr, 5 + i * bw + bw / 2, h - 3, labels[i], 9, "mute", False, "center")
+            text_at(cr, max(5 + i * bw + bw / 2, 16), h - 3, labels[i], 9, "mute", False, "center")
     if line:
         rgb(cr, "ok")
         cr.set_line_width(2)
@@ -439,7 +511,7 @@ def draw_hbars(cr, w, h, items, maxv=100, suffix="%", by_level=True):
 
 # ------------------------------------------------------------------ window --
 class Window(BooksPage, Gtk.ApplicationWindow):
-    def __init__(self, app):
+    def __init__(self, app, page="today"):
         super().__init__(application=app, title="Learn", default_width=1240, default_height=820)
         self.topics = {}
         self.card = None
@@ -448,8 +520,12 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         self.t0 = time.time()
         self.where = ""
         self.cram = False
+        self.block = None  # the plan block being reviewed: done when its cards are
+        self.last_rated = None
         self.session = {"done": 0, "good": 0, "t0": time.time()}
         self.chat_sid = None
+        self.chat_about = None  # (where, mode) of the conversation
+        self.chat_busy = False
         self.chat_log = []
         self.dash = {}
         self.marks = {}
@@ -463,17 +539,21 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         side.add_css_class("side")
         side.set_size_request(170, -1)
         side.append(label("LEARN", "brand"))
-        side.append(label("school · code · quant", "brandsub"))
         self.nav = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
-        for i, (pid, glyph, name) in enumerate(PAGES):
+        for i, (pid, glyph, name, group, _what) in enumerate(PAGES):
             row = Gtk.ListBoxRow()
-            row.pid = pid
+            row.pid, row.group = pid, group
             b = hbox(10)
             b.append(label(glyph, "glyph"))
             b.append(label(name, hexpand=True))
-            b.append(label(f"^{(i + 1) % 10}" if i < 10 else "", "navkey"))
+            if pid == "review":
+                self.nav_due = pill("", "acc")
+                self.nav_due.set_visible(False)
+                b.append(self.nav_due)
+            b.append(label(f"^{(i + 1) % 10}", "navkey"))
             row.set_child(b)
             self.nav.append(row)
+        self.nav.set_header_func(lambda row, _before: row.set_header(label(row.group.upper(), "navgroup") if row.group else None))
         self.nav.connect("row-selected", self.on_nav)
         side.append(self.nav)
         side.append(Gtk.Box(vexpand=True))
@@ -504,14 +584,18 @@ class Window(BooksPage, Gtk.ApplicationWindow):
                     "images": self.page_images, "topics": self.page_topics, "cards": self.page_cards,
                     "grades": self.page_grades, "library": self.page_library, "stats": self.page_stats,
                     "books": self.page_books}
-        for pid, _g, _n in PAGES:
-            self.stack.add_named(builders[pid](), pid)
+        for pid, build in builders.items():
+            self.stack.add_named(build(), pid)
 
         keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
         keys.connect("key-pressed", self.on_key)
         self.add_controller(keys)
-        self.go(PAGE if PAGE in [p[0] for p in PAGES] else "today")
+        self.connect("notify::is-active", self.on_active)
+        self.go(page)
+        if self.stack.get_visible_child_name() != "today":
+            self.load_today()  # the sidebar's numbers
         GLib.timeout_add_seconds(15, self.tick)
+        GLib.timeout_add_seconds(1, self.tick_focus)
 
     # --------------------------------------------------------------- model --
     def model_picker(self):
@@ -544,31 +628,58 @@ class Window(BooksPage, Gtk.ApplicationWindow):
 
     # ---------------------------------------------------------- navigation --
     def go(self, pid):
-        for i, (p_, _g, _n) in enumerate(PAGES):
-            if p_ == pid:
-                self.nav.select_row(self.nav.get_row_at_index(i))
+        """Show a page; one that is showing already reads its data again."""
+        pid = ALIAS.get(pid, pid)
+        ids = [p[0] for p in PAGES]
+        if pid not in ids and pid not in SUB:
+            pid = "today"
+        row = self.nav.get_row_at_index(ids.index(SUB[pid][1] if pid in SUB else pid))
+        self.going = pid
+        self.nav.select_row(row)  # on_nav shows it, unless the row was selected already
+        if self.going:
+            self.show_page(self.going)
+        self.going = None
+
+    going = None
 
     def on_nav(self, _lb, row):
-        if not row:
-            return
-        pid = row.pid
+        if row:
+            pid, self.going = self.going or row.pid, None
+            self.show_page(pid)
+
+    def show_page(self, pid):
         self.stack.set_visible_child_name(pid)
         self.head_box.set_visible(pid != "books")  # the Books page has its own bar: the page gets the room
-        self.title.set_text(dict((p, n) for p, _g, n in PAGES)[pid])
-        self.subtitle.set_text({"today": time.strftime("%A, %d %B"), "review": "Space shows the answer · j k l first: how sure",
-                                "write": "write from memory, Claude checks", "tutor": "ask, be asked",
-                                "images": "boxes over labels become cards", "topics": "how well you know each topic",
-                                "cards": "every card, searchable", "grades": "your marks and what the next one needs",
-                                "library": "everything you made", "stats": "how it is going",
-                                "books": "your school books: draw, ask Claude, synced with digi4school"}[pid])
-        {"today": self.load_today, "review": self.next_card, "write": self.load_pickers, "tutor": self.load_pickers,
+        name, what = next(((n, w) for p, _g, n, _gr, w in PAGES if p == pid), None) or (SUB[pid][0], SUB[pid][2])
+        self.title.set_text(name)
+        self.subtitle.set_text(time.strftime("%A, %d %B") if pid == "today" else what)
+        {"today": self.load_today, "review": self.open_review, "write": self.load_pickers, "tutor": self.load_pickers,
          "images": self.load_images, "topics": self.load_topics, "cards": self.load_cards, "grades": self.load_grades,
          "library": self.load_library, "stats": self.load_stats, "books": self.load_books}[pid]()
+
+    def on_active(self, *_):
+        """Back from the editor: read the page's data again."""
+        global edited
+        if self.is_active() and edited:
+            edited = False
+            page = self.stack.get_visible_child_name()
+            if page in ("today", "topics", "cards", "library", "stats") or (page == "review" and not self.rv_back.get_text()):
+                self.show_page(page)
 
     def tick(self):
         if self.stack.get_visible_child_name() == "today":
             json_async(["dashboard"], self.fill_today)
         return True
+
+    def tick_focus(self):
+        if self.focus_end and self.stack.get_visible_child_name() == "today":
+            self.t_ring.queue_draw()
+            if self.focus_end < time.time():
+                self.load_today()
+                self.focus_end = 0
+        return True
+
+    focus_end = 0
 
     def say(self, msg):
         self.status.set_text(msg)
@@ -595,13 +706,16 @@ class Window(BooksPage, Gtk.ApplicationWindow):
             if self.typing():
                 self.set_focus(None)
                 return True
+            if self.stack.get_visible_child_name() in SUB:
+                self.go(SUB[self.stack.get_visible_child_name()][1])
+                return True
             self.close()
             return True
         page = self.stack.get_visible_child_name()
         if page == "review":
             return self.review_key(kv, state)
-        if page == "tutor" and kv == Gdk.KEY_Return and ctrl:
-            self.send_chat()
+        if kv == Gdk.KEY_Return and ctrl and page in ("tutor", "write"):
+            (self.send_chat if page == "tutor" else self.check_write)()
             return True
         return False
 
@@ -609,6 +723,8 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         p = subprocess.run([LEARN, *args], capture_output=True, text=True)
         if p.returncode != 0:
             self.say((p.stderr or p.stdout).strip()[:200])
+        elif args[0] == "plan":
+            self.say("")  # it prints the plan for a terminal; the page shows it
         elif p.stdout.strip():
             self.say(p.stdout.strip().splitlines()[-1][:200])
         if then:
@@ -626,24 +742,33 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         learn_async(args, done)
 
     def load_pickers(self):
-        t = learn_json("topics") or {}
-        self.topics = t
-        if set_strings(self.w_subject, list(t)):
-            self.fill_topics(self.w_subject, self.w_topic)
-        if set_strings(self.c_subject, list(t)):
-            self.fill_topics(self.c_subject, self.c_topic, True)
+        self.topics = learn_json("topics") or {}
+        self.fill_write()
+        set_strings(self.c_subject, list(self.topics))
+        self.fill_topics(self.c_subject, self.c_topic, True)
 
     def fill_topics(self, sub, top, allow_none=False):
-        s_ = picked(sub)
-        if s_ and s_ in self.topics:
-            names = [r["slug"] for r in self.topics[s_]]
-            set_strings(top, (["(whole subject)"] if allow_none else []) + (names or ["(no topics)"]))
+        rows = self.topics.get(picked(sub) or "")
+        if rows is not None:
+            none = ["(whole subject)"] if allow_none else [] if rows else ["(no topics)"]
+            set_strings(top, none + [r["slug"] for r in rows], none + [r["name"] for r in rows])
+
+    def set_where(self, where, sub, top, allow_none=False):
+        s_, _, t_ = where.partition("/")
+        pick(sub, s_)
+        self.fill_topics(sub, top, allow_none)
+        pick(top, t_ or "(whole subject)")
 
     def where_of(self, sub, top):
         s_, t_ = picked(sub), picked(top)
         if not s_:
             return None
         return s_ if not t_ or t_.startswith("(") else f"{s_}/{t_}"
+
+    def name_of(self, where):
+        """'mathe › Terme, Gleichungen und Ungleichungen' for mathe/terme-gleichungen-…"""
+        s_, _, t_ = where.partition("/")
+        return f"{s_} › {(self.dash.get('names') or {}).get(where, t_)}" if t_ else s_
 
     # --------------------------------------------------------------- today --
     def page_today(self):
@@ -652,52 +777,52 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         outer.append(self.t_tiles)
         cols = Gtk.Box(spacing=14, vexpand=True)
         left = vbox(8, hexpand=True)
-        left.append(section("today's plan"))
+        bar = hbox(6)
+        self.t_start = button("▶  start", lambda: self.start(None),
+                              "the plan's next block, with a focus timer: cards here, the rest in a terminal", "go big")
+        bar.append(self.t_start)
+        bar.append(self.lesson_button())
+        bar.append(menu_button("practice", "drills: mental maths, market making, interview questions, forms, today's market move",
+                               [(t, lambda a=a: term(*a), tip) for t, a, tip in (
+                                   ("French forms", ("drill", "conj", "fr"), "conjugations to type"), ("Latin forms", ("drill", "conj", "la"), None),
+                                   ("translate Latin", ("translate", "latein"), "a Matura-style passage into German, marked per sense unit"),
+                                   ("translate into French", ("translate", "franzoesisch"), "six sentences, each a grammar trap"),
+                                   ("translate into English", ("translate", "englisch"), None),
+                                   ("mental maths · 120 s", ("drill", "math"), "like zetamac"),
+                                   ("decimals", ("drill", "math", "decimals"), None), ("fractions", ("drill", "math", "fractions"), "answer as 7/12"),
+                                   ("percent", ("drill", "math", "percent"), None),
+                                   ("80 in 8", ("drill", "math", "80in8"), "80 mixed questions in 8 minutes, like trading firms' tests"),
+                                   ("probability", ("drill", "prob"), "quant interview style, marked by Claude"),
+                                   ("expected value", ("drill", "ev"), None), ("brainteaser", ("drill", "brain"), None),
+                                   ("Fermi estimate", ("drill", "fermi"), None),
+                                   ("market making", ("drill", "mm"), "quote on the sum of hidden cards; an informed trader hits bad quotes"),
+                                   ("today's market move", ("move",), "explain the biggest move on your watchlist; Claude checks the news"),
+                                   ("Blind 75", ("dsa",), "coding problems: solved and next"))]))
+        bar.append(menu_button("⋯", "plan again, coach, settings",
+                               [("plan again", lambda: self.run_then(["plan", "redo"], self.load_today), "make today's plan anew (done blocks stay)"),
+                                ("coach", lambda: term("coach"), "two weeks of logs: patterns, next week's changes, new settings (Claude)"),
+                                ("settings", lambda: term("conf"), "learn.conf: daily goal, block length, new cards a day, Matura date, server")]))
+        left.append(bar)
+        self.t_hint = vbox(6, visible=False)
+        self.t_hint.add_css_class("panel2")
+        self.t_hint.append(label("No cards yet", "b"))
+        self.t_hint.append(label("Cards are what brings things back before you forget them. Three ways to get the first ones: "
+                                 "+ lesson after school (keywords or photos of the board), starter cards for a topic, "
+                                 "or write one yourself.", "dim", wrap=True))
+        hr = hbox(6)
+        hr.append(button("starter cards: pick a topic", lambda: self.go("topics"), "Topics › seed"))
+        hr.append(button("write a card", lambda: (self.go("cards"), self.new_card()), None))
+        self.t_hint.append(hr)
+        left.append(self.t_hint)
+        self.t_head = section("today's plan")
+        left.append(self.t_head)
         self.t_plan = vbox(6)
         left.append(self.t_plan)
-        bar = hbox(6)
-        bar.append(button("▶  start next block", lambda: self.start(None), "a focus block with its activity: cards here, the rest in a terminal", "go big"))
-        bar.append(button("plan again", lambda: self.run_then(["plan", "redo"], self.load_today), "make today's plan anew (done blocks stay)"))
-        bar.append(self.lesson_button())
-        menu = Gtk.MenuButton(label="practice", tooltip_text="drills: mental maths, market making, interview questions, forms, today's market move")
-        pop = Gtk.Popover()
-        pv = vbox(3)
-        for text, args, tip in (("mental maths · 120 s", ("drill", "math"), "like zetamac"),
-                                ("decimals", ("drill", "math", "decimals"), None), ("fractions", ("drill", "math", "fractions"), "answer as 7/12"),
-                                ("percent", ("drill", "math", "percent"), None),
-                                ("80 in 8", ("drill", "math", "80in8"), "80 mixed questions in 8 minutes, like trading firms' tests"),
-                                ("market making", ("drill", "mm"), "quote on the sum of hidden cards; an informed trader hits bad quotes"),
-                                ("probability", ("drill", "prob"), "quant interview style, marked by Claude"),
-                                ("expected value", ("drill", "ev"), None), ("brainteaser", ("drill", "brain"), None),
-                                ("Fermi estimate", ("drill", "fermi"), None),
-                                ("French forms", ("drill", "conj", "fr"), "conjugations to type"), ("Latin forms", ("drill", "conj", "la"), None),
-                                ("translate Latin", ("translate", "latein"), "a Matura-style passage into German, marked per sense unit"),
-                                ("translate into French", ("translate", "franzoesisch"), "six sentences, each a grammar trap"),
-                                ("translate into English", ("translate", "englisch"), None),
-                                ("today's market move", ("move",), "explain the biggest move on your watchlist; Claude checks the news"),
-                                ("Blind 75", ("dsa",), "coding problems: solved and next")):
-            pv.append(button(text, lambda a=args: (pop.popdown(), term(*a)), tip))
-        pop.set_child(pv)
-        menu.set_popover(pop)
-        bar.append(menu)
-        bar.append(button("coach", lambda: term("coach"), "two weeks of logs: patterns, next week's changes, new settings (Claude)"))
-        bar.append(button("settings", lambda: term("conf"), "learn.conf: daily goal, block length, new cards a day, Matura date, server"))
-        left.append(bar)
         cols.append(left)
 
         right = vbox(10)
-        right.set_size_request(290, -1)
-        ring_box = vbox(4)
-        ring_box.add_css_class("panel2")
-        ring_box.append(section("focus"))
-        self.t_ring = chart(200, 160, self.draw_focus)
-        ring_box.append(self.t_ring)
-        rb = Gtk.Box(spacing=6, homogeneous=True)
-        rb.append(button("25 min", lambda: self.focus(25), "a focus block: notifications held, sites blocked, time logged"))
-        rb.append(button("50 min", lambda: self.focus(50), None))
-        rb.append(button("stop", lambda: (subprocess.run(["focus", "stop"], capture_output=True), self.load_today()), None))
-        ring_box.append(rb)
-        right.append(ring_box)
+        right.set_size_request(310, -1)
+        right.set_hexpand(False)
         tb = vbox(4)
         tb.add_css_class("panel2")
         th = hbox(6)
@@ -708,40 +833,41 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         self.t_tests = vbox(4)
         tb.append(self.t_tests)
         right.append(tb)
-        wb = vbox(4)
-        wb.add_css_class("panel2")
-        wb.append(section("weakest"))
+        ring_box = vbox(6)
+        ring_box.add_css_class("panel2")
+        ring_box.append(section("focus"))
+        self.t_ring = chart(180, 150, self.draw_focus)
+        self.t_ring.set_visible(False)
+        ring_box.append(self.t_ring)
+        self.t_focus_go = Gtk.Box(spacing=6, homogeneous=True)
+        self.t_focus_go.append(button("25 min", lambda: self.focus(25), "a focus block: notifications held, sites blocked, time logged"))
+        self.t_focus_go.append(button("50 min", lambda: self.focus(50), "a long one"))
+        ring_box.append(self.t_focus_go)
+        self.t_focus_stop = button("stop", lambda: (subprocess.run(["focus", "stop"], capture_output=True), self.load_today()), "end the block now")
+        ring_box.append(self.t_focus_stop)
+        right.append(ring_box)
+        self.t_weak_box = vbox(4)
+        self.t_weak_box.add_css_class("panel2")
+        self.t_weak_box.append(section("weakest"))
         self.t_weak = vbox(4)
-        wb.append(self.t_weak)
-        right.append(wb)
+        self.t_weak_box.append(self.t_weak)
+        right.append(self.t_weak_box)
+        self.t_fc_box = vbox(4)
+        self.t_fc_box.add_css_class("panel2")
+        self.t_fc_box.append(section("reviews ahead"))
+        self.t_fc = chart(200, 100, lambda cr, w, h: draw_bars(
+            cr, w, h, self.dash.get("forecast") or [0] * 7,
+            ["now"] + [time.strftime("%a", time.localtime(time.time() + i * 86400)) for i in range(1, 7)]))
+        self.t_fc_box.append(self.t_fc)
+        right.append(self.t_fc_box)
         cols.append(right)
         outer.append(cols)
-
-        bottom = Gtk.Box(spacing=14)
-        hb = vbox(4, hexpand=True)
-        hb.add_css_class("panel2")
-        hb.append(section("half a year"))
-        self.t_heat = chart(520, 110, lambda cr, w, h: draw_heat(cr, w, h, self.dash.get("heat") or [0] * 182))
-        hb.append(self.t_heat)
-        bottom.append(hb)
-        fb = vbox(4)
-        fb.add_css_class("panel2")
-        fb.set_size_request(290, -1)
-        fb.append(section("reviews ahead"))
-        days = ["now"] + [time.strftime("%a", time.localtime(time.time() + i * 86400)) for i in range(1, 7)]
-        self.t_fc = chart(300, 110, lambda cr, w, h: draw_bars(cr, w, h, self.dash.get("forecast") or [0] * 7, days))
-        fb.append(self.t_fc)
-        bottom.append(fb)
-        outer.append(bottom)
         return scrolled(outer)
 
     def draw_focus(self, cr, w, h):
-        left = self.dash.get("focus") or 0
-        block = self.dash.get("block") or 25
-        if left > 0:
-            draw_ring(cr, w, h, left / max(block, left), f"{int(left)}:{int((left % 1) * 60):02d}", "focus left")
-        else:
-            draw_ring(cr, w, h, 0, "–", "no focus block", "mute")
+        left = max(0, round(self.focus_end - time.time()))
+        block = (self.dash.get("block") or 25) * 60
+        draw_ring(cr, w, h, left / max(block, left, 1), f"{left // 60}:{left % 60:02d}", "focus left")
 
     def focus(self, mins):
         subprocess.Popen(["focus", str(mins), "study"], start_new_session=True)
@@ -753,43 +879,76 @@ class Window(BooksPage, Gtk.ApplicationWindow):
     def fill_today(self, d):
         if not d:
             return self.say("learn did not answer (learn json dashboard)")
+        left = d.pop("focus") or 0
+        self.focus_end = time.time() + left * 60 if left > 0 else 0
+        for w, on in ((self.t_ring, left > 0), (self.t_focus_stop, left > 0), (self.t_focus_go, left <= 0)):
+            w.set_visible(on)
+        if d == self.dash:
+            return  # nothing new: the rows stay (and what has the focus)
         self.dash = d
         clear(self.t_tiles)
+        n = d["due"] + d["new"]
+        cards = Gtk.Button(tooltip_text="review them")
+        cards.add_css_class("tile")
+        inner = tile("cards", f"{n}", f"{d['due']} due · {d['new']} new", "acc" if n else "up")
+        inner.remove_css_class("tile")
+        cards.set_child(inner)
+        cards.connect("clicked", lambda *_: self.start_review(""))
+        self.t_tiles.append(cards)
+        self.t_tiles.append(tile("today", f"{d['today_reviews']}", f"reviews · {d['today_min']} min"))
         self.t_tiles.append(tile("streak", f"{d['streak']}", f"best {d['best']}" + (" · today ✓" if d["done"] else " · not yet today"),
                                  "up" if d["done"] else "warn"))
-        cards = tile("cards", f"{d['due']}", f"due · {d['new']} new", "acc" if d["due"] else "up")
-        self.t_tiles.append(cards)
-        lv = tile("level", f"{d['level']}", f"{d['xp']} xp · {d['next'] - d['xp']} to {d['level'] + 1}")
-        lv.append(Gtk.ProgressBar(fraction=(d["xp"] - d["this"]) / max(d["next"] - d["this"], 1)))
-        self.t_tiles.append(lv)
-        self.t_tiles.append(tile("today", f"{d['today_reviews']}", f"reviews · {d['today_min']} min on cards"))
-        self.t_tiles.append(tile("memory", "–" if d["retention"] is None else f"{d['retention']}%",
-                                 f"remembered · {d['mature']} of {d['learned']} long-term"))
         md = d.get("matura")
         self.t_tiles.append(tile("matura", "–" if md is None else f"{md}", "days left", "warn" if md is not None and md < 150 else ""))
-        got = sum(a["got"] for a in d["achievements"])
-        self.side_info.set_text(f"streak {d['streak']} · {d['due']} due\nlevel {d['level']} · {got}/{len(d['achievements'])} badges")
+        self.t_tiles.append(tile("memory", "–" if d["retention"] is None else f"{d['retention']}%",
+                                 f"{d['mature']} of {d['learned']} long-term"))
+        lv = tile("level", f"{d['level']}", f"{d['next'] - d['xp']} xp to {d['level'] + 1}")
+        lv.append(Gtk.ProgressBar(fraction=(d["xp"] - d["this"]) / max(d["next"] - d["this"], 1)))
+        self.t_tiles.append(lv)
+        self.nav_due.set_text(str(n))
+        self.nav_due.set_visible(n > 0)
+        self.side_info.set_text(f"streak {d['streak']}" + (" ✓" if d["done"] else " · not yet today") + f"\nlevel {d['level']}")
 
+        self.t_hint.set_visible(not d["cards"])
+        todo = [b for b in d["plan"] if b["state"] == "todo"]
+        done = [b for b in d["plan"] if b["state"] == "done"]
+        self.t_head.set_text("TODAY'S PLAN" + (f"  ·  {len(done)} OF {len(d['plan'])} DONE" if d["plan"] else "")
+                             + (f"  ·  {sum(b['min'] for b in todo)} MIN LEFT" if todo else ""))
+        self.t_start.set_sensitive(bool(todo))
+        self.t_start.set_label(f"▶  start  ·  {todo[0]['kind']}, {todo[0]['min']} min" if todo else "✓  done for today" if d["plan"] else "▶  start")
         clear(self.t_plan)
-        for b in d["plan"]:
+        for b in todo + [b for b in d["plan"] if b["state"] != "todo"]:  # what is left first
             row = hbox(8)
             row.add_css_class("planrow")
             st = b["state"]
             if st != "todo":
                 row.add_css_class("done")
-            row.append(pill("✓" if st == "done" else "–" if st == "skipped" else str(b["n"]), "up" if st == "done" else ""))
-            row.append(pill(b["kind"], KINDS.get(b["kind"], "")))
+            elif b is todo[0]:
+                row.add_css_class("next")
+            row.append(pill("✓" if st == "done" else "–" if st == "skipped" else str(todo.index(b) + 1), "up" if st == "done" else ""))
+            kind = pill(b["kind"], KINDS.get(b["kind"], ""))
+            kind.set_size_request(64, -1)
+            kind.set_xalign(0.5)
+            row.append(kind)
             info = vbox(0, hexpand=True)
-            where = f"{b['subject']}/{b['topic']}" if b["topic"] else (b["subject"] or "all subjects")
-            info.append(label(where, "b", wrap=True))
+            where = f"{b['subject']}/{b['topic']}" if b["topic"] else b["subject"]
+            info.append(label(self.name_of(where) if where else "all subjects", "b", wrap=True))
             info.append(label(f"{b['min']} min · {b['why']}", "dim", wrap=True))
             row.append(info)
+            n = str(b["n"])
+            acts = []
             if st == "todo":
-                n = str(b["n"])
-                row.append(button("▶", lambda n=n: self.start(n), "start this block"))
-                row.append(button("skip", lambda n=n: self.run_then(["plan", "skip", n], self.load_today), "not today"))
-                row.append(button("✓", lambda n=n: self.run_then(["plan", "done", n], self.load_today), "mark it done"))
-                row.append(button("↑", lambda n=n: self.run_then(["plan", "up", n], self.load_today), "earlier"))
+                acts = [("▶", lambda n=n: self.start(n), "start this block")]
+                if b is not todo[0]:
+                    acts.append(("↑", lambda n=n: self.run_then(["plan", "up", n], self.load_today), "earlier"))
+                acts += [("✓", lambda n=n: self.run_then(["plan", "done", n], self.load_today), "mark it done"),
+                         ("skip", lambda n=n: self.run_then(["plan", "skip", n], self.load_today), "not today")]
+            elif st == "skipped":
+                acts = [("bring back", lambda n=n: self.run_then(["plan", "todo", n], self.load_today), "do it today after all")]
+            for text, cb, tip in acts:
+                bt = button(text, cb, tip)
+                bt.set_valign(Gtk.Align.CENTER)
+                row.append(bt)
             self.t_plan.append(row)
         if not d["plan"]:
             self.t_plan.append(label("no plan: learn init, then topics and cards", "dim"))
@@ -798,7 +957,7 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         for t in d.get("tests") or []:
             r = hbox(8)
             r.append(pill(f"{t['days']}d", "down" if t["days"] <= 3 else "warn" if t["days"] <= 7 else ""))
-            r.append(label(t["title"], hexpand=True))
+            r.append(ell(label(t["title"]), 22))
             r.append(label(t["date"][8:10] + "." + t["date"][5:7] + ".", "dim"))
             self.t_tests.append(r)
         if not d.get("tests"):
@@ -807,13 +966,14 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         for w, m in d.get("weak") or []:
             r = hbox(8)
             r.append(pill(f"{m}%", "down" if m < 50 else "warn" if m < 80 else "up"))
-            r.append(label(w, hexpand=True))
+            lb = ell(label(self.name_of(w)), 20)
+            lb.set_tooltip_text(self.name_of(w))
+            r.append(lb)
             r.append(button("blurt", lambda w=w: self.goto_write(w), "write what you remember"))
             self.t_weak.append(r)
-        if not d.get("weak"):
-            self.t_weak.append(label("nothing measured yet", "dim"))
-        for da in (self.t_ring, self.t_heat, self.t_fc):
-            da.queue_draw()
+        self.t_weak_box.set_visible(bool(d.get("weak")))
+        self.t_fc_box.set_visible(any(d.get("forecast") or []))
+        self.t_fc.queue_draw()
 
     def add_test_button(self):
         mb = Gtk.MenuButton(label="+ test", tooltip_text="put a Schularbeit or test into the calendar: the plan prepares for it")
@@ -850,17 +1010,26 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         d = learn_json("today") or {"plan": []}
         b = next((x for x in d["plan"] if (str(x["n"]) == n if n else x["state"] == "todo")), None)
         if not b:
-            return self.say("all done for today: practice ▾ or plan again")
+            return self.say("all done for today: practice, or ⋯ › plan again")
         if b["kind"] in ("review", "cram"):
             subprocess.Popen(["focus", str(b["min"]), "cards"], start_new_session=True)
-            subprocess.run([LEARN, "plan", "done", str(b["n"])], capture_output=True)
-            self.start_review(f"{b['subject']}/{b['topic']}" if b["topic"] else b["subject"], b["kind"] == "cram")
+            self.start_review(f"{b['subject']}/{b['topic']}" if b["topic"] else b["subject"], b["kind"] == "cram",
+                              (b["kind"], b["subject"], b["topic"]))
         else:
             term("go", str(b["n"]))
             GLib.timeout_add_seconds(3, lambda: (self.load_today(), False)[1])
 
-    def start_review(self, where, cram=False):
-        self.where, self.cram = where, cram
+    def finish_block(self):
+        """The cards of the plan's review block are through: now it is done (not when it started)."""
+        want, self.block = self.block, None
+        d = learn_json("today") or {"plan": []}
+        b = next((x for x in d["plan"] if x["state"] == "todo" and (x["kind"], x["subject"], x["topic"]) == want), None)
+        if b:
+            self.run_then(["plan", "done", str(b["n"])], lambda: self.say("that block of the plan is done ✓"))
+
+    def start_review(self, where, cram=False, block=None):
+        self.where, self.cram, self.block = where, cram, block
+        self.last_rated = None
         self.session = {"done": 0, "good": 0, "t0": time.time()}
         self.go("review")
 
@@ -897,6 +1066,13 @@ class Window(BooksPage, Gtk.ApplicationWindow):
 
             dlg.open_multiple(self, None, done)
 
+        self.lesson_tmp = None
+
+        def after():
+            if self.lesson_tmp and os.path.exists(self.lesson_tmp):
+                os.unlink(self.lesson_tmp)
+            self.load_today()
+
         def add():
             s_ = picked(subj)
             text = tv_text(tv).strip()
@@ -911,10 +1087,11 @@ class Window(BooksPage, Gtk.ApplicationWindow):
                 f.write(text)
                 f.close()
                 args.append(f"--text-file={f.name}")
+                self.lesson_tmp = f.name
             tv.get_buffer().set_text("")
             self.lesson_files = []
             files_lb.set_text("")
-            self.bg(args, f"Claude is sorting the {s_} lesson into its topic…", self.load_today)
+            self.bg(args, f"Claude is sorting the {s_} lesson into its topic…", after)
 
         row = hbox(6)
         row.append(button("photos…", pick_files, "photos of the board or the book; they replace the text"))
@@ -939,15 +1116,21 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         top.append(self.rv_prog)
         self.rv_count = label("", "dim")
         top.append(self.rv_count)
-        top.append(button("say", self.say_card, "read it aloud (a): languages"))
-        top.append(button("edit", self.edit_card, "the card's line in its file (e)"))
-        top.append(button("suspend", self.suspend_card, "set this card aside (the Cards page brings it back)"))
+        self.rv_undo = button("undo", self.undo_rate, "take the last grade back (u)")
+        top.append(self.rv_undo)
+        self.rv_tools = [button("say", self.say_card, "read it aloud (a): languages"),
+                         button("edit", self.edit_card, "the card's line in its file (e)"),
+                         button("suspend", self.suspend_card, "set this card aside (the Cards page brings it back)")]
+        for b in self.rv_tools:
+            top.append(b)
         box.append(top)
 
         face = vbox(14, vexpand=True)
         face.add_css_class("face")
         self.rv_crumb = label("", "crumb")
         face.append(self.rv_crumb)
+        self.rv_space = Gtk.Box(vexpand=True)  # text cards sit in the middle; a picture gets the room
+        face.append(self.rv_space)
         self.rv_front = label("", "front", wrap=True)
         self.rv_front.set_selectable(True)
         face.append(self.rv_front)
@@ -977,18 +1160,37 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         return box
 
     def on_where(self, dd, _p):
+        if self.rv_filling:
+            return
         it = picked(dd)
-        if it != self.where:
-            self.cram = False
-        self.where = "" if not it or it == "all subjects" else it
-        self.session = {"done": 0, "good": 0, "t0": time.time()}
+        where = "" if not it or it == "all subjects" else it
+        GLib.idle_add(lambda: (self.start_review(where), False)[1])  # later: a new list inside the list's own signal crashes GTK
+
+    rv_filling = False
+    rv_busy = False
+
+    def open_review(self):
+        """The subject list (with the topic being reviewed, if it is one), then the first card."""
+        self.topics = learn_json("topics") or {}
+        self.rv_filling = True
+        items = ["all subjects"] + list(self.topics) + ([self.where] if "/" in self.where else [])
+        set_strings(self.rv_where, items, [self.name_of(x) if "/" in x else x for x in items])
+        pick(self.rv_where, self.where or "all subjects")
+        self.rv_filling = False
         self.next_card()
 
     def next_card(self):
-        t = learn_json("topics") or {}
-        self.topics = t
-        set_strings(self.rv_where, ["all subjects"] + list(t))
-        d = learn_json("next", self.where, *(["cram"] if self.cram and self.where else [])) or {}
+        self.card, self.rv_busy = None, True
+        asked = (self.where, self.cram)
+
+        def got(d):
+            if asked == (self.where, self.cram):  # not if another subject was picked meanwhile
+                self.rv_busy = False
+                self.show_next(d or {})
+
+        json_async(["next", self.where, *(["cram"] if self.cram and self.where else [])], got)
+
+    def show_next(self, d):
         self.card = d.get("card")
         self.conf = None
         self.suggested = None
@@ -1001,6 +1203,13 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         done = self.session["done"]
         self.rv_prog.set_fraction(done / (done + left) if done + left else 1)
         self.rv_count.set_text(("cram · " if self.cram else "") + f"{done} done · {left} left")
+        if not self.where and not self.cram:
+            self.nav_due.set_text(str(left))
+            self.nav_due.set_visible(left > 0)
+        self.rv_undo.set_sensitive(bool(self.last_rated))
+        for b in self.rv_tools:
+            b.set_sensitive(bool(self.card))
+        self.rv_space.set_visible(not self.card or self.card["kind"] != "image")
         if not self.card:
             took = (time.time() - self.session["t0"]) / 60
             self.rv_crumb.set_text("")
@@ -1010,6 +1219,14 @@ class Window(BooksPage, Gtk.ApplicationWindow):
             self.rv_front.set_text(msg)
             for w in (self.rv_img, self.rv_typed, self.rv_say_box):
                 w.set_visible(False)
+            if self.where:
+                self.rv_buttons.append(button("all subjects", lambda: self.start_review(""), "what is due elsewhere"))
+                if not self.cram:
+                    self.rv_buttons.append(button("cram it anyway", lambda: self.start_review(self.where, True), "every card of it, due or not"))
+            self.rv_buttons.append(button("add cards", lambda: self.go("topics"), "Topics: seed, or ⋯ › cards from a file"))
+            self.rv_buttons.append(button("today's plan", lambda: self.go("today"), None, "go big"))
+            if self.block:
+                self.finish_block()
             return
         c = self.card
         self.rv_crumb.set_text(f"{c['subject'].upper()} › {c['topic']}" + (f" › {c['section']}" if c["section"] else ""))
@@ -1032,7 +1249,7 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         self.t0 = time.time()
 
     def check_typed(self):
-        if not self.card or self.card["kind"] != "typed":
+        if not self.card or self.card["kind"] != "typed" or self.rv_back.get_text():
             return
         ans = " ".join(self.rv_typed.get_text().split())
         right = self.card["back"]
@@ -1048,6 +1265,7 @@ class Window(BooksPage, Gtk.ApplicationWindow):
             self.conf = conf
         if self.card["kind"] == "image":
             self.rv_img.set_filename(self.card["img"])
+        self.set_focus(None)  # out of the answer field: 1-4 and Enter grade
         self.rv_sep.set_visible(True)
         self.rv_back.set_text(self.card.get("pback") or self.card["back"])
         clear(self.rv_buttons)
@@ -1066,12 +1284,28 @@ class Window(BooksPage, Gtk.ApplicationWindow):
             self.rv_buttons.append(b)
 
     def rate(self, g):
-        if not self.card:
+        if not self.card or self.rv_busy:
             return
-        subprocess.run([LEARN, "rate", self.card["id"], str(g), str(round(time.time() - self.t0)), str(self.conf or "")])
-        self.session["done"] += 1
-        self.session["good"] += g >= 3
-        self.next_card()
+        c, self.card, self.rv_busy = self.card, None, True  # a second key press must not grade it twice
+
+        def done(ok, _out, err):
+            if not ok:
+                self.card, self.rv_busy = c, False
+                return self.say("the grade was not saved: " + err.strip()[:200])
+            self.last_rated = (c["id"], g)
+            self.session["done"] += 1
+            self.session["good"] += g >= 3
+            self.next_card()
+
+        learn_async(["rate", c["id"], str(g), str(round(time.time() - self.t0)), str(self.conf or "")], done)
+
+    def undo_rate(self):
+        if not self.last_rated or self.rv_busy:
+            return
+        (cid, g), self.last_rated = self.last_rated, None
+        self.session["done"] -= 1
+        self.session["good"] -= g >= 3
+        self.run_then(["unrate", cid], self.next_card)
 
     def mark_answer(self):
         ans = tv_text(self.rv_say).strip()
@@ -1106,8 +1340,12 @@ class Window(BooksPage, Gtk.ApplicationWindow):
     def suspend_card(self):
         if self.card:
             self.run_then(["suspend", self.card["id"]], self.next_card)
+            self.say("set aside: Cards › suspended brings it back")
 
     def review_key(self, kv, state):
+        if kv == Gdk.KEY_u and not self.typing() and not state & Gdk.ModifierType.CONTROL_MASK:
+            self.undo_rate()
+            return True
         if not self.card or self.typing():
             if self.rv_say.has_focus() and kv == Gdk.KEY_Return and state & Gdk.ModifierType.CONTROL_MASK:
                 self.mark_answer()
@@ -1136,30 +1374,32 @@ class Window(BooksPage, Gtk.ApplicationWindow):
 
     # --------------------------------------------------------------- write --
     def page_write(self):
-        paned = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL, position=640, vexpand=True)
+        paned = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL, position=600, vexpand=True, shrink_start_child=False, shrink_end_child=False)
         left = vbox(8)
         top = hbox(8)
-        self.w_mode = Gtk.DropDown.new_from_strings(["blurt · everything I remember", "Feynman · explain it simply",
-                                                     "essay · marked like the Matura"])
+        self.w_mode = Gtk.DropDown.new_from_strings(["blurt", "Feynman", "essay"])
+        self.w_mode.set_tooltip_text("blurt: everything you remember · Feynman: explain it simply · essay: marked like the Matura")
+        self.w_mode.connect("notify::selected", lambda *_: self.fill_write())
         top.append(self.w_mode)
         self.w_subject = Gtk.DropDown.new_from_strings(["…"])
         self.w_subject.connect("notify::selected", lambda *_: self.fill_topics(self.w_subject, self.w_topic))
         top.append(self.w_subject)
-        self.w_topic = Gtk.DropDown.new_from_strings(["…"])
-        self.w_topic.set_hexpand(True)
+        self.w_topic = topic_dropdown()
         top.append(self.w_topic)
+        self.w_gap = Gtk.Box(hexpand=True, visible=False)
+        top.append(self.w_gap)
         self.w_time = pill("0:00")
         top.append(self.w_time)
-        top.append(self.model_picker())
         left.append(top)
-        self.w_task = Gtk.Entry(placeholder_text="essay only: the task (text type, topic, word count)")
+        self.w_task = Gtk.Entry(placeholder_text="the task: text type, topic, word count", visible=False)
         left.append(self.w_task)
         self.w_text = text_view()
         self.w_text.get_buffer().connect("changed", self.write_tick)
         left.append(scrolled(self.w_text))
         bar = hbox(8)
-        bar.append(button("check it", self.check_write, "send it to Claude: gaps become cards, mistakes go into the error log", "go big"))
-        bar.append(button("clear", lambda: self.w_text.get_buffer().set_text("")))
+        self.w_check = button("check it  Ctrl+⏎", self.check_write, "send it to Claude: gaps become cards, mistakes go into the error log", "go big")
+        bar.append(self.w_check)
+        bar.append(button("clear", self.clear_write, "empty page, clock at 0"))
         self.w_words = label("", "dim", hexpand=True, xalign=1)
         bar.append(self.w_words)
         left.append(bar)
@@ -1175,6 +1415,20 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         paned.set_end_child(right)
         self.w_started = None
         return paned
+
+    def fill_write(self):
+        """The choices of the mode: an essay has a task and a language, the others a topic."""
+        essay = self.w_mode.get_selected() == 2
+        self.w_task.set_visible(essay)
+        self.w_topic.set_visible(not essay)
+        self.w_gap.set_visible(essay)
+        set_strings(self.w_subject, [s_ for s_ in self.topics if not essay or s_ in ESSAYS])
+        self.fill_topics(self.w_subject, self.w_topic)
+
+    def clear_write(self):
+        self.w_text.get_buffer().set_text("")
+        self.w_started = None
+        self.w_time.set_text("0:00")
 
     def write_tick(self, *_):
         text = tv_text(self.w_text)
@@ -1192,14 +1446,11 @@ class Window(BooksPage, Gtk.ApplicationWindow):
             GLib.timeout_add_seconds(1, tick)
 
     def goto_write(self, where):
-        s_, _, t_ = where.partition("/")
         self.go("write")
-        if s_ in self.topics:
-            self.w_subject.set_selected(list(self.topics).index(s_))
-            self.fill_topics(self.w_subject, self.w_topic)
-            slugs = [r["slug"] for r in self.topics[s_]]
-            if t_ in slugs:
-                self.w_topic.set_selected(slugs.index(t_))
+        if self.w_mode.get_selected() == 2:
+            self.w_mode.set_selected(0)
+        self.set_where(where, self.w_subject, self.w_topic)
+        self.w_text.grab_focus()
 
     def check_write(self):
         where = self.where_of(self.w_subject, self.w_topic)
@@ -1207,9 +1458,11 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         kind = ["blurt", "feynman", "essay"][self.w_mode.get_selected()]
         if not where:
             return self.say("pick a subject and topic")
+        if not self.w_check.get_sensitive():
+            return self.say("Claude is still reading the last one")
         if kind == "essay":
             where = where.split("/")[0]
-            if where not in ("deutsch", "englisch", "franzoesisch"):
+            if where not in ESSAYS:
                 return self.say("essays: deutsch, englisch or franzoesisch")
         elif "/" not in where:
             return self.say("pick a topic")
@@ -1219,17 +1472,20 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         f.write(text)
         f.close()
         self.say("Claude is reading it…")
+        self.w_check.set_sensitive(False)
         self.w_started = None
         clear(self.w_result)
         self.w_result.append(label("Claude is reading it…", "dim"))
 
         def done(ok, out, err):
             os.unlink(f.name)
+            self.w_check.set_sensitive(True)
             clear(self.w_result)
             try:
                 r = json.loads(out)
             except ValueError:
-                return self.say("the check failed: " + (err or out).strip()[:300])
+                self.w_result.append(label("The check failed (your text is still here): " + (err or out).strip()[:300], "down", wrap=True))
+                return self.say("the check failed")
             self.say(f"saved: {r.get('file', '')}")
             if kind == "essay":
                 self.w_result.append(label(f"Note {r.get('grade')}  ·  {r.get('score')}/100", "title"))
@@ -1267,25 +1523,30 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         self.c_subject = Gtk.DropDown.new_from_strings(["…"])
         self.c_subject.connect("notify::selected", lambda *_: self.fill_topics(self.c_subject, self.c_topic, True))
         top.append(self.c_subject)
-        self.c_topic = Gtk.DropDown.new_from_strings(["…"])
-        self.c_topic.set_hexpand(True)
+        self.c_topic = topic_dropdown()
         top.append(self.c_topic)
         self.c_mode = Gtk.DropDown.new_from_strings(["Socratic: leads me there", "explain, then check", "quiz me"])
         top.append(self.c_mode)
-        top.append(self.model_picker())
         top.append(button("new chat", self.new_chat, "forget this conversation"))
         top.append(button("cards from it", self.chat_cards, "Claude turns the conversation into cards for the topic"))
         box.append(top)
         self.c_list = vbox(8)
         self.c_scroll = scrolled(self.c_list)
         box.append(self.c_scroll)
+        self.c_ideas = hbox(6)
+        for text, msg in (("where do I start?", "Where do I start with this topic? Ask me what I know already."),
+                          ("give me an exercise", "Give me one exercise at Matura level and check my answer."),
+                          ("quiz me", "Quiz me on this, one question at a time.")):
+            self.c_ideas.append(button(text, lambda m=msg: self.send_chat(m), msg))
+        box.append(self.c_ideas)
         row = hbox(8)
         self.c_entry = text_view()
         self.c_entry.set_size_request(-1, 70)
         self.c_entry.set_vexpand(False)
         self.c_entry.set_hexpand(True)
         row.append(self.c_entry)
-        row.append(button("send\nCtrl+⏎", self.send_chat, None, "go big"))
+        self.c_send = button("send\nCtrl+⏎", self.send_chat, None, "go big")
+        row.append(self.c_send)
         box.append(row)
         self.bubble("ai", "Pick a topic and ask anything, or say \"quiz me\". In Socratic mode I answer with questions that lead "
                     "you there; school subjects in German.")
@@ -1309,26 +1570,46 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         return lb
 
     def new_chat(self):
-        self.chat_sid = None
-        self.chat_log = []
+        self.forget_chat()
         clear(self.c_list)
+        self.c_ideas.set_visible(True)
         self.bubble("ai", "New conversation. What shall we look at?")
 
-    def send_chat(self):
-        msg = tv_text(self.c_entry).strip()
+    def forget_chat(self):
+        self.chat_sid = None
+        self.chat_log = []  # a new list: an answer still on its way belongs to the old one
+        self.chat_about = None
+        self.chat_busy = False
+        self.c_send.set_sensitive(True)
+
+    def send_chat(self, text=None):
+        msg = text or tv_text(self.c_entry).strip()
         where = self.where_of(self.c_subject, self.c_topic)
-        if not msg:
+        if not msg or self.chat_busy:
             return
         if not where:
             return self.say("pick a subject first")
-        self.c_entry.get_buffer().set_text("")
-        self.bubble("me", msg)
-        self.chat_log.append(("me", msg))
-        waiting = self.bubble("ai", "…")
         mode = ["socratic", "explain", "quiz"][self.c_mode.get_selected()]
+        if self.chat_about and self.chat_about != (where, mode):  # Claude got the topic and the manner with the first message
+            self.forget_chat()
+            self.c_list.append(label(f"— {self.name_of(where)}, {mode}: a new conversation —", "dim", xalign=0.5))
+        self.chat_about = (where, mode)
+        if not text:
+            self.c_entry.get_buffer().set_text("")
+        self.c_ideas.set_visible(False)
+        self.bubble("me", msg)
+        log = self.chat_log
+        log.append(("me", msg))
+        waiting = self.bubble("ai", "…")
+        self.chat_busy = True
+        self.c_send.set_sensitive(False)
         args = ["chat", where, f"--mode={mode}"] + ([f"--session={self.chat_sid}"] if self.chat_sid else [])
 
         def done(ok, out, err):
+            if log is not self.chat_log:
+                return  # another conversation has begun
+            self.chat_busy = False
+            self.c_send.set_sensitive(True)
             try:
                 r = json.loads(out)
             except ValueError:
@@ -1336,7 +1617,7 @@ class Window(BooksPage, Gtk.ApplicationWindow):
                 return
             self.chat_sid = r.get("session") or self.chat_sid
             waiting.set_text(r.get("text") or r.get("reply", ""))
-            self.chat_log.append(("ai", r.get("reply", "")))
+            log.append(("ai", r.get("reply", "")))
             self.scroll_chat()
 
         learn_async(args, done, stdin=msg)
@@ -1357,12 +1638,12 @@ class Window(BooksPage, Gtk.ApplicationWindow):
     def page_images(self):
         box = vbox(8)
         top = hbox(8)
-        top.append(button("open an image…", self.pick_image, "a diagram, a map, a labelled figure (copied into the subject's images/)"))
+        top.append(button("‹ cards", lambda: self.go("cards"), "back to the cards (Esc)"))
+        top.append(button("open an image…", self.pick_image, "a diagram, a map, a labelled figure (copied into the subject's images/)", "go"))
         self.im_subject = Gtk.DropDown.new_from_strings(["…"])
         self.im_subject.connect("notify::selected", lambda *_: self.fill_topics(self.im_subject, self.im_topic))
         top.append(self.im_subject)
-        self.im_topic = Gtk.DropDown.new_from_strings(["…"])
-        self.im_topic.set_hexpand(True)
+        self.im_topic = topic_dropdown()
         top.append(self.im_topic)
         box.append(top)
         box.append(label("Drag a box over each label, type what it is, Enter. In review the boxes are covered and you name the orange one.",
@@ -1388,21 +1669,14 @@ class Window(BooksPage, Gtk.ApplicationWindow):
 
     def load_images(self):
         self.topics = learn_json("topics") or {}
-        subs = list(self.topics)
-        if set_strings(self.im_subject, subs):
-            self.fill_topics(self.im_subject, self.im_topic)
+        set_strings(self.im_subject, list(self.topics))
+        self.fill_topics(self.im_subject, self.im_topic)
         try:
             with open(OCC_NEXT) as f:
                 nxt = json.load(f)
             os.unlink(OCC_NEXT)
             self.open_image(nxt["img"])
-            s_, t_ = nxt["where"].split("/", 1)
-            if s_ in subs:
-                self.im_subject.set_selected(subs.index(s_))
-                self.fill_topics(self.im_subject, self.im_topic)
-                slugs = [r["slug"] for r in self.topics[s_]]
-                if t_ in slugs:
-                    self.im_topic.set_selected(slugs.index(t_))
+            self.set_where(nxt["where"], self.im_subject, self.im_topic)
         except (OSError, ValueError, KeyError):
             pass
 
@@ -1477,6 +1751,7 @@ class Window(BooksPage, Gtk.ApplicationWindow):
             self.im_label.grab_focus()
         else:
             self.im_pending = None
+            self.im_area.queue_draw()
 
     def label_box(self):
         text = self.im_label.get_text().strip()
@@ -1498,14 +1773,7 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         s_, t_ = picked(self.im_subject), picked(self.im_topic)
         if not self.im_path or not self.im_boxes or not s_ or not t_ or t_.startswith("("):
             return self.say("open an image, draw boxes and pick a subject and topic first")
-        img = self.im_path
-        if not os.path.realpath(img).startswith(os.path.realpath(os.path.join(ROOT, s_)) + os.sep):
-            dest_dir = os.path.join(ROOT, s_, "images")
-            os.makedirs(dest_dir, exist_ok=True)
-            dest = os.path.join(dest_dir, os.path.basename(img))
-            shutil.copy2(img, dest)
-            img = dest
-        p = subprocess.run([LEARN, "occlusions", img, f"{s_}/{t_}"], input=json.dumps(self.im_boxes), capture_output=True, text=True)
+        p = subprocess.run([LEARN, "occlusions", self.im_path, f"{s_}/{t_}"], input=json.dumps(self.im_boxes), capture_output=True, text=True)
         if p.returncode == 0:
             self.say(f"{p.stdout.strip()} image cards -> {s_}/{t_}")
             self.im_boxes = []
@@ -1515,40 +1783,42 @@ class Window(BooksPage, Gtk.ApplicationWindow):
 
     # -------------------------------------------------------------- topics --
     def page_topics(self):
-        paned = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL, position=250, vexpand=True)
+        paned = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL, position=230, vexpand=True, shrink_start_child=False, shrink_end_child=False)
         left = vbox(6)
-        left.append(section("subjects"))
         self.tp_subjects = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
         self.tp_subjects.connect("row-selected", lambda _lb, row: row and self.fill_topic_list(row.sid))
         left.append(scrolled(self.tp_subjects))
-        left.append(label("cards from a PDF or a photo: ⋯ on a topic", "dim", wrap=True))
         paned.set_start_child(left)
         right = vbox(8)
-        head = hbox(8)
-        self.tp_title = label("", "title", hexpand=True)
-        head.append(self.tp_title)
-        head.append(button("topic list", lambda: self.tp_sel and term("edit", self.tp_sel), "edit topics.md ([matura] marks the pool, - [>] in class now, - [x] taught)"))
-        head.append(button("seed taught", lambda: self.tp_sel and self.bg(["seed", self.tp_sel, "--yes"], "Claude is writing starter cards for every taught topic without cards…", self.load_topics),
-                           "starter cards from the curriculum for each topic class has reached that has no cards yet"))
+        self.tp_title = ell(label("", "title"), 60)
+        right.append(self.tp_title)
+        head = hbox(6)
+        self.tp_filter = Gtk.SearchEntry(placeholder_text="filter topics", hexpand=True)
+        self.tp_filter.connect("search-changed", lambda *_: self.tp_sel and self.fill_topic_list(self.tp_sel))
+        head.append(self.tp_filter)
         self.tp_vocab = button("vocab from…", lambda: self.tp_sel and self.vocab_from_file(self.tp_sel), "vocabulary cards from a text, a photo or a PDF (none you have already)")
         head.append(self.tp_vocab)
         head.append(button("mixed sheet", lambda: self.tp_sel and self.bg(["sheet", "mixed", self.tp_sel], "Claude is writing a mixed sheet (it opens as a PDF)…"),
                            "tasks over your recent topics, without headings"))
         head.append(button("mock Matura", lambda: self.tp_sel and term("exam", self.tp_sel), "a full mock exam as PDF; then learn exam check with photos"))
+        head.append(menu_button("⋯", "starter cards for what is taught, the topic list", [
+            ("starter cards for every taught topic", lambda: self.tp_sel and self.bg(
+                ["seed", self.tp_sel, "--yes"], "Claude is writing starter cards for every taught topic without cards…", self.load_topics),
+             "from the curriculum, for each topic class has reached that has no cards yet"),
+            ("edit the topic list", lambda: self.tp_sel and edit_term("edit", self.tp_sel), "topics.md ([matura] marks the pool, - [>] in class now, - [x] taught)")]))
         right.append(head)
-        self.tp_filter = Gtk.SearchEntry(placeholder_text="filter topics")
-        self.tp_filter.connect("search-changed", lambda *_: self.tp_sel and self.fill_topic_list(self.tp_sel))
-        right.append(self.tp_filter)
         self.tp_list = vbox(4)
-        right.append(scrolled(self.tp_list))
+        self.tp_scroll = scrolled(self.tp_list)
+        right.append(self.tp_scroll)
         paned.set_end_child(right)
         self.tp_sel = None
         return paned
 
     def load_topics(self):
         self.topics = learn_json("topics") or {}
+        at = self.tp_scroll.get_vadjustment().get_value()
         clear(self.tp_subjects)
-        pick = None
+        sel = None
         for s_, rows in self.topics.items():
             ms = [r["m"] for r in rows if r["m"] is not None]
             avg = round(sum(ms) / len(ms)) if ms else None
@@ -1562,13 +1832,16 @@ class Window(BooksPage, Gtk.ApplicationWindow):
             b.append(pill("–" if avg is None else f"{avg}%", "" if avg is None else "down" if avg < 50 else "warn" if avg < 80 else "up"))
             row.set_child(b)
             self.tp_subjects.append(row)
-            if pick is None or s_ == self.tp_sel:
-                pick = row
-        if pick:
-            self.tp_subjects.select_row(pick)
+            if sel is None or s_ == self.tp_keep:
+                sel = row
+        if sel:
+            self.tp_subjects.select_row(sel)
+            GLib.timeout_add(50, lambda: (self.tp_scroll.get_vadjustment().set_value(at), False)[1])  # where you were
+
+    tp_keep = None
 
     def fill_topic_list(self, s_):
-        self.tp_sel = s_
+        self.tp_sel = self.tp_keep = s_
         rows = self.topics.get(s_, [])
         ms = [r["m"] for r in rows if r["m"] is not None]
         taught = sum(1 for r in rows if r.get("cls"))
@@ -1578,26 +1851,30 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         q = fold(self.tp_filter.get_text())
         clear(self.tp_list)
         for r in rows:
-            if q and q not in fold(r["slug"]):
+            if q and q not in fold(r["name"] + " " + r["slug"]):
                 continue
             row = hbox(8)
             row.add_css_class("planrow")
-            row.append(pill("M", "acc") if r["matura"] else pill(" "))
-            nxt, glyph, tip = CLS_NEXT[r.get("cls") or ""]
-            cb = button(glyph, lambda w=f"{s_}/{r['slug']}", nxt=nxt: self.run_then(["class", w, nxt], self.load_topics), tip,
-                        "up" if r.get("cls") == "now" else "")
-            row.append(cb)
-            lb = Gtk.LevelBar(min_value=0, max_value=100, value=r["m"] or 0, valign=Gtk.Align.CENTER)
-            lb.set_size_request(70, 8)
-            row.append(lb)
-            row.append(label("–" if r["m"] is None else f"{r['m']}%", "dim" if r["m"] is None else "down" if r["m"] < 50 else "warn" if r["m"] < 80 else "up"))
             info = vbox(0, hexpand=True)
-            info.append(ell(label(r["slug"], "b"), 30))
-            sub = f"{r['cards'] or 0} cards" + (f" · {r['due']} due" if r["due"] else "")
+            name = ell(label(r["name"], "b"), 60)
+            name.set_tooltip_text(r["name"])
+            info.append(name)
+            sub = ("Matura · " if r["matura"] else "") + f"{r['cards'] or 0} cards" + (f" · {r['due']} due" if r["due"] else "")
             if r.get("again"):
                 sub += " · blurt again now" if r["again"] <= time.time() else " · again " + time.strftime("%d.%m", time.localtime(r["again"]))
-            info.append(ell(label(sub, "dim"), 30))
+            info.append(ell(label(sub, "dim"), 60))
             row.append(info)
+            lb = Gtk.LevelBar(min_value=0, max_value=100, value=r["m"] or 0, valign=Gtk.Align.CENTER)
+            lb.set_size_request(60, 8)
+            row.append(lb)
+            pc = label("–" if r["m"] is None else f"{r['m']}%", "dim" if r["m"] is None else "down" if r["m"] < 50 else "warn" if r["m"] < 80 else "up", xalign=1)
+            pc.set_width_chars(4)
+            row.append(pc)
+            nxt, text, tip = CLS_NEXT[r.get("cls") or ""]
+            cb = button(text, lambda w=f"{s_}/{r['slug']}", nxt=nxt: self.run_then(["class", w, nxt], self.load_topics), tip,
+                        "on" if r.get("cls") == "now" else "dim" if not r.get("cls") else "")
+            cb.set_size_request(86, -1)
+            row.append(cb)
             w = f"{s_}/{r['slug']}"
             first = (("cards", lambda w=w: self.start_review(w), "review its cards") if r["cards"] else
                      ("seed", lambda w=w: self.bg(["seed", w], f"Claude is writing starter cards for {w}…", self.load_topics),
@@ -1606,20 +1883,16 @@ class Window(BooksPage, Gtk.ApplicationWindow):
                                   ("blurt", lambda w=w: self.goto_write(w), "write what you remember"),
                                   ("tutor", lambda w=w: self.goto_tutor(w), "chat about it")):
                 row.append(button(text, cb, tip))
-            more = Gtk.MenuButton(label="⋯", tooltip_text="pretest, practice sheet, resources, the topic file")
-            pop = Gtk.Popover()
-            pv = vbox(3)
-            for text, cb in (("starter cards (curriculum)", lambda w=w: self.bg(["seed", w], f"Claude is writing starter cards for {w}…", self.load_topics)),
-                             ("cram: every card, due or not", lambda w=w: self.start_review(w, True)),
-                             ("pretest: guess before reading", lambda w=w: term("pretest", w)),
-                             ("practice sheet (PDF)", lambda w=w: self.bg(["sheet", w], "Claude is writing the sheet (it opens as a PDF)…")),
-                             ("find resources", lambda w=w: self.bg(["find", w], "Claude is searching…")),
-                             ("cards from a file…", lambda w=w: self.cards_from_file(w)),
-                             ("edit the topic file", lambda w=w: term("edit", w))):
-                pv.append(button(text, lambda cb=cb, pop=pop: (pop.popdown(), cb())))
-            pop.set_child(pv)
-            more.set_popover(pop)
-            row.append(more)
+            row.append(menu_button("⋯", "more cards, cram, pretest, practice sheet, resources, the topic file", [
+                ("write a card…", lambda w=w: (self.go("cards"), self.new_card(w)), None),
+                ("cards from a file…", lambda w=w: self.cards_from_file(w), "a PDF, notes, a photo"),
+                ("image cards…", lambda w=w: (self.go("images"), self.set_where(w, self.im_subject, self.im_topic)), "boxes over a diagram"),
+                ("starter cards (curriculum)", lambda w=w: self.bg(["seed", w], f"Claude is writing starter cards for {w}…", self.load_topics), None),
+                ("pretest: guess before reading", lambda w=w: term("pretest", w), None),
+                ("cram: every card, due or not", lambda w=w: self.start_review(w, True), None),
+                ("practice sheet (PDF)", lambda w=w: self.bg(["sheet", w], "Claude is writing the sheet (it opens as a PDF)…"), None),
+                ("find resources", lambda w=w: self.bg(["find", w], "Claude is searching…"), None),
+                ("edit the topic file", lambda w=w: edit_term("edit", w), None)]))
             self.tp_list.append(row)
 
     def vocab_from_file(self, subject):
@@ -1635,16 +1908,11 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         dlg.open(self, None, done)
 
     def goto_tutor(self, where):
-        s_, _, t_ = where.partition("/")
         self.go("tutor")
-        subs = list(self.topics)
-        if s_ in subs:
-            self.c_subject.set_selected(subs.index(s_))
-            self.fill_topics(self.c_subject, self.c_topic, True)
-            items = getattr(self.c_topic, "_items", [])
-            if t_ in items:
-                self.c_topic.set_selected(items.index(t_))
-        self.new_chat()
+        self.set_where(where, self.c_subject, self.c_topic, True)
+        if self.chat_about and self.chat_about[0] != where:
+            self.new_chat()
+        self.c_entry.grab_focus()
 
     def cards_from_file(self, where):
         dlg = Gtk.FileDialog(title=f"cards for {where} from… (PDF, notes, a photo)")
@@ -1654,13 +1922,13 @@ class Window(BooksPage, Gtk.ApplicationWindow):
                 f = d.open_finish(res)
             except GLib.Error:
                 return
-            self.bg(["cards", f.get_path(), where], f"Claude is making cards for {where}…")
+            self.bg(["cards", f.get_path(), where], f"Claude is making cards for {where}…", self.load_topics)
 
         dlg.open(self, None, done)
 
     # --------------------------------------------------------------- cards --
     def page_cards(self):
-        paned = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL, position=620, vexpand=True)
+        paned = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL, position=600, vexpand=True, shrink_start_child=False, shrink_end_child=False)
         left = vbox(6)
         top = hbox(6)
         self.cb_q = Gtk.SearchEntry(placeholder_text="search front, back, topic", hexpand=True)
@@ -1674,8 +1942,12 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         self.cb_subject.connect("notify::selected", lambda *_: self.fill_cards())
         top.append(self.cb_subject)
         left.append(top)
-        self.cb_count = label("", "dim")
-        left.append(self.cb_count)
+        bar = hbox(6)
+        self.cb_count = label("", "dim", hexpand=True)
+        bar.append(self.cb_count)
+        bar.append(self.new_card_button())
+        bar.append(button("image cards…", lambda: self.go("images"), "boxes over a diagram's labels become cards"))
+        left.append(bar)
         self.cb_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
         self.cb_list.connect("row-selected", lambda _lb, row: row and self.show_card(row.card))
         left.append(scrolled(self.cb_list))
@@ -1687,7 +1959,54 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         self.cb_all = []
         return paned
 
+    def new_card_button(self):
+        mb = Gtk.MenuButton(label="+ card", tooltip_text="write a card into a topic file")
+        self.nc_button = mb
+        pop = Gtk.Popover()
+        b = padded(vbox(6))
+        self.nc_subject = Gtk.DropDown.new_from_strings(["…"])
+        self.nc_subject.connect("notify::selected", lambda *_: self.fill_topics(self.nc_subject, self.nc_topic))
+        self.nc_topic = topic_dropdown()
+        kinds = [("basic", "::", "question"), ("both ways", ":::", "word"), ("typed answer", "::=", "word"), ("explain", "::?", "question")]
+        kind = Gtk.DropDown.new_from_strings([k[0] for k in kinds])
+        kind.set_tooltip_text("both ways: also asked from the back · typed: you write it, spelling counts · explain: Claude marks your words")
+        self.nc_front = Gtk.Entry(placeholder_text="front: the question", width_chars=44)
+        back = Gtk.Entry(placeholder_text="back: the answer ($x^2$ for maths), Enter adds")
+
+        def add(*_):
+            where = self.where_of(self.nc_subject, self.nc_topic)
+            f, k = self.nc_front.get_text().strip(), back.get_text().strip()
+            if not where or "/" not in where or not f or not k:
+                return self.say("a topic, a front and a back")
+            p = subprocess.run([LEARN, "add", where, f"{f} {kinds[kind.get_selected()][1]} {k}"], capture_output=True, text=True)
+            if p.returncode:
+                return self.say(p.stderr.strip()[:200])
+            self.say(f"added to {self.name_of(where)}: the next one, or Esc")
+            self.nc_front.set_text("")
+            back.set_text("")
+            self.nc_front.grab_focus()
+            self.load_cards()
+
+        self.nc_front.connect("activate", lambda *_: back.grab_focus())
+        back.connect("activate", add)
+        for w in (self.nc_subject, self.nc_topic, kind, self.nc_front, back, button("add", add, None, "go")):
+            b.append(w)
+        pop.set_child(b)
+        pop.connect("show", lambda *_: self.nc_front.grab_focus())
+        mb.set_popover(pop)
+        return mb
+
+    def new_card(self, where=None):
+        """Open the + card form, for a topic."""
+        if where:
+            self.set_where(where, self.nc_subject, self.nc_topic)
+        GLib.timeout_add(250, lambda: (self.nc_button.popup(), False)[1])  # once the page shows
+
     def load_cards(self):
+        self.topics = learn_json("topics") or {}
+        set_strings(self.nc_subject, list(self.topics))
+        self.fill_topics(self.nc_subject, self.nc_topic)
+
         def done(d):
             self.cb_all = d or []
             set_strings(self.cb_subject, ["all subjects"] + sorted({c["subject"] for c in self.cb_all}))
@@ -1739,8 +2058,13 @@ class Window(BooksPage, Gtk.ApplicationWindow):
             b.append(info)
             row.set_child(b)
             self.cb_list.append(row)
+            if c["id"] == self.cb_shown:
+                self.cb_list.select_row(row)  # its details again, as they are now
+
+    cb_shown = None
 
     def show_card(self, c):
+        self.cb_shown = c["id"]
         clear(self.cb_detail)
         self.cb_detail.append(label(f"{c['subject'].upper()} › {c['topic']}" + (f" › {c['section']}" if c["section"] else ""), "crumb"))
         self.cb_detail.append(label(c["pfront"] if c["kind"] != "image" else "image card", "front", wrap=True))
@@ -1756,7 +2080,7 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         bar.append(button("edit", lambda: edit_file(c["file"], c["line"]), "its line in the topic file"))
         bar.append(button("unsuspend" if c["susp"] else "suspend", lambda: self.run_then(["unsuspend" if c["susp"] else "suspend", c["id"]], self.load_cards),
                           "set aside: it stays out of reviews"))
-        bar.append(button("review its topic", lambda: (setattr(self, "where", f"{c['subject']}/{c['topic']}"), self.go("review")), None))
+        bar.append(button("review its topic", lambda: self.start_review(f"{c['subject']}/{c['topic']}"), None))
         if c["lapses"] >= 4:
             bar.append(button("fix leeches", lambda: term("leeches", "fix"), "Claude rewrites the cards that keep failing"))
         self.cb_detail.append(bar)
@@ -1838,7 +2162,8 @@ class Window(BooksPage, Gtk.ApplicationWindow):
             es = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=12, column_spacing=6, row_spacing=6)
             for i, e in enumerate(m["entries"], 1):
                 t = f"{e['grade']}" + (f" ×{e['weight']:g}" if e.get("weight", 1) != 1 else "") + (f"  {e.get('what')}" if e.get("what") else "")
-                es.append(button(t, lambda s_=s_, i=i: self.run_then(["marks", "rm", s_, str(i)], self.load_grades), "click to remove"))
+                es.append(menu_button(t, time.strftime("entered %d.%m.%Y", time.localtime(e["t"])), [
+                    ("remove this mark", lambda s_=s_, i=i: self.run_then(["marks", "rm", s_, str(i)], self.load_grades), None)]))
             row.append(es)
             self.gr_list.append(row)
         self.calc_need()
@@ -1860,7 +2185,7 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         w = self.gr_nweight.get_value()
         total = sum(e["grade"] * e.get("weight", 1) for e in m["entries"])
         n = (target * (m["weight"] + w) - total) / w
-        self.gr_need.set_text(f"a {n:.1f} or better" if 1 <= n <= 5 else "safe, even with a 5" if n > 5 else "not with one mark")
+        self.gr_need.set_text(f"a {int(n + 1e-9)} or better" if 1 - 1e-9 <= n < 5 else "safe, even with a 5" if n >= 5 else "not with one mark")
 
     # ------------------------------------------------------------- library --
     def page_library(self):
@@ -1872,6 +2197,10 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         self.lb_kind = Gtk.DropDown.new_from_strings(["everything", "sheets", "exams", "essays", "blurts", "notes", "resources", "coach"])
         self.lb_kind.connect("notify::selected", lambda *_: self.fill_library())
         top.append(self.lb_kind)
+        self.lb_subject = Gtk.DropDown.new_from_strings(["all subjects"])
+        self.lb_subject._items = ["all subjects"]
+        self.lb_subject.connect("notify::selected", lambda *_: self.fill_library())
+        top.append(self.lb_subject)
         top.append(button("open the folder", lambda: subprocess.Popen(["xdg-open", ROOT], start_new_session=True), ROOT))
         box.append(top)
         self.lb_list = vbox(4)
@@ -1882,6 +2211,7 @@ class Window(BooksPage, Gtk.ApplicationWindow):
     def load_library(self):
         def done(d):
             self.lb_all = d or []
+            set_strings(self.lb_subject, ["all subjects"] + sorted({e["subject"] for e in self.lb_all if e["subject"]}))
             self.fill_library()
 
         json_async(["library"], done)
@@ -1889,10 +2219,13 @@ class Window(BooksPage, Gtk.ApplicationWindow):
     def fill_library(self):
         q = fold(self.lb_q.get_text())
         k = ["everything", "sheets", "exams", "essays", "blurts", "notes", "resources", "coach"][self.lb_kind.get_selected()]
+        subj = picked(self.lb_subject)
         clear(self.lb_list)
         n = 0
         for e in self.lb_all:
             if k != "everything" and e["kind"] != k:
+                continue
+            if subj and subj != "all subjects" and e["subject"] != subj:
                 continue
             if q and q not in fold(e["name"] + e["subject"]):
                 continue
@@ -1903,8 +2236,8 @@ class Window(BooksPage, Gtk.ApplicationWindow):
             row.add_css_class("planrow")
             row.append(pill(e["kind"], {"exams": "down", "sheets": "acc", "essays": "warn"}.get(e["kind"], "")))
             info = vbox(0, hexpand=True)
-            info.append(label(e["name"]))
-            info.append(label(f"{e['subject']}  ·  {ago(e['t'])}", "dim"))
+            info.append(ell(label(os.path.splitext(e["name"])[0]), 80))
+            info.append(label("  ·  ".join(x for x in (e["subject"], ago(e["t"])) if x), "dim"))
             row.append(info)
             path = e["path"]
             if path.endswith(".pdf"):
@@ -1913,7 +2246,7 @@ class Window(BooksPage, Gtk.ApplicationWindow):
                 row.append(button("open", lambda p=path: edit_file(p), "in the editor"))
             self.lb_list.append(row)
         if not n:
-            self.lb_list.append(label("nothing yet: sheets, mock exams, essays and blurts land here", "dim"))
+            self.lb_list.append(label("nothing matches" if self.lb_all else "nothing yet: sheets, mock exams, essays and blurts land here", "dim"))
 
     # --------------------------------------------------------------- stats --
     def page_stats(self):
@@ -1932,43 +2265,50 @@ class Window(BooksPage, Gtk.ApplicationWindow):
 
         self.st_hist = chart(600, 150, self.draw_history)
         panel("reviews per day, 90 days  ·  line: remembered %", self.st_hist, 0, 0, 2)
+        self.st_heat = chart(300, 110, lambda cr, w, h: draw_heat(cr, w, h, self.st_data.get("heat") or [0] * 182))
+        panel("half a year", self.st_heat, 0, 1)
         self.st_subj = chart(300, 80, lambda cr, w, h: draw_hbars(cr, w, h, self.st_data.get("mastery") or []))
-        panel("mastery per subject", self.st_subj, 0, 1)
+        panel("mastery per subject", self.st_subj, 0, 2)
         self.st_time = chart(300, 80, lambda cr, w, h: draw_hbars(cr, w, h, self.st_data.get("time") or [],
                                                                     max([v for _k, v in self.st_data.get("time") or []] or [1]), "m", False))
         panel("minutes per subject, this week", self.st_time, 1, 1)
         self.st_cal = chart(300, 110, lambda cr, w, h: draw_bars(cr, w, h, self.st_data["cal"], ["unsure", "fairly", "sure"], "acc", lambda v: f"{v}%")
                             if any(self.st_data.get("cal") or []) else text_at(cr, 4, 16, "say how sure you are before the answer (j k l): it shows here", 11))
-        panel("how sure → how often right", self.st_cal, 0, 2)
-        self.st_drills = vbox(3)
-        panel("drills · best", self.st_drills, 1, 2)
+        panel("how sure → how often right", self.st_cal, 1, 2)
         self.st_hours = chart(300, 110, self.draw_hours)
         panel("when you remember best (60 days)", self.st_hours, 0, 3)
+        err_box = vbox(6)
+        add = hbox(6)
+        self.err_entry = Gtk.Entry(placeholder_text="what went wrong (e.g. forgot the minus in the quotient rule)", hexpand=True)
+        self.err_entry.connect("activate", lambda *_: self.add_error())
+        add.append(self.err_entry)
+        self.err_subject = Gtk.DropDown.new_from_strings(["no subject"])
+        add.append(self.err_subject)
+        self.err_why = Gtk.DropDown.new_from_strings(["concept", "memory", "careless", "method", "time"])
+        add.append(self.err_why)
+        add.append(button("log it", self.add_error, "into the error log; the weekly review and the sheets use it"))
+        err_box.append(add)
+        self.err_list = vbox(3)
+        err_box.append(self.err_list)
+        panel("error log, 30 days", err_box, 0, 4, 2)
         lint_box = vbox(3)
-        lh = hbox(6)
-        lh.append(label("cards written so they are hard to learn", "dim", hexpand=True))
-        lh.append(button("fix with Claude", lambda: term("lint", "fix"), "Claude rewrites each (you confirm)"))
-        lint_box.append(lh)
+        lint_box.append(label("cards written so they are hard to learn", "dim"))
         self.st_lint = vbox(3)
         lint_box.append(self.st_lint)
-        panel("card check", lint_box, 1, 3)
+        lh = hbox(6)
+        self.st_fix = button("fix with Claude", lambda: term("lint", "fix"), "Claude rewrites each (you confirm)")
+        lh.append(self.st_fix)
+        lh.append(button("fit scheduler", lambda: term("optimize"), "fit the spacing to how you forget (after about 1000 reviews)"))
+        lh.append(button("Anki export", lambda: self.bg(["export"], "exporting…"), os.path.join(ROOT, "anki-export.txt")))
+        lint_box.append(lh)
+        panel("card check", lint_box, 0, 5, 2)
+        self.st_drills = vbox(3)
+        panel("drills · best", self.st_drills, 1, 3)
         outer.append(grid)
         outer.append(section("achievements"))
         self.st_ach = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=6, min_children_per_line=3,
                                   homogeneous=True, column_spacing=8, row_spacing=8)
         outer.append(self.st_ach)
-        outer.append(section("error log"))
-        add = hbox(6)
-        self.err_entry = Gtk.Entry(placeholder_text="what went wrong (e.g. forgot the minus in the quotient rule)", hexpand=True)
-        add.append(self.err_entry)
-        self.err_why = Gtk.DropDown.new_from_strings(["concept", "memory", "careless", "method", "time"])
-        add.append(self.err_why)
-        add.append(button("log it", self.add_error, "into the error log; the weekly review and the sheets use it"))
-        add.append(button("fit scheduler", lambda: term("optimize"), "fit the spacing to how you forget (after about 1000 reviews)"))
-        add.append(button("Anki export", lambda: self.bg(["export"], "exporting…"), "~/doc/learn/anki-export.txt"))
-        outer.append(add)
-        self.err_list = vbox(3)
-        outer.append(self.err_list)
         return scrolled(outer)
 
     def draw_hours(self, cr, w, h):
@@ -1991,10 +2331,10 @@ class Window(BooksPage, Gtk.ApplicationWindow):
             subj = sorted(((s_, round(sum(v) / len(v))) for s_, v in d["subjects"].items() if v), key=lambda x: -x[1])
             cal = d["confidence"]
             self.st_data = {"days": d["days"], "mastery": subj, "time": sorted(d["week"].items(), key=lambda kv: -kv[1])[:8],
-                            "cal": [(cal.get(k) or {}).get("ok") or 0 for k in ("1", "2", "3")], "hours": d.get("hours") or []}
+                            "cal": [(cal.get(k) or {}).get("ok") or 0 for k in ("1", "2", "3")], "hours": d.get("hours") or [], "heat": d.get("heat")}
             self.st_subj.set_content_height(max(50, 26 * len(subj)))
             self.st_time.set_content_height(max(50, 26 * len(self.st_data["time"])))
-            for da in (self.st_hist, self.st_subj, self.st_time, self.st_cal, self.st_hours):
+            for da in (self.st_hist, self.st_heat, self.st_subj, self.st_time, self.st_cal, self.st_hours):
                 da.queue_draw()
             total = sum(x["n"] for x in d["days"])
             rets = [x["ret"] for x in d["days"][-30:] if x["ret"] is not None]
@@ -2028,6 +2368,7 @@ class Window(BooksPage, Gtk.ApplicationWindow):
 
         def lint_done(items):
             clear(self.st_lint)
+            self.st_fix.set_visible(bool(items))
             for it in (items or [])[:8]:
                 r = hbox(8)
                 info = vbox(0, hexpand=True)
@@ -2042,8 +2383,12 @@ class Window(BooksPage, Gtk.ApplicationWindow):
                 self.st_lint.append(label("the cards look fine", "dim"))
 
         json_async(["lint"], lint_done)
+        set_strings(self.err_subject, ["no subject"] + list(learn_json("topics") or {}))
         clear(self.err_list)
-        for e in learn_json("errors", "30") or []:
+        errs = learn_json("errors", "30") or []
+        if not errs:
+            self.err_list.append(label("none logged: blurts, sheets and drills add theirs by themselves", "dim"))
+        for e in errs:
             row = hbox(8)
             row.append(label(time.strftime("%a %d.%m", time.localtime(e["t"])), "dim"))
             row.append(pill(e.get("why") or "?", {"concept": "down", "careless": "warn", "memory": "acc"}.get(e.get("why"), "")))
@@ -2055,23 +2400,29 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         what = self.err_entry.get_text().strip()
         if what:
             why = ["concept", "memory", "careless", "method", "time"][self.err_why.get_selected()]
-            subprocess.run([LEARN, "err", what, why], capture_output=True)
+            subj = picked(self.err_subject)
+            subprocess.run([LEARN, "err", what, why] + ([subj] if subj and subj != "no subject" else []), capture_output=True)
             self.err_entry.set_text("")
             self.load_stats()
 
 
 class App(Gtk.Application):
     def __init__(self):
-        super().__init__(application_id="hub.learn", flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+        super().__init__(application_id="hub.learn", flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
 
-    def do_activate(self):
+    def do_command_line(self, cl):
+        """learn app [page]: also in a window that is open already (a second start hands its page over)."""
+        page = (cl.get_arguments()[1:] or [None])[0]
         win = self.get_active_window()
         if win is None:
             reload_css()
             load_app_css()
-            win = Window(self)
+            win = Window(self, page or "today")
+        elif page:
+            win.go(page)
         win.present()
+        return 0
 
 
 if __name__ == "__main__":
-    sys.exit(App().run(sys.argv[:1]))
+    sys.exit(App().run(sys.argv))

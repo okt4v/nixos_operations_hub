@@ -3,6 +3,7 @@ vocabulary (typed answers, conjugation, speech), image cards, DSA, code cards, d
 market making), today's market move, the weekly coach, fitting the scheduler, nudges."""
 
 import datetime as dt
+import filecmp
 import fractions
 import hashlib
 import json
@@ -87,6 +88,15 @@ def show_image(cd):
     subprocess.run(["kitty", "+kitten", "icat", "--align", "left", path])
 
 
+def free_name(d, img):
+    """Where an image goes in d: its own name, or name-2 … when another picture has it (older cards point there)."""
+    base, ext = os.path.splitext(os.path.basename(img))
+    dest, n = os.path.join(d, base + ext), 2
+    while os.path.exists(dest) and not filecmp.cmp(img, dest, shallow=False):
+        dest, n = os.path.join(d, f"{base}-{n}{ext}"), n + 1
+    return dest
+
+
 def occlude(args):
     """learn occlude <image> <subject>/<topic>: the app's image tab draws the boxes."""
     if len(args) < 2:
@@ -96,8 +106,8 @@ def occlude(args):
         die(f"no such file: {img}")
     d = os.path.join(L.ROOT, s, "images")
     os.makedirs(d, exist_ok=True)
-    dest = os.path.join(d, os.path.basename(img))
-    if os.path.abspath(dest) != img:
+    dest = free_name(d, img)
+    if os.path.abspath(dest) != img and not os.path.exists(dest):
         shutil.copy2(img, dest)
     os.makedirs(CACHE, exist_ok=True)
     with open(os.path.join(CACHE, "occlude-next.json"), "w") as f:
@@ -111,6 +121,13 @@ def occlude(args):
 def add_occlusions(img, where, boxes):
     """boxes: [{x, y, w, h, label}] in parts of the image (0-1) -> lines in the topic file."""
     s, t = where.split("/", 1)
+    home = os.path.join(L.ROOT, s)
+    if not os.path.realpath(img).startswith(os.path.realpath(home) + os.sep):  # cards need the picture next to them
+        os.makedirs(os.path.join(home, "images"), exist_ok=True)
+        dest = free_name(os.path.join(home, "images"), img)
+        if not os.path.exists(dest):
+            shutil.copy2(img, dest)
+        img = dest
     rel = os.path.relpath(img, os.path.join(L.ROOT, s))
     lines = [f"[[occlude {rel} {b['x']:.4f} {b['y']:.4f} {b['w']:.4f} {b['h']:.4f}]] :: {b['label'].strip()}"
              for b in boxes if b.get("label", "").strip()]

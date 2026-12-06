@@ -56,7 +56,8 @@ School: learn marks [add <subject> <1-5> [what] [weight] | need <subject> <targe
   learn nudge morning|evening   the day's notifications (timers; look nudges off stops them)
   learn serve [port]         the phone page here;   learn deploy <user@host> [port]   on your server
 Other: learn init (folders and topic lists), learn conf (settings), learn due [--bar], learn json <what>,
-  learn rate <id> <1-4> [seconds], learn app [today|review|blurt|topics|stats] (the window, Super+Ctrl+L)
+  learn rate <id> <1-4> [seconds], learn unrate <id> (takes the last grade back),
+  learn app [today|review|write|tutor|books|topics|cards|images|library|grades|stats] (the window, Super+Ctrl+L)
 Files: ~/doc/learn (LEARN_DIR): <subject>/<topic>.md, <subject>/topics.md, learn.conf, .log/.
 """
 
@@ -137,8 +138,9 @@ def do_plan(args):
         if cmd == "done":
             L.log("events", {"kind": "block", "subject": blocks[i]["subject"], "topic": blocks[i]["topic"]})
     elif cmd in ("up", "down"):
-        j = i - 1 if cmd == "up" else i + 1
-        if 0 <= j < len(blocks):
+        js = range(i - 1, -1, -1) if cmd == "up" else range(i + 1, len(blocks))
+        j = next((j for j in js if blocks[j]["state"] == "todo"), None)  # past the done ones: a swap with those changes nothing
+        if j is not None:
             blocks[i], blocks[j] = blocks[j], blocks[i]
     else:
         die(f"learn plan: no '{cmd}'")
@@ -960,6 +962,12 @@ def jdump(x):
     print(json.dumps(x, ensure_ascii=False))
 
 
+def heat():
+    """Half a year of activity, a number per day, today last."""
+    days = L.progress()["days"]
+    return [days.get((dt.date.today() - dt.timedelta(days=i)).isoformat(), 0) for i in range(181, -1, -1)]
+
+
 def json_cmd(args):
     what = args[0] if args else "today"
     need_root()
@@ -1007,11 +1015,12 @@ def json_cmd(args):
         weak = sorted(((f"{s_}/{t_}", e["m"]) for (s_, t_), e in mast.items() if e["m"] is not None and s_ != "inbox"),
                       key=lambda x: x[1])[:5]
         today = L.history(1)[0]
+        names = {f"{s_}/{t['slug']}": t["name"] for s_ in L.subjects() for t in L.topics(s_)}
         jdump({"due": len(due), "new": len(new), "streak": pr["streak"], "best": pr["best"], "done": pr["today"],
                "level": pr["level"], "xp": pr["xp"], "this": pr["this"], "next": pr["next"], "matura": L.matura_days(),
                "tests": L.tests(21), "plan": L.plan(), "retention": rs["retention"], "forecast": rs["forecast"],
                "learned": rs["learned"], "mature": rs["mature"], "subjects": {k: round(sum(v) / len(v)) for k, v in subj.items()},
-               "weak": weak, "heat": [pr["days"].get((dt.date.today() - dt.timedelta(days=i)).isoformat(), 0) for i in range(181, -1, -1)],
+               "weak": weak, "names": names, "cards": len(cards),
                "focus": round(L.focus_left(), 1), "block": int(L.conf()["block"]), "today_reviews": today["n"],
                "today_min": today["min"], "week": L.tracked(7), "achievements": L.achievements()})
     elif what == "cards":  # the card browser: every card with its state
@@ -1028,7 +1037,7 @@ def json_cmd(args):
         jdump({"days": L.history(int(args[1]) if len(args) > 1 else 90), "confidence": L.calibration(),
                "drills": L.drill_best(), "week": L.tracked(7), "achievements": L.achievements(),
                "subjects": {s_: [r["m"] for r in L.topic_table(s_) if r["m"] is not None] for s_ in L.subjects()},
-               "hours": L.by_hour()})
+               "hours": L.by_hour(), "heat": heat()})
     elif what == "library":
         jdump(L.library())
     elif what == "marks":
@@ -1306,6 +1315,11 @@ def main(argv):
         json_cmd(args)
     elif cmd == "rate":
         rate(args)
+    elif cmd == "unrate":
+        if not args or not L.unrate(args[0]):
+            die("learn unrate <card id>   (takes back its last grade from this device)")
+        subprocess.run(["pkill", "-RTMIN+15", "waybar"], stderr=subprocess.DEVNULL)
+        print("grade taken back")
     elif cmd == "init":
         made = L.init()
         print("made: " + ", ".join(made) if made else f"{L.ROOT} is set up already")
