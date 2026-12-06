@@ -2,8 +2,12 @@
 
 A mixin of learnapp.Window. Like the rest of the window it only runs `learn book ...`: the page as a PNG with its
 marks (`learn book page <book> #<n> --json`), a changed kind of mark (`learn book mark <book> <n> <kind>` < JSON),
-then `learn book sync` in the background. Marks are digi4school's own (page units: the SVG's pixels), so what you
-draw here shows in the browser and the other way round. Claude's marks are a layer of their own."""
+then `learn book sync` in the background; contents, covers and page thumbnails come from `learn book toc|covers|thumbs`.
+Marks are digi4school's own (page units: the SVG's pixels), so what you draw here shows in the browser and the
+other way round. Claude's marks are a layer of their own.
+
+Layout: the page in the middle gets the room. Beside it two panels that fold away (Ctrl+B: books, contents and
+page thumbnails; Ctrl+K: Claude), a floating palette of tools on the page, and F for focus (the page alone)."""
 
 import json
 import math
@@ -25,13 +29,28 @@ from hubgtk import button, clear, hbox, label, tool, vbox  # noqa: E402
 
 LEARN = tool("learn")
 OPEN_NEXT = os.path.expanduser("~/.cache/learn/book-open.json")
-COLORS = [("blue", "#0000ff"), ("red", "#e32c00"), ("green", "#058a1b"), ("black", "#000000"), ("yellow", "#ffff00")]
+UI_STATE = os.path.expanduser("~/.cache/learn/books-ui.json")
+LAST = os.path.expanduser("~/.cache/learn/book-last.json")
+COLORS = [("blue", "#0000ff"), ("red", "#e32c00"), ("green", "#058a1b"), ("black", "#000000"), ("orange", "#f39500"),
+          ("violet", "#9642fc"), ("yellow", "#ffff00"), ("pink", "#ff8faa")]
+WIDTHS = [("fine", 1.5), ("normal", 2.5), ("bold", 5)]
 CLAUDE_COLORS = {"red": (0.89, 0.17, 0.0), "blue": (0.2, 0.2, 1.0), "green": (0.02, 0.54, 0.1), "orange": (0.95, 0.58, 0.0)}
-TOOLS = [("view", "✋", "look and scroll; a click opens a note (Esc)"), ("pen", "✎", "pen (P)"),
-         ("marker", "▌", "highlighter (H)"), ("box", "▭", "a box (B)"), ("text", "T", "text on the page (T)"),
-         ("note", "🗒", "a sticky note (N)"), ("eraser", "⌫", "erase what you touch, yours or Claude's (E)")]
+TOOLS = [("view", "✋", "Look and scroll · a click opens a note", "V"), ("pen", "✎", "Pen", "P"),
+         ("marker", "▌", "Highlighter", "H"), ("box", "▭", "Box", "B"), ("text", "T", "Text on the page", "T"),
+         ("note", "▤", "Sticky note", "N"), ("eraser", "⌫", "Eraser: yours and Claude's", "E")]
 STAMPS = {"check": "✓", "times": "✗", "close": "✗", "question": "?", "exclamation": "!", "star": "★", "heart": "♥",
           "thumbs-up": "👍", "thumbs-o-up": "👍", "smile-o": "☺", "frown-o": "☹", "lightbulb-o": "💡", "flag": "⚑"}
+CHIPS = {"de": [("Erklär die Seite", "Erklär mir das Wichtigste auf dieser Seite, kurz.", False),
+                ("Hinweis zu …", "Gib mir nur einen Hinweis zu Aufgabe ", None),
+                ("Prüf meine Lösung", "Prüf meine Lösung zu Aufgabe : ", None),
+                ("Markier das Wichtige", "Markier, was auf dieser Seite für den Test wichtig ist.", True),
+                ("Fasse zusammen", "Fasse die Seite in 5 Punkten zusammen.", False)],
+         "en": [("Explain the page", "Explain the most important things on this page, briefly.", False),
+                ("Hint for …", "Just give me a hint for exercise ", None),
+                ("Check my answer", "Check my answer to exercise : ", None),
+                ("Mark what matters", "Mark what on this page matters for the test.", True),
+                ("Summarise", "Summarise the page in 5 points.", False)]}
+EN_SUBJECTS = ("englisch", "coding", "quant")
 
 
 def enc(s):  # encodeURIComponent, as digi4school's viewer writes text
@@ -58,6 +77,22 @@ def css_rgb(c, default=(0, 0, 1)):
 def hex_to_css(h):
     r, g, b = (int(h[i:i + 2], 16) for i in (1, 3, 5))
     return f"rgb({r}, {g}, {b})"
+
+
+def md_markup(text):
+    """Claude's markdown as Pango markup: headings and **bold** bold, *italics*, `code`, lists with bullets."""
+    out = []
+    for ln in (text or "").split("\n"):
+        e = GLib.markup_escape_text(ln)
+        h = re.match(r"#{1,4}\s+(.*)", e)
+        if h:
+            e = f"<b>{h.group(1)}</b>"
+        e = re.sub(r"^(\s*)[-*]\s+", r"\1• ", e)
+        e = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", e)
+        e = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"<i>\1</i>", e)
+        e = re.sub(r"`([^`]+)`", r"<tt>\1</tt>", e)
+        out.append(e)
+    return "\n".join(out)
 
 
 def parse_path(d):
@@ -111,160 +146,416 @@ def parse_path(d):
     return subs
 
 
+def flat(b):
+    b.add_css_class("flat")
+    return b
+
+
+def margins(w, m):
+    for s_ in ("top", "bottom", "start", "end"):
+        getattr(w, f"set_margin_{s_}")(m)
+    return w
+
+
+def swatch(hx, size=16):
+    da = Gtk.DrawingArea(content_width=size, content_height=size)
+    da.hx = hx
+
+    def draw(a, cr, w, h):
+        cr.set_source_rgb(*css_rgb(a.hx))
+        cr.arc(w / 2, h / 2, min(w, h) / 2 - 1, 0, 2 * math.pi)
+        cr.fill_preserve()
+        cr.set_source_rgba(1, 1, 1, 0.5)
+        cr.set_line_width(1)
+        cr.stroke()
+
+    da.set_draw_func(draw)
+    return da
+
+
 class BooksPage:
     """Mixed into the window: page_books builds it, load_books fills it."""
 
     # ----------------------------------------------------------------- build --
     def page_books(self):
-        self.bk = {"key": None, "n": 1, "data": None, "pix": None, "zoom": 0, "tool": "view", "color": "#0000ff",
-                   "drag": None, "undo": [], "show_mine": True, "show_claude": True, "books": [], "synced": set(),
-                   "sync_timer": 0}
-        paned = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL, position=230, vexpand=True)
-        left = vbox(6)
-        self.bk_filter = Gtk.SearchEntry(placeholder_text="filter books")
+        try:
+            with open(UI_STATE) as f:
+                ui = json.load(f)
+        except (OSError, ValueError):
+            ui = {}
+        self.bk = {"key": None, "n": 1, "data": None, "pix": None, "zoom": 1.0, "fit": "width", "tool": "view",
+                   "color": "#0000ff", "width": 2.5, "drag": None, "undo": [], "show_mine": True, "show_claude": True,
+                   "books": [], "synced": set(), "sync_timer": 0, "toc": [], "marked": {}, "chat": {}, "focus": False,
+                   "ui": {"left": ui.get("left", True), "right": ui.get("right", False), "tab": ui.get("tab", "books")},
+                   "thumbs": {}, "thumb_key": None, "last_w": 0, "busy": False}
+        root = vbox(0)
+        root.add_css_class("bk")
+        root.append(self.bk_header())
+        body = Gtk.Box(vexpand=True)
+        self.bk_left = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_RIGHT, transition_duration=160,
+                                    reveal_child=self.bk["ui"]["left"], hexpand=False)
+        self.bk_left.set_child(self.bk_library())
+        body.append(self.bk_left)
+        body.append(self.bk_center())
+        self.bk_right = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_LEFT, transition_duration=160,
+                                     reveal_child=self.bk["ui"]["right"], hexpand=False)
+        self.bk_right.set_child(self.bk_claude_panel())
+        body.append(self.bk_right)
+        root.append(body)
+        GLib.timeout_add(250, self.bk_refit)
+        return root
+
+    def bk_header(self):
+        bar = hbox(8)
+        bar.add_css_class("bkbar")
+        self.bk_tl = Gtk.ToggleButton(label="☰", active=self.bk["ui"]["left"], tooltip_text="Books, contents and pages (Ctrl+B)")
+        self.bk_tl.connect("toggled", lambda b: self.bk_panel("left", b.get_active()))
+        bar.append(flat(self.bk_tl))
+        where = vbox(0, hexpand=True)
+        self.bk_title = label("Books", "bktitle")
+        self.bk_title.set_ellipsize(Pango.EllipsizeMode.END)
+        where.append(self.bk_title)
+        self.bk_where = label("pick a book", "bkwhere")
+        self.bk_where.set_ellipsize(Pango.EllipsizeMode.END)
+        where.append(self.bk_where)
+        bar.append(where)
+
+        nav = Gtk.Box(css_classes=["linked"], sensitive=False)
+        self.bk_nav = nav
+        nav.append(button("‹", lambda: self.book_page(self.bk["n"] - 1), "Previous page (← or PgUp)"))
+        self.bk_entry = Gtk.Entry(width_chars=4, max_width_chars=4, xalign=0.5,
+                                  tooltip_text="Go to a page as printed in the book (#12: the file's 12th page)")
+        self.bk_entry.connect("activate", lambda e: (self.goto_label(e.get_text()), self.bk_canvas.grab_focus()))
+        nav.append(self.bk_entry)
+        self.bk_of = Gtk.Button(label="/ –", tooltip_text="All pages as thumbnails", sensitive=False)
+        self.bk_of.connect("clicked", lambda *_: self.bk_show_tab("pages"))
+        nav.append(self.bk_of)
+        nav.append(button("›", lambda: self.book_page(self.bk["n"] + 1), "Next page (→ or PgDn)"))
+        bar.append(nav)
+
+        zoom = Gtk.Box(css_classes=["linked"], sensitive=False)
+        self.bk_zoombox = zoom
+        zoom.append(button("−", lambda: self.book_zoom(1 / 1.15), "Smaller (Ctrl −, Ctrl+scroll)"))
+        self.bk_zoom_btn = Gtk.MenuButton(label="100%", tooltip_text="Zoom")
+        pop = Gtk.Popover()
+        zb = margins(vbox(2), 6)
+        for text, fit in (("Fit width", "width"), ("Fit page", "page"), ("100 %", 1.0), ("150 %", 1.5), ("200 %", 2.0)):
+            zb.append(flat(button(text, lambda f=fit: (pop.popdown(), self.book_fit(f)))))
+        pop.set_child(zb)
+        self.bk_zoom_btn.set_popover(pop)
+        zoom.append(self.bk_zoom_btn)
+        zoom.append(button("+", lambda: self.book_zoom(1.15), "Bigger (Ctrl +, Ctrl+scroll)"))
+        bar.append(zoom)
+
+        self.bk_sync = flat(button("", lambda: self.book_sync(True), "Swap marks with digi4school now (happens by itself after a change)"))
+        self.bk_sync.set_visible(False)
+        self.bk_sync.add_css_class("bksync")
+        bar.append(self.bk_sync)
+        self.bk_audio = Gtk.MenuButton(label="♪", tooltip_text="The book's audio tracks", visible=False)
+        self.bk_audio.add_css_class("flat")
+        bar.append(self.bk_audio)
+        self.bk_tr = Gtk.ToggleButton(label="◐ Claude", active=self.bk["ui"]["right"], tooltip_text="Ask Claude about this page (Ctrl+K)")
+        self.bk_tr.connect("toggled", lambda b: self.bk_panel("right", b.get_active()))
+        bar.append(self.bk_tr)
+        bar.append(flat(button("⛶", self.toggle_focus, "Focus: only the page (F; Esc comes back)")))
+        return bar
+
+    # -------------------------------------------------------- left: library --
+    def bk_library(self):
+        panel = vbox(8, hexpand=False)
+        panel.add_css_class("bkpanel")
+        panel.set_size_request(300, -1)
+        self.bk_tabs = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=100, vexpand=True)
+        sw = Gtk.StackSwitcher(stack=self.bk_tabs, halign=Gtk.Align.CENTER)
+        panel.append(sw)
+
+        books = vbox(6)
+        self.bk_filter = Gtk.SearchEntry(placeholder_text="Find a book")
         self.bk_filter.connect("search-changed", lambda *_: self.fill_book_list())
-        left.append(self.bk_filter)
-        self.bk_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
-        self.bk_list.connect("row-activated", lambda _lb, row: self.open_book(row.key))
+        books.append(self.bk_filter)
+        self.bk_list = vbox(2)
         sc = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
         sc.set_child(self.bk_list)
-        left.append(sc)
-        lb = hbox(6)
-        lb.append(button("sign in", lambda: self.bk_run(["book", "login"], "sign in in the terminal window…", self.load_books),
-                         "your digi4school login (kept encrypted)"))
-        lb.append(button("refresh", lambda: self.bk_run(["book", "list", "--refresh"], "fetching your shelf…", self.load_books),
-                         "new books from digi4school"))
-        left.append(lb)
-        paned.set_start_child(left)
+        books.append(sc)
+        foot = hbox(6)
+        foot.append(flat(button("Sign in", lambda: self.bk_run(["book", "login"], "sign in in the terminal window…", self.load_books),
+                                "Your digi4school login (kept encrypted)")))
+        foot.append(flat(button("Refresh", lambda: self.bk_run(["book", "list", "--refresh"], "fetching your shelf…", self.load_books),
+                                "New books from digi4school")))
+        books.append(foot)
+        self.bk_tabs.add_titled(books, "books", "Books")
 
-        right = vbox(6)
-        bar = hbox(6)
-        self.bk_title = label("pick a book", "b", hexpand=True)
-        self.bk_title.set_ellipsize(Pango.EllipsizeMode.END)
-        bar.append(self.bk_title)
-        bar.append(button("◀", lambda: self.book_page(self.bk["n"] - 1), "previous page (←, PgUp)"))
-        self.bk_entry = Gtk.Entry(width_chars=5, max_width_chars=5, tooltip_text="the page as printed in the book (#12: the file's 12th page)")
-        self.bk_entry.connect("activate", lambda e: self.goto_label(e.get_text()))
-        bar.append(self.bk_entry)
-        self.bk_of = label("", "dim")
-        bar.append(self.bk_of)
-        bar.append(button("▶", lambda: self.book_page(self.bk["n"] + 1), "next page (→, PgDn)"))
-        bar.append(button("−", lambda: self.book_zoom(1 / 1.2), "smaller (Ctrl −)"))
-        bar.append(button("⤢", lambda: self.book_zoom(0), "fit the width"))
-        bar.append(button("+", lambda: self.book_zoom(1.2), "bigger (Ctrl +)"))
-        self.bk_audio = Gtk.MenuButton(label="♪", tooltip_text="the book's audio tracks", visible=False)
-        bar.append(self.bk_audio)
-        right.append(bar)
+        contents = vbox(6)
+        self.bk_marked = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=8, row_spacing=4, column_spacing=4)
+        self.bk_marked_box = vbox(4)
+        self.bk_marked_box.append(label("PAGES WITH MARKS", "section"))
+        self.bk_marked_box.append(self.bk_marked)
+        contents.append(self.bk_marked_box)
+        self.bk_toc = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+        self.bk_toc.add_css_class("bktoc")
+        self.bk_toc.connect("row-activated", lambda _l, row: self.book_page(row.n))
+        sc = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        sc.set_child(self.bk_toc)
+        contents.append(sc)
+        self.bk_tabs.add_titled(contents, "contents", "Contents")
 
-        tools = hbox(4)
-        self.bk_tool_buttons = {}
-        group = None
-        for tid, glyph, tip in TOOLS:
-            tb = Gtk.ToggleButton(label=glyph, tooltip_text=tip)
-            if group:
-                tb.set_group(group)
-            group = group or tb
-            tb.connect("toggled", lambda b, t=tid: b.get_active() and self.set_tool(t))
-            self.bk_tool_buttons[tid] = tb
-            tools.append(tb)
-        self.bk_tool_buttons["view"].set_active(True)
-        tools.append(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL))
-        cgroup = None
-        for name, hx in COLORS:
-            cb = Gtk.ToggleButton(tooltip_text=name)
-            da = Gtk.DrawingArea(content_width=14, content_height=14)
-            da.set_draw_func(lambda _a, cr, w, h, hx=hx: (cr.set_source_rgb(*css_rgb(hx)), cr.arc(w / 2, h / 2, 6, 0, 2 * math.pi), cr.fill()))
-            cb.set_child(da)
-            if cgroup:
-                cb.set_group(cgroup)
-            cgroup = cgroup or cb
-            cb.connect("toggled", lambda b, hx=hx: b.get_active() and self.bk.update(color=hx))
-            tools.append(cb)
-        tools.append(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL))
-        self.bk_mine = Gtk.CheckButton(label="mine", active=True, tooltip_text="your marks (also in digi4school)")
-        self.bk_mine.connect("toggled", lambda b: (self.bk.update(show_mine=b.get_active()), self.bk_canvas.queue_draw()))
-        tools.append(self.bk_mine)
-        self.bk_claude = Gtk.CheckButton(label="Claude", active=True, tooltip_text="Claude's marks (only here)")
-        self.bk_claude.connect("toggled", lambda b: (self.bk.update(show_claude=b.get_active()), self.bk_canvas.queue_draw()))
-        tools.append(self.bk_claude)
-        tools.append(button("undo", self.book_undo, "undo the last change on this page (Ctrl+Z)"))
-        tools.append(button("✕ Claude", self.clear_claude, "take Claude's marks off this page"))
-        tools.append(Gtk.Box(hexpand=True))
-        self.bk_sync = button("sync", lambda: self.book_sync(True), "swap marks with digi4school now (it also happens by itself)")
-        tools.append(self.bk_sync)
-        right.append(tools)
+        self.bk_grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, min_children_per_line=2, max_children_per_line=3,
+                                   row_spacing=8, column_spacing=8, homogeneous=True, valign=Gtk.Align.START)
+        sc = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        sc.set_child(self.bk_grid)
+        self.bk_grid_sc = sc
+        self.bk_tabs.add_titled(sc, "pages", "Pages")
+        self.bk_tabs.set_visible_child_name(self.bk["ui"]["tab"])
+        self.bk_tabs.connect("notify::visible-child-name", self.bk_tab_changed)
+        panel.append(self.bk_tabs)
+        return panel
 
-        body = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL, vexpand=True, resize_end_child=False, shrink_end_child=False)
+    # ---------------------------------------------------------- the page --
+    def bk_center(self):
+        ov = Gtk.Overlay(hexpand=True, vexpand=True)
         self.bk_scroll = Gtk.ScrolledWindow(hexpand=True, vexpand=True)
-        self.bk_canvas = Gtk.DrawingArea()
+        self.bk_scroll.add_css_class("bkdesk")
+        self.bk_canvas = Gtk.DrawingArea(focusable=True, halign=Gtk.Align.CENTER, margin_top=16, margin_bottom=16)
         self.bk_canvas.set_draw_func(self.draw_book)
         drag = Gtk.GestureDrag(button=1)
         drag.connect("drag-begin", self.book_drag_begin)
         drag.connect("drag-update", self.book_drag_update)
         drag.connect("drag-end", self.book_drag_end)
         self.bk_canvas.add_controller(drag)
+        scroll = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.VERTICAL)
+        scroll.connect("scroll", self.book_scroll)
+        self.bk_scroll.add_controller(scroll)
         self.bk_scroll.set_child(self.bk_canvas)
-        body.set_start_child(self.bk_scroll)
+        ov.set_child(self.bk_scroll)
 
-        side = vbox(6)
-        side.set_size_request(270, -1)
-        side.append(label("ask Claude about this page", "b"))
-        self.bk_q = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR)
-        self.bk_q.set_size_request(-1, 80)
+        self.bk_empty = vbox(8, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        self.bk_empty.append(label("▣", "bkbig", xalign=0.5))
+        self.bk_empty.append(label("Pick a book", "title", xalign=0.5))
+        self.bk_empty.append(label("Your digi4school shelf is on the left (☰).\nSign in once with “Sign in”.", "dim", xalign=0.5))
+        ov.add_overlay(self.bk_empty)
+
+        pal = vbox(2, halign=Gtk.Align.START, valign=Gtk.Align.CENTER)
+        pal.add_css_class("bkpalette")
+        margins(pal, 14)
+        self.bk_tool_buttons = {}
+        group = None
+        for tid, glyph, tip, keyname in TOOLS:
+            tb = Gtk.ToggleButton(label=glyph, tooltip_text=f"{tip} ({keyname})")
+            if group:
+                tb.set_group(group)
+            group = group or tb
+            tb.connect("toggled", lambda b, t=tid: b.get_active() and self.set_tool(t))
+            self.bk_tool_buttons[tid] = tb
+            pal.append(tb)
+        self.bk_tool_buttons["view"].set_active(True)
+        pal.append(Gtk.Separator())
+        self.bk_color_btn = Gtk.MenuButton(tooltip_text="Colour and line")
+        self.bk_color_sw = swatch(self.bk["color"], 18)
+        self.bk_color_btn.set_child(self.bk_color_sw)
+        self.bk_color_btn.set_popover(self.bk_color_popover())
+        pal.append(self.bk_color_btn)
+        pal.append(button("↶", self.book_undo, "Undo (Ctrl+Z)"))
+        layers = Gtk.MenuButton(label="◉", tooltip_text="What to show")
+        lp = Gtk.Popover()
+        lb = margins(vbox(4), 8)
+        self.bk_mine = Gtk.CheckButton(label="My marks", active=True)
+        self.bk_mine.connect("toggled", lambda b: (self.bk.update(show_mine=b.get_active()), self.bk_canvas.queue_draw()))
+        lb.append(self.bk_mine)
+        self.bk_claude = Gtk.CheckButton(label="Claude's marks", active=True)
+        self.bk_claude.connect("toggled", lambda b: (self.bk.update(show_claude=b.get_active()), self.bk_canvas.queue_draw()))
+        lb.append(self.bk_claude)
+        lb.append(Gtk.Separator())
+        lb.append(flat(button("Remove Claude's marks here", lambda: (lp.popdown(), self.clear_claude()))))
+        lp.set_child(lb)
+        layers.set_popover(lp)
+        pal.append(layers)
+        self.bk_palette = pal
+        pal.set_visible(False)  # only with a page to draw on
+        ov.add_overlay(pal)
+
+        self.bk_toast = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.CROSSFADE, halign=Gtk.Align.CENTER,
+                                     valign=Gtk.Align.END, margin_bottom=22)
+        self.bk_toast_lb = label("", "bktoast")
+        self.bk_toast.set_child(self.bk_toast_lb)
+        ov.add_overlay(self.bk_toast)
+        self.bk_toast_id = 0
+        return ov
+
+    def bk_color_popover(self):
+        pop = Gtk.Popover()
+        b = margins(vbox(8), 10)
+        grid = Gtk.Grid(row_spacing=6, column_spacing=6)
+        for i, (name, hx) in enumerate(COLORS):
+            cb = flat(Gtk.Button(tooltip_text=name))
+            cb.set_child(swatch(hx, 22))
+            cb.connect("clicked", lambda _b, hx=hx: (self.set_color(hx), pop.popdown()))
+            grid.attach(cb, i % 4, i // 4, 1, 1)
+        b.append(grid)
+        wb = Gtk.Box(css_classes=["linked"], homogeneous=True)
+        g = None
+        for name, w in WIDTHS:
+            tb = Gtk.ToggleButton(label=name, active=w == self.bk["width"])
+            if g:
+                tb.set_group(g)
+            g = g or tb
+            tb.connect("toggled", lambda t, w=w: t.get_active() and self.bk.update(width=w))
+            wb.append(tb)
+        b.append(wb)
+        pop.set_child(b)
+        return pop
+
+    # ------------------------------------------------------- right: Claude --
+    def bk_claude_panel(self):
+        panel = vbox(8, hexpand=False)
+        panel.add_css_class("bkpanel")
+        panel.set_size_request(340, -1)
+        head = hbox(6)
+        self.bk_chat_title = label("Claude", "b", hexpand=True)
+        head.append(self.bk_chat_title)
+        more = Gtk.MenuButton(label="⋯", tooltip_text="More")
+        more.add_css_class("flat")
+        mp = Gtk.Popover()
+        mb = margins(vbox(2), 6)
+        mb.append(flat(button("Cards from this page…", lambda: (mp.popdown(), self.book_cards_dialog()))))
+        mb.append(flat(button("Remove Claude's marks here", lambda: (mp.popdown(), self.clear_claude()))))
+        mb.append(flat(button("Clear this conversation", lambda: (mp.popdown(), self.clear_chat()))))
+        mp.set_child(mb)
+        more.set_popover(mp)
+        head.append(more)
+        panel.append(head)
+        self.bk_chips = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=3, row_spacing=4, column_spacing=4)
+        panel.append(self.bk_chips)
+        self.bk_chat = vbox(10)
+        self.bk_chat_sc = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.bk_chat_sc.set_child(margins(self.bk_chat, 2))
+        panel.append(self.bk_chat_sc)
+        self.bk_q = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, accepts_tab=False)
+        self.bk_q.set_size_request(-1, 70)
         for s_ in ("top", "bottom", "left", "right"):
             getattr(self.bk_q, f"set_{s_}_margin")(8)
         self.bk_q.add_css_class("editor")
-        side.append(self.bk_q)
-        qb = hbox(6)
-        qb.append(button("ask", lambda: self.book_ask(False), "Claude reads the page and your marks (Ctrl+Enter)", "go"))
-        qb.append(button("+ mark", lambda: self.book_ask(True), "Claude also marks the page: boxes, circles, arrows, notes"))
-        qb.append(self.book_cards_button())
-        side.append(qb)
-        self.bk_answer = label("", wrap=True)
-        self.bk_answer.set_selectable(True)
-        self.bk_answer.set_valign(Gtk.Align.START)
-        asc = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
-        asc.set_child(self.bk_answer)
-        side.append(asc)
-        body.set_end_child(side)
-        right.append(body)
-        paned.set_end_child(right)
+        panel.append(self.bk_q)
+        row = hbox(6)
+        self.bk_drawq = Gtk.CheckButton(label="mark it on the page", tooltip_text="Claude also boxes, circles and labels things on the page")
+        row.append(self.bk_drawq)
+        row.append(Gtk.Box(hexpand=True))
+        self.bk_send = button("Ask", lambda: self.book_ask(), "Send (Ctrl+Enter)", "go")
+        row.append(self.bk_send)
+        panel.append(row)
+        self.fill_chips()
+        self.fill_chat()
+        return panel
 
-        keys = Gtk.EventControllerKey()
-        keys.connect("key-pressed", self.book_key)
-        paned.add_controller(keys)
-        return paned
+    def fill_chips(self):
+        clear(self.bk_chips)
+        subj = ((self.bk["data"] or {}).get("subject") or "")
+        for text, prompt, draw in CHIPS["en" if subj in EN_SUBJECTS else "de"]:
+            b = button(text, lambda p=prompt, d=draw: self.chip(p, d), prompt)
+            b.add_css_class("chip")
+            self.bk_chips.append(b)
 
-    def book_cards_button(self):
-        mb = Gtk.MenuButton(label="cards…", tooltip_text="flashcards from this page (or several) into a topic")
-        pop = Gtk.Popover()
-        b = vbox(6)
-        for s_ in ("top", "bottom", "start", "end"):
-            getattr(b, f"set_margin_{s_}")(8)
-        pages = Gtk.Entry(placeholder_text="pages: 43 or 43-45")
-        where = Gtk.Entry(placeholder_text="subject/topic, e.g. mathe/ableitungsregeln")
-        b.append(label("cards from the book", "b"))
-        b.append(pages)
-        b.append(where)
+    def chip(self, prompt, draw):
+        if draw is None:  # needs a number from you: into the box, cursor where it goes
+            buf = self.bk_q.get_buffer()
+            buf.set_text(prompt)
+            it = buf.get_iter_at_offset(len(prompt.split(":")[0]) if ":" in prompt else len(prompt))
+            buf.place_cursor(it)
+            self.bk_q.grab_focus()
+            return
+        self.bk_drawq.set_active(bool(draw))
+        self.book_ask(prompt)
 
-        def show(*_):
-            d = self.bk["data"] or {}
-            pages.set_text(d.get("label", ""))
-            if not where.get_text():
-                where.set_text((d.get("subject") or "") + "/")
+    def chat_key(self):
+        return (self.bk["key"], self.bk["n"])
 
-        def go():
-            if not self.bk["key"] or "/" not in where.get_text().strip("/"):
-                return self.say("pages and a subject/topic")
-            pop.popdown()
-            self.bk_run(["book", "cards", self.bk["key"], *pages.get_text().split(), where.get_text().strip()],
-                        "Claude is making cards from the page…")
+    def fill_chat(self):
+        clear(self.bk_chat)
+        msgs = self.bk["chat"].get(self.chat_key(), [])
+        d = self.bk["data"]
+        self.bk_chat_title.set_text(f"Claude · page {d['label']}" if d else "Claude")
+        if not msgs:
+            hint = label("Ask about this page: a task, a word, a diagram. Claude sees the page and your marks; "
+                         "for tasks it gives a hint first.", "dim", wrap=True)
+            self.bk_chat.append(hint)
+        for who, text in msgs:
+            bub = vbox(0)
+            bub.add_css_class("bubble")
+            bub.add_css_class("me" if who == "me" else "ai")
+            bub.set_halign(Gtk.Align.END if who == "me" else Gtk.Align.FILL)
+            lb = label("", wrap=True)
+            lb.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            lb.set_max_width_chars(42)
+            lb.set_selectable(True)
+            if who == "me":
+                lb.set_text(text)
+            elif who == "busy":
+                lb.set_text("reading the page…")
+                sp = Gtk.Spinner(spinning=True, halign=Gtk.Align.START)
+                bub.append(sp)
+            else:
+                lb.set_markup(md_markup(text))
+            bub.append(lb)
+            self.bk_chat.append(bub)
+        GLib.idle_add(lambda: (self.bk_chat_sc.get_vadjustment().set_value(self.bk_chat_sc.get_vadjustment().get_upper()), False)[1])
 
-        b.append(button("make cards", go, None, "go"))
-        pop.set_child(b)
-        pop.connect("show", show)
-        mb.set_popover(pop)
-        return mb
+    def clear_chat(self):
+        self.bk["chat"].pop(self.chat_key(), None)
+        self.fill_chat()
+
+    # ----------------------------------------------------------- panels --
+    def bk_panel(self, side, show):
+        (self.bk_left if side == "left" else self.bk_right).set_reveal_child(show)
+        btn = self.bk_tl if side == "left" else self.bk_tr
+        if btn.get_active() != show:
+            btn.set_active(show)
+        self.bk["ui"][side] = show
+        self.save_ui()
+        if side == "right" and show:
+            self.bk_q.grab_focus()
+
+    def bk_show_tab(self, tab):
+        self.bk_tabs.set_visible_child_name(tab)
+        self.bk_panel("left", True)
+
+    def bk_tab_changed(self, *_):
+        self.bk["ui"]["tab"] = self.bk_tabs.get_visible_child_name()
+        self.save_ui()
+        if self.bk["ui"]["tab"] == "pages":
+            self.load_thumbs()
+
+    def save_ui(self):
+        try:
+            with open(UI_STATE, "w") as f:
+                json.dump(self.bk["ui"], f)
+        except OSError:
+            pass
+
+    def toggle_focus(self):
+        f = not self.bk["focus"]
+        self.bk["focus"] = f
+        if getattr(self, "side_box", None):
+            self.side_box.set_visible(not f)
+        self.bk_left.set_reveal_child(False if f else self.bk["ui"]["left"])
+        self.bk_right.set_reveal_child(False if f else self.bk["ui"]["right"])
+        self.toast("Focus · Esc to come back" if f else "")
+
+    def book_escape(self):
+        """Escape on the Books page: drop the tool, then leave focus; only then the window closes."""
+        if self.bk["tool"] != "view":
+            self.bk_tool_buttons["view"].set_active(True)
+            return True
+        if self.bk["focus"]:
+            self.toggle_focus()
+            return True
+        return False
+
+    def toast(self, text, secs=1.4):
+        self.bk_toast_lb.set_text(text)
+        self.bk_toast.set_reveal_child(bool(text))
+        self.bk_toast_id += 1
+        tid = self.bk_toast_id
+        if text:
+            GLib.timeout_add(int(secs * 1000), lambda: (tid == self.bk_toast_id and self.bk_toast.set_reveal_child(False), False)[1])
 
     # ------------------------------------------------------------------ data --
     def bk_run(self, args, msg, then=None):
@@ -288,7 +579,8 @@ class BooksPage:
             try:
                 done(json.loads(out))
             except ValueError:
-                self.say((err or out or "learn did not answer").strip().splitlines()[-1][:220] if (err or out) else "learn did not answer")
+                msg = (err or out or "").strip()
+                self.say(msg.splitlines()[-1][:220] if msg else "learn did not answer")
                 done(None)
 
         proc.communicate_utf8_async(None, None, fin)
@@ -297,6 +589,9 @@ class BooksPage:
         def got(books):
             self.bk["books"] = books or []
             self.fill_book_list()
+            if any(not b.get("cover") for b in self.bk["books"] if b.get("kind") == "d4s") and not self.bk.get("covers_asked"):
+                self.bk["covers_asked"] = True
+                self.bk_json(["book", "covers"], lambda _d: self.bk_json(["book", "list"], lambda bs: (self.bk.update(books=bs or self.bk["books"]), self.fill_book_list())))
             try:
                 with open(OPEN_NEXT) as f:
                     nxt = json.load(f)
@@ -304,82 +599,200 @@ class BooksPage:
                 self.open_book(nxt["key"], nxt.get("n") or None)
             except (OSError, ValueError, KeyError):
                 if self.bk["key"] is None and self.bk["books"]:
-                    last = self.bk_last()
-                    if last:
-                        self.open_book(last[0], last[1])
+                    try:
+                        with open(LAST) as f:
+                            last = json.load(f)
+                        self.open_book(last["key"], last["n"])
+                    except (OSError, ValueError, KeyError):
+                        pass
 
         self.bk_json(["book", "list"], got)
 
-    def bk_last(self):
-        try:
-            with open(os.path.expanduser("~/.cache/learn/book-last.json")) as f:
-                d = json.load(f)
-            return d["key"], d["n"]
-        except (OSError, ValueError, KeyError):
-            return None
+    def book_row(self, b):
+        row = Gtk.Button()
+        row.add_css_class("bkbook")
+        if b["key"] == self.bk["key"]:
+            row.add_css_class("cur")
+        box = hbox(10)
+        if b.get("cover"):
+            pic = Gtk.Picture.new_for_filename(b["cover"])
+            pic.set_content_fit(Gtk.ContentFit.COVER)
+            pic.set_size_request(38, 52)
+            pic.add_css_class("cover")
+        else:
+            pic = label("▣" if b.get("kind") != "web" else "🌐", "coverph", xalign=0.5)
+            pic.set_size_request(38, 52)
+        box.append(pic)
+        info = vbox(1, hexpand=True, valign=Gtk.Align.CENTER)
+        t = label(re.sub(r"\s*(\+|und|mit)\s*E-Book.*|\s*\(.*?\)", "", b["title"]), "b", wrap=True)
+        t.set_lines(2)
+        t.set_ellipsize(Pango.EllipsizeMode.END)
+        t.set_max_width_chars(26)
+        info.append(t)
+        info.append(label(" · ".join(x for x in (b.get("subject"), "website" if b.get("kind") == "web" else "",
+                                                f"{b['pages']} pages" if b.get("pages") else "") if x), "dim"))
+        box.append(info)
+        row.set_child(box)
+        row.connect("clicked", lambda *_: self.open_book(b["key"]))
+        return row
 
     def fill_book_list(self):
         clear(self.bk_list)
         q = self.bk_filter.get_text().lower()
-        year = None
-        for b in self.bk["books"]:
-            if q and q not in (b["title"] + b["key"] + (b.get("subject") or "")).lower():
-                continue
-            if b.get("year") != year and not q:
-                year = b.get("year")
-                hdr = Gtk.ListBoxRow(selectable=False, activatable=False)
-                hdr.set_child(label(f"school year {year}/{int(year) + 1 - 2000}" if year else "other", "section"))
-                self.bk_list.append(hdr)
-            row = Gtk.ListBoxRow()
-            row.key = b["key"]
-            box = vbox(0)
-            t = label(b["title"], "b" if b["key"] == self.bk["key"] else "")
-            t.set_ellipsize(Pango.EllipsizeMode.END)
-            box.append(t)
-            box.append(label(" · ".join(x for x in (b.get("subject"), "web" if b.get("kind") == "web" else "",
-                                                   f"{b['pages']} pages" if b.get("pages") else "") if x), "dim"))
-            row.set_child(box)
-            self.bk_list.append(row)
+        books = [b for b in self.bk["books"] if not q or q in (b["title"] + b["key"] + (b.get("subject") or "")).lower()]
+        years = sorted({b.get("year") or "" for b in books}, reverse=True)
+        for i, y in enumerate(years):
+            items = [b for b in books if (b.get("year") or "") == y]
+            name = f"School year {y}/{int(y) + 1 - 2000}" if y else "Websites and others"
+            if i == 0 or q:
+                self.bk_list.append(label(name.upper(), "section"))
+                for b in items:
+                    self.bk_list.append(self.book_row(b))
+            else:
+                ex = Gtk.Expander(label=f"{name} · {len(items)}")
+                ex.add_css_class("bkyear")
+                inner = vbox(2)
+                for b in items:
+                    inner.append(self.book_row(b))
+                ex.set_child(inner)
+                ex.set_expanded(any(b["key"] == self.bk["key"] for b in items))
+                self.bk_list.append(ex)
 
     def open_book(self, key, n=None):
         b = next((x for x in self.bk["books"] if x["key"] == key), None)
         if b and b.get("kind") == "web":
             subprocess.Popen(["xdg-open", b["url"]], start_new_session=True)
             return self.say(f"{b['title']} opens in the browser")
+        same = key == self.bk["key"]
         self.bk.update(key=key, undo=[])
+        if not same:
+            self.bk.update(toc=[], marked={}, data=None, pix=None)
+            self.bk_grid_reset()
         self.fill_book_list()
         self.book_page(n or 1, first=True)
+        if not same:
+            self.load_toc()
+            if self.bk["ui"]["tab"] == "books" and self.bk["ui"]["left"]:
+                self.bk_tabs.set_visible_child_name("contents")
         if key not in self.bk["synced"]:
             self.bk["synced"].add(key)
             self.book_sync(False)
+
+    def load_toc(self):
+        key = self.bk["key"]
+
+        def got(d):
+            if not d or key != self.bk["key"]:
+                return
+            self.bk["toc"] = d.get("toc") or []
+            self.bk["marked"] = {int(k): v["kind"] for k, v in (d.get("marked") or {}).items()}
+            self.bk["labels"] = {int(k): v["label"] for k, v in (d.get("marked") or {}).items()}
+            clear(self.bk_toc)
+            for x in self.bk["toc"]:
+                row = Gtk.ListBoxRow()
+                row.n = x["n"]
+                r = hbox(8)
+                r.set_margin_start(8 + 14 * x["depth"])
+                t = label(x["title"], "b" if x["depth"] == 0 else "", hexpand=True, wrap=True)
+                t.set_lines(2)
+                t.set_ellipsize(Pango.EllipsizeMode.END)
+                t.set_max_width_chars(28)
+                t.set_width_chars(10)
+                r.append(t)
+                r.append(label(x["label"], "dim"))
+                row.set_child(r)
+                self.bk_toc.append(row)
+            if not self.bk["toc"]:
+                self.bk_toc.append(label("no contents in this book", "dim"))
+            self.fill_marked()
+            self.show_where()
+
+        self.bk_json(["book", "toc", key], got)
+
+    def fill_marked(self):
+        clear(self.bk_marked)
+        d = self.bk["data"]
+        for n in sorted(self.bk["marked"]):
+            lab = self.label_of(n)
+            b = button(lab, lambda n=n: self.book_page(n), "Claude's marks" if self.bk["marked"][n] == "claude" else "your marks")
+            b.add_css_class("chip")
+            if self.bk["marked"][n] != "mine":
+                b.add_css_class("claude")
+            self.bk_marked.append(b)
+        self.bk_marked_box.set_visible(bool(self.bk["marked"]) and d is not None)
+
+    def label_of(self, n):
+        if n in (self.bk.get("labels") or {}):
+            return self.bk["labels"][n]
+        if self.bk["data"] and n == self.bk["data"]["n"]:
+            return self.bk["data"]["label"]
+        for x in self.bk["toc"]:
+            if x["n"] == n and x.get("label"):
+                return x["label"]
+        t = self.bk["thumbs"].get(n)
+        return t["label"] if t else f"#{n}"
+
+    def chapter_of(self, n):
+        cur = [x for x in self.bk["toc"] if 0 < x["n"] <= n]
+        return cur[-1] if cur else None
+
+    def show_where(self):
+        d = self.bk["data"]
+        if not d:
+            return
+        ch = self.chapter_of(d["n"])
+        self.bk_where.set_text(" · ".join(x for x in (f"page {d['label']}", ch["title"] if ch else "") if x))
+        if ch:
+            for i, x in enumerate(self.bk["toc"]):
+                if x is ch:
+                    row = self.bk_toc.get_row_at_index(i)
+                    if row and self.bk_toc.get_selected_row() is not row:
+                        self.bk_toc.select_row(row)
+                    break
 
     def book_page(self, n, first=False):
         if not self.bk["key"]:
             return
         pages = (self.bk["data"] or {}).get("pages") if not first else None
         if pages and not 1 <= n <= pages:
-            return
-        self.say("loading the page…")
+            return self.toast("first page" if n < 1 else "last page")
         key = self.bk["key"]
+        self.bk_where.set_text("loading…")
 
         def got(d):
             if not d or key != self.bk["key"]:
                 return
+            back = self.bk["data"] and d["n"] < self.bk["data"]["n"] and d["n"] == self.bk["data"]["n"] - 1
             self.bk["data"] = d
             self.bk["n"] = d["n"]
             self.bk["undo"] = []
             self.bk["pix"] = GdkPixbuf.Pixbuf.new_from_file(d["png"])
-            self.bk_title.set_text(d["title"])
+            self.bk_title.set_text(re.sub(r"\s*(\+|und|mit)\s*E-Book.*", "", d["title"]))
             self.bk_entry.set_text(d["label"])
-            self.bk_of.set_text(f"#{d['n']} of {d['pages']}")
+            self.bk_of.set_label(f"/ {d['pages']}")
+            self.bk_of.set_sensitive(True)
+            self.bk_empty.set_visible(False)
+            for w in (self.bk_palette, self.bk_sync):
+                w.set_visible(True)
+            for w in (self.bk_nav, self.bk_zoombox):
+                w.set_sensitive(True)
             self.set_audio(d)
             self.book_zoom(None)
-            self.say("")
-            with open(os.path.expanduser("~/.cache/learn/book-last.json"), "w") as f:
+            self.show_where()
+            self.fill_chips()
+            self.fill_chat()
+            self.fill_marked()
+            adj = self.bk_scroll.get_vadjustment()
+            GLib.idle_add(lambda: (adj.set_value(adj.get_upper() if back and self.bk.get("turned_by_key") else 0), False)[1])
+            self.bk["turned_by_key"] = False
+            with open(LAST, "w") as f:
                 json.dump({"key": key, "n": d["n"]}, f)
             if d["n"] + 1 <= d["pages"]:  # the next page ready before you turn to it
                 Gio.Subprocess.new([LEARN, "book", "page", key, f"#{d['n'] + 1}"],
                                    Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
+            if self.bk["ui"]["tab"] == "pages" and self.bk_left.get_reveal_child():
+                self.load_thumbs()
+            self.mark_thumb_current()
 
         self.bk_json(["book", "page", key, f"#{n}"], got)
 
@@ -407,12 +820,12 @@ class BooksPage:
 
         def build(*_):
             p = subprocess.run([LEARN, "book", "audio", self.bk["key"]], capture_output=True, text=True)
-            box = vbox(2)
-            for ln in p.stdout.splitlines()[:200]:
-                m = re.match(r"\s*(\d+)\s+(.*)", ln)
+            box = margins(vbox(0), 4)
+            for ln in p.stdout.splitlines()[:300]:
+                m = re.match(r"\s*(\d+)\s+(.*?)(?:\s{2}\(.*\))?$", re.sub(r"\x1b\[[0-9;]*m", "", ln))
                 if m:
-                    box.append(button(m.group(2)[:60], lambda i=m.group(1): (pop.popdown(), self.bk_run(["book", "audio", self.bk["key"], i], "loading the track…")), None))
-            sc = Gtk.ScrolledWindow(min_content_height=300, max_content_height=500, propagate_natural_height=True)
+                    box.append(flat(button(m.group(2)[:60], lambda i=m.group(1): (pop.popdown(), self.bk_run(["book", "audio", self.bk["key"], i], "loading the track…")))))
+            sc = Gtk.ScrolledWindow(min_content_height=300, max_content_height=500, propagate_natural_height=True, min_content_width=260)
             sc.set_child(box)
             pop.set_child(sc)
 
@@ -423,15 +836,17 @@ class BooksPage:
     def book_sync(self, loud):
         if not self.bk["key"]:
             return
-        self.bk_sync.set_label("syncing…")
+        self.bk_sync.set_label("↻ syncing")
         key = self.bk["key"]
 
-        def done(_d):
-            self.bk_sync.set_label("synced " + time.strftime("%H:%M"))
+        def done(d):
+            self.bk_sync.set_label("✓ synced" if d else "⚠ not synced")
+            self.bk_sync.set_tooltip_text(("Synced with digi4school at " + time.strftime("%H:%M")) if d else "Could not reach digi4school; click to try again")
             if key == self.bk["key"]:
                 self.reload_marks()
-            if loud:
-                self.say("marks swapped with digi4school")
+                self.load_toc()
+            if loud and d:
+                self.toast("marks swapped with digi4school")
 
         self.bk_json(["book", "sync", key], done)
 
@@ -445,7 +860,82 @@ class BooksPage:
             return False
 
         self.bk["sync_timer"] = GLib.timeout_add_seconds(3, fire)
-        self.bk_sync.set_label("sync ·")
+        self.bk_sync.set_label("• changed")
+
+    # ------------------------------------------------------------ thumbs --
+    def bk_grid_reset(self):
+        clear_flow(self.bk_grid)
+        self.bk["thumbs"] = {}
+        self.bk["thumb_key"] = None
+
+    def load_thumbs(self):
+        d = self.bk["data"]
+        if not d or self.bk["thumb_key"] == self.bk["key"]:
+            return self.mark_thumb_current()
+        key = self.bk["key"]
+        self.bk["thumb_key"] = key
+        clear_flow(self.bk_grid)
+        self.bk["thumb_widgets"] = {}
+        for n in range(1, d["pages"] + 1):
+            b = Gtk.Button()
+            b.add_css_class("bkthumb")
+            v = vbox(3)
+            pic = Gtk.Picture(content_fit=Gtk.ContentFit.CONTAIN, can_shrink=True, halign=Gtk.Align.CENTER)
+            pic.set_size_request(76, 100)
+            v.append(pic)
+            lb = label(f"#{n}", "dim", xalign=0.5)
+            v.append(lb)
+            b.set_child(v)
+            b.connect("clicked", lambda *_, n=n: self.book_page(n))
+            self.bk_grid.append(b)
+            self.bk["thumb_widgets"][n] = (b, pic, lb)
+        # around the current page first, then the rest, 40 at a time
+        order = sorted(range(1, d["pages"] + 1, 40), key=lambda a: abs(a + 20 - d["n"]))
+
+        def chunk(i=0):
+            if i >= len(order) or key != self.bk["key"]:
+                return
+            a = order[i]
+
+            def got(items):
+                for t in items or []:
+                    self.bk["thumbs"][t["n"]] = t
+                    w = self.bk["thumb_widgets"].get(t["n"])
+                    if w:
+                        if t.get("path"):
+                            try:  # scaled now: a thumbnail never changes size once loaded, so the grid stays put
+                                pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(t["path"], 76, 100, True)
+                                w[1].set_paintable(Gdk.Texture.new_for_pixbuf(pb))
+                            except GLib.Error:
+                                pass
+                        mk = self.bk["marked"].get(t["n"])
+                        w[2].set_text(t["label"] + (" ●" if mk else ""))
+                if i == 0:
+                    GLib.timeout_add(150, self.scroll_thumb_current)
+                chunk(i + 1)
+
+            self.bk_json(["book", "thumbs", key, str(a), str(a + 39)], got)
+
+        chunk()
+        self.mark_thumb_current()
+
+    def mark_thumb_current(self):
+        for n, (b, _p, _l) in (self.bk.get("thumb_widgets") or {}).items():
+            (b.add_css_class if n == self.bk["n"] else b.remove_css_class)("cur")
+        GLib.timeout_add(120, self.scroll_thumb_current)
+
+    def scroll_thumb_current(self):
+        """The current page's thumbnail in view (in the middle), unless it is already visible."""
+        w = (self.bk.get("thumb_widgets") or {}).get(self.bk["n"])
+        if not w:
+            return False
+        ok, r = w[0].compute_bounds(self.bk_grid)
+        if ok:
+            adj = self.bk_grid_sc.get_vadjustment()
+            top, h = r.get_y(), r.get_height()
+            if not adj.get_value() <= top <= adj.get_value() + adj.get_page_size() - h:
+                adj.set_value(max(0, top - adj.get_page_size() / 2 + h / 2))
+        return False
 
     # ---------------------------------------------------------------- marks --
     def marks_of(self, kind):
@@ -455,12 +945,18 @@ class BooksPage:
         if undo:
             self.bk["undo"].append((kind, json.loads(json.dumps(self.marks_of(kind)))))
         self.bk["data"]["marks"][kind] = items
-        clean = [{k: v for k, v in x.items() if k != "plain"} for x in items]
+        clean = [{k: v for k, v in x.items() if not k.startswith("_") and k != "plain"} for x in items]
         p = subprocess.run([LEARN, "book", "mark", self.bk["key"], str(self.bk["n"]), kind],
                            input=json.dumps(clean, ensure_ascii=False), capture_output=True, text=True)
         if p.returncode != 0:
             self.say(p.stderr.strip()[:200])
         self.bk_canvas.queue_draw()
+        has = any(self.marks_of(k) for k in ("sketch", "text", "notes", "stamps"))
+        if has or self.marks_of("claude"):
+            self.bk["marked"][self.bk["n"]] = "mine" if has else "claude"
+        else:
+            self.bk["marked"].pop(self.bk["n"], None)
+        self.fill_marked()
         if kind != "claude":
             self.sync_soon()
 
@@ -468,25 +964,61 @@ class BooksPage:
         if self.bk["undo"]:
             kind, items = self.bk["undo"].pop()
             self.save_kind(kind, items, undo=False)
+            self.toast("undone")
+        else:
+            self.toast("nothing to undo on this page")
 
     def clear_claude(self):
         if self.marks_of("claude"):
             self.save_kind("claude", [])
 
     # ---------------------------------------------------------------- zoom --
+    def book_fit(self, fit):
+        if isinstance(fit, float):
+            self.bk["fit"] = None
+            self.bk["zoom"] = fit
+            self.apply_zoom()
+        else:
+            self.bk["fit"] = fit
+            self.book_zoom(None)
+
     def book_zoom(self, factor):
         d = self.bk["data"]
         if not d:
             return
-        if factor == 0 or (factor is None and not self.bk["zoom"]):
-            avail = self.bk_scroll.get_width() or 900
-            self.bk["zoom"] = max(0.3, (avail - 24) / d["w"])
-        elif factor:
+        if factor:
+            self.bk["fit"] = None
             self.bk["zoom"] = min(4.0, max(0.25, self.bk["zoom"] * factor))
+        elif self.bk["fit"]:
+            aw = (self.bk_scroll.get_width() or 900) - 2 * 72  # the palette's gutter on both sides, so the page stays centred
+            ah = (self.bk_scroll.get_height() or 700) - 34
+            self.bk["zoom"] = max(0.25, aw / d["w"] if self.bk["fit"] == "width" else min(aw / d["w"], ah / d["h"]))
+        self.apply_zoom()
+
+    def apply_zoom(self):
+        d = self.bk["data"]
+        if not d:
+            return
         z = self.bk["zoom"]
         self.bk_canvas.set_content_width(int(d["w"] * z))
         self.bk_canvas.set_content_height(int(d["h"] * z))
+        self.bk_zoom_btn.set_label({"width": "Fit width", "page": "Fit page"}.get(self.bk["fit"], f"{round(z * 100)}%"))
         self.bk_canvas.queue_draw()
+
+    def bk_refit(self):
+        """While a fit is on, follow the room the page has (panels sliding, the window resized)."""
+        if self.bk["fit"] and self.bk["data"]:
+            w = (self.bk_scroll.get_width(), self.bk_scroll.get_height())
+            if w != self.bk["last_w"]:
+                self.bk["last_w"] = w
+                self.book_zoom(None)
+        return True
+
+    def book_scroll(self, c, dx, dy):
+        if c.get_current_event_state() & Gdk.ModifierType.CONTROL_MASK:
+            self.book_zoom(1.1 if dy < 0 else 1 / 1.1)
+            return True
+        return False
 
     def to_page(self, x, y):
         z = self.bk["zoom"] or 1
@@ -496,9 +1028,6 @@ class BooksPage:
     def draw_book(self, _a, cr, w, h):
         d, pix = self.bk["data"], self.bk["pix"]
         if not d or not pix:
-            cr.set_source_rgb(0.5, 0.5, 0.5)
-            cr.move_to(20, 30)
-            cr.show_text("pick a book on the left (learn book login first, once)")
             return
         z = self.bk["zoom"]
         cr.save()
@@ -639,26 +1168,39 @@ class BooksPage:
     def set_tool(self, t):
         self.bk["tool"] = t
         if t == "marker" and self.bk["color"] in ("#0000ff", "#000000"):
-            self.bk["color"] = "#ffff00"
+            self.set_color("#ffff00")
+        elif t == "pen" and self.bk["color"] in ("#ffff00", "#ff8faa"):
+            self.set_color("#0000ff")
         if hasattr(self, "bk_canvas"):
-            self.bk_canvas.set_cursor(Gdk.Cursor.new_from_name("default" if t == "view" else "crosshair"))
+            self.bk_canvas.set_cursor(Gdk.Cursor.new_from_name(
+                {"view": "default", "text": "text", "note": "copy", "eraser": "cell"}.get(t, "crosshair")))
+            if t != "view":
+                self.toast(dict((x[0], x[2]) for x in TOOLS)[t].split(":")[0].split(" ·")[0])
+
+    def set_color(self, hx):
+        self.bk["color"] = hx
+        if hasattr(self, "bk_color_sw"):
+            self.bk_color_sw.hx = hx
+            self.bk_color_sw.queue_draw()
 
     def stroke_of(self, pts):
         marker = self.bk["tool"] == "marker"
         path = "M" + "L".join(f"{x:.2f},{y:.2f}" for x, y in pts)
         return {"type": "path", "fill": "none", "stroke": self.bk["color"], "path": path,
-                "stroke-opacity": 0.4 if marker else 1, "stroke-width": 15 if marker else 2,
+                "stroke-opacity": 0.4 if marker else 1, "stroke-width": 15 if marker else self.bk["width"],
                 "stroke-linecap": "round", "stroke-linejoin": "round", "transform": []}
 
     def box_of(self, a, b):
         (x0, y0), (x1, y1) = a, b
         return {"type": "path", "fill": "none", "stroke": self.bk["color"],
                 "path": f"M{x0:.2f},{y0:.2f}L{x1:.2f},{y0:.2f}L{x1:.2f},{y1:.2f}L{x0:.2f},{y1:.2f}L{x0:.2f},{y0:.2f}",
-                "stroke-opacity": 1, "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "transform": []}
+                "stroke-opacity": 1, "stroke-width": self.bk["width"], "stroke-linecap": "round", "stroke-linejoin": "round",
+                "transform": []}
 
     def book_drag_begin(self, g, x, y):
         if not self.bk["data"]:
             return
+        self.bk_canvas.grab_focus()
         p = self.to_page(x, y)
         self.bk["drag"] = {"start": p, "pts": [p], "end": None}
         if self.bk["tool"] == "eraser":
@@ -668,7 +1210,7 @@ class BooksPage:
         dr = self.bk["drag"]
         if not dr:
             return
-        ok, sx, sy = g.get_start_point()
+        _ok, sx, sy = g.get_start_point()
         p = self.to_page(sx + dx, sy + dy)
         dr["end"] = p
         if self.bk["tool"] in ("pen", "marker"):
@@ -706,25 +1248,20 @@ class BooksPage:
     def erase_at(self, p):
         x, y = p
         r = 8
-        hit = False
         sk = self.marks_of("sketch")
         keep = [s for s in sk if not any(abs(px_ - x) < r and abs(py_ - y) < r for sub in parse_path(s.get("path", "")) for px_, py_ in sub)]
         if len(keep) != len(sk):
             self.save_kind("sketch", keep)
-            hit = True
         for kind, wbox, hbox_ in (("text", 140, 24), ("notes", 22, 22), ("stamps", 24, 24)):
             items = self.marks_of(kind)
             keep = [t for t in items if not (px(t.get("left")) - 4 <= x <= px(t.get("left")) + wbox and px(t.get("top")) - 4 <= y <= px(t.get("top")) + hbox_)]
             if len(keep) != len(items):
                 self.save_kind(kind, keep)
-                hit = True
         cl = self.marks_of("claude")
         keep = [c for c in cl if not (float(c.get("x") or 0) - r <= x <= float(c.get("x") or 0) + abs(float(c.get("w") or 0)) + r
                                       and float(c.get("y") or 0) - r <= y <= float(c.get("y") or 0) + abs(float(c.get("h") or 0)) + r)]
         if len(keep) != len(cl):
             self.save_kind("claude", keep)
-            hit = True
-        return hit
 
     def ask_text(self, kind, p):
         pop = Gtk.Popover()
@@ -733,12 +1270,11 @@ class BooksPage:
         rect = Gdk.Rectangle()
         rect.x, rect.y, rect.width, rect.height = int(p[0] * z), int(p[1] * z), 1, 1
         pop.set_pointing_to(rect)
-        b = vbox(6)
-        for s_ in ("top", "bottom", "start", "end"):
-            getattr(b, f"set_margin_{s_}")(8)
+        b = margins(vbox(6), 8)
         tv = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR)
         tv.set_size_request(260, 80)
-        b.append(label("a note (only you see it, here and in digi4school)" if kind == "note" else "text on the page", "dim"))
+        tv.add_css_class("editor")
+        b.append(label("A sticky note (yours; also in digi4school)" if kind == "note" else "Text on the page", "dim"))
         b.append(tv)
 
         def add():
@@ -750,58 +1286,121 @@ class BooksPage:
             html = "<br>".join(GLib.markup_escape_text(ln) for ln in text.split("\n"))
             item = {"left": f"{p[0]:.3f}px", "top": f"{p[1]:.3f}px", "text": enc(html), "plain": text}
             if kind == "text":
-                item.update(size="15px", color=hex_to_css(self.bk["color"] if self.bk["color"] != "#ffff00" else "#0000ff"))
+                item.update(size="15px", color=hex_to_css(self.bk["color"] if self.bk["color"] not in ("#ffff00", "#ff8faa") else "#0000ff"))
                 item["font-family"] = "Klee One"
                 self.save_kind("text", self.marks_of("text") + [item])
             else:
                 item.update(open="false", color="rgb(255, 255, 0)", tWidth="220px", tHeight="120px")
                 self.save_kind("notes", self.marks_of("notes") + [item])
 
-        b.append(button("add", add, None, "go"))
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", lambda _c, kv, _k, st: (add(), True)[1] if kv == Gdk.KEY_Return and st & Gdk.ModifierType.CONTROL_MASK else False)
+        tv.add_controller(keys)
+        row = hbox(6)
+        row.append(label("Ctrl+Enter", "dim", hexpand=True))
+        row.append(button("Add", add, None, "go"))
+        b.append(row)
         pop.set_child(b)
         pop.connect("closed", lambda *_: GLib.idle_add(pop.unparent))
         pop.popup()
         tv.grab_focus()
 
+    # ------------------------------------------------------------ cards --
+    def book_cards_dialog(self):
+        d = self.bk["data"]
+        if not d:
+            return
+        pop = Gtk.Popover()
+        pop.set_parent(self.bk_chat_title)
+        b = margins(vbox(6), 10)
+        b.append(label("Cards from the book", "b"))
+        pages = Gtk.Entry(text=d.get("label", ""), placeholder_text="pages: 43 or 43-45")
+        where = Gtk.Entry(text=(d.get("subject") or "") + "/", placeholder_text="subject/topic, e.g. mathe/ableitungsregeln")
+        b.append(pages)
+        b.append(where)
+
+        def go():
+            if "/" not in where.get_text().strip("/"):
+                return self.say("pages and a subject/topic")
+            pop.popdown()
+            self.bk_run(["book", "cards", self.bk["key"], *pages.get_text().split(), where.get_text().strip()],
+                        "Claude is making cards from the page…")
+
+        b.append(button("Make cards", go, None, "go"))
+        pop.set_child(b)
+        pop.connect("closed", lambda *_: GLib.idle_add(pop.unparent))
+        pop.popup()
+        where.grab_focus()
+        where.set_position(-1)
+
     # ------------------------------------------------------------------ ask --
-    def book_ask(self, draw):
+    def book_ask(self, question=None):
         if not self.bk["data"]:
             return self.say("open a page first")
         buf = self.bk_q.get_buffer()
-        q = buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False).strip()
+        q = question or buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False).strip()
         if not q:
-            return self.say("write a question (e.g. 'Erklär mir 2.91' or 'mark what matters for the test')")
+            return self.bk_q.grab_focus()
+        if not self.bk_right.get_reveal_child():
+            self.bk_panel("right", True)
+        buf.set_text("")
         key, n = self.bk["key"], self.bk["n"]
-        self.bk_answer.set_text("Claude is reading the page…")
+        chat = self.bk["chat"].setdefault((key, n), [])
+        chat += [("me", q), ("busy", "")]
+        self.fill_chat()
+        self.bk_send.set_sensitive(False)
+        draw = self.bk_drawq.get_active()
 
         def got(d):
-            if not d:
-                return self.bk_answer.set_text("no answer (see the status line)")
-            self.bk_answer.set_text(d.get("answer", ""))
-            if d.get("marks") and key == self.bk["key"] and n == self.bk["n"]:
+            self.bk_send.set_sensitive(True)
+            chat[:] = [m for m in chat if m[0] != "busy"]
+            chat.append(("ai", (d or {}).get("answer") or "No answer came back (see the line at the bottom)."))
+            if (key, n) == self.chat_key():
+                self.fill_chat()
+            if d and d.get("marks") and key == self.bk["key"] and n == self.bk["n"]:
                 self.bk_claude.set_active(True)
                 self.reload_marks()
+                self.bk["marked"][n] = "both" if self.bk["marked"].get(n) == "mine" else "claude"
+                self.fill_marked()
+                self.toast(f"Claude marked {len(d['marks'])} thing{'s' if len(d['marks']) != 1 else ''}")
 
         self.bk_json(["book", "ask", key, f"#{n}", q] + (["--draw"] if draw else []), got)
+        self.bk_drawq.set_active(False)
 
     # ----------------------------------------------------------------- keys --
-    def book_key(self, _c, kv, _code, state):
+    def book_key(self, kv, state):
+        """The window's key handler hands keys here while the Books page shows (before scrolling eats the arrows)."""
         ctrl = state & Gdk.ModifierType.CONTROL_MASK
+        if ctrl and kv == Gdk.KEY_b:
+            self.bk_panel("left", not self.bk_left.get_reveal_child())
+            return True
+        if ctrl and kv == Gdk.KEY_k:
+            self.bk_panel("right", not self.bk_right.get_reveal_child())
+            return True
         if isinstance(self.get_focus(), (Gtk.Text, Gtk.TextView, Gtk.Entry)):
             if ctrl and kv == Gdk.KEY_Return and self.get_focus() is self.bk_q:
-                self.book_ask(False)
+                self.book_ask()
                 return True
             return False
-        if kv in (Gdk.KEY_Right, Gdk.KEY_Page_Down):
+        if kv in (Gdk.KEY_Right, Gdk.KEY_Page_Down, Gdk.KEY_space):
             self.book_page(self.bk["n"] + 1)
-        elif kv in (Gdk.KEY_Left, Gdk.KEY_Page_Up):
+        elif kv in (Gdk.KEY_Left, Gdk.KEY_Page_Up, Gdk.KEY_BackSpace):
+            self.bk["turned_by_key"] = kv == Gdk.KEY_Page_Up
             self.book_page(self.bk["n"] - 1)
+        elif kv == Gdk.KEY_Home and self.bk["data"]:
+            self.book_page(1)
+        elif kv == Gdk.KEY_End and self.bk["data"]:
+            self.book_page(self.bk["data"]["pages"])
         elif ctrl and kv == Gdk.KEY_z:
             self.book_undo()
         elif ctrl and kv in (Gdk.KEY_plus, Gdk.KEY_equal):
-            self.book_zoom(1.2)
+            self.book_zoom(1.15)
         elif ctrl and kv == Gdk.KEY_minus:
-            self.book_zoom(1 / 1.2)
+            self.book_zoom(1 / 1.15)
+        elif ctrl and kv == Gdk.KEY_g:
+            self.bk_entry.grab_focus()
+        elif not ctrl and kv in (Gdk.KEY_f, Gdk.KEY_F11):
+            self.toggle_focus()
         elif not ctrl and kv in (Gdk.KEY_p, Gdk.KEY_h, Gdk.KEY_b, Gdk.KEY_t, Gdk.KEY_n, Gdk.KEY_e, Gdk.KEY_v):
             t = {Gdk.KEY_p: "pen", Gdk.KEY_h: "marker", Gdk.KEY_b: "box", Gdk.KEY_t: "text", Gdk.KEY_n: "note",
                  Gdk.KEY_e: "eraser", Gdk.KEY_v: "view"}[kv]
@@ -809,3 +1408,8 @@ class BooksPage:
         else:
             return False
         return True
+
+
+def clear_flow(fb):
+    while (c := fb.get_first_child()) is not None:
+        fb.remove(c)

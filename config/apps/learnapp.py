@@ -241,6 +241,40 @@ def app_css(p):
     progressbar trough {{ background: {line}; min-height: 6px; border-radius: 3px; }}
     progressbar progress {{ background: {p['acc']}; min-height: 6px; border-radius: 3px; }}
     .navkey {{ color: {p['mute']}; font-size: 10px; font-family: "{p['mono']}"; }}
+    .bkbar {{ padding: 0 0 10px 0; }}
+    .bkbar button.toggle {{ background: transparent; border-color: {line}; box-shadow: none; }}
+    .bkbar button.toggle:checked {{ background: {tile_bg}; border-color: {p['acc']}; }}
+    .bkbar button.toggle:checked label {{ color: {p['acc']}; }}
+    .bktitle {{ font-weight: 800; font-size: 15px; }}
+    .bkwhere {{ color: {p['mute']}; font-size: 12px; }}
+    .bkpanel {{ background: {side}; border: 1px solid {line}; border-radius: 14px; padding: 10px; margin: 0 10px 0 0; }}
+    revealer:last-child .bkpanel {{ margin: 0 0 0 10px; }}
+    .bkdesk {{ background: {mix(p['bg'], '#000000', 0.35)}; border-radius: 14px; }}
+    .bkpalette {{ background: {tile_bg}; border: 1px solid {line}; border-radius: 14px; padding: 5px;
+                  box-shadow: 0 4px 16px rgba(0,0,0,0.35); }}
+    .bkpalette button {{ min-width: 34px; min-height: 34px; padding: 0; border-radius: 9px;
+                  background: transparent; border: none; box-shadow: none; }}
+    .bkpalette button.toggle:checked {{ background: {p['acc']}; color: {p['bg']}; }}
+    .bkpalette button.toggle:checked label {{ color: {p['bg']}; }}
+    .bkpalette separator {{ margin: 4px 6px; }}
+    .bktoast {{ background: {tile_bg}; border: 1px solid {line}; border-radius: 999px; padding: 6px 16px;
+                box-shadow: 0 4px 16px rgba(0,0,0,0.35); }}
+    .bkbig {{ font-size: 48px; color: {p['mute']}; }}
+    button.bkbook {{ background: transparent; border: none; box-shadow: none; padding: 6px; border-radius: 10px; }}
+    button.bkbook:hover {{ background: {tile_bg}; }}
+    button.bkbook.cur {{ background: {tile_bg}; box-shadow: inset 3px 0 0 {p['acc']}; }}
+    .cover {{ border-radius: 4px; }}
+    .coverph {{ background: {line}; border-radius: 4px; color: {p['mute']}; }}
+    expander.bkyear title label {{ color: {p['mute']}; font-size: 11px; font-weight: 700; letter-spacing: 1px; }}
+    .bktoc {{ background: transparent; }}
+    .bktoc row {{ padding: 5px 4px; border-radius: 8px; }}
+    .bktoc row:selected {{ background: {tile_bg}; box-shadow: inset 3px 0 0 {p['acc']}; }}
+    .bktoc row:selected label {{ color: {p['acc']}; }}
+    button.chip {{ border-radius: 999px; padding: 2px 10px; min-height: 0; font-size: 12px; }}
+    button.chip.claude {{ border-color: {p['warn']}; }}
+    button.bkthumb {{ background: transparent; border: 2px solid transparent; box-shadow: none; padding: 4px; border-radius: 8px; }}
+    button.bkthumb.cur {{ border-color: {p['acc']}; }}
+    button.bksync label {{ color: {p['mute']}; font-size: 12px; }}
     """
 
 
@@ -410,6 +444,7 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         self.set_child(root)
 
         side = vbox(2)
+        self.side_box = side  # the Books page's focus mode hides it
         side.add_css_class("side")
         side.set_size_request(170, -1)
         side.append(label("LEARN", "brand"))
@@ -435,6 +470,7 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         for s_ in ("top", "bottom", "start", "end"):
             getattr(main, f"set_margin_{s_}")(16)
         head = hbox(10)
+        self.head_box = head
         self.title = label("", "title")
         head.append(self.title)
         self.subtitle = label("", "subtitle", hexpand=True)
@@ -471,6 +507,7 @@ class Window(BooksPage, Gtk.ApplicationWindow):
             return
         pid = row.pid
         self.stack.set_visible_child_name(pid)
+        self.head_box.set_visible(pid != "books")  # the Books page has its own bar: the page gets the room
         self.title.set_text(dict((p, n) for p, _g, n in PAGES)[pid])
         self.subtitle.set_text({"today": time.strftime("%A, %d %B"), "review": "Space shows the answer · j k l first: how sure",
                                 "write": "write from memory, Claude checks", "tutor": "ask, be asked",
@@ -498,6 +535,11 @@ class Window(BooksPage, Gtk.ApplicationWindow):
         if ctrl and Gdk.KEY_0 <= kv <= Gdk.KEY_9:
             self.go(PAGES[(kv - Gdk.KEY_0 - 1) % 10][0])
             return True
+        if kv == Gdk.KEY_Escape and self.stack.get_visible_child_name() == "books" and not self.typing() and self.book_escape():
+            return True
+        if self.stack.get_visible_child_name() == "books" and kv != Gdk.KEY_Escape and not (ctrl and Gdk.KEY_0 <= kv <= Gdk.KEY_9):
+            if self.book_key(kv, state):
+                return True
         if kv == Gdk.KEY_Escape:
             f = self.get_focus()
             if isinstance(f, Gtk.TextView) and tv_text(f).strip():

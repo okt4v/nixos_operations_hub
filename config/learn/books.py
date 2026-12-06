@@ -352,6 +352,8 @@ def label_to_index(b, label):
         return int(label[1:])
     if b.get("labels") and label in b["labels"]:
         return b["labels"].index(label) + 1
+    if re.match(r"U\d+$", label) and not b.get("labels"):
+        return int(label[1:])
     if label.isdigit():
         return min(max(int(label) + int(b.get("offset") or 0), 1), b.get("pages") or 10 ** 6)
     die(f"no page '{label}' in {b.get('title', 'the book')} (#12 means the 12th page of the file)")
@@ -360,7 +362,8 @@ def label_to_index(b, label):
 def index_to_label(b, n):
     if b.get("labels") and 0 < n <= len(b["labels"]):
         return b["labels"][n - 1]
-    return str(n - int(b.get("offset") or 0))
+    p = n - int(b.get("offset") or 0)
+    return str(p) if p >= 1 else f"U{n}"
 
 
 def page_size(b, n):
@@ -432,6 +435,97 @@ def fetch_page(key, n, web=None):
             die("could not draw the page: " + p.stderr.strip()[:200])
         os.replace(png + ".tmp.png", png)
     return svg, png
+
+
+def fetch_many(web, jobs, threads=6):
+    """[(url, referer, path)] fetched side by side, each only once (thumbnails, covers)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(job):
+        url, ref, path = job
+        if os.path.exists(path):
+            return path
+        st, _u, data = web.req(url, headers={"Referer": ref})
+        if st == 200 and (data[:2] == b"\xff\xd8" or data[:4] == b"\x89PNG"):
+            with open(path + ".tmp", "wb") as f:
+                f.write(data)
+            os.replace(path + ".tmp", path)
+            return path
+        return None
+
+    with ThreadPoolExecutor(threads) as ex:
+        return list(ex.map(one, jobs))
+
+
+def covers(web=None):
+    """Each book's cover (digi4school's thumbnail) in the cache: {key: path}."""
+    web = web or Web()
+    reg = registry()
+    jobs, keys = [], []
+    for k, b in reg.items():
+        if b.get("kind") != "d4s":
+            continue
+        path = os.path.join(book_dir(k), "cover.jpg")
+        url = f"{b['base']}thumbnails/1.jpg" if b.get("part") and b.get("base") else f"https://a.digi4school.at/thumb/{b.get('id')}"
+        jobs.append((url, "https://digi4school.at/", path))
+        keys.append(k)
+    got = fetch_many(web, jobs)
+    return {k: p for k, p in zip(keys, got) if p}
+
+
+def thumbs(key, first, last, web=None):
+    """Page thumbnails first..last (the viewer's own small JPEGs): [{n, label, path}]."""
+    b = ensure_open(key, web)
+    web = web or Web()
+    first, last = max(1, first), min(b.get("pages") or 1, last)
+    jobs = [(f"{b['base']}thumbnails/{n}.jpg", b["base"], os.path.join(book_dir(key), f"t{n}.jpg")) for n in range(first, last + 1)]
+    got = fetch_many(web, jobs)
+    if not any(got) and jobs:  # the session ran out
+        b = ensure_open(key, web, force=True)
+        got = fetch_many(web, jobs)
+    return [{"n": n, "label": index_to_label(b, n), "path": p} for n, p in zip(range(first, last + 1), got)]
+
+
+def toc(key, web=None):
+    """The book's table of contents (the viewer's bookmarks.js), cached: [{title, n, label, depth}]."""
+    b = ensure_open(key, web)
+    path = os.path.join(book_dir(key), "toc.json")
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    web = web or Web()
+    st, _u, out = web.req(f"{b['base']}bookmarks/bookmarks.js", headers={"Referer": b["base"]})
+    m = re.search(r"=\s*(\[.*\])\s*;?\s*$", text(out), re.S) if st == 200 else None
+    items = []
+
+    def walk(nodes, depth):
+        for x in nodes:
+            n = int(x.get("page") or 0)
+            items.append({"title": x.get("title", "").replace(" ? ", " – "), "n": n, "label": index_to_label(b, n) if n else "",
+                          "depth": depth})
+            walk(x.get("children") or [], depth + 1)
+
+    try:
+        walk(json.loads(m.group(1)) if m else [], 0)
+    except ValueError:
+        pass
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(items, f, ensure_ascii=False)
+    return items
+
+
+def marked_pages(key, b):
+    """Pages with marks of yours or Claude's: {n: "mine"|"claude"|"both"}."""
+    m = load_marks(key)
+    out = {}
+    for name, v in m["para"].items():
+        mm = re.match(re.escape(str(b.get("para_id"))) + r"pg(\d+)", name)
+        if mm and v.get("val") not in (None, "", "[]"):
+            out[int(mm.group(1))] = "mine"
+    for n, items in m["claude"].items():
+        if items:
+            out[int(n)] = "both" if out.get(int(n)) == "mine" else "claude"
+    return out
 
 
 # ---------------------------------------------------------------- marks --
@@ -629,7 +723,8 @@ when no marks are needed.)"""
         m["claude"][str(n)] = layer
         save_marks(key, m)
     L.log("events", {"kind": "book", "subject": subj, "topic": "", "book": key, "page": n, "q": question[:200]})
-    out = {"answer": res.get("answer") or "(no answer I could read)", "marks": marks, "page": n, "label": index_to_label(b, n)}
+    out = {"answer": L.pretty(res.get("answer") or "(no answer I could read)"), "marks": marks, "page": n,
+           "label": index_to_label(b, n)}
     if as_json:
         return print(json.dumps(out, ensure_ascii=False))
     print("\033[K" + out["answer"])
@@ -751,8 +846,9 @@ def add_web(args):
 
 # ----------------------------------------------------------------- main --
 def book_json(key, b, n=None):
+    cover = os.path.join(CACHE, key, "cover.jpg")
     out = {"key": key, **{k: b.get(k) for k in ("title", "kind", "subject", "year", "pages", "url", "parent")},
-           "audio": len(b.get("audio") or [])}
+           "audio": len(b.get("audio") or []), "cover": cover if os.path.exists(cover) else None}
     if n:
         w, h = page_size(b, n)
         out.update(n=n, label=index_to_label(b, n), w=w, h=h)
@@ -825,6 +921,20 @@ def main(args, as_json=False):
         print(f"{key}: printed page p is page {'p' if not off else f'p{off:+d}'} of the file")
     elif sub == "audio":
         audio(find_book(rest[0])[0], " ".join(rest[1:]))
+    elif sub == "covers":
+        print(json.dumps(covers(), ensure_ascii=False) if as_json else "\n".join(covers().values()))
+    elif sub == "thumbs":  # learn book thumbs <book> <first> <last>
+        key, _b = find_book(rest[0])
+        print(json.dumps(thumbs(key, int(rest[1]), int(rest[2])), ensure_ascii=False))
+    elif sub == "toc":  # contents, and the pages with marks
+        key, b = find_book(rest[0])
+        b = ensure_open(key)
+        items = toc(key)
+        if as_json:
+            marked = {n: {"kind": k, "label": index_to_label(b, n)} for n, k in marked_pages(key, b).items()}
+            return print(json.dumps({"toc": items, "marked": marked}, ensure_ascii=False))
+        for x in items:
+            print(f"{'  ' * x['depth']}{x['title']}  {dim(x['label'])}")
     elif sub == "add":
         add_web(rest)
     elif sub == "shelf":
