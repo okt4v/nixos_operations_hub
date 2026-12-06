@@ -7,12 +7,17 @@ Marks are digi4school's own (page units: the SVG's pixels), so what you draw her
 other way round. Claude's marks are a layer of their own.
 
 Layout: the page in the middle gets the room. Beside it two panels that fold away (Ctrl+B: books, contents and
-page thumbnails; Ctrl+K: Claude), a floating palette of tools on the page, and F for focus (the page alone)."""
+page thumbnails; Ctrl+K: Claude), a floating palette of tools on the page, and F for focus (the page alone).
+
+Two modes (Ctrl+E): reading, where nothing you do changes a page, and editing, with the pen and the other tools. Every
+change goes through save_kind, which refuses while reading. Claude marks a page only when you ask it to, in both.
+Claude sees all pages on screen (`slots`); the conversation belongs to the book and is kept by `learn book ask --chat`."""
 
 import json
 import math
 import os
 import re
+import signal
 import subprocess
 import time
 import urllib.parse
@@ -27,7 +32,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, PangoCairo  # n
 
 from hubgtk import button, clear, hbox, label, tool, vbox  # noqa: E402
 from hubicons import ibutton, icon, imenu, itoggle, set_icon, set_text  # noqa: E402
-from learnkit import learn_json, markup as md_markup  # noqa: E402
+from learnkit import learn_json, set_rich  # noqa: E402
 
 LEARN = tool("learn")
 OPEN_NEXT = os.path.expanduser("~/.cache/learn/book-open.json")
@@ -39,21 +44,28 @@ COLORS = [("blue", "#0000ff"), ("red", "#e32c00"), ("green", "#058a1b"), ("black
 WIDTHS = [("fine", 1.5), ("normal", 2.5), ("bold", 5)]
 CLAUDE_COLORS = {"red": (0.89, 0.17, 0.0), "blue": (0.2, 0.2, 1.0), "green": (0.02, 0.54, 0.1), "orange": (0.95, 0.58, 0.0)}
 GAP = 16  # page units between the two pages of a spread
-TOOLS = [("view", "pointer", "Look: drag moves the page, a note or a text; a click edits it", "V"), ("pen", "pen", "Pen", "P"),
+TOOLS = [("view", "pointer", "Look: drag moves the page; a click opens a note (editing: drag moves notes and texts, a click edits them)", "V"),
+         ("ask", "askarea", "Ask Claude about a part of the page: drag a box around it", "A"), ("pen", "pen", "Pen", "P"),
          ("marker", "marker", "Highlighter", "H"), ("box", "box", "Box", "B"), ("text", "text", "Text on the page (a click on one edits it)", "T"),
          ("note", "note", "Sticky note (a click on one edits it)", "N"), ("eraser", "eraser", "Eraser: yours and Claude's", "E")]
+READ_TOOLS = ("view", "ask")  # the ones that change nothing
 STAMPS = {"check": "✓", "times": "✗", "close": "✗", "question": "?", "exclamation": "!", "star": "★", "heart": "♥",
           "thumbs-up": "👍", "thumbs-o-up": "👍", "smile-o": "☺", "frown-o": "☹", "lightbulb-o": "💡", "flag": "⚑"}
-CHIPS = {"de": [("Erklär die Seite", "Erklär mir das Wichtigste auf dieser Seite, kurz.", False),
+# button, question ({on}/{the}: one page or the two of the spread), marks on the page? (None: you write the rest)
+CHIPS = {"de": [("Erklär {the}", "Erklär mir das Wichtigste {on}, kurz.", False),
                 ("Hinweis zu …", "Gib mir nur einen Hinweis zu Aufgabe ", None),
                 ("Prüf meine Lösung", "Prüf meine Lösung zu Aufgabe : ", None),
-                ("Markier das Wichtige", "Markier, was auf dieser Seite für den Test wichtig ist.", True),
-                ("Fasse zusammen", "Fasse die Seite in 5 Punkten zusammen.", False)],
-         "en": [("Explain the page", "Explain the most important things on this page, briefly.", False),
+                ("Markier das Wichtige", "Markier, was {on} für den Test wichtig ist.", True),
+                ("Fasse zusammen", "Fasse {the} in 5 Punkten zusammen.", False),
+                ("Frag mich ab", "Frag mich {on} ab: eine Frage nach der anderen, warte auf meine Antwort und sag, was fehlt.", False)],
+         "en": [("Explain {the}", "Explain the most important things {on}, briefly.", False),
                 ("Hint for …", "Just give me a hint for exercise ", None),
                 ("Check my answer", "Check my answer to exercise : ", None),
-                ("Mark what matters", "Mark what on this page matters for the test.", True),
-                ("Summarise", "Summarise the page in 5 points.", False)]}
+                ("Mark what matters", "Mark what {on} matters for the test.", True),
+                ("Summarise", "Summarise {the} in 5 points.", False),
+                ("Quiz me", "Quiz me {on}: one question at a time, wait for my answer and say what is missing.", False)]}
+CHIP_WORDS = {("de", False): {"on": "auf dieser Seite", "the": "die Seite"}, ("de", True): {"on": "auf diesen beiden Seiten", "the": "beide Seiten"},
+              ("en", False): {"on": "on this page", "the": "the page"}, ("en", True): {"on": "on these two pages", "the": "both pages"}}
 EN_SUBJECTS = ("englisch", "coding", "quant")
 
 
@@ -134,6 +146,19 @@ def parse_path(d):
     return subs
 
 
+def page_links(markup):
+    """The pages Claude names (S. 72, p. 72) as links, outside the markup's own tags."""
+    return "".join(x if x.startswith("<") else re.sub(r"\b(S\.|Seite|[Pp]\.|[Pp]age)([ \u00a0]?)(\d{1,3})\b", r'<a href="page:\3">\1\2\3</a>', x)
+                   for x in re.split(r"(<[^>]+>)", markup))
+
+
+def fixed(w, width):
+    """A panel that stays as wide as it is told (its lists would ask for more and take the page's room)."""
+    sc = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.EXTERNAL, vscrollbar_policy=Gtk.PolicyType.NEVER, min_content_width=width, hexpand=False)
+    sc.set_child(w)
+    return sc
+
+
 def flat(b):
     b.add_css_class("flat")
     return b
@@ -173,7 +198,8 @@ class BooksPage:
             ui = {}
         self.bk = {"key": None, "n": 1, "data": None, "pix": None, "zoom": 1.0, "fit": "width", "tool": "view",
                    "color": "#0000ff", "width": 2.5, "drag": None, "undo": [], "show_mine": True, "show_claude": True,
-                   "books": [], "synced": set(), "sync_timer": 0, "toc": [], "marked": {}, "chat": {}, "focus": False,
+                   "books": [], "synced": set(), "sync_timer": 0, "toc": [], "marked": {}, "chat": [], "asking": None, "area": None,
+                   "focus": False, "edit": False, "offset_asked": set(),
                    "ui": {"left": ui.get("left", True), "right": ui.get("right", False), "tab": ui.get("tab", "books"),
                           "spread": ui.get("spread", False)},
                    "thumbs": {}, "thumb_key": None, "last_w": 0, "busy": False}
@@ -183,12 +209,12 @@ class BooksPage:
         body = Gtk.Box(vexpand=True)
         self.bk_left = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_RIGHT, transition_duration=160,
                                     reveal_child=self.bk["ui"]["left"], hexpand=False)
-        self.bk_left.set_child(self.bk_library())
+        self.bk_left.set_child(fixed(self.bk_library(), 350))
         body.append(self.bk_left)
         body.append(self.bk_center())
         self.bk_right = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_LEFT, transition_duration=160,
                                      reveal_child=self.bk["ui"]["right"], hexpand=False)
-        self.bk_right.set_child(self.bk_claude_panel())
+        self.bk_right.set_child(fixed(self.bk_claude_panel(), 360))
         body.append(self.bk_right)
         root.append(body)
         GLib.timeout_add(250, self.bk_refit)
@@ -212,7 +238,7 @@ class BooksPage:
         nav = Gtk.Box(css_classes=["linked"], sensitive=False)
         self.bk_nav = nav
         nav.append(ibutton("left", lambda: self.turn(-1), "Previous page (← or PgUp)"))
-        self.bk_entry = Gtk.Entry(width_chars=4, max_width_chars=4, xalign=0.5,
+        self.bk_entry = Gtk.Entry(width_chars=7, max_width_chars=7, xalign=0.5,
                                   tooltip_text="Go to a page as printed in the book (#12: the file's 12th page)")
         self.bk_entry.connect("activate", lambda e: (self.goto_label(e.get_text()), self.bk_canvas.grab_focus()))
         nav.append(self.bk_entry)
@@ -239,6 +265,16 @@ class BooksPage:
         self.bk_spread.connect("toggled", lambda b: b.get_active() != bool(self.bk["ui"].get("spread")) and self.toggle_spread(b.get_active()))
         bar.append(self.bk_spread)
 
+        modes = Gtk.Box(css_classes=["linked"], sensitive=False)
+        self.bk_modes = modes
+        self.bk_read = itoggle("eye", "Reading: nothing you do changes the page (Ctrl+E)", text="Read", active=True, size=16)
+        self.bk_edit = itoggle("pen", "Editing: pen, highlighter, texts and notes (Ctrl+E)", text="Edit", size=16)
+        self.bk_edit.set_group(self.bk_read)
+        self.bk_edit.connect("toggled", lambda b: self.set_edit(b.get_active()))
+        modes.append(self.bk_read)
+        modes.append(self.bk_edit)
+        bar.append(modes)
+
         self.bk_sync = flat(ibutton("check", lambda: self.book_sync(True), "Swap marks with digi4school now (happens by itself after a change)",
                                     text="synced", size=14))
         self.bk_sync.set_visible(False)
@@ -250,7 +286,7 @@ class BooksPage:
         self.bk_audio = imenu("music", "The book's audio tracks", cls="flat")
         self.bk_audio.set_visible(False)
         bar.append(self.bk_audio)
-        self.bk_tr = itoggle("sparkle", "Ask Claude about this page (Ctrl+K)", text="Claude", active=self.bk["ui"]["right"])
+        self.bk_tr = itoggle("sparkle", "Ask Claude about what you see (Ctrl+K)", text="Claude", active=self.bk["ui"]["right"])
         self.bk_tr.connect("toggled", lambda b: self.bk_panel("right", b.get_active()))
         bar.append(self.bk_tr)
         bar.append(flat(ibutton("focus", self.toggle_focus, "Focus: only the page (F; Esc comes back)")))
@@ -260,7 +296,6 @@ class BooksPage:
     def bk_library(self):
         panel = vbox(8, hexpand=False)
         panel.add_css_class("bkpanel")
-        panel.set_size_request(300, -1)
         self.bk_tabs = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=100, vexpand=True)
         sw = Gtk.StackSwitcher(stack=self.bk_tabs, halign=Gtk.Align.CENTER)
         panel.append(sw)
@@ -363,13 +398,18 @@ class BooksPage:
             self.bk_tool_buttons[tid] = tb
             pal.append(tb)
         self.bk_tool_buttons["view"].set_active(True)
-        pal.append(Gtk.Separator())
+        sep = Gtk.Separator()
+        pal.append(sep)
         self.bk_color_btn = Gtk.MenuButton(tooltip_text="Colour and line")
         self.bk_color_sw = swatch(self.bk["color"], 18)
         self.bk_color_btn.set_child(self.bk_color_sw)
         self.bk_color_btn.set_popover(self.bk_color_popover())
         pal.append(self.bk_color_btn)
-        pal.append(ibutton("undo", self.book_undo, "Undo (Ctrl+Z)", size=20))
+        undo = ibutton("undo", self.book_undo, "Undo (Ctrl+Z)", size=20)
+        pal.append(undo)
+        self.bk_edit_only = [self.bk_color_btn, undo, sep] + [w for t, w in self.bk_tool_buttons.items() if t not in READ_TOOLS]
+        for w in self.bk_edit_only:
+            w.set_visible(False)
         layers = imenu("eye", "What to show", size=20)
         lp = Gtk.Popover()
         lb = margins(vbox(4), 8)
@@ -423,17 +463,17 @@ class BooksPage:
     def bk_claude_panel(self):
         panel = vbox(8, hexpand=False)
         panel.add_css_class("bkpanel")
-        panel.set_size_request(340, -1)
         head = hbox(6)
         self.bk_chat_title = label("Claude", "b", hexpand=True)
         head.append(self.bk_chat_title)
-        head.append(self.model_picker())
+        self.bk_chat_title.set_ellipsize(Pango.EllipsizeMode.END)
         more = imenu("more", "More", cls="flat")
         mp = Gtk.Popover()
         mb = margins(vbox(2), 6)
+        mb.append(self.model_picker())
         mb.append(flat(button("Cards from this page or chapter…", lambda: (mp.popdown(), self.book_cards_dialog()))))
         mb.append(flat(button("Remove Claude's marks here", lambda: (mp.popdown(), self.clear_claude()))))
-        mb.append(flat(button("Clear this conversation", lambda: (mp.popdown(), self.clear_chat()))))
+        mb.append(flat(button("New conversation", lambda: (mp.popdown(), self.clear_chat()), "Claude forgets what you talked about in this book")))
         mp.set_child(mb)
         more.set_popover(mp)
         head.append(more)
@@ -444,6 +484,13 @@ class BooksPage:
         self.bk_chat_sc = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
         self.bk_chat_sc.set_child(margins(self.bk_chat, 2))
         panel.append(self.bk_chat_sc)
+        self.bk_area_row = hbox(6, visible=False)
+        self.bk_area_row.add_css_class("bkarea")
+        self.bk_area_row.append(icon("askarea", 16))
+        self.bk_area_lb = label("", hexpand=True)
+        self.bk_area_row.append(self.bk_area_lb)
+        self.bk_area_row.append(flat(ibutton("close", lambda: self.set_area(None), "Ask about the whole page again", size=14)))
+        panel.append(self.bk_area_row)
         self.bk_q = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, accepts_tab=False)
         self.bk_q.set_size_request(-1, 70)
         for s_ in ("top", "bottom", "left", "right"):
@@ -451,10 +498,10 @@ class BooksPage:
         self.bk_q.add_css_class("editor")
         panel.append(self.bk_q)
         row = hbox(6)
-        self.bk_drawq = Gtk.CheckButton(label="mark it on the page", tooltip_text="Claude also boxes, circles and labels things on the page")
+        self.bk_drawq = Gtk.CheckButton(label="mark it on the page", tooltip_text="Claude also highlights, boxes, circles and labels things on the pages you see")
         row.append(self.bk_drawq)
         row.append(Gtk.Box(hexpand=True))
-        self.bk_send = ibutton("send", lambda: self.book_ask(), "Send (Ctrl+Enter)", text="Ask", cls="go")
+        self.bk_send = ibutton("send", lambda: self.stop_ask() if self.bk["asking"] else self.book_ask(), "Send (Ctrl+Enter)", text="Ask", cls="go")
         row.append(self.bk_send)
         panel.append(row)
         self.fill_chips()
@@ -464,7 +511,10 @@ class BooksPage:
     def fill_chips(self):
         clear(self.bk_chips)
         subj = ((self.bk["data"] or {}).get("subject") or "")
-        for text, prompt, draw in CHIPS["en" if subj in EN_SUBJECTS else "de"]:
+        lang = "en" if subj in EN_SUBJECTS else "de"
+        words = CHIP_WORDS[(lang, len(self.slots()) > 1)]
+        for text, prompt, draw in CHIPS[lang]:
+            text, prompt = text.format(**words), prompt.format(**words)
             b = button(text, lambda p=prompt, d=draw: self.chip(p, d), prompt)
             b.add_css_class("chip")
             self.bk_chips.append(b)
@@ -480,42 +530,104 @@ class BooksPage:
         self.bk_drawq.set_active(bool(draw))
         self.book_ask(prompt)
 
-    def chat_key(self):
-        return (self.bk["key"], self.bk["n"])
+    def pages_label(self):
+        """What is on screen, as printed: "72", or "72–73" for a spread."""
+        labs = [x["data"]["label"] for x in self.slots()]
+        return "–".join(dict.fromkeys((labs[0], labs[-1]))) if labs else ""
+
+    def chat_head(self):
+        two = len(self.slots()) > 1
+        self.bk_chat_title.set_text(f"Claude · {'pages' if two else 'page'} {self.pages_label()}" if self.bk["data"] else "Claude")
+
+    def load_chat(self):
+        """The conversation about this book, from before (also from before the window was closed)."""
+        key = self.bk["key"]
+        self.bk["chat"] = []
+        self.fill_chat()
+
+        def got(log):
+            if key == self.bk["key"] :
+                self.bk["chat"] = log or []
+                self.fill_chat()
+
+        self.bk_json(["book", "chat", key], got)
+
+    def book_bubble(self, m):
+        """One message; returns (its widget, the label with the text)."""
+        me = m["who"] == "me"
+        bub = vbox(2)
+        bub.add_css_class("bubble")
+        bub.add_css_class("me" if me else "ai")
+        bub.set_halign(Gtk.Align.END if me else Gtk.Align.FILL)
+        if me and m.get("label"):
+            what = f"{'part of p.' if m.get('area') else 'p.'} {m['label']}"
+            go = flat(button(what, lambda: self.book_page(m["n"]), "Go there"))
+            go.add_css_class("bkref")
+            go.set_halign(Gtk.Align.END)
+            bub.append(go)
+        lb = label("", wrap=True)
+        lb.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        lb.set_max_width_chars(42)
+        lb.set_selectable(True)
+        lb.set_focusable(False)
+        if me:
+            lb.set_text(m["text"])
+        else:
+            lb.connect("activate-link", self.chat_link)
+            self.set_answer(lb, m["text"])
+        bub.append(lb)
+        if m.get("looked"):
+            bub.append(label("also read: p. " + ", ".join(m["looked"]), "dim", wrap=True))
+        return bub, lb
+
+    def chat_link(self, _lb, uri):
+        if uri.startswith("page:"):
+            self.goto_label(uri[5:])
+        return True  # nothing else in an answer opens
+
+    def set_answer(self, lb, text):
+        set_rich(lb, text)
+        m = page_links(lb.get_label()) if lb.get_use_markup() else ""
+        try:
+            if "<a " in m:
+                Pango.parse_markup(re.sub(r"</?a\b[^>]*>", "", m), -1, "\0")
+                lb.set_markup(m)
+        except GLib.Error:
+            pass
 
     def fill_chat(self):
         clear(self.bk_chat)
-        msgs = self.bk["chat"].get(self.chat_key(), [])
-        d = self.bk["data"]
-        self.bk_chat_title.set_text(f"Claude · page {d['label']}" if d else "Claude")
-        if not msgs:
-            hint = label("Ask about this page: a task, a word, a diagram. Claude sees the page and your marks; "
-                         "for tasks it gives a hint first.", "dim", wrap=True)
-            self.bk_chat.append(hint)
-        for who, text in msgs:
-            bub = vbox(0)
-            bub.add_css_class("bubble")
-            bub.add_css_class("me" if who == "me" else "ai")
-            bub.set_halign(Gtk.Align.END if who == "me" else Gtk.Align.FILL)
-            lb = label("", wrap=True)
-            lb.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
-            lb.set_max_width_chars(42)
-            lb.set_selectable(True)
-            if who == "me":
-                lb.set_text(text)
-            elif who == "busy":
-                lb.set_text("reading the page…")
-                sp = Gtk.Spinner(spinning=True, halign=Gtk.Align.START)
-                bub.append(sp)
-            else:
-                lb.set_markup(md_markup(text))
-            bub.append(lb)
+        self.chat_head()
+        a = self.bk["asking"] if (self.bk["asking"] or {}).get("key") == self.bk["key"] else None
+        if not self.bk["chat"] and not a:
+            self.bk_chat.append(label("Ask about what you see: a task, a word, a diagram. Claude sees the open page or both pages with your "
+                                      "marks, remembers the conversation and looks up other pages of the book itself. With the box tool (A) "
+                                      "you ask about one part of a page.", "dim", wrap=True))
+        for m in self.bk["chat"]:
+            self.bk_chat.append(self.book_bubble(m)[0])
+        if a:
+            self.bk_chat.append(self.book_bubble({"who": "me", "text": a["q"], "label": a["label"], "n": a["n"], "area": a["area"]})[0])
+            bub, a["lb"] = self.book_bubble({"who": "ai", "text": a["text"]})
+            a["row"] = hbox(8)
+            a["row"].append(Gtk.Spinner(spinning=True))
+            a["st"] = label(a["status"], "dim")
+            a["row"].append(a["st"])
+            bub.append(a["row"])
+            a["lb"].set_visible(bool(a["text"]))
             self.bk_chat.append(bub)
-        GLib.idle_add(lambda: (self.bk_chat_sc.get_vadjustment().set_value(self.bk_chat_sc.get_vadjustment().get_upper()), False)[1])
+        self.chat_end()
+
+    def chat_end(self):
+        adj = self.bk_chat_sc.get_vadjustment()
+        GLib.timeout_add(60, lambda: (adj.set_value(adj.get_upper()), False)[1])  # once the new text has its height
 
     def clear_chat(self):
-        self.bk["chat"].pop(self.chat_key(), None)
+        if not self.bk["key"]:
+            return
+        self.stop_ask()
+        self.bk["chat"] = []
         self.fill_chat()
+        self.bk_json(["book", "chat", self.bk["key"], "clear"], lambda _d: None)
 
     # ----------------------------------------------------------- panels --
     def bk_panel(self, side, show):
@@ -555,9 +667,15 @@ class BooksPage:
         self.toast("Focus · Esc to come back" if f else "")
 
     def book_escape(self):
-        """Escape on the Books page: drop the tool, then leave focus; only then the window closes."""
+        """Escape on the Books page: drop the tool, the selected part, editing, then leave focus; only then the window closes."""
         if self.bk["tool"] != "view":
             self.bk_tool_buttons["view"].set_active(True)
+            return True
+        if self.bk["area"]:
+            self.set_area(None)
+            return True
+        if self.bk["edit"]:
+            self.bk_read.set_active(True)
             return True
         if self.bk["focus"]:
             self.toggle_focus()
@@ -681,11 +799,14 @@ class BooksPage:
         same = key == self.bk["key"]
         self.bk.update(key=key, undo=[])
         if not same:
+            self.set_area(None)
+        if not same:
             self.bk.update(toc=[], marked={}, data=None, pix=None, slots=None, active=0, parity=None)
             self.bk_grid_reset()
         self.fill_book_list()
         self.book_page(n or 1, first=True)
         if not same:
+            self.load_chat()
             self.load_toc()
             if self.bk["ui"]["tab"] == "books" and self.bk["ui"]["left"]:
                 self.bk_tabs.set_visible_child_name("contents")
@@ -757,7 +878,7 @@ class BooksPage:
             return
         ch = self.chapter_of(d["n"])
         sl = self.slots()
-        where = f"pages {sl[0]['data']['label']}–{sl[-1]['data']['label']}" if len(sl) > 1 else f"page {d['label']}"
+        where = f"{'pages' if len(sl) > 1 else 'page'} {self.pages_label()}"
         self.bk_where.set_text(" · ".join(x for x in (where, ch["title"] if ch else "") if x))
         if ch:
             for i, x in enumerate(self.bk["toc"]):
@@ -800,22 +921,27 @@ class BooksPage:
         self.bk["data"], self.bk["pix"] = slots[k]["data"], slots[k]["pix"]
         self.bk["n"] = d["n"]
         self.bk["undo"] = []
+        if self.bk["area"] and self.bk["area"]["n"] not in [x["n"] for x in pages]:
+            self.set_area(None)
         self.bk_title.set_text(re.sub(r"\s*(\+|und|mit)\s*E-Book.*", "", d["title"]))
-        self.bk_entry.set_text(d["label"])
+        self.bk_entry.set_text(self.pages_label())
+        for setw in (self.bk_entry.set_width_chars, self.bk_entry.set_max_width_chars):
+            setw(max(4, len(self.pages_label()) + 1))
         self.bk_of.set_label(f"/ {d['pages']}")
         self.bk_of.set_sensitive(True)
         self.bk_empty.set_visible(False)
         for w in (self.bk_palette, self.bk_sync, self.bk_release):
             w.set_visible(True)
         self.show_released()
-        for w in (self.bk_nav, self.bk_zoombox):
+        for w in (self.bk_nav, self.bk_zoombox, self.bk_modes):
             w.set_sensitive(True)
         self.set_audio(d)
         self.book_zoom(None)
         self.show_where()
         self.fill_chips()
-        self.fill_chat()
+        self.chat_head()
         self.fill_marked()
+        self.learn_offset(d)
         adj = self.bk_scroll.get_vadjustment()
         GLib.idle_add(lambda: (adj.set_value(adj.get_upper() if back and self.bk.get("turned_by_key") else 0), False)[1])
         self.bk["turned_by_key"] = False
@@ -830,9 +956,27 @@ class BooksPage:
         self.mark_thumb_current()
 
     def goto_label(self, text):
-        if not self.bk["key"] or not text.strip():
+        """A page as printed; "72–73" (what the box shows for a spread) goes to the first."""
+        text = re.sub(r"^\s*([^\s–-]+)\s*[–-]\s*\S+\s*$", r"\1", text).strip()
+        if self.bk["key"] and text:
+            self.bk_json(["book", "page", self.bk["key"], text], lambda d: d and self.book_page(d["n"]))
+
+    def learn_offset(self, d):
+        """A book whose file has no printed page numbers: Claude reads one off a page, once, so the numbers here are the book's."""
+        key = self.bk["key"]
+        if not d.get("guessed") or d.get("released") or key in self.bk["offset_asked"]:
             return
-        self.bk_json(["book", "page", self.bk["key"], text.strip()], lambda d: d and self.book_page(d["n"]))
+        self.bk["offset_asked"].add(key)
+
+        def done(p, res):
+            _ok, _out, _err = p.communicate_utf8_finish(res)
+            if p.get_successful() and key == self.bk["key"]:
+                self.bk["parity"] = None
+                self.bk_grid_reset()
+                self.book_page(self.bk["n"])
+                self.load_toc()
+
+        Gio.Subprocess.new([LEARN, "book", "offset", key], Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE).communicate_utf8_async(None, None, done)
 
     def reload_marks(self):
         if not (self.bk["key"] and self.bk["data"]):
@@ -908,13 +1052,15 @@ class BooksPage:
         """The sync button: an icon for the state (✓ ↻ ⚠ • ⏸ ↓ in the text pick it) and the words."""
         icons = {"✓": "check", "↻": "sync", "⚠": "close", "•": "pen", "⏸": "pause", "↓": "sync"}
         set_icon(self.bk_sync, icons.get(text[:1], "check"))
-        set_text(self.bk_sync, text[1:].strip() if text[:1] in icons else text)
+        words = text[1:].strip() if text[:1] in icons else text
+        set_text(self.bk_sync, words if text[:1] == "⚠" else "")  # the icon says it; words only when something is wrong
+        self.bk_sync.set_tooltip_text(words + " · click: swap marks with digi4school now")
 
     # ---------------------------------------------------- release, resume --
     def show_released(self):
         d = self.bk["data"] or {}
         rel = bool(d.get("released"))
-        set_text(self.bk_release, "Resume" if rel else "Release")
+        set_text(self.bk_release, "Resume" if rel else "")
         set_icon(self.bk_release, "play" if rel else "eject")
         self.bk_release.set_tooltip_text(
             "Take the book back from the browser: learn opens it again (close it there first: only one place can have it) "
@@ -925,7 +1071,7 @@ class BooksPage:
         if rel:
             w = d.get("waiting") or 0
             self.sync_label("⏸ released" + (f" · {w} waiting" if w else ""))
-            self.bk_sync.set_tooltip_text("Released to the browser: nothing goes to digi4school until you Resume")
+            self.bk_sync.set_tooltip_text("Released to the browser: nothing goes to digi4school until you Resume" + (f" ({w} changes waiting)" if w else ""))
 
     def toggle_release(self):
         d = self.bk["data"]
@@ -1015,8 +1161,9 @@ class BooksPage:
         self.mark_thumb_current()
 
     def mark_thumb_current(self):
+        on = [x["data"]["n"] for x in self.slots()]
         for n, (b, _p, _l) in (self.bk.get("thumb_widgets") or {}).items():
-            (b.add_css_class if n == self.bk["n"] else b.remove_css_class)("cur")
+            (b.add_css_class if n in on else b.remove_css_class)("cur")
         GLib.timeout_add(120, self.scroll_thumb_current)
 
     def scroll_thumb_current(self):
@@ -1036,9 +1183,14 @@ class BooksPage:
     def marks_of(self, kind):
         return ((self.bk["data"] or {}).get("marks") or {}).setdefault(kind, [])
 
+    def keep_undo(self, kind, items=None):
+        self.bk["undo"].append((self.bk["n"], kind, json.loads(json.dumps(self.marks_of(kind) if items is None else items))))
+
     def save_kind(self, kind, items, undo=True):
+        if not self.bk["edit"]:
+            return self.toast("reading: Ctrl+E to edit")
         if undo:
-            self.bk["undo"].append((kind, json.loads(json.dumps(self.marks_of(kind)))))
+            self.keep_undo(kind)
         self.bk["data"]["marks"][kind] = items
         clean = [{k: v for k, v in x.items() if not k.startswith("_") and k != "plain"} for x in items]
         p = subprocess.run([LEARN, "book", "mark", self.bk["key"], str(self.bk["n"]), kind],
@@ -1056,23 +1208,36 @@ class BooksPage:
             self.sync_soon()
 
     def book_undo(self):
+        if not self.bk["edit"]:
+            return self.toast("reading: Ctrl+E to edit")
         if self.bk["undo"]:
-            kind, items = self.bk["undo"].pop()
+            n, kind, items = self.bk["undo"].pop()
+            self.activate(next((k for k, x in enumerate(self.slots()) if x["data"]["n"] == n), 0))
             self.save_kind(kind, items, undo=False)
             self.toast("undone")
         else:
-            self.toast("nothing to undo on this page")
+            self.toast("nothing to undo here")
 
     def clear_claude(self):
-        """Claude's strokes and labels off this page (here and in digi4school)."""
-        if not self.bk["data"]:
-            return
-        if not any(x.get("by") == "claude" for k in ("sketch", "text") for x in self.marks_of(k)):
-            return self.toast("no marks of Claude's on this page")
-        self.bk["undo"] += [(k, json.loads(json.dumps(self.marks_of(k)))) for k in ("sketch", "text")]
-        subprocess.run([LEARN, "book", "mark", self.bk["key"], str(self.bk["n"]), "claude"], input="[]", text=True, capture_output=True)
-        for k in ("sketch", "text"):
-            self.bk["data"]["marks"][k] = [x for x in self.marks_of(k) if x.get("by") != "claude"]
+        """Claude's strokes and labels off the pages you see (here and in digi4school)."""
+        gone = 0
+        for slot in self.slots():
+            d = slot["data"]
+            m = d["marks"]
+            if not any(x.get("by") == "claude" for k in ("sketch", "text") for x in m.get(k) or []):
+                continue
+            gone += 1
+            for k in ("sketch", "text"):
+                self.bk["undo"].append((d["n"], k, json.loads(json.dumps(m.get(k) or []))))
+                m[k] = [x for x in m.get(k) or [] if x.get("by") != "claude"]
+            subprocess.run([LEARN, "book", "mark", self.bk["key"], str(d["n"]), "claude"], input="[]", text=True, capture_output=True)
+            if any(m.get(k) for k in ("sketch", "text", "notes", "stamps")):
+                self.bk["marked"][d["n"]] = "mine"
+            else:
+                self.bk["marked"].pop(d["n"], None)
+        if not gone:
+            return self.toast("no marks of Claude's here")
+        self.fill_marked()
         self.bk_canvas.queue_draw()
         self.sync_soon()
         self.toast("Claude's marks removed")
@@ -1216,18 +1381,14 @@ class BooksPage:
         return sum(s["data"]["w"] for s in sl) + GAP * (len(sl) - 1), max(s["data"]["h"] for s in sl)
 
     def activate(self, k):
-        """The page your tools, the Claude panel and the page number follow (in a spread: the one you clicked)."""
+        """The page your tools work on (in a spread: the one you clicked). Claude and the page number have both."""
         sl = self.slots()
         if k >= len(sl) or (k == self.bk.get("active", 0) and self.bk["data"] is sl[k]["data"]):
             return
         self.bk["active"] = k
         self.bk["data"], self.bk["pix"] = sl[k]["data"], sl[k]["pix"]
         self.bk["n"] = self.bk["data"]["n"]
-        self.bk["undo"] = []
-        self.bk_entry.set_text(self.bk["data"]["label"])
         self.show_where()
-        self.fill_chat()
-        self.mark_thumb_current()
         self.bk_canvas.queue_draw()
 
     def pair(self, d):
@@ -1269,18 +1430,45 @@ class BooksPage:
         z = self.bk["zoom"]
         self.bk["hits"] = []
         act = self.bk.get("active", 0)
+        area = self.bk["area"]
         for k, slot in enumerate(sl):
             cr.save()
             cr.translate(self.slot_x(k) * z, 0)
             self.bk["hit_slot"] = k
             self.draw_page(cr, slot["data"], slot["pix"], k == act)
-            if len(sl) > 1 and k == act:  # which of the two pages your tools and Claude work on
-                c = self.bk_canvas.get_color()
-                cr.set_source_rgba(c.red, c.green, c.blue, 0.35)
-                cr.set_line_width(2)
-                cr.rectangle(-3, -3, slot["data"]["w"] * z + 6, slot["data"]["h"] * z + 6)
-                cr.stroke()
+            dr = self.bk["drag"]
+            if k == act and dr and dr.get("end") and self.bk["tool"] == "ask":
+                self.draw_area(cr, *self.area_of(dr["start"], dr["end"], slot["data"]))
+            elif area and area["n"] == slot["data"]["n"]:
+                self.draw_area(cr, *area["rect"])
             cr.restore()
+
+    def draw_area(self, cr, x, y, w, h):
+        """The part of the page you ask Claude about."""
+        z = self.bk["zoom"]
+        cr.rectangle(x * z, y * z, w * z, h * z)
+        cr.set_source_rgba(0.2, 0.4, 1, 0.10)
+        cr.fill_preserve()
+        cr.set_source_rgba(0.2, 0.4, 1, 0.9)
+        cr.set_line_width(2)
+        cr.set_dash([7, 4])
+        cr.stroke()
+        cr.set_dash([])
+
+    def area_of(self, a, b, d):
+        """The box between two points, kept on the page: (x, y, w, h)."""
+        x0, x1 = sorted(min(max(p[0], 0), d["w"]) for p in (a, b))
+        y0, y1 = sorted(min(max(p[1], 0), d["h"]) for p in (a, b))
+        return x0, y0, x1 - x0, y1 - y0
+
+    def set_area(self, area):
+        self.bk["area"] = area
+        self.bk_area_row.set_visible(bool(area))
+        if area:
+            self.bk_area_lb.set_text(f"about the part you selected on p. {area['label']}")
+            self.bk_panel("right", True)
+            self.bk_q.grab_focus()
+        self.bk_canvas.queue_draw()
 
     def draw_page(self, cr, d, pix, active):
         z = self.bk["zoom"]
@@ -1489,6 +1677,18 @@ class BooksPage:
             PangoCairo.show_layout(cr, lay)
 
     # ---------------------------------------------------------------- tools --
+    def set_edit(self, on):
+        """Reading or editing. Reading: the palette has only what changes nothing."""
+        if on == self.bk["edit"]:
+            return
+        self.bk["edit"] = on
+        self.bk["drag"] = self.bk["moving"] = None
+        if not on and self.bk["tool"] not in READ_TOOLS:
+            self.bk_tool_buttons["view"].set_active(True)
+        for w in self.bk_edit_only:
+            w.set_visible(on)
+        self.toast("editing: your tools are on the left" if on else "reading")
+
     def set_tool(self, t):
         self.bk["tool"] = t
         if t == "marker" and self.bk["color"] in ("#0000ff", "#000000"):
@@ -1537,7 +1737,7 @@ class BooksPage:
         self.bk["drag"] = {"start": p, "pts": [p], "end": None}
         self.bk["moving"] = None
         t = self.bk["tool"]
-        if t in ("view", "text", "note"):
+        if self.bk["edit"] and t in ("view", "text", "note"):
             hit = self.hit_at(p)
             if hit:  # a note or a text: drag moves it, a click edits it
                 kind, i = hit
@@ -1582,7 +1782,7 @@ class BooksPage:
         if mv:
             self.bk_canvas.set_cursor(Gdk.Cursor.new_from_name(self.tool_cursor()))
             if mv["moved"]:
-                self.bk["undo"].append((mv["kind"], mv["before"]))
+                self.keep_undo(mv["kind"], mv["before"])
                 self.save_kind(mv["kind"], self.marks_of(mv["kind"]), undo=False)
                 self.toast("moved")
             else:
@@ -1590,6 +1790,22 @@ class BooksPage:
             return
         t = self.bk["tool"]
         moved = abs(dx) + abs(dy) > 3
+        if t == "ask":
+            rect = self.area_of(dr["start"], dr.get("end") or dr["start"], self.bk["data"])
+            if min(rect[2:]) >= 8:
+                self.bk_tool_buttons["view"].set_active(True)
+                self.set_area({"n": self.bk["n"], "label": self.bk["data"]["label"], "rect": rect})
+            else:
+                self.toast("drag a box around the part you mean")
+                self.bk_canvas.queue_draw()
+            return
+        if not self.bk["edit"]:
+            hit = None if moved else self.hit_at(dr["start"], ("notes",))
+            if hit:  # reading: a click opens a sticky note, another one closes it
+                nt = self.marks_of("notes")[hit[1]]
+                nt["_show"] = not nt.get("_show")
+                self.bk_canvas.queue_draw()
+            return
         if t in ("pen", "marker") and len(dr["pts"]) > 1:
             self.save_kind("sketch", self.marks_of("sketch") + [self.stroke_of(dr["pts"])])
         elif t == "box" and moved and dr.get("end"):
@@ -1604,8 +1820,9 @@ class BooksPage:
             return
         k = self.slot_at(x)
         z = self.bk["zoom"] or 1
-        over = self.bk["tool"] in ("view", "text", "note") and self.hit_at((x / z - self.slot_x(k), y / z), slot=k)
-        name = "grab" if over else self.tool_cursor()
+        edit = self.bk["edit"]
+        over = self.bk["tool"] in ("view", "text", "note") and self.hit_at((x / z - self.slot_x(k), y / z), ("notes", "text") if edit else ("notes",), slot=k)
+        name = ("grab" if edit else "pointer") if over else self.tool_cursor()
         if name != self.bk.get("cursor_now"):
             self.bk["cursor_now"] = name
             self.bk_canvas.set_cursor(Gdk.Cursor.new_from_name(name))
@@ -1796,7 +2013,9 @@ class BooksPage:
             pop.popdown()
             self.draft(["book", "cards", self.bk["key"], *pages.split(), subs[sub.get_selected()]], "Claude is reading the pages and drafting cards…")
 
-        b.append(button(f"this page ({d.get('label') or '#' + str(d['n'])})", lambda: go(f"#{d['n']}"), None, "go"))
+        ns = [x["data"]["n"] for x in self.slots()]
+        b.append(button(f"{'these pages' if len(ns) > 1 else 'this page'} ({self.pages_label()})",
+                        lambda: go(f"#{ns[0]}-#{ns[-1]}" if len(ns) > 1 else f"#{ns[0]}"), None, "go"))
         ch = self.chapter_pages()
         if ch and ch[2] > 1:
             b.append(button(f"this chapter: {ch[1][:34]} ({ch[2]} pages)", lambda: go(ch[0]), "takes a few minutes; you can go on reading"))
@@ -1820,29 +2039,99 @@ class BooksPage:
             return self.bk_q.grab_focus()
         if not self.bk_right.get_reveal_child():
             self.bk_panel("right", True)
-        buf.set_text("")
-        key, n = self.bk["key"], self.bk["n"]
-        chat = self.bk["chat"].setdefault((key, n), [])
-        chat += [("me", q), ("busy", "")]
-        self.fill_chat()
-        self.bk_send.set_sensitive(False)
-        draw = self.bk_drawq.get_active()
-
-        def got(d):
-            self.bk_send.set_sensitive(True)
-            chat[:] = [m for m in chat if m[0] != "busy"]
-            chat.append(("ai", (d or {}).get("answer") or "No answer came back (see the line at the bottom)."))
-            if (key, n) == self.chat_key():
-                self.fill_chat()
-            if d and d.get("marks") and key == self.bk["key"] and n == self.bk["n"]:
-                self.bk_claude.set_active(True)
-                self.reload_marks()
-                self.bk["marked"][n] = "both" if self.bk["marked"].get(n) == "mine" else "claude"
-                self.fill_marked()
-                self.toast(f"Claude marked {len(d['marks'])} thing{'s' if len(d['marks']) != 1 else ''}")
-
-        self.bk_json(["book", "ask", key, f"#{n}", q] + (["--draw"] if draw else []), got)
+        if self.bk["asking"]:
+            return self.toast("Claude is still answering")
+        if not question:
+            buf.set_text("")
+        key, ns, area = self.bk["key"], [x["data"]["n"] for x in self.slots()], self.bk["area"]
+        args = [LEARN, "book", "ask", key, f"#{ns[0]}-#{ns[-1]}" if len(ns) > 1 else f"#{ns[0]}", q, "--json", "--chat", "--live"]
+        if self.bk_drawq.get_active():
+            args.append("--draw")
+        if area:
+            args.append(f"--area={area['n']}," + ",".join(f"{v:.1f}" for v in area["rect"]))
+        proc = Gio.Subprocess.new(args, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE)
+        a = {"key": key, "q": q, "label": area["label"] if area else self.pages_label(), "n": area["n"] if area else ns[0], "area": bool(area),
+             "text": "", "status": "reading the page…", "proc": proc, "res": None, "typed": not question}
+        self.bk["asking"] = a
         self.bk_drawq.set_active(False)
+        self.set_area(None)
+        set_text(self.bk_send, "Stop")
+        set_icon(self.bk_send, "close")
+        self.fill_chat()
+        out = Gio.DataInputStream.new(proc.get_stdout_pipe())
+
+        def line(st, res):
+            try:
+                raw, _n = st.read_line_finish_utf8(res)
+            except GLib.Error:
+                raw = None
+            if raw is None:
+                return proc.get_stderr_pipe().read_bytes_async(4096, GLib.PRIORITY_DEFAULT, None, ended)
+            try:
+                self.ask_line(a, json.loads(raw))
+            except ValueError:
+                pass
+            st.read_line_async(GLib.PRIORITY_DEFAULT, None, line)
+
+        def ended(st, res):
+            try:
+                err = st.read_bytes_finish(res).get_data() or b""
+            except GLib.Error:
+                err = b""
+            self.ask_done(a, err.decode("utf-8", "replace").strip())
+
+        out.read_line_async(GLib.PRIORITY_DEFAULT, None, line)
+
+    def ask_line(self, a, d):
+        """One line of `learn book ask --live`: what Claude is doing, the answer so far, or the end."""
+        if "answer" in d:
+            a["res"] = d
+            return
+        a["text"], a["status"] = d.get("text", a["text"]), d.get("status", "writing…")
+        if a is self.bk["asking"] and a["key"] == self.bk["key"] and a.get("lb"):
+            adj = self.bk_chat_sc.get_vadjustment()
+            low = adj.get_value() + adj.get_page_size() > adj.get_upper() - 60  # follow it, unless you scrolled up to read
+            a["st"].set_text(a["status"])
+            self.set_answer(a["lb"], a["text"])
+            a["lb"].set_visible(bool(a["text"]))
+            if low:
+                self.chat_end()
+
+    def ask_done(self, a, err):
+        if a is not self.bk["asking"]:
+            return  # stopped
+        self.bk["asking"] = None
+        set_text(self.bk_send, "Ask")
+        set_icon(self.bk_send, "send")
+        d, here = a["res"], a["key"] == self.bk["key"]
+        if not here:
+            return  # kept in that book's conversation
+        self.bk["chat"] += [{"who": "me", "text": a["q"], "label": a["label"], "n": a["n"], "area": a["area"]},
+                            {"who": "ai", "text": d["answer"] if d else "No answer: " + ((err.splitlines() or ["learn stopped"])[-1])[:300],
+                             "looked": (d or {}).get("looked")}]
+        self.fill_chat()
+        if d and d.get("marks"):
+            self.bk_claude.set_active(True)
+            self.reload_marks()
+            for n in d["pages"]:
+                self.bk["marked"][n] = "both" if self.bk["marked"].get(n) in ("mine", "both") else "claude"
+            self.fill_marked()
+            self.sync_soon()
+            self.toast(f"Claude marked {d['marks']} thing{'s' if d['marks'] != 1 else ''}")
+
+    def stop_ask(self):
+        """Stop Claude's answer; your question goes back into the box."""
+        a = self.bk["asking"]
+        if not a:
+            return
+        self.bk["asking"] = None
+        a["proc"].send_signal(signal.SIGINT)  # learn then stops claude too
+        set_text(self.bk_send, "Ask")
+        set_icon(self.bk_send, "send")
+        buf = self.bk_q.get_buffer()
+        if a["typed"] and not buf.get_char_count():
+            buf.set_text(a["q"])
+        self.fill_chat()
 
     # ----------------------------------------------------------------- keys --
     def book_key(self, kv, state):
@@ -1864,6 +2153,9 @@ class BooksPage:
         elif kv in (Gdk.KEY_Left, Gdk.KEY_Page_Up, Gdk.KEY_BackSpace):
             self.bk["turned_by_key"] = kv == Gdk.KEY_Page_Up
             self.turn(-1)
+        elif ctrl and kv == Gdk.KEY_e:
+            if self.bk["data"] and not self.bk["drag"]:
+                (self.bk_read if self.bk["edit"] else self.bk_edit).set_active(True)
         elif not ctrl and kv == Gdk.KEY_d:
             self.toggle_spread()
         elif kv == Gdk.KEY_Home and self.bk["data"]:
@@ -1880,10 +2172,13 @@ class BooksPage:
             self.bk_entry.grab_focus()
         elif not ctrl and kv in (Gdk.KEY_f, Gdk.KEY_F11):
             self.toggle_focus()
-        elif not ctrl and kv in (Gdk.KEY_p, Gdk.KEY_h, Gdk.KEY_b, Gdk.KEY_t, Gdk.KEY_n, Gdk.KEY_e, Gdk.KEY_v):
-            t = {Gdk.KEY_p: "pen", Gdk.KEY_h: "marker", Gdk.KEY_b: "box", Gdk.KEY_t: "text", Gdk.KEY_n: "note",
+        elif not ctrl and kv in (Gdk.KEY_p, Gdk.KEY_h, Gdk.KEY_b, Gdk.KEY_t, Gdk.KEY_n, Gdk.KEY_e, Gdk.KEY_v, Gdk.KEY_a):
+            t = {Gdk.KEY_a: "ask", Gdk.KEY_p: "pen", Gdk.KEY_h: "marker", Gdk.KEY_b: "box", Gdk.KEY_t: "text", Gdk.KEY_n: "note",
                  Gdk.KEY_e: "eraser", Gdk.KEY_v: "view"}[kv]
-            self.bk_tool_buttons[t].set_active(True)
+            if t in READ_TOOLS or self.bk["edit"]:
+                self.bk_tool_buttons[t].set_active(True)
+            else:
+                self.toast("reading: Ctrl+E to edit")
         else:
             return False
         return True

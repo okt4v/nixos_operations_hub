@@ -32,6 +32,8 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -1161,22 +1163,65 @@ def claude(prompt, tools=(), files=(), timeout=600):
 TEX = re.compile(r"(?<!\\)\\(?=frac|text|times|theta|tau|tfrac|tan|to\b|triangle|beta|bar|binom|big|begin|boxed|rho|right|neq|nabla|forall)")
 
 
-def talk(msg, system, sid=""):
+def talk(msg, system, sid="", tools=(), dirs=(), live=None):
     """One turn of a conversation with Claude: (reply, session id). The system prompt goes with every turn: a resumed
-    session does not keep it."""
-    cmd = ["claude", "-p", msg, "--output-format", "json", "--append-system-prompt", system]
+    session does not keep it. tools, dirs: what it may use and read. live(text): called with the reply as it grows."""
+    cmd = ["claude", "-p", msg, "--append-system-prompt", system, "--output-format"]
+    cmd += ["stream-json", "--verbose", "--include-partial-messages"] if live else ["json"]
     if claude_model():
         cmd += ["--model", claude_model()]
+    if tools:
+        cmd += ["--allowedTools", ",".join(tools)]
+    for d in dirs:
+        cmd += ["--add-dir", d]
     if sid:
         cmd += ["--resume", sid]
+    cwd = ROOT if os.path.isdir(ROOT) else None
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL, cwd=ROOT if os.path.isdir(ROOT) else None)
-        r = json.loads(p.stdout)
+        if live:
+            r, err = talk_live(cmd, cwd, live)
+        else:
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL, cwd=cwd)
+            r, err = json.loads(p.stdout), p.stderr
     except (OSError, subprocess.TimeoutExpired):
         sys.exit("learn: claude did not answer")
     except ValueError:
         sys.exit("learn: claude failed: " + (p.stderr or p.stdout).strip()[:300])
+    if live and (not r or r.get("is_error")):
+        sys.exit("learn: claude failed: " + str((r or {}).get("result") or (r or {}).get("errors") or err or "no answer").strip()[:300])
     return r.get("result", ""), r.get("session_id", sid)
+
+
+def talk_live(cmd, cwd, live):
+    """Run claude with its answer streamed: (its last line, the result, or None; what it said on stderr)."""
+    with tempfile.TemporaryFile("w+") as errf:
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=errf, stdin=subprocess.DEVNULL, text=True, cwd=cwd)
+        stop = threading.Timer(600, p.kill)
+        stop.start()
+        acc, shown, res = "", 0.0, None
+        try:
+            for ln in p.stdout:
+                try:
+                    x = json.loads(ln)
+                except ValueError:
+                    continue
+                ev = x.get("event") or {}
+                if x.get("type") == "result":
+                    res = x
+                elif ev.get("type") == "message_start":  # what it said before reading a file is not the answer
+                    acc = ""
+                elif (ev.get("delta") or {}).get("type") == "text_delta":
+                    acc += ev["delta"]["text"]
+                    if time.time() - shown > 0.15:
+                        shown = time.time()
+                        live(acc)
+            p.wait()
+        finally:  # also when the window stops it (Ctrl+C)
+            stop.cancel()
+            if p.poll() is None:
+                p.kill()
+        errf.seek(0)
+        return res, errf.read()
 
 
 def json_from(text):

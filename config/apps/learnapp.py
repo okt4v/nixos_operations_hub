@@ -205,6 +205,10 @@ def app_css(p):
     .bkpalette separator {{ margin: 4px 6px; }}
     .bktoast {{ background: {tile_bg}; border: 1px solid {line}; border-radius: 999px; padding: 6px 16px;
                 box-shadow: 0 4px 16px rgba(0,0,0,0.35); }}
+    .bkpanel stackswitcher button {{ min-width: 0; padding-left: 14px; padding-right: 14px; }}
+    .bkarea {{ border: 1px dashed {p['acc']}; border-radius: 9px; padding: 2px 8px; font-size: 12px; }}
+    button.bkref {{ background: transparent; border: none; box-shadow: none; color: inherit; opacity: 0.75; font-size: 11px; padding: 0 2px; min-height: 0; min-width: 0; }}
+    .bubble link, .bubble label link {{ color: {p['acc']}; }}
     .bkbig {{ font-size: 48px; color: {p['mute']}; }}
     button.bkbook {{ background: transparent; border: none; box-shadow: none; padding: 6px; border-radius: 10px; }}
     button.bkbook:hover {{ background: {tile_bg}; }}

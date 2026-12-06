@@ -15,6 +15,8 @@ again; learn book login sets it."""
 
 import base64
 import getpass
+import glob
+import hashlib
 import html
 import http.cookiejar
 import json
@@ -371,6 +373,20 @@ def label_to_index(b, label):
     die(f"no page '{label}' in {b.get('title', 'the book')} (#12 means the 12th page of the file)")
 
 
+def pages_of(b, label):
+    """"43", "#12", "43-45" or "#12-#14" -> the viewer's page numbers."""
+    label = str(label).strip().replace("–", "-")
+    m = None if label in (b.get("labels") or []) else re.fullmatch(r"(#?[^#-]+)-(#?[^#-]+)", label)
+    if not m:
+        return [label_to_index(b, label)]
+    return list(range(label_to_index(b, m.group(1).strip()), label_to_index(b, m.group(2).strip()) + 1))
+
+
+def span_label(b, pages):
+    """The printed numbers of some pages in a row: "72" or "72–73"."""
+    return index_to_label(b, pages[0]) + (f"–{index_to_label(b, pages[-1])}" if len(pages) > 1 else "")
+
+
 def index_to_label(b, n):
     if b.get("labels") and 0 < n <= len(b["labels"]):
         return b["labels"][n - 1]
@@ -511,7 +527,7 @@ def toc(key, web=None):
     path = os.path.join(book_dir(key), "toc.json")
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:
-            return json.load(f)
+            return [{**x, "label": index_to_label(b, x["n"]) if x["n"] else ""} for x in json.load(f)]
     if b.get("released"):
         return []
     web = web or Web()
@@ -788,20 +804,131 @@ def grid_png(png, b, n):
 
 def describe_marks(pm):
     out = []
-    for x in pm["text"]:
-        out.append(f"- your text at ({float(x['left'][:-2]):.0f},{float(x['top'][:-2]):.0f}): {x['plain']}")
-    for x in pm["notes"]:
-        out.append(f"- your sticky note at ({float(x['left'][:-2]):.0f},{float(x['top'][:-2]):.0f}): {x['plain']}")
-    if pm["sketch"]:
-        out.append(f"- {len(pm['sketch'])} pen strokes or boxes of yours (drawn in blue/red on the page image)")
-    mine = sum(1 for s in pm["sketch"] if s.get("by") == "claude")
-    if mine:
-        out.append(f"- {mine} of the strokes are your tutor's own earlier marks")
+    for kind, what in (("text", "text"), ("notes", "sticky note")):
+        for x in pm[kind]:
+            who = "your (the tutor's) own" if x.get("by") == "claude" else "the student's"
+            out.append(f"- {who} {what} at ({px(x.get('left')):.0f},{px(x.get('top')):.0f}): {x['plain']}")
+    tutor = sum(1 for s in pm["sketch"] if s.get("by") == "claude")
+    if len(pm["sketch"]) > tutor:
+        out.append(f"- {len(pm['sketch']) - tutor} pen strokes, boxes or highlights of the student's (drawn on the image)")
+    if tutor:
+        out.append(f"- {tutor} strokes of your (the tutor's) own from earlier")
     return "\n".join(out)
 
 
-def ask(key, label, question, draw=None, as_json=False):
-    """Claude reads the page (and your marks) and answers; it can put marks of its own on the page."""
+def px(v):
+    try:
+        return float(str(v).replace("px", ""))
+    except ValueError:
+        return 0.0
+
+
+def text_lines(svg):
+    """Where the lines of text are on a page, from its glyphs: [(x0, x1, baseline, size)]. (The glyphs have no letters,
+    so this says where text is, not what it says.)"""
+    try:
+        with open(svg, encoding="utf-8") as f:
+            body = f.read()
+    except OSError:
+        return []
+    num = r"(-?[\d.]+(?:e-?\d+)?)"
+    rows = {}
+    for m in re.finditer(r"<use\b[^>]*matrix\(" + r"[ ,]+".join([num] * 6) + r"\)", body):
+        a, b_, _c, d, x, y = (float(v) for v in m.groups())
+        if a > 0 and abs(b_) < 0.01 and abs(d) >= 5:  # upright, big enough to be text
+            rows.setdefault((round(y), round(abs(d))), []).append((x, y, abs(d)))
+    out = []
+    for glyphs in rows.values():
+        glyphs.sort()
+        run = [glyphs[0]]
+        for g in glyphs[1:] + [(10 ** 9, 0, 0)]:
+            if g[0] - run[-1][0] > 2.2 * run[-1][2]:  # a gap: another column
+                out.append((run[0][0], run[-1][0] + 0.6 * run[-1][2], run[0][1], run[0][2]))
+                run = []
+            run.append(g)
+    return out
+
+
+def snap(marks, lines):
+    """Claude reads positions off a grid, a few units wrong: put underlines and highlights on the lines of text they mean."""
+    out = []
+    for c in marks:
+        try:
+            x, y, w, h = (float(c.get(k) or 0) for k in ("x", "y", "w", "h"))
+        except (TypeError, ValueError):
+            continue
+        near = [ln for ln in lines if min(ln[1], x + w) - max(ln[0], x) > 0.4 * w] if c.get("kind") in ("underline", "highlight") else []
+        if c.get("kind") == "highlight":
+            hit = [ln for ln in near if y <= ln[2] - 0.35 * ln[3] <= y + h]  # every line whose middle is inside
+            if not hit and near:
+                ln = min(near, key=lambda q: abs(q[2] - 0.35 * q[3] - y - h / 2))
+                hit = [ln] if abs(ln[2] - 0.35 * ln[3] - y - h / 2) < 14 else []
+            for i, (x0, x1, base, size) in enumerate(sorted(hit, key=lambda q: q[2])):
+                a, z = max(x, x0), min(x + w, x1)
+                out.append({**c, "x": a, "w": z - a, "y": base - 0.85 * size, "h": 1.1 * size, "text": c.get("text") if i == 0 else ""})
+            if hit:
+                continue
+        elif near:
+            ln = min(near, key=lambda q: abs(q[2] - y - h))
+            if abs(ln[2] - y - h) < 14:
+                c = {**c, "y": ln[2], "h": 1}
+        out.append(c)
+    return out
+
+
+# ------------------------------------------------------- ask, conversation --
+def chat_path(key):
+    return os.path.join(book_dir(key), "chat.json")
+
+
+def load_chat(key):
+    """The conversation about a book, kept on this machine: {"sid": claude's session, "seen": {page: what it looked like},
+    "log": [{who: me|ai, text, label, n}]}."""
+    try:
+        with open(chat_path(key), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {"sid": "", "seen": {}, "log": []}
+
+
+def save_chat(key, c):
+    c["log"] = c["log"][-200:]
+    with open(chat_path(key) + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(c, f, ensure_ascii=False)
+    os.replace(chat_path(key) + ".tmp", chat_path(key))
+
+
+# asking for marks, as a request ("markier …", "please circle …"), not the nouns (Beschriftung, the circle's area)
+WANTS_MARKS = re.compile(r"(?:^|[.!?,;:]\s*|\b(?:please|and|you|bitte|und|du)\s+)(?:mark|circle|underline|highlight|draw|label|fill in|show me where|"
+                         r"markiere?|unterstreiche?|umkreise?|zeichne|beschrifte|zeig(?:e)? mir,? wo|(?:kreise?|trage?|zeichne)\b[^.?!]*\bein)\b", re.I)
+ASK_SYSTEM = """{tutor}
+You sit next to the student, who studies with their school book "{title}"{subj}. {speak}
+With every message you get what is on their screen: one page or the two pages of the open book, as images (their own pen
+strokes, texts and notes are drawn on them). Read the images with the Read tool before you answer; one named as
+unchanged you have read already in this conversation. When two pages are open, use both.
+
+Answer like a good tutor: exact, short, and Socratic when they ask about a task (a hint first, the full solution only when
+they ask for it). Check solutions step by step and name the first wrong step. Markdown, formulas in $...$. Name a page
+of the book as "S. 72" (in English "p. 72"): the student can click it.
+
+Other pages of the book: when the answer needs one that you have not seen (a definition it refers to, the solutions at the back, another
+chapter), reply with only this line and you get them:
+PAGES: 43, 44
+(the printed numbers, at most 6). Do not guess what is on a page you have not read. The book's contents:
+{toc}"""
+
+
+def look(key, b, n):
+    """Page n for Claude: (the image with the marks drawn on it, what is marked, a fingerprint of both)."""
+    _svg, png = fetch_page(key, n)
+    pm = page_marks(key, b, n)
+    return page_png_with_marks(key, b, n, png), describe_marks(pm), hashlib.sha1(json.dumps(pm, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def ask(key, label, question, draw=None, as_json=False, chat=False, area=None, live=False):
+    """Claude reads the page or the open pages (and your marks) and answers; it can look up other pages of the book and
+    put marks on the ones you see. chat: go on with the book's conversation (the window). area: (page, x, y, w, h) you
+    selected. live: print the answer as it grows, a JSON line each."""
     b = ensure_open(key)
     if b.get("kind") == "web":
         out = L.claude(f"""{L.TUTOR}
@@ -809,51 +936,147 @@ The student studies with the online book "{b['title']}" at {b['url']} (page or s
 {L.speak(b.get('subject') or '') if b.get('subject') else 'Answer in the language of the question.'}
 Their question: {question}""", ["WebFetch"])
         return print(json.dumps({"answer": out, "marks": []}, ensure_ascii=False) if as_json else out)
-    n = label_to_index(b, label)
-    _svg, png = fetch_page(key, n)
-    w, h = page_size(b, n)
-    mine = page_png_with_marks(key, b, n, png)
-    want_draw = draw if draw is not None else bool(re.search(
-        r"\b(mark|circle|draw|underline|highlight|show me where|zeig|markier|kreis|unterstreich|zeichne|wo steht)\w*", question, re.I))
-    grid = grid_png(png, b, n) if want_draw else None
+    pages = pages_of(b, label)
+    if not 1 <= len(pages) <= 6:
+        die("ask about one to six pages: 43 or 43-44")
     subj = b.get("subject") or ""
-    files = [mine] + ([grid] if grid else [])
-    prompt = f"""{L.TUTOR}
-The student is looking at page {index_to_label(b, n)} of their school book "{b['title']}"{f' ({subj})' if subj else ''}.
-Read the page image {mine}{' (their own marks are drawn on it)' if mine != png else ''}. {L.speak(subj) if subj else 'Answer in the language of the question.'}
-Their marks on this page:
-{describe_marks(page_marks(key, b, n)) or '(none)'}
+    c = load_chat(key) if chat else {"sid": "", "seen": {}, "log": []}
+    want_draw = draw if draw is not None else bool(WANTS_MARKS.search(question))
 
-Their question: {question}
+    def say(**kw):
+        if live:
+            print(json.dumps(kw, ensure_ascii=False), flush=True)
 
-Answer like a good tutor: exact, short, and Socratic when they ask about a task (hint first, the full solution only
-when they ask for it).{f''' They want you to mark the page: the copy {grid} has a grid in page units (x 0–{w} left to right, red
-numbers; y 0–{h} top to bottom, blue numbers). Put marks only where they help, precisely on the thing meant.''' if grid else ''}
-Reply with JSON only: {{"answer": "markdown", "marks": [{{"kind": "box|circle|underline|arrow|note", "x": 0, "y": 0, "w": 0,
-"h": 0, "text": "a short label (for note and arrow: the text to show)", "color": "red|blue|green|orange"}}]}}
-(x, y the top left corner in page units; for an arrow x,y is where it starts and x+w,y+h where it points; "marks": []
-when no marks are needed.)"""
-    busy_msg = "Claude is reading the page…"
+    def growing(t):
+        t = t.lstrip()
+        if t and not "PAGES:".startswith(t[:6]):
+            say(text=re.split(r"\n?`*(?:json)?\n?MARKS:", t)[0])
+
+    def images(ns):
+        out = []
+        for n in ns:
+            img, marks, sig = look(key, b, n)
+            known = c["seen"].get(str(n)) == sig
+            c["seen"][str(n)] = sig
+            out.append(f"- page {index_to_label(b, n)}: {img}" + (" (unchanged, you have read it)" if known else "")
+                       + ("\n  Marks on it:\n  " + marks.replace("\n", "\n  ") if marks and not known else ""))
+        return "\n".join(out)
+
+    def prompt():
+        msg = f"Open on the screen: page{'s' if len(pages) > 1 else ''} {span_label(b, pages)}.\n{images(pages)}\n"
+        if area:
+            n, x, y, w, h = area
+            msg += (f"The student selected a part of page {index_to_label(b, int(n))}, enlarged in {crop(key, b, int(n), x, y, w, h)} "
+                    "(read it): the question is about this part; the page around it is the context.\n")
+        if want_draw:
+            msg += "They may want you to mark things on the page. Copies of the pages with a grid in page units:\n"
+            for n in pages:
+                w, h = page_size(b, n)
+                msg += f"- page {index_to_label(b, n)}: {grid_png(fetch_page(key, n)[1], b, n)} (x 0–{w}, red numbers; y 0–{h} downwards, blue numbers)\n"
+            msg += """Read the copies. Put marks only where they help, precisely on the thing meant. After your answer, on the last line:
+MARKS: [{"page": "the printed number", "kind": "box|circle|underline|highlight|arrow|note", "x": 0, "y": 0, "w": 0, "h": 0, "text": "", "color": "red|blue|green|orange"}]
+(x, y the top left corner in page units; w, h the size of the thing; for an arrow x,y is where it starts and x+w,y+h where
+it points; "note" writes its text on the page at x,y, for a label or to fill something in; for the others a text is an optional short label.)
+"""
+        else:
+            msg += "(Nothing is to be marked on the page now: no MARKS line.)\n"
+        return msg + f"\nThe student: {question}"
+
+    contents = "\n".join(f"{'  ' * x['depth']}{x['title']}: {x['label']}" for x in toc(key) if x["label"])
+    system = ASK_SYSTEM.format(tutor=L.TUTOR, title=b["title"], subj=f" ({subj})" if subj else "",
+                               speak=L.speak(subj) if subj else "Answer in the language of the question.",
+                               toc=contents[:9000] or "(none)")
     if not as_json:
-        print(dim(busy_msg), end="\r", flush=True)
-    res = L.json_from(L.claude(prompt, ["Read"], files)) or {}
-    marks = [x for x in res.get("marks") or [] if isinstance(x, dict) and "x" in x and "y" in x]
-    if marks:  # into digi4school's own marks, so they show in the browser too
-        sk, tx = claude_native(marks)
-        add_native(key, b, n, sk, tx)
-        if not b.get("released"):
+        print(dim("Claude is reading the page…"), end="\r", flush=True)
+    say(status=f"reading page{'s' if len(pages) > 1 else ''} {span_label(b, pages)}…")
+
+    def turn(msg):
+        out, c["sid"] = L.talk(msg, system, c["sid"], ["Read"], [book_dir(key)], growing if live else None)
+        return out.strip()
+
+    try:
+        out = turn(prompt())
+    except SystemExit as e:
+        if not c["sid"] or "No conversation found" not in str(e):
+            raise
+        c.update(sid="", seen={})  # claude no longer has the conversation: a new one, told what was said
+        said = "\n".join(f"{'Student' if x['who'] == 'me' else 'You'} (p. {x['label']}): {x['text'][:1500]}" for x in c["log"][-8:])
+        out = turn(f"What was said before:\n{said}\n\n{prompt()}")
+    looked = []
+    for _ in range(2):  # pages it asks for
+        m = re.match(r"`*\s*PAGES:\s*(.+)", out)
+        if not m:
+            break
+        more, missing = [], []
+        for lab in re.split(r"\s*,\s*", m.group(1).strip("` .")):
             try:
-                sync(key, quiet=True)
+                more += pages_of(b, re.sub(r"^(S\.|p\.)\s*", "", lab))
             except SystemExit:
-                pass
-    L.log("events", {"kind": "book", "subject": subj, "topic": "", "book": key, "page": n, "q": question[:200]})
-    out = {"answer": L.pretty(res.get("answer") or "(no answer I could read)"), "marks": marks, "page": n,
-           "label": index_to_label(b, n)}
+                missing.append(lab)
+        more = [n for n in dict.fromkeys(more) if 1 <= n <= (b.get("pages") or 0)][:6]
+        say(status="looking at page " + ", ".join(index_to_label(b, n) for n in more) + "…")
+        got = []
+        for n in more:
+            try:
+                got.append(images([n]))
+                looked.append(index_to_label(b, n))
+            except SystemExit:
+                missing.append(index_to_label(b, n))
+        out = turn("The pages:\n" + ("\n".join(got) or "(none)") + (f"\nNot available: {', '.join(missing)}" if missing else "")
+                   + "\nRead them, then answer the student's question (with the MARKS line only if marks were wanted).")
+    if out.startswith("PAGES:"):
+        out = "I could not find it on the pages I looked at: " + ", ".join(looked)
+    answer, _, tail = out.partition("MARKS:")
+    answer = re.sub(r"\n?```\w*\s*$", "", answer).strip()
+    marks = []
+    if tail and want_draw:
+        try:
+            marks = json.loads(tail[tail.index("["):tail.rindex("]") + 1], strict=False)
+        except ValueError:
+            answer += "\n\n(The marks could not be read.)"
+    by_page = {}
+    for x in marks:
+        if isinstance(x, dict) and "x" in x and "y" in x:
+            n = next((p for p in pages if index_to_label(b, p) == str(x.get("page"))), pages[0] if len(pages) == 1 else None)
+            if n:
+                by_page.setdefault(n, []).append(x)
+    for n, items in by_page.items():  # into digi4school's own marks, so they show in the browser too
+        sk, tx = claude_native(snap(items, text_lines(fetch_page(key, n)[0])))
+        add_native(key, b, n, sk, tx)
+        c["seen"].pop(str(n), None)  # it looks different now
+    count = sum(len(v) for v in by_page.values())
+    if count and not as_json and not b.get("released"):  # the window syncs by itself, once it shows them
+        try:
+            sync(key, quiet=True)
+        except SystemExit:
+            pass
+    lab = span_label(b, pages)
+    if chat:
+        at = int(area[0]) if area else pages[0]
+        c["log"] += [{"who": "me", "text": question, "label": index_to_label(b, at) if area else lab, "n": at, "area": bool(area)},
+                     {"who": "ai", "text": answer or "(no answer)", "label": lab, "n": pages[0], "looked": looked}]
+        save_chat(key, c)
+    L.log("events", {"kind": "book", "subject": subj, "topic": "", "book": key, "page": pages[0], "q": question[:200]})
     if as_json:
-        return print(json.dumps(out, ensure_ascii=False))
-    print("\033[K" + out["answer"])
-    if marks:
-        print(dim(f"{len(marks)} marks on the page (learn app books shows them; learn book clear {key} {label} removes them)"))
+        return print(json.dumps({"answer": answer or "(no answer)", "marks": count, "pages": sorted(by_page), "label": lab, "looked": looked},
+                                ensure_ascii=False))
+    print("\033[K" + L.pretty(answer or "(no answer)"))
+    if count:
+        print(dim(f"{count} marks on the page (learn app books shows them; learn book clear {key} {index_to_label(b, min(by_page))} removes them)"))
+
+
+def crop(key, b, n, x, y, w, h):
+    """A part of page n (page units) with its marks, enlarged, for Claude."""
+    img = look(key, b, n)[0]
+    out = os.path.join(book_dir(key), f"area-{n}-{x:.0f}-{y:.0f}-{w:.0f}-{h:.0f}.png")
+    size = f"{max(8, round(w * 2))}x{max(8, round(h * 2))}+{max(0, round(x * 2))}+{max(0, round(y * 2))}"
+    for old in glob.glob(os.path.join(book_dir(key), "area-*.png")):
+        if time.time() - os.path.getmtime(old) > 86400:
+            os.unlink(old)
+    p = subprocess.run(["magick", img, "-crop", size, "+repage", "-resize", "1400x1400<", out], capture_output=True, text=True)
+    if p.returncode != 0:
+        die("could not cut that part out: " + p.stderr.strip()[:200])
+    return out
 
 
 def page_png_with_marks(key, b, n, png):
@@ -862,12 +1085,13 @@ def page_png_with_marks(key, b, n, png):
     if not (pm["sketch"] or pm["text"] or pm["notes"]):
         return png
     out = png.replace(".png", ".marked.png")
-    draw = []
+    hand = subprocess.run(["fc-match", "-f", "%{file}", "Klee One"], capture_output=True, text=True).stdout if shutil.which("fc-match") else ""
+    draw = ["-font", hand] if hand else []  # without one magick writes in a bitmap font that has no umlauts
     for s in pm["sketch"]:
         if s.get("path"):
-            draw += ["-fill", "none", "-stroke", s.get("stroke", "#0000ff"), "-strokewidth", str(2 * float(s.get("stroke-width", 2))),
-                     "-draw", f"scale 2,2 path '{s['path']}'"]
-    for x in pm["text"] + pm["notes"]:
+            draw += ["-fill", "none", "-stroke", s.get("stroke", "#0000ff"), "-strokewidth", str(float(s.get("stroke-width", 2))),
+                     "-draw", f"stroke-opacity {float(s.get('stroke-opacity', 1) or 1)} scale 2,2 path '{s['path']}'"]
+    for kind, x in [("text", x) for x in pm["text"]] + [("notes", x) for x in pm["notes"]]:
         try:
             lx, ty = float(x["left"][:-2]), float(x["top"][:-2])
         except (KeyError, ValueError):
@@ -876,8 +1100,8 @@ def page_png_with_marks(key, b, n, png):
         per_line = max(6, int(((page_size(b, n)[0]) - lx - 6) / (size * 0.55)))  # wraps at the page's edge, as on screen
         lines = [w for para in x["plain"].replace("'", "’").split("\n") for w in (textwrap.wrap(para, per_line) or [""])][:12]
         for k, ln in enumerate(lines):
-            draw += ["-stroke", "none", "-fill", "#0000ff", "-pointsize", str(round(size * 2)),
-                     "-draw", f"text {lx * 2},{(ty + size * 1.3 * k) * 2 + size * 2} '{ln}'"]
+            draw += ["-stroke", "none", "-fill", x["color"] if kind == "text" and x.get("color") else "#0000ff", "-pointsize", str(round(size * 2)),
+                     "-draw", f"text {lx * 2},{(ty + size * (1.448 * k + 1.16)) * 2} '{ln}'"]  # Klee One's own line height and ascent
     subprocess.run(["magick", png] + draw + [out], capture_output=True)
     return out if os.path.exists(out) else png
 
@@ -900,11 +1124,7 @@ def cards(key, labels, where, n=0, draft=False):
     t = L.slug(t) if t else ""
     pages = []
     for lab in labels:
-        if re.fullmatch(r"#\d+-#\d+|[^#]+-[^#]+", lab):
-            a, z = lab.split("-", 1)
-            pages += range(label_to_index(b, a), label_to_index(b, z) + 1)
-        else:
-            pages.append(label_to_index(b, lab))
+        pages += pages_of(b, lab)
     if not pages:
         die("which pages? 43 or 43-45")
     if len(pages) > 24:
@@ -931,8 +1151,7 @@ Write ONLY the cards, one per line:  front :: back  (or  question ::? model answ
         lines += [x for x in (L.clean_card(ln) for ln in out.splitlines()) if x]
     if not lines:
         die("no cards came back")
-    pl = index_to_label(b, pages[0]) + (f"–{index_to_label(b, pages[-1])}" if len(pages) > 1 else "")
-    head = f"{'Karten aus' if L.lang(s) == 'de' else 'Cards from'} {b['title']}, S. {pl}"
+    head = f"{'Karten aus' if L.lang(s) == 'de' else 'Cards from'} {b['title']}, S. {span_label(b, pages)}"
     if draft:
         return print(json.dumps(drafted(s, t, first, lines, head), ensure_ascii=False))
     path = L.append_cards(s, t, lines, head)
@@ -1075,7 +1294,9 @@ def main(args, as_json=False, draft=False):
         n = label_to_index(b, rest[1] if len(rest) > 1 else "#1")
         _svg, png = fetch_page(key, n)
         if as_json:
-            return print(json.dumps({**book_json(key, b, n), "png": png, "marks": page_marks(key, b, n), "waiting": waiting(key)},
+            return print(json.dumps({**book_json(key, b, n), "png": png,
+                                     "guessed": not b.get("labels") and b.get("offset") is None,  # no printed numbers known yet
+                                     "marks": page_marks(key, b, n), "waiting": waiting(key)},
                                     ensure_ascii=False))
         print(png)
     elif sub == "mark":  # learn book mark <book> <n> <sketch|notes|text|stamps|claude>  < json list (the window)
@@ -1094,7 +1315,18 @@ def main(args, as_json=False, draft=False):
         if len(rest) < 3:
             die('learn book ask <book> <page> "question"')
         key, _b = find_book(rest[0])
-        ask(key, rest[1], " ".join(rest[2:]), True if "--draw" in sys.argv else None, as_json)
+        area = next((a[7:].split(",") for a in sys.argv if a.startswith("--area=")), None)  # page,x,y,w,h (the window)
+        ask(key, rest[1], " ".join(rest[2:]), True if "--draw" in sys.argv else None, as_json, "--chat" in sys.argv,
+            [float(v) for v in area] if area else None, "--live" in sys.argv)
+    elif sub == "chat":  # learn book chat <book> [clear]: the conversation about a book
+        key, _b = find_book(rest[0])
+        if rest[1:] == ["clear"]:
+            save_chat(key, {"sid": "", "seen": {}, "log": []})
+        log = load_chat(key)["log"]
+        if as_json:
+            return print(json.dumps(log, ensure_ascii=False))
+        for x in log:
+            print(dim(f"{'you' if x['who'] == 'me' else 'Claude'}, p. {x['label']}") + "\n" + L.pretty(x["text"]) + "\n")
     elif sub == "clear":  # Claude's marks off a page
         key, b = find_book(rest[0])
         n = label_to_index(ensure_open(key), rest[1])
@@ -1148,7 +1380,7 @@ def main(args, as_json=False, draft=False):
         for b in shelf():
             print(f"  {b['code']:<14} {b['title']}")
     else:
-        die("learn book login|list [--refresh]|open <book> [page]|page <book> <page>|ask <book> <page> \"question\"|"
+        die("learn book login|list [--refresh]|open <book> [page]|page <book> <page>|ask <book> <page or 43-44> \"question\"|chat <book> [clear]|"
             "cards <book> <pages> <subject>/<topic>|sync [book]|clear <book> <page>|audio <book> [track]|"
             "subject <book> <subject>|offset <book> <n>|add <url> [subject] [title]")
 

@@ -50,6 +50,17 @@ def _paint(name, cr):
     elif name == "box":
         _rrect(cr, 4, 6, 16, 12, 2)
         s()
+    elif name == "askarea":  # a dashed box with a question mark: ask about this part
+        cr.save()
+        cr.set_dash([3, 2.6])
+        _rrect(cr, 3, 4, 18, 16, 2)
+        s()
+        cr.restore()
+        cr.arc(12, 10, 2.4, math.pi, 2.5 * math.pi)
+        cr.line_to(12, 13.6)
+        s()
+        _lines(cr, (12, 16.3), (12, 16.4))
+        s()
     elif name == "text":
         _lines(cr, (5, 7), (5, 5), (19, 5), (19, 7))
         s()
@@ -305,3 +316,4 @@ def set_text(b, text):
     c = b.get_child()
     if hasattr(c, "text_label"):
         c.text_label.set_text(text)
+        c.text_label.set_visible(bool(text))
