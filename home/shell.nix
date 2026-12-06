@@ -20,7 +20,15 @@ in
       source ${cfg}/zsh/aliases.zsh
       # Completions for 1000+ commands (carapace), shown in the fzf-tab menu
       export CARAPACE_BRIDGES='zsh,bash'
-      source <(${pkgs.carapace}/bin/carapace _carapace zsh)
+      # carapace escapes its values once more for _describe, which only undoes
+      # that when it groups matches; fzf-tab turns grouping off (`my\\ file`
+      # instead of `my\ file`), so undo it before _describe gets them.
+      source <(${pkgs.carapace}/bin/carapace _carapace zsh | sed '/_describe -t/i\
+        local match=() mbegin=() mend=()\
+        zstyle -T ":completion:''${curcontext}:''${tag}" list-grouped ||\
+          valuesArr=("''${(@)valuesArr//(#b)\\\\(?)/$match[1]}")')
+      # ls (lsd): carapace finds nothing inside folders with a space in the name
+      compdef _lsd lsd
       # Tab completion as a fuzzy menu (must load after compinit)
       source ${pkgs.zsh-fzf-tab}/share/fzf-tab/fzf-tab.plugin.zsh
     '';
