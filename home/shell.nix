@@ -148,6 +148,8 @@ in
     zoxide
     carapace
     fzf
+    sshfs # hub ssh files: a machine's files in the file manager
+    wakeonlan # hub ssh wake
     lsd
     bat
     ripgrep

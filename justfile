@@ -235,7 +235,7 @@ untex file:
 fava:
     @bin/fava-open
 
-# your machines: pick one and SSH in (tmux resumed); hub ssh <host> [command], hub ssh add|key|info|edit
+# your machines: pick one and SSH in (tmux resumed); hub ssh <host> [command], hub ssh add|key|info|send|get|files|wake|status|edit
 ssh *args:
     @bin/hp {{ args }}
 

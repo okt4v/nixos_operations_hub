@@ -40,19 +40,20 @@ declare -A about=(
   [projects]="projects in progress (pj)" [system]="this machine: load, memory, problems"
   [net]="network: wifi, address, vpn" [markets]="quotes for config/market/watchlist (mkt)"
   [weather]="weather where you are (weather)" [music]="what plays (playerctl)"
-  [inbox]="the end of ~/doc/notes/inbox.md" [month]="this month, today marked" [services]="homelab services up or down (probe)")
+  [inbox]="the end of ~/doc/notes/inbox.md" [month]="this month, today marked" [services]="homelab services up or down (probe)"
+  [hosts]="your machines (hub ssh): up or down")
 declare -A fields=(
   [agenda]="time title end location calendar" [tasks]="title project due urgency tags id"
   [focus]="mode block tracked" [projects]="status name" [net]="wifi address vpn tailnet"
   [system]="cpu ram disk health hosts swap temp battery load uptime"
   [markets]="name price 1d 1w ytd 52w spark 1m 3m 6m 1y day high"
   [weather]="now forecast" [music]="title artist album time controls player" [inbox]="text"
-  [month]="weekdays weeknums" [services]="dot name state")
+  [month]="weekdays weeknums" [services]="dot name state" [hosts]="dot name state system address")
 declare -A defaults=(
   [agenda]="time title" [tasks]="title project due" [focus]="mode block tracked" [projects]="status name"
   [net]="wifi address vpn tailnet" [system]="cpu ram disk health hosts" [markets]="name price 1d 1w ytd 52w spark"
   [weather]="now forecast" [music]="title artist album time controls" [inbox]="text" [month]="weekdays"
-  [services]="dot name")
+  [services]="dot name" [hosts]="dot name state")
 declare -A options=([agenda]="days=2:1:14 max=8:1:30" [tasks]="max=7:1:30" [projects]="max=8:1:30"
   [weather]="days=3:1:7" [inbox]="max=7:1:30")
 declare -A label=(
@@ -70,6 +71,7 @@ declare -A label=(
   [music.title]="title" [music.artist]="artist" [music.album]="album" [music.time]="position / length" [music.controls]="buttons: previous, play, next" [music.player]="player"
   [inbox.text]="the lines" [month.weekdays]="weekday names" [month.weeknums]="week numbers"
   [services.dot]="● up, ○ down" [services.name]="name" [services.state]="up / down in words"
+  [hosts.dot]="● up, ○ down" [hosts.name]="name" [hosts.state]="up / down in words" [hosts.system]="its system (tailnet)" [hosts.address]="its address"
   [opt.days]="days ahead" [opt.max]="at most")
 
 names() { sed -nE 's/^(#!)?([a-z]+)$/\2/p' "$conf"; }
@@ -227,7 +229,8 @@ finish() {
       | map({c: (.c + [range(14 - (.c | length)) | {t: ""}] | .[:14] | map({t: (.t // ""), c: (.c // "")}))}))'
 }
 cached() { # cached <seconds> <cmd...>: slow commands (health, hp) at most that often
-  local f=$state/widgets-cache-$2
+  local f
+  f=$state/widgets-cache-$(printf %s "${*:2}" | tr -c "a-zA-Z0-9-" _)
   if [ ! -e "$f" ] || [ $(($(date +%s) - $(stat -c %Y "$f"))) -ge "$1" ]; then "${@:2}" >"$f" 2>/dev/null; fi
   cat "$f"
 }
@@ -327,6 +330,12 @@ data() {
         | if ($s | length) == 0 then {rows: [], empty: "no services in config/homelab/services"}
           else {rows: [$s[] | {dot: {t: (if .st == "up" then "●" else "○" end), c: (if .st == "up" then "up" else "down" end)},
             name: {t: .name}, state: {t: (.st | ascii_downcase), c: (if .st == "up" then "up" else "down" end)}} as $e
+            | {c: [$F | split(" ")[] | $e[.]]}]} end' ;;
+    hosts) # up: on the tailnet, or its ssh port answers (checked at most once a minute)
+      cached 60 hp status | sort | jq -Rn --arg F "$F" '[inputs | split("\t")] as $h
+        | if ($h | length) == 0 then {rows: [], empty: "no machines (hub ssh add)"}
+          else {rows: [$h[] | (.[1] == "up") as $up | {dot: {t: (if $up then "●" else "○" end), c: (if $up then "up" else "down" end)},
+            name: {t: .[0]}, state: {t: .[1], c: (if $up then "up" else "dim" end)}, system: {t: (.[2] // ""), c: "dim"}, address: {t: (.[3] // ""), c: "dim"}} as $e
             | {c: [$F | split(" ")[] | $e[.]]}]} end' ;;
     *) echo "widgets: no data for '$n'" >&2; return 1 ;;
   esac | finish

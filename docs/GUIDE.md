@@ -271,7 +271,7 @@ as a profile that is applied automatically when those monitors are connected.
 
 **Wallpaper widgets**: welcome (the setup steps still open, with a guided setup button; it goes
 away when everything is set up), agenda, tasks, focus, projects, system, net, markets, weather, music,
-inbox, month, services. They show only on empty workspaces, each as small as its contents, with
+inbox, month, services, hosts (your machines, up or down). They show only on empty workspaces, each as small as its contents, with
 colours from the palette (gains green, losses red, due tasks amber or red, a busy cpu amber).
 
 **The widgets app** (`Super+Ctrl+W`, `widgets app`, also in the settings window) arranges them, in
@@ -297,6 +297,7 @@ follows the two files below, so an edit by hand or by command shows there at onc
 | inbox | text (max) |
 | month | weekdays, weeknums |
 | services | dot, name, state |
+| hosts | dot, name, state, system, address |
 
 The same from the command line: `widgets fields <name>` (what it can show), `widgets fields <name>
 on|off|up|down <field>`, `widgets fields <name> swap <shown> <other>`, `widgets opt <name> <key>
@@ -442,11 +443,18 @@ itself, and back to balanced on the charger.
 - `hub ssh` (or `hp`, `Super+Ctrl+S`) picks one of your machines (the tailnet, and every host in
   `~/.ssh/config`), the last used first, and opens SSH with a resumed tmux session: you find the
   session as you left it. In a terminal it shows each machine's details (where it really goes,
-  its key, whether it answers); there Enter connects, Ctrl-S opens a plain shell, Ctrl-Y copies
-  the command, Ctrl-K puts your key on it, Ctrl-A adds a machine, Ctrl-E edits the SSH config.
+  its key, whether it answers); there Enter connects, Ctrl-S opens a plain shell, Ctrl-O opens its
+  files, Ctrl-W wakes it, Ctrl-Y copies the command, Ctrl-K puts your key on it, Ctrl-A adds a
+  machine, Ctrl-E edits the SSH config.
   `hub ssh <host>` goes straight there, `hub ssh <host> <command>` runs one command;
   `hub ssh add <name> <user@address> [port]` adds a machine, `hub ssh key <host>` sends your key
-  (no password from then on), `hub ssh info <host>`. In kitty it connects with `kitten ssh`, so
+  (no password from then on), `hub ssh info <host>`. Files: `hub ssh send <file>... <host>[:<dir>]`
+  copies there (with progress; resumable), `hub ssh get <host>:<path> [<dir>]` copies here (to
+  `~/dl`), `hub ssh files <host> [<path>]` shows its files in the file manager (`hub ssh files
+  <host> off` lets go). `hub ssh wake <host>` wakes a machine that sleeps or is off (wake-on-LAN,
+  on in its BIOS; same network only): its network card address is learned while it is up on your
+  network, or give it once: `hub ssh wake <host> aa:bb:cc:dd:ee:ff`. `hub ssh status`: every
+  machine up or down (also the *hosts* widget). In kitty it connects with `kitten ssh`, so
   the far side knows the terminal (colours, keys work), and sessions to one host share a connection.
 - `hub deploy <host>` rebuilds a remote host from here; `hub install <host> <ip>` installs one. `hub iso` (or `bin/build-iso` on a machine without NixOS) builds the installer into `iso/`, `hub flash` writes it to a USB stick; on boot it starts `hub-install`, a menu-driven installer (whole disk, free space or one partition next to Windows; see docs/INSTALL.md). `hub test-install [whole|dual|replace|tui|fresh]` installs a test host with it in a VM (~10 min; `dual` into free space next to a fake Windows, `replace` over one of its partitions, `tui` through the menus by keystroke, `fresh` with the freshRoot feature). `hub test-tools` boots dev-hub in a VM and runs `hub selftest` in it. `hub test-configs` evaluates every configuration the installer can write (each feature alone, all of them with every app, dual boot, other keyboards and time zones) and every host.
 - `hub net` shows wifi, address, VPN and tailnet state.

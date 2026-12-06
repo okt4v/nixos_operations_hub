@@ -6,11 +6,18 @@
 #   hp add <name> <user@address> [port]   a host in ~/.ssh/config (your key, id_ed25519)
 #   hp key <host>            put your public key on it (ssh-copy-id), so no password next time
 #   hp info <host>           where it really goes (user, address, port, key), and is it up?
+#   hp send <file>... <host>[:<dir>]      copy files there (home folder unless a dir), with progress
+#   hp get <host>:<path> [<dir>]          copy from there (to ~/dl unless a dir)
+#   hp files <host> [<path>]              its files in the file manager (sshfs); hp files <host> off
+#   hp wake <host> [<mac>]                wake it over the network (wake-on-LAN; same network only)
 #   hp edit                  ~/.ssh/config in the editor
-#   hp --list | --bar        tailnet machines and their state (widgets, status)
+#   hp status                every machine: up or down, system, address (the hosts widget)
+#   hp --list | --bar        tailnet machines and their state (status bar)
 # In the picker: Enter connects (tmux resumed: you find your session as you left it),
-# Ctrl-S a plain shell, Ctrl-Y copies the ssh command, Ctrl-K puts your key there,
-# Ctrl-E edits ~/.ssh/config, Ctrl-A adds a host. In kitty it connects with `kitten ssh`,
+# Ctrl-S a plain shell, Ctrl-O its files, Ctrl-W wakes it, Ctrl-Y copies the ssh command,
+# Ctrl-K puts your key there, Ctrl-E edits ~/.ssh/config, Ctrl-A adds a host.
+# A machine's network card address (for waking) is learned while it is up on your
+# network, kept in ~/.local/state/hub/hp-macs. In kitty it connects with `kitten ssh`,
 # which brings kitty's terminfo along (no "unknown terminal" there); connections to one
 # host are shared, so a second session opens at once.
 set -eu
@@ -18,6 +25,9 @@ set -eu
 cfg=$HOME/.ssh/config
 state=${XDG_STATE_HOME:-$HOME/.local/state}/hub
 recent=$state/hp-recent
+macs=$state/hp-macs
+mnt=${XDG_RUNTIME_DIR:-/tmp}/hp
+share=(-o ControlMaster=auto -o "ControlPath=$HOME/.ssh/cm/%C" -o ControlPersist=10m)
 mkdir -p "$state" "$HOME/.ssh/cm"
 
 # name<TAB>state<TAB>detail: tailnet peers (while tailscale runs), then every
@@ -39,7 +49,6 @@ ordered() {
 used() { { echo "$1"; grep -vx "$1" "$recent" 2>/dev/null | head -30; } >"$recent.new" && mv "$recent.new" "$recent"; }
 
 sshcmd() { # how to connect from here
-  local share=(-o ControlMaster=auto -o "ControlPath=$HOME/.ssh/cm/%C" -o ControlPersist=10m)
   if [ "${TERM:-}" = xterm-kitty ] && command -v kitten >/dev/null; then echo kitten ssh "${share[*]}"; else echo ssh "${share[*]}"; fi
 }
 go() { # go <host> [plain]: a session there, tmux resumed unless plain
@@ -60,6 +69,8 @@ info() {
   t=$(tailscale status --json 2>/dev/null | jq -r --arg h "$h" '.Peer[]? | select(.HostName == $h)
     | "  tailnet   \(if .Online then "online" else "offline, last seen \(.LastSeen[:16] | sub("T"; " "))" end)\n  system    \(.OS)\n  address   \(.TailscaleIPs | join("  "))"')
   [ -z "$t" ] || echo "$t"
+  [ -z "$(mac_of "$h")" ] || echo "  wakes by $(mac_of "$h")"
+  mountpoint -q "$mnt/$h" 2>/dev/null && echo "  files at  $mnt/$h"
   ssh -G "$h" 2>/dev/null | awk '$1 == "user" { u = $2 } $1 == "hostname" { a = $2 } $1 == "port" { p = $2 }
     END { printf "  goes to   %s@%s:%s\n", u, a, p }'
   # the first of its keys that exists (ssh -G also lists the defaults it would try)
@@ -69,7 +80,7 @@ info() {
   done
   local addr port
   addr=$(ssh -G "$h" 2>/dev/null | awk '$1 == "hostname" { print $2 }') port=$(ssh -G "$h" 2>/dev/null | awk '$1 == "port" { print $2 }')
-  if timeout 1.5 bash -c "exec 3<>/dev/tcp/$addr/$port" 2>/dev/null; then echo "  ssh port  answers"; else echo "  ssh port  no answer (off, asleep, or another network)"; fi
+  if answers "$addr" "$port"; then echo "  ssh port  answers"; learn_mac "$h"; else echo "  ssh port  no answer (off, asleep, or another network)"; fi
 }
 add() { # add <name> <user@address> [port]
   local name=${1:-} target=${2:-} port=${3:-22} user addr
@@ -88,23 +99,95 @@ add() { # add <name> <user@address> [port]
   echo "added $name ($user@$addr:$port). Next: hp key $name (no password next time), then hp $name"
 }
 
+addr_of() { ssh -G "$1" 2>/dev/null | awk '$1 == "hostname" { print $2 }'; }
+port_of() { ssh -G "$1" 2>/dev/null | awk '$1 == "port" { print $2 }'; }
+answers() { timeout 1.5 bash -c "exec 3<>/dev/tcp/$1/$2" 2>/dev/null; }
+mac_of() { awk -v h="$1" '$1 == h { print $2; exit }' "$macs" 2>/dev/null; }
+save_mac() { # save_mac <host> <mac>
+  [[ $2 =~ ^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$ ]] || { echo "hp: '$2' is not a network card address (aa:bb:cc:dd:ee:ff)" >&2; return 1; }
+  { grep -v "^$1 " "$macs" 2>/dev/null; echo "$1 ${2,,}"; } >"$macs.new" && mv "$macs.new" "$macs"
+}
+learn_mac() { # while it is up on this network, its card address is in the neighbour table
+  local a m
+  a=$(addr_of "$1"); [[ $a =~ ^[0-9.]+$ ]] || a=$(getent ahostsv4 "$a" 2>/dev/null | awk 'NR == 1 { print $1 }')
+  [ -n "$a" ] || return 0
+  m=$(ip neigh show "$a" 2>/dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "lladdr") print $(i + 1) }' | head -1)
+  [ -z "$m" ] || [ "$(mac_of "$1")" = "$m" ] || save_mac "$1" "$m"
+}
+status() { # name<TAB>up|down<TAB>system<TAB>address, the checks at once
+  local tmp
+  tmp=$(mktemp -d)
+  while IFS=$'\t' read -r h st detail; do
+    (
+      if [ "$st" = ssh ]; then
+        a=$(addr_of "$h"); p=$(port_of "$h")
+        if answers "$a" "$p"; then st=up; learn_mac "$h"; else st=down; fi
+        detail="  $a"
+      elif [ "$st" = online ]; then st=up; else st=down; fi
+      printf '%s\t%s\t%s\t%s\n' "$h" "$st" "${detail%%  *}" "${detail#*  }" >"$tmp/$h"
+    ) &
+  done < <(hosts)
+  wait
+  cat "$tmp"/* 2>/dev/null
+  rm -rf "$tmp"
+}
+send() { # send <file>... <host>[:<dir>]
+  [ $# -ge 2 ] || { echo "usage: hp send <file>... <host>[:<dir>]" >&2; exit 1; }
+  local to=${!#} files=("${@:1:$#-1}")
+  [[ $to == *:* ]] || to="$to:"
+  used "${to%%:*}"
+  rsync -ah --info=progress2 -e "ssh ${share[*]}" -- "${files[@]}" "$to"
+}
+get() { # get <host>:<path> [<dir>]
+  [[ ${1:-} == *:?* ]] || { echo "usage: hp get <host>:<path> [<dir>]" >&2; exit 1; }
+  used "${1%%:*}"
+  rsync -ah --info=progress2 -e "ssh ${share[*]}" -- "$1" "${2:-$HOME/dl}/"
+}
+files() { # files <host> [<path>|off]
+  [ -n "${1:-}" ] || { echo "usage: hp files <host> [<path>|off]" >&2; exit 1; }
+  local h=$1 d=$mnt/$1
+  if [ "${2:-}" = off ]; then fusermount3 -u "$d" 2>/dev/null || fusermount -u "$d"; rmdir "$d" 2>/dev/null; return; fi
+  command -v sshfs >/dev/null || { echo "hp: sshfs comes with the next hub switch" >&2; exit 1; }
+  used "$h"
+  mkdir -p "$d"
+  mountpoint -q "$d" || sshfs -o reconnect,ServerAliveInterval=15,idmap=user "$h:${2:-}" "$d" || { rmdir "$d"; exit 1; }
+  echo "$h's files: $d (hp files $h off to let go)"
+  (xdg-open "$d" >/dev/null 2>&1 &)
+}
+wake() { # wake <host> [<mac>]
+  [ -n "${1:-}" ] || { echo "usage: hp wake <host> [<mac>]" >&2; exit 1; }
+  local h=$1 m
+  [ -z "${2:-}" ] || save_mac "$h" "$2" || exit 1
+  m=$(mac_of "$h")
+  [ -n "$m" ] || { echo "hp: no card address for $h yet: it is learned while $h is up on this network, or give it: hp wake $h aa:bb:cc:dd:ee:ff" >&2; exit 1; }
+  command -v wakeonlan >/dev/null || { echo "hp: wakeonlan comes with the next hub switch" >&2; exit 1; }
+  wakeonlan "$m" >/dev/null && echo "sent a wake-up to $h ($m); give it a minute. It only reaches machines on this network with wake-on-LAN on in their BIOS"
+}
+
 case ${1:-} in
+  status) status ;;
+  send) shift; send "$@" ;;
+  get) shift; get "$@" ;;
+  files) shift; files "$@" ;;
+  wake) shift; wake "$@" ;;
   --bar) hosts | awk -F'\t' '$2 != "ssh" { n++; if ($2 == "online") up++ } END { if (n) printf "hosts %d/%d\n", up, n }' ;;
   --list) hosts | awk -F'\t' '$2 != "ssh" { printf "%-14s %s\n", $1, $2 }' ;;
   info) info "${2:?usage: hp info <host>}" ;;
   add) shift; add "$@" ;;
   key) used "${2:?usage: hp key <host>}"; exec ssh-copy-id -i "$HOME/.ssh/id_ed25519.pub" "$2" ;;
   edit) touch "$cfg"; chmod 600 "$cfg"; exec "${EDITOR:-nvim}" "$cfg" ;;
-  -h | --help) sed -n '2,15p' "$0" | sed 's/^# \?//' ;;
+  -h | --help) sed -n '2,/^set/p' "$0" | grep '^#' | sed 's/^# \?//' ;;
   "")
     if [ -t 0 ] && [ -t 1 ]; then
       # Enter / Ctrl-S end the picker and connect; the others act and come back to it
       out=$(ordered | fzf --prompt='ssh> ' --reverse --height=60% --delimiter='\t' --with-nth=1,2,3 --tabstop=16 \
-        --header='enter: connect (tmux)  ctrl-s: plain shell  ctrl-y: copy  ctrl-k: send key  ctrl-a: add  ctrl-e: edit' \
+        --header='enter: connect (tmux)  ctrl-s: shell  ctrl-o: files  ctrl-w: wake  ctrl-y: copy  ctrl-k: key  ctrl-a: add  ctrl-e: edit' \
         --preview='hp info {1}' --preview-window=right,50% \
         --expect=ctrl-s \
         --bind='ctrl-y:execute-silent(printf "ssh %s" {1} | wl-copy)+abort' \
         --bind='ctrl-k:execute(hp key {1}; read -rp "Enter: back" _)' \
+        --bind='ctrl-o:execute(hp files {1}; read -rp "Enter: back" _)+refresh-preview' \
+        --bind='ctrl-w:execute(hp wake {1}; read -rp "Enter: back" _)' \
         --bind='ctrl-e:execute(hp edit)+reload(hp --pick-list)' \
         --bind='ctrl-a:execute(hp add; read -rp "Enter: back" _)+reload(hp --pick-list)') || exit 0
       key=$(head -1 <<<"$out") host=$(sed -n 2p <<<"$out" | cut -f1)
@@ -123,7 +206,8 @@ case ${1:-} in
   *)
     host=$1; shift
     if [ "${1:-}" = --plain ]; then go "$host" plain; fi
-    if [ $# -gt 0 ]; then used "$host"; ssh -o ControlMaster=auto -o "ControlPath=$HOME/.ssh/cm/%C" -o ControlPersist=10m "$host" "$@"; exit; fi
+    # shellcheck disable=SC2029 # the command is meant for the far side, as typed
+    if [ $# -gt 0 ]; then used "$host"; ssh "${share[@]}" "$host" "$@"; exit; fi
     go "$host"
     ;;
 esac
