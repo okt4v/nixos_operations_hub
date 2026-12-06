@@ -5,7 +5,10 @@ How to use an ophub NixOS machine (ophub = operations hub) installed from this r
 **Everything in the browser:** `Super+F1` (or `hub docs`, or the settings window's help tab) opens
 one page: a reference of every program (with its usage), feature, app, default app, mode, widget,
 palette, font and look switch, each with whether it is on here; every key binding and `hub` command; then this
-guide and the install notes. All of it is read from the live files and searchable with `Ctrl+F`.
+guide and the install notes. All of it is read from the live files. Press `/` to search everything:
+results show as you type, with where each one is; ↑ ↓ and Enter jump there and mark the words
+(`hub docs search <words>` opens it searched). The contents on the left mark where you are; code
+has a copy button. New here? Start with **How do I…** below.
 
 **The settings window** (`Super+Shift+W`, or `settings`; a normal window that starts floating:
 move it, resize it, tile it; Escape or `Super+Shift+W` again closes it) does most of it by click, in tabs: *look*
@@ -59,6 +62,48 @@ If something looks wrong: `hub status` (overview), `hub health` (problems), `hub
 (one-time setup steps still open, plus: disk space, unpushed repo changes, programs in
 `~/.local/bin` that hide the Nix ones). `hub selftest` checks that every tool in `bin/` runs and
 finds the programs it needs (read-only; also good in `hub vm` after a change).
+
+## How do I…
+
+The everyday things, each with the quickest way. In the docs page (`Super+F1`), `/` searches all of it.
+
+| I want to… | How |
+|---|---|
+| add a symbol to the markets watchlist | `hub mkt watch add AAPL` (checked with Yahoo first); `hub mkt watch rm AAPL`, `hub mkt watch` lists it, `hub mkt watch edit` opens `config/market/watchlist`. Symbols as on finance.yahoo.com: `VWCE.DE`, `BTC-EUR`, `EURUSD=X`, `^GSPC` |
+| choose what the markets widget shows | the widgets app (`Super+Ctrl+W`), *markets*: 1d 1w 1m 3m 6m ytd 1y, day range, 52-week position, sparkline; or `hub mkt cols` |
+| start a project | `hub new <template> <name>` (templates: c go node pen py quant rust tex; `hub new` alone asks) creates `~/dev/active/<name>` with its devshell and git. Then, inside it, `pj -s wip`: the *projects* widget shows wip, plan and paused projects |
+| jump into a project | `Super+P` (`pj`): its tmux session with nvim, as you left it |
+| add a task | `Super+N`, then `t buy milk` (a line starting with `t ` becomes a task); or `task add buy milk due:friday project:home`. Done: `task <id> done`. The *tasks* widget shows the most urgent, due ones in red/amber |
+| note a thought for later | `Super+N` and type it: it lands in `~/doc/notes/inbox.md` (the *inbox* widget); `hub triage` sorts it later |
+| focus for a while | `focus 25 math` (25 minutes, subject math; `focus` alone: 25 minutes): notifications held, distracting sites blocked, time logged. `focus stop` ends it. The *focus* widget shows it and today's tracked time |
+| add a calendar event | in your calendar app (phone, Thunderbird): with the feature `calendar`, iCloud calendars sync here (`vdirsyncer sync`); or `khal new 2026-12-10 14:00 15:00 Dentist`. The *agenda* widget and the bar show what is next |
+| switch to a mode (work, school, game…) | `Super+O`, or the settings window, *system* (each mode's tooltip says what it does) |
+| arrange the wallpaper widgets | the widgets app (`Super+Ctrl+W`): on/off, place, order, what each shows |
+| connect to one of my machines | `Super+Ctrl+S` or `hub ssh`; add one with `hub ssh add <name> <user@address>` |
+| watch a homelab service | a line `name url` in `config/homelab/services`: the *services* widget and the bar's health show when it is down |
+| change the weather location | `weather` in your user file (`users/<login>.nix`), then `hub switch` |
+| change colours, wallpaper, fonts | `Super+T` (dark/light), the settings window, *look* |
+| install or remove an app | the settings window, *apps*, then Apply; or `hub apps on <name>` and `hub switch` |
+| find a key binding | `Alt+Ctrl+K` (searchable), or this page's key bindings |
+
+**What feeds each widget:**
+
+| Widget | Its data comes from |
+|---|---|
+| agenda | your calendars (`khal`; feature `calendar` syncs iCloud) |
+| tasks | taskwarrior (`task add`, `Super+N` with `t `) |
+| focus | `focus`, the current mode, time tracked by timewarrior |
+| projects | `pj` statuses (`pj -s wip` inside a project) |
+| system | this machine; problems from `hub health`; machines down from `hub ssh` |
+| net | wifi, address, VPN, tailnet (`net`) |
+| markets | `config/market/watchlist` (`hub mkt watch`) |
+| weather | the location in your user file |
+| music | whatever plays (Spotify, a browser…) |
+| inbox | the last lines of `~/doc/notes/inbox.md` (`Super+N`) |
+| month | the date |
+| services | `config/homelab/services` |
+| hosts | your machines (`hub ssh`) |
+| welcome | the open setup steps (`hub doctor`) |
 
 ## Changing the system
 
@@ -389,7 +434,7 @@ most commands (carapace) in a fuzzy menu. `ls` is plain lsd; `ll`/`la` the long 
 
 - `hub vault open|close|status`: the separately encrypted directory `~/vlt`. `~/fin` points into it. It closes on lock and suspend. While it is open the bar shows **vlt** (`look vault`); a click closes it. The passphrase comes from KeePassXC only when its database is already unlocked (an entry with the attribute `hub=vault`); otherwise `vault open` asks for it in the terminal and leaves KeePassXC alone.
 - `hub fava` opens the vault and the accounting dashboard (ledger in `~/fin/ledger`).
-- `hub mkt` prints quotes for `config/market/watchlist`, with the markets widget's columns (`mkt cols` = `widgets fields markets`); `hub mkt hist <symbol>` stores daily history as parquet in `~/dat/mkt`.
+- `hub mkt` prints quotes for `config/market/watchlist` (`hub mkt watch add|rm <symbol>` changes it), with the markets widget's columns (`mkt cols` = `widgets fields markets`); `hub mkt hist <symbol>` stores daily history as parquet in `~/dat/mkt`.
 - `hub new quant <name>` creates a research project (polars, duckdb, numba, jupyter).
 
 ## Battery and performance

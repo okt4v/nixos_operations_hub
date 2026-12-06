@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# mkt [json|cols ...|hist <symbol>] — market data from Yahoo Finance.
+# mkt [json|cols ...|watch ...|hist <symbol>] — market data from Yahoo Finance.
 #   mkt                 quotes for config/market/watchlist (cached 5 minutes)
 #   mkt json            the same as JSON for the markets widget (cells with a colour class)
 #   mkt cols [...]      the columns: the markets widget's fields (= widgets fields markets ...)
+#   mkt watch           the watchlist (config/market/watchlist): what is in it
+#   mkt watch add <symbol>   add one (checked with Yahoo first: AAPL, VWCE.DE, BTC-EUR, EURUSD=X, ^GSPC)
+#   mkt watch rm <symbol>    take one out;  mkt watch edit   the file in the editor
 #   mkt hist <symbol>   full daily history -> ~/dat/mkt/<symbol>.parquet
 # Columns (config/eww/fields.conf, the widgets app): name, price, 1d 1w 1m 3m
 # 6m ytd 1y (change in %), day (today's low-high), 52w (where the price sits
@@ -76,6 +79,26 @@ case ${1:-} in
         elif .c == "acc" then "\u001b[1m" elif .c == "dim" then "\u001b[2m" else "" end) + .t + "\u001b[0m") | join("  ")' ;;
   json) json ;;
   cols) shift; exec "$hub/bin/widgets" fields markets "$@" ;;
+  watch)
+    wl=$hub/config/market/watchlist
+    fresh() { rm -f "$cache"; eww update "d_markets=$("$hub/bin/widgets" data markets)" >/dev/null 2>&1 || true; }
+    case ${2:-} in
+      "" | list) grep -vE '^\s*(#|$)' "$wl" ;;
+      add)
+        sym=$(tr '[:lower:]' '[:upper:]' <<<"${3:?usage: mkt watch add <symbol>}")
+        [[ $sym =~ ^[A-Z0-9.^=-]+$ ]] || { echo "mkt: '$sym' does not look like a symbol" >&2; exit 1; }
+        if grep -qxF "$sym" "$wl"; then echo "$sym is on the watchlist already"; exit 0; fi
+        name=$(get "$sym" 'range=1d&interval=1d' 2>/dev/null | jq -r '.chart.result[0].meta | .shortName // .longName // .symbol // empty') || true
+        [ -n "$name" ] || { echo "mkt: Yahoo Finance does not know '$sym' (find it on finance.yahoo.com; exchanges have suffixes: .DE, .L, .PA)" >&2; exit 1; }
+        echo "$sym" >>"$wl"; fresh; echo "added $sym ($name)" ;;
+      rm)
+        sym=$(tr '[:lower:]' '[:upper:]' <<<"${3:?usage: mkt watch rm <symbol>}")
+        grep -qxF "$sym" "$wl" || { echo "mkt: $sym is not on the watchlist" >&2; exit 1; }
+        grep -vxF "$sym" "$wl" >"$wl.new"; cat "$wl.new" >"$wl"; rm -f "$wl.new"; fresh; echo "removed $sym" ;;
+      edit) "${EDITOR:-nvim}" "$wl"; fresh ;;
+      *) echo "usage: mkt watch [add|rm <symbol>|edit]" >&2; exit 1 ;;
+    esac
+    ;;
   hist)
     sym=${2:?usage: mkt hist <symbol>}
     csv=$(mktemp --suffix=.csv)
@@ -87,5 +110,5 @@ case ${1:-} in
     duckdb -c "copy (select * from read_csv_auto('$csv')) to '$store/$sym.parquet' (format parquet)"
     echo "$store/$sym.parquet ($(($(wc -l <"$csv") - 1)) days)"
     ;;
-  *) sed -n '2,8p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
+  *) sed -n '2,/^set/p' "$0" | grep '^#' | sed 's/^# \?//' >&2; exit 1 ;;
 esac

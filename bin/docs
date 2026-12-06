@@ -2,10 +2,13 @@
 # docs [page] — everything about this system as one page in the browser: a
 #   reference of every program, feature, app, mode, widget and setting with
 #   its current state, every key binding and hub command, then the guide and
-#   the install notes; all searchable with Ctrl+F. Built fresh from the live
+#   the install notes. `/` searches all of it (results as you type, Enter goes
+#   there); the contents mark where you are; code has copy buttons (config/docs/docs.js).
+#   Built fresh from the live
 #   files on each call (never out of date), in the current palette and font.
 #   docs            open it (Super+F1, settings window)
 #   docs keys       open it at a part: reference, programs, keys, commands, guide, install
+#   docs search <words>   open it with those words searched
 #   docs --build    only write it; prints the file
 set -eu
 
@@ -38,7 +41,28 @@ pre { padding: 10px; overflow-x: auto; }
 table { border-collapse: collapse; }
 td, th { border: 1px solid #$sel; padding: 3px 8px; text-align: left; vertical-align: top; }
 .keys td:first-child { color: #$acc; white-space: nowrap; }
+/* search, results, where you are, copy buttons (docs.js) */
+#search { position: sticky; top: -16px; background: #$bg; padding: 8px 0; z-index: 2; }
+#q { width: 100%; box-sizing: border-box; background: #$sel; color: #$fg; border: 1px solid #$sel; padding: 6px 8px; font: inherit; }
+#q:focus { outline: none; border-color: #$acc; }
+#hits { color: #$mute; font-size: 0.85em; margin: 4px 0; }
+#results a { display: block; padding: 6px 4px; border-bottom: 1px solid #$sel; color: #$fg; }
+#results a:hover, #results a.on { background: #$sel; }
+#results .crumb { color: #$mute; font-size: 0.8em; display: block; }
+mark { background: #$acc; color: #$bg; padding: 0 1px; }
+nav a.here { color: #$acc; font-weight: bold; }
+.flash { outline: 2px solid #$acc; outline-offset: 4px; }
+pre { position: relative; }
+pre button.copy { position: absolute; top: 4px; right: 4px; background: #$bg; color: #$mute; border: 1px solid #$sel; font: inherit; font-size: 0.8em; cursor: pointer; opacity: 0; }
+pre:hover button.copy { opacity: 1; }
+pre button.copy:hover { color: #$acc; border-color: #$acc; }
+#top { position: fixed; right: 20px; bottom: 20px; background: #$acc; color: #$bg; border: 0; padding: 6px 10px; font: inherit; cursor: pointer; display: none; }
+.keyhint { color: #$mute; font-size: 0.8em; }
+main table { display: block; overflow-x: auto; }
+h1, h2, h3 { scroll-margin-top: 12px; }
+@media (max-width: 900px) { nav { position: static; width: auto; border-right: 0; border-bottom: 1px solid #$sel; max-height: 50vh; } main { margin-left: 0; padding: 16px; } }
 EOF
+cp "$hub/config/docs/docs.js" "$out/docs.js"
 
 host=$(hostname)
 [ -f "$hub/hosts/$host/features.nix" ] || host=dev-hub
@@ -145,7 +169,12 @@ pandoc --standalone --toc --toc-depth=2 --metadata title="ophub NixOS" --css sty
   --template=<(cat <<'EOF'
 <!doctype html><html><head><meta charset="utf-8"><title>$title$</title>
 $for(css)$<link rel="stylesheet" href="$css$">$endfor$</head>
-<body><nav><b>ophub NixOS</b>$table-of-contents$</nav><main>$body$</main></body></html>
+<body><nav><b>ophub NixOS</b>
+<div id="search"><input id="q" type="search" placeholder="search everything  ( / )" autocomplete="off">
+<div id="hits"></div></div><div id="results"></div><div id="toc">$table-of-contents$</div>
+<p class="keyhint">/ search · ↑ ↓ Enter pick · Esc back</p></nav>
+<main>$body$</main><button id="top" title="back to the top">↑ top</button>
+<script src="docs.js"></script></body></html>
 EOF
 ) \
   -f gfm-tex_math_dollars-tex_math_gfm -t html5 \
@@ -159,6 +188,7 @@ case ${1:-} in
   --build) echo "$out/index.html" ;;
   "") exec xdg-open "$out/index.html" >/dev/null 2>&1 ;;
   keys) exec xdg-open "file://$out/index.html#key-bindings" >/dev/null 2>&1 ;;
+  search) shift; exec xdg-open "file://$out/index.html?q=$(jq -rn --arg q "$*" '$q | @uri')" >/dev/null 2>&1 ;;
   reference | programs | guide | commands | install) exec xdg-open "file://$out/index.html#$1" >/dev/null 2>&1 ;;
-  *) echo "usage: docs [reference|programs|keys|commands|guide|install|--build]" >&2; exit 1 ;;
+  *) echo "usage: docs [reference|programs|keys|commands|guide|install|search <words>|--build]" >&2; exit 1 ;;
 esac
