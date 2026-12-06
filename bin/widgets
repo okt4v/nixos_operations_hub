@@ -334,7 +334,8 @@ data() {
     hosts) # up: on the tailnet, or its ssh port answers (checked at most once a minute)
       cached 60 hp status | sort | jq -Rn --arg F "$F" '[inputs | split("\t")] as $h
         | if ($h | length) == 0 then {rows: [], empty: "no machines (hub ssh add)"}
-          else {rows: [$h[] | (.[1] == "up") as $up | {dot: {t: (if $up then "●" else "○" end), c: (if $up then "up" else "down" end)},
+          else {rows: [$h[] | (.[1] == "up") as $up | (.[1] == "tailscale off") as $off
+            | {dot: {t: (if $up then "●" else "○" end), c: (if $up then "up" elif $off then "dim" else "down" end)},
             name: {t: .[0]}, state: {t: .[1], c: (if $up then "up" else "dim" end)}, system: {t: (.[2] // ""), c: "dim"}, address: {t: (.[3] // ""), c: "dim"}} as $e
             | {c: [$F | split(" ")[] | $e[.]]}]} end' ;;
     *) echo "widgets: no data for '$n'" >&2; return 1 ;;
