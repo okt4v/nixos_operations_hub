@@ -142,6 +142,7 @@ has connect busctl bluetoothctl pactl jq eww
 has restore fuzzel cksum numfmt
 has rec wf-recorder slurp
 has settings magick
+has learn-books magick age age-keygen
 has widgets eww jq swaymsg
 has settings eww jq
 has pj tmux nvim zoxide fzf

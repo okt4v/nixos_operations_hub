@@ -1,0 +1,820 @@
+"""books: your school books in learn — digi4school (signed in with your account) and books on other websites.
+
+Pages are fetched when you open them and kept in ~/.cache/learn/books (SVG with its images inside, and a PNG
+for the window and for Claude). Your marks live in ~/doc/learn/books/<book>.json:
+  "para":   digi4school's own per-page data, as its viewer keeps it (drawings `<id>pg<n>`, notes `<id>pg<n>notes`,
+            text boxes `<id>pg<n>text`, stamps `<id>pg<n>stamps`, bookmarks `<id>d4sbookmarks`), each {val, t, dirty}.
+            learn book sync swaps it with digi4school: the newer side wins per page and kind, so a drawing made in the
+            browser shows here and one made here shows in the browser.
+  "claude": what Claude drew, per page: [{kind: box|arrow|circle|note|highlight, x, y, w, h, text, color}] in
+            page units (0-1 of the page's width and height), a layer of its own that never goes to digi4school.
+The login (email, password) is kept encrypted with your age key (~/.config/sops/age/keys.txt), so nothing asks
+again; learn book login sets it."""
+
+import base64
+import getpass
+import html
+import http.cookiejar
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import learn as L  # noqa: E402
+from ui import dim, die  # noqa: E402
+
+D4S = "https://digi4school.at"
+UA = "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0"
+CACHE = os.path.expanduser("~/.cache/learn/books")
+AGE_KEY = os.path.expanduser("~/.config/sops/age/keys.txt")
+CRED = os.path.expanduser("~/.config/learn/digi4school.age")
+JAR = os.path.join(CACHE, "cookies.txt")
+BOOKS = os.path.join(L.ROOT, "books")
+
+
+# ---------------------------------------------------------------- login --
+def need_age():
+    if not shutil.which("age"):
+        die("the digi4school login is kept encrypted with age, which comes with the dev feature (hub feature on dev)")
+
+
+def save_login(email, password):
+    need_age()
+    rcpt = subprocess.run(["age-keygen", "-y", AGE_KEY], capture_output=True, text=True)
+    if rcpt.returncode != 0:
+        die(f"no age key at {AGE_KEY} (hub sec makes one)")
+    os.makedirs(os.path.dirname(CRED), exist_ok=True)
+    p = subprocess.run(["age", "-e", "-r", rcpt.stdout.strip(), "-o", CRED], input=f"{email}\n{password}\n", text=True)
+    if p.returncode != 0:
+        die("could not encrypt the login")
+    os.chmod(CRED, 0o600)
+
+
+def load_login():
+    need_age()
+    if not os.path.exists(CRED):
+        die("not signed in to digi4school: learn book login")
+    p = subprocess.run(["age", "-d", "-i", AGE_KEY, CRED], capture_output=True, text=True)
+    if p.returncode != 0:
+        die("could not decrypt the digi4school login (learn book login sets it again)")
+    email, password = (p.stdout.split("\n") + ["", ""])[:2]
+    return email, password
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+class Web:
+    """A browser-like session: cookies kept on disk (0600), a normal User-Agent."""
+
+    def __init__(self):
+        os.makedirs(CACHE, exist_ok=True)
+        self.jar = http.cookiejar.MozillaCookieJar(JAR)
+        if os.path.exists(JAR):
+            try:
+                self.jar.load(ignore_discard=True, ignore_expires=True)
+            except (OSError, http.cookiejar.LoadError):
+                pass
+        cp = urllib.request.HTTPCookieProcessor(self.jar)
+        self.op = urllib.request.build_opener(cp)
+        self.op_noredir = urllib.request.build_opener(cp, NoRedirect)
+
+    def save(self):
+        self.jar.save(ignore_discard=True, ignore_expires=True)
+        os.chmod(JAR, 0o600)
+
+    def req(self, url, data=None, headers=None, follow=True, raw=False):
+        body = urllib.parse.urlencode(data).encode() if isinstance(data, dict) else data
+        h = {"User-Agent": UA, "Accept-Language": "de-AT,de;q=0.9,en;q=0.5"}
+        if isinstance(data, dict):
+            h["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8"
+        h.update(headers or {})
+        r = urllib.request.Request(url, data=body, headers=h)
+        try:
+            resp = (self.op if follow else self.op_noredir).open(r, timeout=60)
+        except urllib.error.HTTPError as e:
+            if not follow and e.code in (301, 302, 303, 307):
+                self.save()
+                return e.code, e.headers.get("Location", ""), b""
+            return e.code, e.geturl(), e.read()
+        out = resp.read()
+        self.save()
+        return resp.status, resp.geturl(), out if raw else out
+
+
+def text(b):
+    return b.decode("utf-8", "replace") if isinstance(b, bytes) else b
+
+
+def login(web=None):
+    web = web or Web()
+    email, password = load_login()
+    st, _u, out = web.req(f"{D4S}/br/xhr/v2/login", {"email": email, "password": password, "indefinite": 1},
+                          {"Origin": D4S, "Referer": D4S + "/login"})
+    if st != 200 or not any(c.name == "digi4s" for c in web.jar):
+        die(f"digi4school refused the login ({st}: {text(out).strip()[:120]}); learn book login sets it again")
+    return web
+
+
+def login_cmd():
+    if not sys.stdin.isatty():  # from the window or Claude's prompt: ask in a terminal of its own
+        p = subprocess.run(["kitty", "--class", "hub.learn.term", "--title", "digi4school login", "sh", "-c",
+                            'learn book login; echo; printf "Enter closes this window. "; read -r _'])
+        return p.returncode
+    email = input("digi4school email: ").strip()
+    password = getpass.getpass("password (kept encrypted with your age key): ")
+    save_login(email, password)
+    web = Web()
+    web.jar.clear()
+    login(web)
+    books = shelf(web)
+    print(f"signed in: {len(books)} books on your shelf. learn book list shows them")
+
+
+# ---------------------------------------------------------------- shelf --
+def synch(web=None, again=True):
+    """What the digi4school app loads on start (br/xhr/v2/synch): {books, classes, user, tokens}."""
+    web = web or Web()
+    st, _url, out = web.req(f"{D4S}/br/xhr/v2/synch", headers={"Referer": D4S + "/overview", "Accept": "application/json"})
+    try:
+        data = json.loads(text(out)) if st == 200 else None
+    except ValueError:
+        data = None
+    if (not data or "books" not in data) and again:
+        login(web)
+        return synch(web, False)
+    if not data or "books" not in data:
+        die(f"digi4school did not hand over the book list ({st})")
+    return data
+
+
+def shelf(web=None):
+    """Your digi4school shelf: [{code, title, ...}] as the app gets it."""
+    return synch(web)["books"]
+
+
+
+# ----------------------------------------------------------------- open --
+def form_of(page, base):
+    m = re.search(r"<form\b([^>]*)>(.*?)</form>", page, re.S | re.I)
+    if not m:
+        return None, None
+    act = re.search(r"""action=["']([^"']*)["']""", m.group(1))
+    fields = {}
+    for inp in re.finditer(r"<input\b([^>]*)>", m.group(2), re.I):
+        a = inp.group(1)
+        n = re.search(r"""name=["']([^"']*)["']""", a)
+        v = re.search(r"""value=["']([^"']*)["']""", a)
+        if n:
+            fields[html.unescape(n.group(1))] = html.unescape(v.group(1)) if v else ""
+    return urllib.parse.urljoin(base, html.unescape(act.group(1)) if act else base), fields
+
+
+def launch(web, code, again=True):
+    """The LTI steps from the shelf to the book (digi4school -> kat -> a.digi4school.at): (url, html) of the viewer,
+    or of the book's folder page when it has parts (the book, a workbook, audio)."""
+    st, url, out = web.req(f"{D4S}/ebook/{code}", headers={"Referer": f"{D4S}/overview"})
+    page = text(out)
+    for _ in range(3):
+        action, fields = form_of(page, url)
+        if not action:
+            break
+        st, loc, out = web.req(action, fields, {"Origin": D4S, "Referer": url}, follow=False)
+        if st in (301, 302, 303, 307):
+            if re.match(r"https?://digi4school\.at/err", loc):
+                die(f"digi4school will not open this book ({loc})")
+            loc = urllib.parse.urljoin(action, loc)
+            st, url, out = web.req(loc, headers={"Referer": action})
+        else:
+            url = action
+        page = text(out)
+    if "IDRViewer" in page or 'id="content"' in page:
+        return url, page
+    if again:
+        login(web)
+        return launch(web, code, False)
+    die("could not open the book (digi4school's sign-in steps changed?)")
+
+
+def parts_of(page):
+    """A book's folder page: its parts [(dir, title)] and audio [(href, title, folder)]."""
+    parts, audio, folder = [], [], {}
+    for m in re.finditer(r'<a\b([^>]*)>(.*?)</a>', page, re.S):
+        attrs, inner = m.group(1), m.group(2)
+        t = re.search(r"<h1[^>]*>(.*?)</h1>", inner, re.S)
+        title = html.unescape(re.sub(r"<[^>]+>", "", t.group(1))).strip() if t else ""
+        href = re.search(r'href="([^"]*)"', attrs)
+        href = href.group(1) if href else ""
+        if 'class="directory"' in attrs:
+            i = re.search(r'id="([^"]*)"', attrs)
+            folder[i.group(1) if i else ""] = title
+        elif re.match(r"[\w-]+/index\.html$", href):
+            parts.append((href.split("/")[0], title))
+        elif re.search(r"\.(mp3|m4a|ogg|wav)$", href, re.I):
+            c = re.search(r'class="sub ([^"]*)"', attrs)
+            audio.append({"href": href, "title": title, "folder": folder.get(c.group(1) if c else "", "")})
+    return parts, audio
+
+
+def viewer_info(url, page):
+    """Pages, sizes, labels and the para id, from a viewer's HTML."""
+    meta = dict((m.group(1), html.unescape(m.group(2))) for m in re.finditer(r'<meta\s+name="([^"]+)"\s+content="([^"]*)"', page))
+    n = re.search(r"IDRViewer\.makeNavBar\((\d+)", page)
+    bounds = re.search(r"var bounds = (\[\[.*?\]\]);", page, re.S)
+    sizes = json.loads(bounds.group(1)) if bounds else []
+    common = max(set(map(tuple, sizes)), key=sizes.count) if sizes else (844, 1125)
+    base = url.rsplit("/", 1)[0] + "/"
+    m = re.search(r"/ebook/([^/]+)/", base)
+    para_id = (m.group(1) if m else "") + (f"_{meta['resource_id']}" if meta.get("resource_id") else "")
+    return {"base": base, "pages": int(n.group(1)) if n else len(sizes), "size": list(common),
+            "sizes": {str(i + 1): s for i, s in enumerate(sizes) if tuple(s) != common},
+            "labels": [x.strip() for x in meta["pageLabels"].split(",")] if meta.get("pageLabels") else [],
+            "para_id": para_id}
+
+
+# ---------------------------------------------------------------- books --
+SUBJECT_WORDS = [("mathematik", "mathe"), ("big bang", "physik"), ("physik", "physik"), ("el-mo", "chemie"),
+                 ("chemie", "chemie"), ("biologie", "biologie"), ("best shots", "englisch"), ("english", "englisch"),
+                 ("nouvelles", "franzoesisch"), ("français", "franzoesisch"), ("zeilenrand", "deutsch"),
+                 ("deutsch", "deutsch"), ("durchblick", "geografie"), ("geografie", "geografie"),
+                 ("zeitgemäß", "geschichte"), ("geschichte", "geschichte"), ("latein", "latein"), ("lingua", "latein")]
+
+
+def short_key(title):
+    """A short name for a book: its words up to the first one with a digit (the year), at most five."""
+    words = re.sub(r"\+ ?E-Book.*|\(.*?\)|'s\b", "", title).replace("/", " ").replace(".", " ").split()
+    out = []
+    for w in words:
+        if w in ("-", "–", "+") or w.lower().strip(",") in ("ahs", "rg", "kompetent", "schülerbuch", "und", "e-book"):
+            continue
+        out.append(w)
+        if re.search(r"\d", w) or len(out) >= 5:
+            break
+    return L.slug(" ".join(out))[:40].strip("-")
+
+
+def guess_subject(title):
+    t = title.lower()
+    return next((s for w, s in SUBJECT_WORDS if w in t), "")
+
+
+def registry():
+    try:
+        with open(os.path.join(BOOKS, "books.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_registry(reg):
+    os.makedirs(BOOKS, exist_ok=True)
+    tmp = os.path.join(BOOKS, ".books.json.tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(reg, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, os.path.join(BOOKS, "books.json"))
+
+
+def refresh(web=None):
+    """The shelf into the registry: new books added, the rest kept (pages, subject, what you set)."""
+    reg = registry()
+    known = {b.get("code") for b in reg.values() if not b.get("part")}
+    for b in shelf(web):
+        if b["code"] in known:
+            continue
+        key = short_key(b["title"])
+        while key in reg:
+            key += "-2"
+        reg[key] = {"kind": "d4s", "title": b["title"], "code": b["code"], "id": b["id"], "publisher": b.get("publisher", ""),
+                    "year": "20" + b["code"][:2] if b["code"][:2].isdigit() else "", "subject": guess_subject(b["title"])}
+    save_registry(reg)
+    return reg
+
+
+def find_book(name):
+    reg = registry() or refresh()
+    if name in reg:
+        return name, reg[name]
+    hits = [k for k, b in reg.items() if L.slug(name) in k or L.slug(name) in L.slug(b.get("title", ""))]
+    if len(hits) > 1:  # the newest school year wins a tie (mathematik verstehen 7 over 6)
+        newest = max(reg[k].get("year", "") for k in hits)
+        hits = [k for k in hits if reg[k].get("year", "") == newest] if len({reg[k].get("year") for k in hits}) > 1 else hits
+    if len(hits) == 1:
+        return hits[0], reg[hits[0]]
+    die(f"which book? {' '.join(hits) if hits else 'learn book list shows them'}")
+
+
+def ensure_open(key, web=None, force=False):
+    """The book's pages known (count, sizes, labels, base URL); a book with parts becomes one entry per part."""
+    reg = registry()
+    b = reg[key]
+    if b.get("kind") != "d4s" or (b.get("base") and not force):
+        return b
+    web = web or Web()
+    code = b["code"] if not b.get("part") else reg[b["parent"]]["code"]
+    url, page = launch(web, code)
+    if "IDRViewer" in page:
+        b.update(viewer_info(url, page))
+    else:
+        parts, audio = parts_of(page)
+        root = url.rsplit("/", 1)[0] + "/"
+        if not parts:
+            die("this book has no pages to show (only extra material)")
+        if b.get("part"):
+            sub = b["part"]
+        else:
+            sub = parts[0][0]
+            b["audio"] = [dict(a, href=urllib.parse.urljoin(root, a["href"])) for a in audio]
+            for d, t in parts[1:]:
+                k = f"{key}-{short_key(t) or d}"
+                if not any(x.get("part") == d and x.get("parent") == key for x in reg.values()):
+                    reg[k] = {"kind": "d4s", "title": t, "parent": key, "part": d, "subject": b.get("subject", ""),
+                              "year": b.get("year", ""), "id": b.get("id")}
+        st, vurl, out = web.req(f"{root}{sub}/index.html", headers={"Referer": root})
+        b.update(viewer_info(vurl, text(out)))
+    reg[key] = b
+    save_registry(reg)
+    return b
+
+
+def label_to_index(b, label):
+    """The page as printed in the book (what your teacher says) -> the viewer's page number; #12 is the 12th page."""
+    label = str(label).strip()
+    if label.startswith("#") and label[1:].isdigit():
+        return int(label[1:])
+    if b.get("labels") and label in b["labels"]:
+        return b["labels"].index(label) + 1
+    if label.isdigit():
+        return min(max(int(label) + int(b.get("offset") or 0), 1), b.get("pages") or 10 ** 6)
+    die(f"no page '{label}' in {b.get('title', 'the book')} (#12 means the 12th page of the file)")
+
+
+def index_to_label(b, n):
+    if b.get("labels") and 0 < n <= len(b["labels"]):
+        return b["labels"][n - 1]
+    return str(n - int(b.get("offset") or 0))
+
+
+def page_size(b, n):
+    return (b.get("sizes") or {}).get(str(n)) or b.get("size") or [844, 1125]
+
+
+# ---------------------------------------------------------------- pages --
+def book_dir(key):
+    d = os.path.join(CACHE, key)
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def fetch_page(key, n, web=None):
+    """The page as an SVG with its images inside (cached), then a PNG at twice the size: (svg, png)."""
+    b = ensure_open(key, web)
+    if not 1 <= n <= (b.get("pages") or 0):
+        die(f"{key} has pages 1–{b.get('pages')}")
+    svg = os.path.join(book_dir(key), f"{n}.svg")
+    png = os.path.join(book_dir(key), f"{n}.png")
+    if not os.path.exists(svg):
+        web = web or Web()
+        url = f"{b['base']}{n}.svg"
+        st, _u, out = web.req(url, headers={"Referer": b["base"]})
+        if st != 200 or not out.lstrip().startswith(b"<"):
+            b = ensure_open(key, web, force=True)  # the book's session ran out: open it again
+            st, _u, out = web.req(url, headers={"Referer": b["base"]})
+        if st != 200 or b"<svg" not in out[:2000]:
+            die(f"could not load page {n} ({st})")
+        body = text(out)
+
+        def inline(m):
+            href = html.unescape(m.group(2))
+            if href.startswith(("#", "data:")):
+                return m.group(0)
+            ist, _iu, data = web.req(urllib.parse.urljoin(url, href), headers={"Referer": b["base"]})
+            if ist != 200:
+                return m.group(0)
+            mime = "image/png" if data[:4] == b"\x89PNG" else "image/jpeg" if data[:2] == b"\xff\xd8" else "image/svg+xml"
+            return f'{m.group(1)}"data:{mime};base64,{base64.b64encode(data).decode()}"'
+
+        body = re.sub(r'(<image\b[^>]*?(?:xlink:)?href=)"([^"]*)"', inline, body)
+        with open(svg + ".tmp", "w", encoding="utf-8") as f:
+            f.write(body)
+        os.replace(svg + ".tmp", svg)
+    if not os.path.exists(png):
+        p = subprocess.run(["magick", "-density", "192", svg, "-background", "white", "-flatten", png + ".tmp.png"],
+                           capture_output=True, text=True)
+        if p.returncode != 0:
+            die("could not draw the page: " + p.stderr.strip()[:200])
+        os.replace(png + ".tmp.png", png)
+    return svg, png
+
+
+# ---------------------------------------------------------------- marks --
+KINDS = ("", "notes", "text", "stamps")  # para name suffixes: drawing, notes, text boxes, stamps
+
+
+def marks_path(key):
+    return os.path.join(BOOKS, f"{key}.json")
+
+
+def load_marks(key):
+    try:
+        with open(marks_path(key), encoding="utf-8") as f:
+            m = json.load(f)
+    except (OSError, ValueError):
+        m = {}
+    m.setdefault("para", {})
+    m.setdefault("claude", {})
+    return m
+
+
+def save_marks(key, m):
+    os.makedirs(BOOKS, exist_ok=True)
+    tmp = marks_path(key) + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(m, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, marks_path(key))
+
+
+def page_marks(key, b, n, m=None):
+    """Everything on page n: {sketch, notes, text, stamps} in digi4school's own form, and Claude's layer."""
+    m = m or load_marks(key)
+    out = {}
+    for k in KINDS:
+        v = m["para"].get(f"{b.get('para_id')}pg{n}{k}")
+        try:
+            out[k or "sketch"] = json.loads(v["val"]) if v and v.get("val") else []
+        except ValueError:
+            out[k or "sketch"] = []
+    for k in ("notes", "text"):  # their text is URL-encoded HTML
+        for x in out[k]:
+            x["plain"] = re.sub(r"<br\s*/?>|</div>", "\n", urllib.parse.unquote(x.get("text", "")))
+            x["plain"] = html.unescape(re.sub(r"<[^>]+>", "", x["plain"])).strip()
+    out["claude"] = m["claude"].get(str(n), [])
+    return out
+
+
+def set_mark(key, n, kind, items):
+    """Replace one kind of mark on a page (the window sends the whole list), to be synced."""
+    b = registry()[key]
+    m = load_marks(key)
+    for x in items:
+        x.pop("plain", None)
+    name = f"{b.get('para_id')}pg{n}{'' if kind == 'sketch' else kind}"
+    if kind == "claude":
+        m["claude"][str(n)] = items
+    else:
+        prev = m["para"].get(name, {})
+        m["para"][name] = {"val": json.dumps(items, ensure_ascii=False, separators=(",", ":")), "t": time.time() * 1000,
+                           "dirty": True, "server_t": prev.get("server_t", 0)}
+    save_marks(key, m)
+
+
+def para_call(web, b, what, data=None):
+    st, _u, out = web.req(b["base"] + what, data if data is not None else b"",
+                          {"Referer": b["base"], "X-Requested-With": "XMLHttpRequest", "Origin": "https://a.digi4school.at"})
+    return st, text(out)
+
+
+def enc(s):  # JavaScript's encodeURIComponent
+    return urllib.parse.quote(s, safe="-_.!~*'()")
+
+
+def sync(key, web=None, quiet=False):
+    """Swap marks with digi4school: per page and kind, the side changed last wins. (pulled, pushed)"""
+    web = web or Web()
+    b = ensure_open(key, web)
+    st, body = para_call(web, b, "get_para")
+    try:
+        server = json.loads(body) if st == 200 else None
+    except ValueError:
+        server = None
+    if server is None:  # session gone: open the book again once
+        b = ensure_open(key, web, force=True)
+        st, body = para_call(web, b, "get_para")
+        try:
+            server = json.loads(body)
+        except ValueError:
+            die(f"digi4school did not hand over your marks ({st})")
+    para_call(web, b, "code_request")  # the viewer asks this first; set_para wants it
+    m = load_marks(key)
+    pulled = pushed = 0
+    for it in server:
+        name = it.get("name", "")
+        if "pg" not in name:
+            continue
+        t = float(it.get("timestamp") or 0)
+        mine = m["para"].get(name)
+        if mine and mine.get("dirty") and mine["t"] >= t:
+            continue  # ours is newer: pushed below
+        if not mine or t > mine.get("server_t", 0) or mine.get("dirty"):
+            m["para"][name] = {"val": urllib.parse.unquote(it.get("val", "")), "t": t, "server_t": t, "dirty": False}
+            pulled += 1
+    for name, mine in m["para"].items():
+        if not mine.get("dirty"):
+            continue
+        st, out = para_call(web, b, "set_para", {"name": name, "val": enc(enc(mine["val"]))})
+        if st == 200:
+            mine.update(dirty=False, server_t=time.time() * 1000)
+            pushed += 1
+        elif not quiet:
+            print(f"could not save {name} ({st}: {out[:80]})", file=sys.stderr)
+    m["synced"] = time.time()
+    save_marks(key, m)
+    return pulled, pushed
+
+
+# --------------------------------------------------------------- claude --
+def grid_png(png, b, n):
+    """A copy of the page with a light grid every 50 page units, numbered, so Claude can say where things are."""
+    w, h = page_size(b, n)
+    out = png.replace(".png", ".grid.png")
+    if os.path.exists(out):
+        return out
+    sx = 2  # the PNG is drawn at 192 dpi: two pixels per page unit
+    draw = []
+    for x in range(0, int(w) + 1, 50):
+        draw += ["-stroke", "#ff000060" if x % 100 else "#ff0000a0", "-draw", f"line {x * sx},0 {x * sx},{int(h) * sx}"]
+        if x % 100 == 0:
+            draw += ["-stroke", "none", "-fill", "#d00000", "-pointsize", "18", "-draw", f"text {x * sx + 3},20 '{x}'"]
+    for y in range(0, int(h) + 1, 50):
+        draw += ["-stroke", "#0000ff60" if y % 100 else "#0000ffa0", "-draw", f"line 0,{y * sx} {int(w) * sx},{y * sx}"]
+        if y % 100 == 0:
+            draw += ["-stroke", "none", "-fill", "#0000d0", "-pointsize", "18", "-draw", f"text 3,{y * sx - 4} '{y}'"]
+    subprocess.run(["magick", png, "-strokewidth", "1"] + draw + [out], capture_output=True)
+    return out
+
+
+def describe_marks(pm):
+    out = []
+    for x in pm["text"]:
+        out.append(f"- your text at ({float(x['left'][:-2]):.0f},{float(x['top'][:-2]):.0f}): {x['plain']}")
+    for x in pm["notes"]:
+        out.append(f"- your sticky note at ({float(x['left'][:-2]):.0f},{float(x['top'][:-2]):.0f}): {x['plain']}")
+    if pm["sketch"]:
+        out.append(f"- {len(pm['sketch'])} pen strokes or boxes of yours (drawn in blue/red on the page image)")
+    for x in pm["claude"]:
+        out.append(f"- your tutor's earlier mark ({x.get('kind')}): {x.get('text', '')}")
+    return "\n".join(out)
+
+
+def ask(key, label, question, draw=None, as_json=False):
+    """Claude reads the page (and your marks) and answers; it can put marks of its own on the page."""
+    b = ensure_open(key)
+    if b.get("kind") == "web":
+        out = L.claude(f"""{L.TUTOR}
+The student studies with the online book "{b['title']}" at {b['url']} (page or section: {label}). Read it there.
+{L.speak(b.get('subject') or '') if b.get('subject') else 'Answer in the language of the question.'}
+Their question: {question}""", ["WebFetch"])
+        return print(json.dumps({"answer": out, "marks": []}, ensure_ascii=False) if as_json else out)
+    n = label_to_index(b, label)
+    _svg, png = fetch_page(key, n)
+    w, h = page_size(b, n)
+    mine = page_png_with_marks(key, b, n, png)
+    want_draw = draw if draw is not None else bool(re.search(
+        r"\b(mark|circle|draw|underline|highlight|show me where|zeig|markier|kreis|unterstreich|zeichne|wo steht)\w*", question, re.I))
+    grid = grid_png(png, b, n) if want_draw else None
+    subj = b.get("subject") or ""
+    files = [mine] + ([grid] if grid else [])
+    prompt = f"""{L.TUTOR}
+The student is looking at page {index_to_label(b, n)} of their school book "{b['title']}"{f' ({subj})' if subj else ''}.
+Read the page image {mine}{' (their own marks are drawn on it)' if mine != png else ''}. {L.speak(subj) if subj else 'Answer in the language of the question.'}
+Their marks on this page:
+{describe_marks(page_marks(key, b, n)) or '(none)'}
+
+Their question: {question}
+
+Answer like a good tutor: exact, short, and Socratic when they ask about a task (hint first, the full solution only
+when they ask for it).{f''' They want you to mark the page: the copy {grid} has a grid in page units (x 0–{w} left to right, red
+numbers; y 0–{h} top to bottom, blue numbers). Put marks only where they help, precisely on the thing meant.''' if grid else ''}
+Reply with JSON only: {{"answer": "markdown", "marks": [{{"kind": "box|circle|underline|arrow|note", "x": 0, "y": 0, "w": 0,
+"h": 0, "text": "a short label (for note and arrow: the text to show)", "color": "red|blue|green|orange"}}]}}
+(x, y the top left corner in page units; for an arrow x,y is where it starts and x+w,y+h where it points; "marks": []
+when no marks are needed.)"""
+    busy_msg = "Claude is reading the page…"
+    if not as_json:
+        print(dim(busy_msg), end="\r", flush=True)
+    res = L.json_from(L.claude(prompt, ["Read"], files)) or {}
+    marks = [x for x in res.get("marks") or [] if isinstance(x, dict) and "x" in x and "y" in x]
+    if marks:
+        m = load_marks(key)
+        layer = [x for x in m["claude"].get(str(n), [])]
+        stamp = time.time()
+        layer += [dict(x, t=stamp, q=question[:120]) for x in marks]
+        m["claude"][str(n)] = layer
+        save_marks(key, m)
+    L.log("events", {"kind": "book", "subject": subj, "topic": "", "book": key, "page": n, "q": question[:200]})
+    out = {"answer": res.get("answer") or "(no answer I could read)", "marks": marks, "page": n, "label": index_to_label(b, n)}
+    if as_json:
+        return print(json.dumps(out, ensure_ascii=False))
+    print("\033[K" + out["answer"])
+    if marks:
+        print(dim(f"{len(marks)} marks on the page (learn app books shows them; learn book clear {key} {label} removes them)"))
+
+
+def page_png_with_marks(key, b, n, png):
+    """The page with your own pen strokes and text drawn on, for Claude (only when there are any)."""
+    pm = page_marks(key, b, n)
+    if not (pm["sketch"] or pm["text"] or pm["notes"]):
+        return png
+    out = png.replace(".png", ".marked.png")
+    draw = []
+    for s in pm["sketch"]:
+        if s.get("path"):
+            draw += ["-fill", "none", "-stroke", s.get("stroke", "#0000ff"), "-strokewidth", str(2 * float(s.get("stroke-width", 2))),
+                     "-draw", f"scale 2,2 path '{s['path']}'"]
+    for x in pm["text"] + pm["notes"]:
+        try:
+            lx, ty = float(x["left"][:-2]), float(x["top"][:-2])
+        except (KeyError, ValueError):
+            continue
+        t = x["plain"].replace("'", "’").replace("\n", " / ")[:120]
+        draw += ["-stroke", "none", "-fill", "#0000ff", "-pointsize", "26", "-draw", f"text {lx * 2},{ty * 2 + 26} '{t}'"]
+    subprocess.run(["magick", png] + draw + [out], capture_output=True)
+    return out if os.path.exists(out) else png
+
+
+def cards(key, labels, where, n=12):
+    """Cards from book pages into a topic."""
+    b = ensure_open(key)
+    s, _, t = where.partition("/")
+    if not t:
+        die("learn book cards <book> <pages> <subject>/<topic>")
+    pages = []
+    for lab in labels:
+        if "-" in lab and not lab.startswith("#"):
+            a, z = lab.split("-", 1)
+            pages += range(label_to_index(b, a), label_to_index(b, z) + 1)
+        else:
+            pages.append(label_to_index(b, lab))
+    pngs = [fetch_page(key, p)[1] for p in pages[:8]]
+    have = "\n".join(c["front"] for c in L.all_cards() if c["subject"] == s and c["topic"] == L.slug(t))
+    out = L.claude(f"""{L.TUTOR}
+Make at most {n} flashcards for the topic "{t}" ({s}) from these pages of the school book "{b['title']}":
+{chr(10).join(pngs)}
+Read each image. {L.speak(s)} One fact per card; definitions, rules and formulas the pages teach; a few "why"
+questions as  question ::? model answer; formulas in $...$. Not the exercises themselves. Skip what exists already:
+{have or '(none yet)'}
+Write ONLY the cards, one per line:  front :: back  (or  question ::? model answer, or a sentence with a {{{{gap}}}}).""",
+                   ["Read"], pngs)
+    lines = [x for x in (L.clean_card(ln) for ln in out.splitlines()) if x]
+    if not lines:
+        die("no cards came back")
+    pl = ", ".join(index_to_label(b, p) for p in pages[:8])
+    path = L.append_cards(s, L.slug(t), lines, f"{'Karten aus' if L.lang(s) == 'de' else 'Cards from'} {b['title']}, S. {pl}")
+    print("\n".join("  " + x for x in lines))
+    print(dim(f"{len(lines)} cards -> {path}"))
+
+
+def detect_offset(key):
+    """Claude reads the printed page number of the file's 20th page: printed + offset = file page."""
+    b = ensure_open(key)
+    n = min(20, b.get("pages") or 20)
+    png = fetch_page(key, n)[1]
+    res = L.json_from(L.claude(f"""Read the image {png}: a page of a school book. Which page number is printed on it (usually
+in a corner at the top or bottom)? Reply with JSON only: {{"printed": <the number, or null if none is printed>}}""",
+                               ["Read"], [png])) or {}
+    if not isinstance(res.get("printed"), int):
+        die("no page number found on that page; set it: learn book offset <book> <n> (file page minus printed page)")
+    return n - res["printed"]
+
+
+# ---------------------------------------------------------------- audio --
+def audio(key, which):
+    b = ensure_open(key)
+    tracks = b.get("audio") or []
+    if not tracks:
+        die("this book has no audio")
+    if not which:
+        for i, a in enumerate(tracks, 1):
+            print(f"  {i:>3}  {a['title']}" + (dim(f"  ({a['folder']})") if a.get("folder") else ""))
+        return
+    hits = [a for i, a in enumerate(tracks, 1) if which == str(i) or which.lower() in a["title"].lower()]
+    if not hits:
+        die(f"no track '{which}'")
+    a = hits[0]
+    path = os.path.join(book_dir(key), "audio", os.path.basename(urllib.parse.urlparse(a["href"]).path))
+    if not os.path.exists(path):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        web = Web()
+        st, _u, data = web.req(a["href"], headers={"Referer": b["base"]})
+        if st != 200 or data[:15].lstrip().startswith(b"<"):
+            b = ensure_open(key, web, force=True)
+            st, _u, data = web.req(a["href"], headers={"Referer": b["base"]})
+        if st != 200:
+            die(f"could not load the track ({st})")
+        with open(path, "wb") as f:
+            f.write(data)
+    print(path)
+    subprocess.Popen(["mpv", "--force-window=no", path] if shutil.which("mpv") else ["xdg-open", path], start_new_session=True)
+
+
+# ------------------------------------------------------------ web books --
+def add_web(args):
+    """A book on another website: learn book add <url> [subject] [title]."""
+    if not args or not re.match(r"https?://", args[0]):
+        die("learn book add <url> [subject] [title]")
+    url = args[0]
+    subj = args[1] if len(args) > 1 and args[1] in L.subjects() else ""
+    title = " ".join(args[2:] if subj else args[1:]) or urllib.parse.urlparse(url).netloc
+    reg = registry()
+    key = L.slug(title)[:40] or "web"
+    reg[key] = {"kind": "web", "title": title, "url": url, "subject": subj}
+    save_registry(reg)
+    print(f"added {key}: {url}")
+
+
+# ----------------------------------------------------------------- main --
+def book_json(key, b, n=None):
+    out = {"key": key, **{k: b.get(k) for k in ("title", "kind", "subject", "year", "pages", "url", "parent")},
+           "audio": len(b.get("audio") or [])}
+    if n:
+        w, h = page_size(b, n)
+        out.update(n=n, label=index_to_label(b, n), w=w, h=h)
+    return out
+
+
+def main(args, as_json=False):
+    sub, rest = (args[0], args[1:]) if args else ("list", [])
+    if sub == "login":
+        login_cmd()
+    elif sub == "list":
+        reg = registry() if registry() and "--refresh" not in rest else refresh()
+        if as_json:
+            return print(json.dumps([book_json(k, b) for k, b in sorted(reg.items(), key=lambda kb: (-int(kb[1].get("year") or 0), kb[0]))], ensure_ascii=False))
+        for k, b in sorted(reg.items(), key=lambda kb: (-int(kb[1].get("year") or 0), kb[0])):
+            subj = f"{b.get('subject') or '·':<13}"
+            print(f"  {k:<36} {dim(subj)} {b['title'][:60]}" + (dim(f"  {b['pages']} p.") if b.get("pages") else ""))
+    elif sub == "open":  # learn book open <book> [page]: the window on that page
+        key, b = find_book(rest[0]) if rest else (None, None)
+        if key:
+            b = ensure_open(key)
+            os.makedirs(os.path.dirname(OPEN_NEXT), exist_ok=True)
+            with open(OPEN_NEXT, "w") as f:
+                json.dump({"key": key, "n": label_to_index(b, rest[1]) if len(rest) > 1 else 0}, f)
+        os.execvp("learn", ["learn", "app", "books"])
+    elif sub == "page":  # learn book page <book> <page>: the PNG's path (for any tool)
+        key, b = find_book(rest[0])
+        b = ensure_open(key)
+        n = label_to_index(b, rest[1] if len(rest) > 1 else "#1")
+        _svg, png = fetch_page(key, n)
+        if as_json:
+            return print(json.dumps({**book_json(key, b, n), "png": png, "marks": page_marks(key, b, n)}, ensure_ascii=False))
+        print(png)
+    elif sub == "mark":  # learn book mark <book> <n> <sketch|notes|text|stamps|claude>  < json list (the window)
+        key, _b = find_book(rest[0])
+        set_mark(key, int(rest[1]), rest[2], json.load(sys.stdin))
+    elif sub == "sync":
+        keys = [find_book(rest[0])[0]] if rest else [k for k, b in registry().items() if b.get("kind") == "d4s" and b.get("base")]
+        web = Web()
+        for k in keys:
+            pulled, pushed = sync(k, web, quiet=as_json)
+            if not as_json:
+                print(f"{k}: {pulled} from digi4school, {pushed} to it")
+        if as_json:
+            print(json.dumps({"ok": True}))
+    elif sub == "ask":  # learn book ask <book> <page> "question" [--draw]
+        if len(rest) < 3:
+            die('learn book ask <book> <page> "question"')
+        key, _b = find_book(rest[0])
+        ask(key, rest[1], " ".join(rest[2:]), True if "--draw" in sys.argv else None, as_json)
+    elif sub == "clear":  # Claude's marks off a page
+        key, b = find_book(rest[0])
+        n = label_to_index(ensure_open(key), rest[1])
+        set_mark(key, n, "claude", [])
+    elif sub == "cards":  # learn book cards <book> <pages...> <subject>/<topic>
+        if len(rest) < 3:
+            die("learn book cards <book> <page or 12-15> <subject>/<topic>")
+        cards(find_book(rest[0])[0], rest[1:-1], rest[-1])
+    elif sub == "subject":
+        key, _b = find_book(rest[0])
+        reg = registry()
+        reg[key]["subject"] = rest[1] if len(rest) > 1 else ""
+        save_registry(reg)
+    elif sub == "offset":  # printed page p is file page p+offset (books without page labels); alone: Claude reads it
+        key, _b = find_book(rest[0])
+        off = int(rest[1]) if len(rest) > 1 else detect_offset(key)
+        reg = registry()
+        reg[key]["offset"] = off
+        save_registry(reg)
+        print(f"{key}: printed page p is page {'p' if not off else f'p{off:+d}'} of the file")
+    elif sub == "audio":
+        audio(find_book(rest[0])[0], " ".join(rest[1:]))
+    elif sub == "add":
+        add_web(rest)
+    elif sub == "shelf":
+        for b in shelf():
+            print(f"  {b['code']:<14} {b['title']}")
+    else:
+        die("learn book login|list [--refresh]|open <book> [page]|page <book> <page>|ask <book> <page> \"question\"|"
+            "cards <book> <pages> <subject>/<topic>|sync [book]|clear <book> <page>|audio <book> [track]|"
+            "subject <book> <subject>|offset <book> <n>|add <url> [subject] [title]")
+
+
+OPEN_NEXT = os.path.expanduser("~/.cache/learn/book-open.json")  # learn book open hands the page to the window

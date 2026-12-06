@@ -99,6 +99,8 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | practise coding problems | `learn dsa` (the Blind 75), `hub new dsa practice`, then `solve new two-sum` and `solve test two-sum` |
 | see what to change in how I study | `learn coach` (Sundays it reminds you) |
 | enter my school marks | the *Grades* page, or `learn marks add mathe 2 "SA 1" 2` (1-5, what, how much it counts); `learn marks need mathe 2` says what the next one needs |
+| look at a page of my school book with Claude | *Books*, the page, write the question, *ask* (or *+ mark* to have it marked); `learn book ask mathematik 43 "Hinweis zu 2.91"` |
+| draw in my book | *Books*: pen, highlighter, box, text, note; it shows in digi4school too |
 | put today's lesson in | *Today* › `+ lesson` (keywords or photos of the board), or `learn lesson mathe foto.jpg`: notes and cards in the right topic, reviewed today |
 | tell it what class is doing | `learn class mathe/integralrechnung` (or the button left of each topic on the *Topics* tab): the plan follows school |
 | get cards for a topic I have nothing on | `learn seed mathe/integralrechnung` (starter cards from the curriculum), or *seed* on the topic |
@@ -466,6 +468,7 @@ The window has a sidebar of pages, `Ctrl+1` … `Ctrl+0`:
 | Write | blurt, Feynman or an essay, with a timer and word count, and the feedback next to it |
 | Tutor | a chat about a topic: Socratic (leads you there), explain-then-check, or quiz me. *cards from it* turns the conversation into cards |
 | Images | draw boxes over a diagram's labels: image cards |
+| Books | your digi4school books, page by page: draw on them (pen, highlighter, box, text, sticky note, eraser; your marks are synced with digi4school, so they show in the browser too), ask Claude about the page (*+ mark*: it circles, boxes and labels things on a layer of its own), cards from pages, the book's audio. ← → turn pages, P H B T N E V pick a tool, Ctrl+Z undoes |
 | Topics | subjects with their mastery and cards due; per topic cards, blurt, tutor and ⋯ (pretest, sheet, resources, cards from a file, edit); a mixed sheet and a mock Matura per subject |
 | Cards | every card: search, filter (due, new, leeches, suspended, by kind), details, edit, suspend |
 | Grades | your school marks: the average per subject (weighted: a Schularbeit counts 2×), and what the next one needs for the grade you want |
@@ -559,6 +562,22 @@ subject, so the time is tracked, plus the block's activity. Change the plan with
 | `learn codecards <file\|folder>` | cards that train reading your own code: what does it print, its complexity, what breaks |
 | `learn move [symbol]` | your watchlist's biggest move today: you explain why, Claude checks the news and teaches the concept behind it |
 | `learn coach` | reads two weeks of logs (when you remember best, what you skip, which mistakes repeat, confidence) and suggests next week's changes and new settings, which you accept or not → `~/doc/learn/coach/` |
+
+**Your school books** (digi4school). `learn book login` once (email and password, kept encrypted
+with your age key in `~/.config/learn/digi4school.age`); then the *Books* page, or:
+
+| | What it does |
+|---|---|
+| `learn book list [--refresh]` | your shelf, newest school year first (short names: `mathematik-verstehen-7`, `big-bang-7`; any part of the name works) |
+| `learn book open <book> [page]` | the window on that page. Pages are the numbers printed in the book; `#12` is the file's 12th page. A book without printed labels learns its offset once: `learn book offset <book>` (Claude reads a page number) or `learn book offset <book> 2` |
+| `learn book ask <book> <page> "question" [--draw]` | Claude reads the page (with your marks) and answers like a tutor: a hint first for tasks. "Markiere…", "circle…" or `--draw` puts its marks on the page |
+| `learn book cards <book> 43-45 mathe/ableitungsregeln` | cards from book pages into a topic |
+| `learn book sync [book]` | swaps your marks with digi4school (the window does this by itself): per page and kind, the side changed last wins |
+| `learn book audio <book> [track]` | a book's audio tracks (Best Shots) |
+| `learn book add <url> [subject] [title]` | a book on another website: opens in the browser; `learn book ask` reads it there |
+
+Pages are fetched as you open them and kept in `~/.cache/learn/books`; your marks are in
+`~/doc/learn/books/<book>.json`.
 
 **Following school:**
 

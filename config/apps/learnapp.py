@@ -37,6 +37,7 @@ gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
 
 from hubgtk import button, clear, hbox, label, palette, reload_css, tool, vbox  # noqa: E402
+from learnbooks import BooksPage  # noqa: E402
 
 LEARN = tool("learn")
 warnings.filterwarnings("ignore", category=DeprecationWarning)  # Gdk.cairo_set_source_pixbuf: still the way to paint a pixbuf
@@ -45,7 +46,7 @@ OCC_NEXT = os.path.expanduser("~/.cache/learn/occlude-next.json")  # learn occlu
 ROOT = os.path.expanduser(os.environ.get("LEARN_DIR", "~/doc/learn"))
 PAGES = [("today", "⌂", "Today"), ("review", "◆", "Review"), ("write", "✎", "Write"), ("tutor", "◐", "Tutor"),
          ("images", "▦", "Images"), ("topics", "☰", "Topics"), ("cards", "⌕", "Cards"), ("grades", "✓", "Grades"),
-         ("library", "▤", "Library"), ("stats", "▲", "Stats")]
+         ("library", "▤", "Library"), ("stats", "▲", "Stats"), ("books", "▣", "Books")]
 KINDS = {"review": "acc", "test": "down", "recheck": "warn", "weak": "warn", "unclear": "warn", "matura": "acc",
          "new": "", "mixed": "acc", "code": "", "quant": "", "class": "up", "cram": "down"}
 LANGS = ("latein", "franzoesisch", "englisch")  # translate and vocab
@@ -388,7 +389,7 @@ def draw_hbars(cr, w, h, items, maxv=100, suffix="%", by_level=True):
 
 
 # ------------------------------------------------------------------ window --
-class Window(Gtk.ApplicationWindow):
+class Window(BooksPage, Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="Learn", default_width=1240, default_height=820)
         self.topics = {}
@@ -420,7 +421,7 @@ class Window(Gtk.ApplicationWindow):
             b = hbox(10)
             b.append(label(glyph, "glyph"))
             b.append(label(name, hexpand=True))
-            b.append(label(f"^{(i + 1) % 10}", "navkey"))
+            b.append(label(f"^{(i + 1) % 10}" if i < 10 else "", "navkey"))
             row.set_child(b)
             self.nav.append(row)
         self.nav.connect("row-selected", self.on_nav)
@@ -448,7 +449,8 @@ class Window(Gtk.ApplicationWindow):
 
         builders = {"today": self.page_today, "review": self.page_review, "write": self.page_write, "tutor": self.page_tutor,
                     "images": self.page_images, "topics": self.page_topics, "cards": self.page_cards,
-                    "grades": self.page_grades, "library": self.page_library, "stats": self.page_stats}
+                    "grades": self.page_grades, "library": self.page_library, "stats": self.page_stats,
+                    "books": self.page_books}
         for pid, _g, _n in PAGES:
             self.stack.add_named(builders[pid](), pid)
 
@@ -474,10 +476,11 @@ class Window(Gtk.ApplicationWindow):
                                 "write": "write from memory, Claude checks", "tutor": "ask, be asked",
                                 "images": "boxes over labels become cards", "topics": "how well you know each topic",
                                 "cards": "every card, searchable", "grades": "your marks and what the next one needs",
-                                "library": "everything you made", "stats": "how it is going"}[pid])
+                                "library": "everything you made", "stats": "how it is going",
+                                "books": "your school books: draw, ask Claude, synced with digi4school"}[pid])
         {"today": self.load_today, "review": self.next_card, "write": self.load_pickers, "tutor": self.load_pickers,
          "images": self.load_images, "topics": self.load_topics, "cards": self.load_cards, "grades": self.load_grades,
-         "library": self.load_library, "stats": self.load_stats}[pid]()
+         "library": self.load_library, "stats": self.load_stats, "books": self.load_books}[pid]()
 
     def tick(self):
         if self.stack.get_visible_child_name() == "today":

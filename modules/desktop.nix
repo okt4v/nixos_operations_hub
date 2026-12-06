@@ -51,6 +51,7 @@ in
     liberation_ttf # metric-compatible Arial/Times/Courier for office documents
     jetbrains-mono
     fira-code
+    (google-fonts.override { fonts = [ "KleeOne" ]; }) # digi4school's handwriting font: text you write on book pages (learn's Books page)
   ];
   fonts.fontDir.enable = true;
 

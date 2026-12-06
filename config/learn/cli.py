@@ -19,6 +19,9 @@ School:
   learn vocab <englisch|franzoesisch|latein>[/topic] <file|photo|url|-|clip> [n]   vocabulary from a text, none twice
   learn translate <latein|franzoesisch|englisch> [focus]   a passage to translate, marked per sense unit
   learn lint [subject[/topic]] [fix]   cards that are hard to learn for how they are written; fix: Claude rewrites
+Books (digi4school; learn book login once):
+  learn book list | open <book> [page] | ask <book> <page> "question" [--draw] | cards <book> <pages> <subject>/<topic>
+  learn book sync [book] | audio <book> [track] | offset <book> [n] | add <url> [subject] [title]   (the window: Books)
 AI (claude -p; school subjects in German):
   learn cards <file|photo|url|-> <subject>/<topic> [n]   cards from material (PDF, notes, a photo of handwriting)
   learn blurt <subject>/<topic>    write everything you remember; Claude finds what is missing or wrong
@@ -72,6 +75,7 @@ import learn as L  # noqa: E402
 
 import more as M  # noqa: E402
 import school as S  # noqa: E402
+import books as B  # noqa: E402
 from ui import TTY, acc, bad, bold, busy, dim, die, editor, key, need_root, ok, wrap, where_arg  # noqa: E402
 
 
@@ -1210,6 +1214,8 @@ def main(argv):
         S.translate(args)
     elif cmd == "lint":
         S.lint(args)
+    elif cmd in ("book", "books"):
+        B.main(args, as_json)
     elif cmd == "add":
         add(args)
     elif cmd == "edit":

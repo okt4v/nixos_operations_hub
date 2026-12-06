@@ -189,7 +189,7 @@ def parse_file(path, subject, topic):
     return cards
 
 
-NOT_SUBJECTS = {"coach"}  # folders in ~/doc/learn that hold something else
+NOT_SUBJECTS = {"coach", "books"}  # folders in ~/doc/learn that hold something else
 
 
 def subjects():
