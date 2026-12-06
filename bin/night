@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# night [on|off|warm <kelvin>] — warmer screen colours after sunset, for the place in
-# ~/.config/hub/weather.conf (users/<name>.nix: weather). No argument toggles. Needs the feature `nightlight`.
+# night [on|off|auto|status|warm <kelvin>] — warmer screen colours. Needs the feature `nightlight`.
+# `night on` warms the screen now, whatever the time, until `night off`; no argument toggles that
+# (the side panel's button, Super+Shift+N). `night auto` follows the sun instead (warm from dusk to
+# dawn, for the place in ~/.config/hub/weather.conf, users/<name>.nix: weather); sway starts it at
+# login. `night status` prints on, auto or off.
 # `night warm 3000` sets how warm (2500 very, 5500 barely; default 4000), kept in ~/.config/hub/night.
 set -eu
 command -v wlsunset >/dev/null || { echo "night: the feature is off — hub feature on nightlight, then hub switch" >&2; exit 1; }
@@ -8,13 +11,30 @@ lat=48.21 lon=16.37
 # shellcheck source=/dev/null
 . "${XDG_CONFIG_HOME:-$HOME/.config}/hub/weather.conf" 2>/dev/null || true
 conf=${XDG_CONFIG_HOME:-$HOME/.config}/hub/night
-if [ "${1:-}" = warm ]; then
-  k=${2//[^0-9]/}; [ "${k:-0}" -ge 2500 ] && [ "$k" -le 5500 ] || { echo "night: warm takes 2500-5500" >&2; exit 1; }
-  mkdir -p "$(dirname "$conf")"; echo "$k" >"$conf"
-  pgrep -x wlsunset >/dev/null || { echo "night light warmth $k K"; exit 0; } # used when it is next on
-  set -- on
-fi
-want=${1:-$(pgrep -x wlsunset >/dev/null && echo off || echo on)}
+k=$(cat "$conf" 2>/dev/null || echo 4000)
+
+# on = a day temperature one kelvin above the night one: wlsunset then stays warm all day
+status() {
+  if pgrep -f '^wlsunset .* -T ' >/dev/null; then echo on
+  elif pgrep -x wlsunset >/dev/null; then echo auto
+  else echo off; fi
+}
+
+case ${1:-} in
+  status) status; exit 0 ;;
+  warm)
+    k=${2//[^0-9]/}; [ "${k:-0}" -ge 2500 ] && [ "$k" -le 5500 ] || { echo "night: warm takes 2500-5500" >&2; exit 1; }
+    mkdir -p "$(dirname "$conf")"; echo "$k" >"$conf"
+    want=$(status) # restart in the same mode with the new warmth
+    [ "$want" = off ] && { echo "night light warmth $k K"; exit 0; } ;; # used when it is next on
+  on | off | auto) want=$1 ;;
+  '') want=$([ "$(status)" = on ] && echo off || echo on) ;;
+  *) echo "night: on|off|auto|status|warm <kelvin>" >&2; exit 1 ;;
+esac
+
 pkill -x wlsunset || true
-[ "$want" = off ] || { setsid -f wlsunset -l "$lat" -L "$lon" -t "$(cat "$conf" 2>/dev/null || echo 4000)" >/dev/null 2>&1; }
+case $want in
+  on) setsid -f wlsunset -l "$lat" -L "$lon" -t "$k" -T "$((k + 1))" >/dev/null 2>&1 ;;
+  auto) setsid -f wlsunset -l "$lat" -L "$lon" -t "$k" >/dev/null 2>&1 ;;
+esac
 echo "night light $want"

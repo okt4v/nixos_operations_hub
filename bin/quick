@@ -28,7 +28,7 @@ json() {
     --argjson vol "$(vol)" --argjson muted "$(on muted)" \
     --argjson bright "$(b=$(brightnessctl get 2>/dev/null) m=$(brightnessctl max 2>/dev/null) && echo $((b * 100 / m)) || echo -1)" \
     --arg profile "$(powerprofilesctl get 2>/dev/null || true)" \
-    --argjson night "$(on pgrep -x wlsunset)" --argjson nightok "$(on command -v wlsunset)" \
+    --argjson night "$([ "$(night status 2>/dev/null)" = on ] && echo true || echo false)" --argjson nightok "$(on command -v wlsunset)" \
     --argjson dnd "$(on sh -c 'makoctl mode | grep -qx dnd')" \
     --argjson awake "$(on pgrep -x wlinhibit)" \
     --argjson dwt "$(on dwt)" --argjson pad "$(on sh -c 'swaymsg -t get_inputs -r | jq -e "any(.[]; .type == \"touchpad\")"')" \
