@@ -78,11 +78,14 @@ json() {
     --argjson fonts "$(font list | jq -Rnc '[inputs]')" --argjson monos "$(font list --mono | jq -Rnc '[inputs]')" \
     --arg mode "$(cat "$state/mode" 2>/dev/null || true)" \
     --argjson modes "$(find "$hub/config/mode" -name '*.sh' -printf '%f\n' | sed 's/\.sh$//' | sort | jq -Rnc '[inputs]')" \
+    --argjson modedesc "$(for f in "$hub"/config/mode/*.sh; do # the header comment, without "name — "
+      printf '%s\t%s\n' "$(basename "$f" .sh)" "$(sed -n '/^#/!q; s/^# \{0,1\}//p' "$f" | tr '\n' ' ' | sed 's/^[a-z]* — //; s/ *$//')"
+    done | jq -Rnc '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}')" \
     --arg profile "$(powerprofilesctl get 2>/dev/null || true)" \
     --argjson dnd "$(makoctl mode 2>/dev/null | grep -qx dnd && echo true || echo false)" \
     --argjson night "$(pgrep -x wlsunset >/dev/null && echo true || echo false)" \
     --argjson nightok "$(command -v wlsunset >/dev/null && echo true || echo false)" \
-    '{$ui, $mono, $fonts, $monos, $mode, $modes, $profile, $dnd, $night, $nightok}')"
+    '{$ui, $mono, $fonts, $monos, $mode, $modes, $modedesc, $profile, $dnd, $night, $nightok}')"
 }
 case ${1:-} in
   json) json ;;

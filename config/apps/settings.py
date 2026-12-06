@@ -329,7 +329,8 @@ class Window(Gtk.ApplicationWindow):
         flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=4, column_spacing=4, row_spacing=4)
         for m in sysd.get("modes", []):
             on = m == sysd.get("mode")
-            flow.append(button(("● " if on else "○ ") + m, lambda m=m, on=on: self.act("mode", "-" if on else m), cls="on" if on else None))
+            flow.append(button(("● " if on else "○ ") + m, lambda m=m, on=on: self.act("mode", "-" if on else m),
+                               sysd.get("modedesc", {}).get(m), "on" if on else None))
         p.append(flow)
 
         p.append(label("MACHINE", "head"))

@@ -26,7 +26,7 @@ Which machine is this? If `/etc/os-release` says "ophub NixOS", it runs this rep
 - Colours come from `config/palette/<name>` (eight values; `theme apply` regenerates the per-app files; generated palettes such as `wallpaper` live in `~/.config/pal/palettes/`), fonts from `font` (`~/.config/pal/font`, written into the same files as `$font`/`$mono`), effects and switches from `look` (`~/.config/pal/look`: swayfx blur/shadows/dim/corners in the palette's sway.conf, `$glass`/`$radius` in eww, the bar's workspace format in `bar.jsonc`, swaylock, GTK/Qt colours); do not hardcode any of them elsewhere in `config/`
 - Every desktop extra can be switched off: a `look` switch (name, default, header line in `bin/look`), read by the script or written by `theme`, and a `sw` row in the settings window
 - New script: add to `bin/`, add a recipe to `justfile` if it is an operation, keep it shellcheck-clean
-- New mode: `config/mode/<name>.sh` with `up()` / `down()`; helpers `on`, `pp`, `dnd`, `running` come from `bin/mode`
+- New mode: `config/mode/<name>.sh` with `up()` / `down()`, starting with a comment `# <name> — what it does` (the settings window shows it as the mode's tooltip); helpers `on`, `pp`, `dnd`, `running` come from `bin/mode`
 - `docs/GUIDE.md` is the user guide: update it in the same change whenever a command, key binding, mode, template or workflow changes
 - Commit every change (and push to `origin`); never list an AI as author or co-author
 - `ponytail:` comments mark deliberate shortcuts and their upgrade path
