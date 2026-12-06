@@ -325,6 +325,17 @@ class BooksPage:
         scroll = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.VERTICAL)
         scroll.connect("scroll", self.book_scroll)
         self.bk_scroll.add_controller(scroll)
+        motion = Gtk.EventControllerMotion()  # where the pointer is: Ctrl+wheel zooms around it
+        motion.connect("motion", lambda _c, x, y: self.bk.update(ptr=(x, y)))
+        motion.connect("leave", lambda _c: self.bk.update(ptr=None))
+        self.bk_scroll.add_controller(motion)
+        pan = Gtk.GestureDrag(button=0)  # middle button anywhere, left button with the hand tool: move the page
+        pan.connect("drag-begin", self.pan_begin)
+        pan.connect("drag-update", self.pan_update)
+        pan.connect("drag-end", self.pan_end)
+        self.bk_scroll.add_controller(pan)
+        for adj in (self.bk_scroll.get_hadjustment(), self.bk_scroll.get_vadjustment()):
+            adj.connect("changed", lambda *_: self.apply_pending_scroll())
         self.bk_scroll.set_child(self.bk_canvas)
         ov.set_child(self.bk_scroll)
 
@@ -982,18 +993,50 @@ class BooksPage:
             self.bk["fit"] = fit
             self.book_zoom(None)
 
-    def book_zoom(self, factor):
+    def page_offset(self, z):
+        """Where the page starts inside the scrolled area at zoom z: centred while narrower than the view, 16 from the top."""
+        vw = self.bk_scroll.get_width() or 900
+        return max(0.0, (vw - self.bk["data"]["w"] * z) / 2), 16.0
+
+    def book_zoom(self, factor, anchor=None):
+        """factor: zoom by it, keeping the page point under `anchor` (the pointer, in the view's coordinates; else the
+        middle of the view) where it is. None: re-apply the fit."""
         d = self.bk["data"]
         if not d:
             return
         if factor:
             self.bk["fit"] = None
-            self.bk["zoom"] = min(4.0, max(0.25, self.bk["zoom"] * factor))
+            z0 = self.bk["zoom"]
+            z1 = min(4.0, max(0.25, z0 * factor))
+            h, v = self.bk_scroll.get_hadjustment(), self.bk_scroll.get_vadjustment()
+            ax, ay = anchor or (h.get_page_size() / 2, v.get_page_size() / 2)
+            ox0, oy0 = self.page_offset(z0)
+            pend = self.bk.get("pending_scroll")  # quick wheel turns: start from where the last zoom is going
+            hv, vv = (pend[0], pend[1]) if pend and time.time() - pend[2] < 0.4 else (h.get_value(), v.get_value())
+            px_, py_ = (hv + ax - ox0) / z0, (vv + ay - oy0) / z0  # the page point under the anchor
+            self.bk["zoom"] = z1
+            ox1, oy1 = self.page_offset(z1)
+            self.bk["pending_scroll"] = (ox1 + px_ * z1 - ax, oy1 + py_ * z1 - ay, time.time())
+            self.apply_zoom()
+            self.apply_pending_scroll()
+            return
         elif self.bk["fit"]:
             aw = (self.bk_scroll.get_width() or 900) - 2 * 72  # the palette's gutter on both sides, so the page stays centred
             ah = (self.bk_scroll.get_height() or 700) - 34
             self.bk["zoom"] = max(0.25, aw / d["w"] if self.bk["fit"] == "width" else min(aw / d["w"], ah / d["h"]))
         self.apply_zoom()
+
+    def apply_pending_scroll(self):
+        """After a zoom the scrolled area grows only once GTK lays it out: set the position again when it has
+        (the adjustments' "changed"), for a moment, so the point under the pointer stays put."""
+        p = self.bk.get("pending_scroll")
+        if not p:
+            return
+        if time.time() - p[2] > 0.4:
+            self.bk["pending_scroll"] = None
+            return
+        self.bk_scroll.get_hadjustment().set_value(p[0])
+        self.bk_scroll.get_vadjustment().set_value(p[1])
 
     def apply_zoom(self):
         d = self.bk["data"]
@@ -1016,9 +1059,30 @@ class BooksPage:
 
     def book_scroll(self, c, dx, dy):
         if c.get_current_event_state() & Gdk.ModifierType.CONTROL_MASK:
-            self.book_zoom(1.1 if dy < 0 else 1 / 1.1)
+            self.book_zoom(1.1 if dy < 0 else 1 / 1.1, self.bk.get("ptr"))
             return True
         return False
+
+    # ----------------------------------------------------------------- pan --
+    def pan_begin(self, g, x, y):
+        btn = g.get_current_button()
+        if btn == 2 or (btn == 1 and self.bk["tool"] == "view"):
+            h, v = self.bk_scroll.get_hadjustment(), self.bk_scroll.get_vadjustment()
+            self.bk["pan"] = (h.get_value(), v.get_value())
+            self.bk_scroll.set_cursor(Gdk.Cursor.new_from_name("grabbing"))
+        else:
+            self.bk["pan"] = None
+
+    def pan_update(self, g, dx, dy):
+        if self.bk.get("pan"):
+            h0, v0 = self.bk["pan"]
+            self.bk_scroll.get_hadjustment().set_value(h0 - dx)
+            self.bk_scroll.get_vadjustment().set_value(v0 - dy)
+
+    def pan_end(self, g, dx, dy):
+        if self.bk.get("pan"):
+            self.bk["pan"] = None
+            self.bk_scroll.set_cursor(None)
 
     def to_page(self, x, y):
         z = self.bk["zoom"] or 1
