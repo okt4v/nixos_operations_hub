@@ -1,29 +1,76 @@
 #!/usr/bin/env bash
 # widgets — the wallpaper dashboard (config/eww).
 #   widgets                      pick widgets to switch on/off from a menu
+#   widgets app                  the widgets app: places, order, what each shows (Super+Ctrl+W)
 #   widgets list                 all widgets: on/off, name, place
 #   widgets on|off <name>        switch one
 #   widgets move <name> <place>  put one in a place: top-left top top-right left
 #                                center right bottom-left bottom bottom-right
 #   widgets move <name> up|down|next   earlier/later in its place, or the next place
 #   widgets row <name>           start a new row at it (again: join the row before)
-#   widgets edit                 the layout file in the editor, applied when it closes
+#   widgets fields <name>        what it can show, and what it shows (in order)
+#   widgets fields <name> on|off|up|down <field>   show/hide one, move it
+#   widgets fields <name> swap <shown> <other>     put another field in its place
+#   widgets fields <name> set <field>...           all at once
+#   widgets opt <name> <key> <value>|+|-           an option (days, max)
+#   widgets edit [fields]        the layout (or fields) file in the editor
 #   widgets show|hide            the whole dashboard
 #   widgets watch                (started by sway) open it on empty workspaces only
 # The layout is config/eww/widgets.conf: one widget per line, in order; "#!"
-# before it means off, a line "@<place>" starts a place, "--" a new row. Each
-# place is its own window, as large as its widgets. The dashboard shows on an
-# output only while that output's workspace is empty, and a widget's data is
-# only fetched while it is switched on and visible. It is hidden in the
-# present, meet and game modes.
+# before it means off, a line "@<place>" starts a place, "--" a new row. What
+# each widget shows is config/eww/fields.conf: its name, its fields in order,
+# then options (days=3). Each place is its own window, as large as its
+# widgets. The dashboard shows on an output only while that output's workspace
+# is empty, and a widget's data is only fetched while it is on and visible. It
+# is hidden in the present, meet and game modes.
 set -u
 
 hub=$(dirname "$(dirname "$(readlink -f "$0")")")
 conf=$hub/config/eww/widgets.conf
+fconf=$hub/config/eww/fields.conf
 yuck=$hub/config/eww/eww.yuck
 state=${XDG_STATE_HOME:-$HOME/.local/state}/hub
 places="top-left top top-right left center right bottom-left bottom bottom-right"
 mkdir -p "$state"
+
+# what each widget can show: its fields (the first ones are the default), options as key=default:min:max
+declare -A about=(
+  [welcome]="the setup steps still open (hub doctor)" [agenda]="the calendar (khal), from now on"
+  [tasks]="open tasks (taskwarrior), most urgent first" [focus]="mode, focus block, time tracked today"
+  [projects]="projects in progress (pj)" [system]="this machine: load, memory, problems"
+  [net]="network: wifi, address, vpn" [markets]="quotes for config/market/watchlist (mkt)"
+  [weather]="weather where you are (weather)" [music]="what plays (playerctl)"
+  [inbox]="the end of ~/doc/notes/inbox.md" [month]="this month, today marked" [services]="homelab services up or down (probe)")
+declare -A fields=(
+  [agenda]="time title end location calendar" [tasks]="title project due urgency tags id"
+  [focus]="mode block tracked" [projects]="status name" [net]="wifi address vpn tailnet"
+  [system]="cpu ram disk health hosts swap temp battery load uptime"
+  [markets]="name price 1d 1w ytd 52w spark 1m 3m 6m 1y day high"
+  [weather]="now forecast" [music]="title artist album time controls player" [inbox]="text"
+  [month]="weekdays weeknums" [services]="dot name state")
+declare -A defaults=(
+  [agenda]="time title" [tasks]="title project due" [focus]="mode block tracked" [projects]="status name"
+  [net]="wifi address vpn tailnet" [system]="cpu ram disk health hosts" [markets]="name price 1d 1w ytd 52w spark"
+  [weather]="now forecast" [music]="title artist album time controls" [inbox]="text" [month]="weekdays"
+  [services]="dot name")
+declare -A options=([agenda]="days=2:1:14 max=8:1:30" [tasks]="max=7:1:30" [projects]="max=8:1:30"
+  [weather]="days=3:1:7" [inbox]="max=7:1:30")
+declare -A label=(
+  [agenda.time]="start time" [agenda.end]="end time" [agenda.title]="title" [agenda.location]="location" [agenda.calendar]="calendar"
+  [tasks.title]="description" [tasks.project]="project" [tasks.due]="due date (red: today, amber: 3 days)" [tasks.urgency]="urgency" [tasks.tags]="tags" [tasks.id]="id"
+  [focus.mode]="current mode" [focus.block]="focus block (focus)" [focus.tracked]="time tracked today (timew)"
+  [projects.status]="status (wip, plan, paused)" [projects.name]="name"
+  [net.wifi]="wifi network" [net.address]="ip address" [net.vpn]="vpn" [net.tailnet]="tailnet"
+  [system.cpu]="cpu %" [system.ram]="memory %" [system.disk]="disk % (/)" [system.swap]="swap %" [system.temp]="temperature"
+  [system.battery]="battery" [system.load]="load average" [system.uptime]="uptime" [system.health]="problems (hub health)" [system.hosts]="hosts down (hp)"
+  [markets.name]="name" [markets.price]="price" [markets.1d]="change today (intraday)" [markets.1w]="change, 1 week" [markets.1m]="change, 1 month"
+  [markets.3m]="change, 3 months" [markets.6m]="change, 6 months" [markets.ytd]="change this year" [markets.1y]="change, 1 year"
+  [markets.day]="today's low–high" [markets.52w]="where it sits in its 52-week range" [markets.high]="% below the 52-week high" [markets.spark]="the last 20 days"
+  [weather.now]="now" [weather.forecast]="the next days"
+  [music.title]="title" [music.artist]="artist" [music.album]="album" [music.time]="position / length" [music.controls]="buttons: previous, play, next" [music.player]="player"
+  [inbox.text]="the lines" [month.weekdays]="weekday names" [month.weeknums]="week numbers"
+  [services.dot]="● up, ○ down" [services.name]="name" [services.state]="up / down in words"
+  [opt.days]="days ahead" [opt.max]="at most")
 
 names() { sed -nE 's/^(#!)?([a-z]+)$/\2/p' "$conf"; }
 is_on() { grep -qx "$1" "$conf"; }
@@ -54,6 +101,7 @@ apply() { # push the file's state into the running eww
   for n in $(names); do if is_on "$n"; then args+=("show_$n=true"); else args+=("show_$n=false"); fi; done
   for p in $places; do args+=("$(var "$p")=$(layout "$p")"); done
   eww update "${args[@]}" >/dev/null 2>&1 || true
+  app_refresh
   # another set of places: open their windows anew
   if [ "$(used | xargs)" != "$(cat "$state/widgets-places" 2>/dev/null)" ]; then touch "$state/widgets-reopen"; refresh; fi
 }
@@ -62,7 +110,7 @@ set_one() { # set_one <name> on|off
   if [ "$2" = on ]; then sed -i -E "s/^#!($1)\$/\1/" "$conf"; else sed -i -E "s/^($1)\$/#!\1/" "$conf"; fi
   apply
 }
-refresh() { pkill -USR1 -f 'bin/widgets watch' 2>/dev/null || true; }
+refresh() { pkill -USR1 -f '[b]in/widgets watch' 2>/dev/null || true; }
 move() { # move <name> <place>|up|down|next
   known "$1"
   local to=$2 line tmp
@@ -102,59 +150,250 @@ row() { # a "--" before it, or take that one away
   apply
 }
 
-# data for the widgets, as JSON lines of {t: text, c: colour class}
-data() {
-  case $1 in
-    agenda) # a day's name as a heading, then time and title
-      khal list now 2d --day-format '#{name}, {date}' --format '{start-time}|{title}' 2>/dev/null | head -9 |
-        jq -Rnc '[inputs | if startswith("#") then {head: true, time: "", title: .[1:]}
-          else capture("^(?<time>[^|]*)\\|(?<title>.*)$") // {time: "", title: .} | . + {head: false} end
-          | .title |= (if length > 44 then .[:43] + "…" else . end)]' ;;
-    tasks) # by urgency; due today or before in red, within 3 days in amber
-      task rc.verbose=nothing rc.json.array=on status:pending -WAITING export 2>/dev/null |
-        jq -c --arg now "$(date -u +%Y%m%dT%H%M%SZ)" --arg soon "$(date -u -d '+3 days' +%Y%m%dT%H%M%SZ)" --arg eod "$(date -u -d 'tomorrow 00:00' +%Y%m%dT%H%M%SZ)" '
-          sort_by(-.urgency) | .[:7] | map({t: (.description | if length > 44 then .[:43] + "…" else . end),
-            due: (if .due then (.due[4:6] + "-" + .due[6:8]) else "" end), proj: (.project // ""),
-            c: (if .due == null then "" elif .due < $eod then "down" elif .due < $soon then "warn" else "" end)})' 2>/dev/null || echo '[]' ;;
-    projects)
-      pj -l 2>/dev/null | awk '$1 == "wip" || $1 == "plan" || $1 == "paused"' | head -8 |
-        jq -Rnc '[inputs | capture("^(?<st>\\S+)\\s+(?<name>.*)$")
-          | . + {c: (if .st == "wip" then "acc" elif .st == "paused" then "warn" else "dim" end)}]' ;;
-    services)
-      probe 2>/dev/null | jq -Rnc '[inputs | capture("^(?<st>up|DOWN)\\s+(?<name>.*)$") // {st: "", name: .}
-        | . + {c: (if .st == "up" then "up" elif .st == "DOWN" then "down" else "dim" end)}]' ;;
-    weather) # the first line (now) stands out
-      weather 2>/dev/null | jq -Rnc '[inputs] | to_entries | map({t: .value, c: (if .key == 0 then "acc" else "" end)})' ;;
-    *) echo "widgets: no data for '$1'" >&2; return 1 ;;
-  esac
+# ---- what a widget shows: config/eww/fields.conf ----
+fline() { awk -v n="$1" '$1 == n { $1 = ""; print; exit }' "$fconf" 2>/dev/null; }
+shown() { # its fields in order (the default when it has no line)
+  local l f out=
+  if grep -q "^$1\( \|$\)" "$fconf" 2>/dev/null; then l=$(fline "$1"); else l=${defaults[$1]:-}; fi
+  for f in $l; do [[ $f == *=* ]] || [[ " ${fields[$1]:-} " != *" $f "* ]] || out+=" $f"; done
+  echo "${out# }"
 }
+opt() { # opt <name> <key>: its value, else the default
+  local v d
+  v=$(fline "$1" | tr ' ' '\n' | sed -n "s/^$2=//p" | head -1)
+  d=$(tr ' ' '\n' <<<"${options[$1]:-}" | sed -n "s/^$2=\([0-9]*\):.*/\1/p")
+  echo "${v:-$d}"
+}
+save() { # save <name> <fields...> — keeps its options
+  local n=$1 o k tmp line
+  shift
+  line="$n $*"
+  for o in ${options[$n]:-}; do k=${o%%=*}; line+=" $k=$(opt "$n" "$k")"; done
+  [ -e "$fconf" ] || printf '# What each wallpaper widget shows, in order, then its options (widgets fields; the widgets app).\n' >"$fconf"
+  tmp=$(mktemp)
+  if grep -q "^$n\( \|$\)" "$fconf"; then awk -v n="$n" -v l="$line" '$1 == n { print l; next } { print }' "$fconf" >"$tmp"
+  else { cat "$fconf"; echo "$line"; } >"$tmp"; fi
+  cat "$tmp" >"$fconf"; rm -f "$tmp"
+  eww update "d_$n=$(data "$n")" >/dev/null 2>&1 || true
+  app_refresh
+}
+has() { [[ " ${fields[$1]:-} " == *" $2 "* ]] || { echo "widgets: $1 has no field '$2' (has: ${fields[$1]:-none})" >&2; exit 1; }; }
+fields_cmd() { # fields <name> [on|off|up|down <f> | swap <a> <b> | set <f>...]
+  local n=$1 cur new f
+  known "$n"
+  cur=" $(shown "$n") "
+  case ${2:-} in
+    "")
+      for f in ${fields[$n]:-}; do printf '%-4s %-9s %s\n' "$([[ $cur == *" $f "* ]] && echo on || echo off)" "$f" "${label[$n.$f]:-}"; done
+      for f in ${options[$n]:-}; do printf 'opt  %-9s %s (%s)\n' "${f%%=*}=$(opt "$n" "${f%%=*}")" "${label[opt.${f%%=*}]:-}" "${f#*:}"; done
+      return ;;
+    set) shift 2; for f in "$@"; do has "$n" "$f"; done; new=" $* " ;;
+    on) has "$n" "$3"; new=$cur; [[ $cur == *" $3 "* ]] || new="$cur$3 " ;;
+    off) new=${cur// $3 / } ;;
+    up | down)
+      new=$(tr ' ' '\n' <<<"$cur" | grep . | awk -v f="$3" -v d="$2" '{ l[NR] = $0; if ($0 == f) at = NR } END {
+          j = (d == "up") ? at - 1 : at + 1; if (at && j >= 1 && j <= NR) { t = l[j]; l[j] = l[at]; l[at] = t }
+          for (i = 1; i <= NR; i++) printf " %s", l[i]; print " " }') ;;
+    swap)
+      has "$n" "$4"
+      [[ $cur == *" $3 "* ]] || { echo "widgets: $n does not show '$3'" >&2; exit 1; }
+      if [[ $cur == *" $4 "* ]]; then new=$(sed "s/ $3 / @@ /; s/ $4 / $3 /; s/ @@ / $4 /" <<<"$cur"); else new=${cur/ $3 / $4 }; fi ;;
+    *) echo "usage: widgets fields <name> [on|off|up|down <field> | swap <shown> <other> | set <field>...]" >&2; exit 1 ;;
+  esac
+  # shellcheck disable=SC2086 # the field names
+  save "$n" $new
+}
+opt_cmd() { # opt <name> <key> <value>|+|-
+  local n=$1 k=$2 v=$3 spec min max cur tmp
+  known "$n"
+  spec=$(tr ' ' '\n' <<<"${options[$n]:-}" | grep "^$k=") || { echo "widgets: $n has no option '$k' (has: ${options[$n]:-none})" >&2; exit 1; }
+  min=$(cut -d: -f2 <<<"$spec") max=$(cut -d: -f3 <<<"$spec") cur=$(opt "$n" "$k")
+  case $v in +) v=$((cur + 1)) ;; -) v=$((cur - 1)) ;; *[!0-9]* | "") echo "widgets: $k is a number" >&2; exit 1 ;; esac
+  [ "$v" -ge "$min" ] || v=$min; [ "$v" -le "$max" ] || v=$max
+  # shellcheck disable=SC2046 # the field names
+  save "$n" $(shown "$n")
+  tmp=$(mktemp)
+  awk -v n="$n" -v k="$k" -v v="$v" '$1 == n { for (i = 2; i <= NF; i++) if ($i ~ "^" k "=") $i = k "=" v } { print }' "$fconf" >"$tmp"
+  cat "$tmp" >"$fconf"; rm -f "$tmp"
+  eww update "d_$n=$(data "$n")" >/dev/null 2>&1 || true
+  app_refresh
+}
+
+# ---- data: {rows: [{f: free (not lined up), c: [{t: text, c: class, r: right-aligned}]}], controls} ----
+# Rows not free are lined up in columns (padded, monospace); every row gets 14 cells (eww: no loop in a loop).
+finish() {
+  jq -c '.rows |= (
+      (map(select(.f | not) | .c) | if length > 0 then (map(length) | max) as $n
+        | map(. + [range($n - length) | {t: ""}]) | transpose | map(map(.t | length) | max) else [] end) as $w
+      | map(if .f then . else .c |= (to_entries | map(.value + {t: (.value.t as $t | ($w[.key] - ($t | length)) as $p
+          | if $p <= 0 then $t elif .value.r then (" " * $p) + $t else $t + (" " * $p) end)})) end)
+      | map({c: (.c + [range(14 - (.c | length)) | {t: ""}] | .[:14] | map({t: (.t // ""), c: (.c // "")}))}))'
+}
+cached() { # cached <seconds> <cmd...>: slow commands (health, hp) at most that often
+  local f=$state/widgets-cache-$2
+  if [ ! -e "$f" ] || [ $(($(date +%s) - $(stat -c %Y "$f"))) -ge "$1" ]; then "${@:2}" >"$f" 2>/dev/null; fi
+  cat "$f"
+}
+data() {
+  local n=$1 F
+  F=$(shown "$n")
+  case $n in
+    agenda)
+      khal list now "$(opt agenda days)d" --day-format '#{name}, {date}' --format '{start-time}|{end-time}|{title}|{location}|{calendar}' 2>/dev/null |
+        head -n "$(($(opt agenda max) + $(opt agenda days)))" |
+        jq -Rn --arg F "$F" '{rows: [inputs | if startswith("#") then {f: true, c: [{t: .[1:], c: "acc b"}]}
+          else (split("|") | {time: {t: .[0], c: "acc"}, end: {t: .[1], c: "dim"},
+            title: {t: (.[2] | if length > 44 then .[:43] + "…" else . end)}, location: {t: (.[3] // ""), c: "dim"}, calendar: {t: (.[4] // ""), c: "dim"}}) as $e
+            | {c: [$F | split(" ")[] | $e[.]]} end], empty: "nothing scheduled"}' ;;
+    tasks)
+      task rc.verbose=nothing rc.json.array=on status:pending -WAITING export 2>/dev/null |
+        jq --arg F "$F" --argjson max "$(opt tasks max)" --arg soon "$(date -u -d '+3 days' +%Y%m%dT%H%M%SZ)" --arg eod "$(date -u -d 'tomorrow 00:00' +%Y%m%dT%H%M%SZ)" '
+          sort_by(-.urgency) | .[:$max] | {rows: map((if .due == null then "" elif .due < $eod then "down" elif .due < $soon then "warn" else "" end) as $d
+            | {title: {t: (.description | if length > 44 then .[:43] + "…" else . end), c: $d}, project: {t: (.project // ""), c: "dim"},
+               due: {t: (if .due then .due[4:6] + "-" + .due[6:8] else "" end), c: (if $d == "" then "dim" else $d end)},
+               urgency: {t: (.urgency * 10 | round / 10 | tostring), c: "dim", r: true}, tags: {t: ((.tags // []) | join(" ")), c: "dim"},
+               id: {t: (.id | tostring), c: "acc", r: true}} as $e | {c: [$F | split(" ")[] | $e[.]]}), empty: "no open tasks"}' 2>/dev/null ||
+        echo '{"rows":[],"empty":"no open tasks"}' ;;
+    projects)
+      pj -l 2>/dev/null | awk '$1 == "wip" || $1 == "plan" || $1 == "paused"' | head -n "$(opt projects max)" |
+        jq -Rn --arg F "$F" '{rows: [inputs | capture("^(?<st>\\S+)\\s+(?<name>.*)$")
+          | {status: {t: .st, c: (if .st == "wip" then "acc" elif .st == "paused" then "warn" else "dim" end)}, name: {t: .name}} as $e
+          | {c: [$F | split(" ")[] | $e[.]]}], empty: "none in progress"}' ;;
+    focus)
+      jq -n --arg F "$F" --arg mode "$(cat "$state/mode" 2>/dev/null)" --arg block "$(focus --text 2>/dev/null)" \
+        --arg tracked "$(timew summary :day 2>/dev/null | awk '$NF ~ /^[0-9]+:[0-9][0-9]:[0-9][0-9]$/ { last = $NF } END { print (last ? last : "0:00") }')" '
+        {mode: [{t: "mode", c: "dim"}, (if $mode == "" then {t: "–", c: "dim"} else {t: $mode, c: "acc b"} end)],
+         block: [{t: "focus", c: "dim"}, {t: $block}], tracked: [{t: "tracked", c: "dim"}, {t: $tracked, c: "acc"}]} as $e
+        | {rows: [$F | split(" ")[] | {c: $e[.]}]}' ;;
+    system)
+      local cpu ram swp disk temp bat load upt a b a1 a2 a3 a4 a5 a6 a7
+      read -r _ a1 a2 a3 a4 a5 a6 a7 _ </proc/stat; a=$((a1 + a2 + a3 + a4 + a5 + a6 + a7)) b=$((a4 + a5)); sleep 0.3
+      read -r _ a1 a2 a3 a4 a5 a6 a7 _ </proc/stat; cpu=$(((a1 + a2 + a3 + a4 + a5 + a6 + a7 - a) > 0 ? 100 - 100 * (a4 + a5 - b) / (a1 + a2 + a3 + a4 + a5 + a6 + a7 - a) : 0))
+      ram=$(awk '/^MemTotal/ { t = $2 } /^MemAvailable/ { a = $2 } END { printf "%d", 100 - 100 * a / t }' /proc/meminfo)
+      swp=$(awk '/^SwapTotal/ { t = $2 } /^SwapFree/ { f = $2 } END { printf "%d", t ? 100 - 100 * f / t : 0 }' /proc/meminfo)
+      disk=$(df --output=pcent / | tail -1 | tr -dc 0-9)
+      temp=$(cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null | sort -n | tail -1); temp=$((${temp:-0} / 1000))
+      bat=$(cat /sys/class/power_supply/BAT*/capacity 2>/dev/null | head -1)
+      [ "$(cat /sys/class/power_supply/BAT*/status 2>/dev/null | head -1)" != Charging ] || bat="+$bat"
+      load=$(cut -d' ' -f1 /proc/loadavg)
+      upt=$(awk '{ d = int($1 / 86400); h = int($1 % 86400 / 3600); m = int($1 % 3600 / 60); printf "%s%dh %dm", (d ? d "d " : ""), h, m }' /proc/uptime)
+      jq -n --arg F "$F" --argjson cpu "$cpu" --argjson ram "$ram" --argjson swap "$swp" --argjson disk "$disk" --argjson temp "$temp" \
+        --arg bat "$bat" --arg load "$load" --arg up "$upt" --arg health "$(cached 60 health)" --arg hosts "$(cached 60 hp --list)" '
+        def lvl($v; $w; $c): if $v >= $c then "down" elif $v >= $w then "warn" else "" end;
+        {cpu: [{t: "cpu", c: "dim"}, {t: "\($cpu)%", c: lvl($cpu; 70; 90)}], ram: [{t: "ram", c: "dim"}, {t: "\($ram)%", c: lvl($ram; 70; 90)}],
+         swap: [{t: "swap", c: "dim"}, {t: "\($swap)%", c: lvl($swap; 50; 80)}], disk: [{t: "disk", c: "dim"}, {t: "\($disk)%", c: lvl($disk; 80; 90)}],
+         temp: [{t: "temp", c: "dim"}, {t: "\($temp)°", c: lvl($temp; 75; 90)}], load: [{t: "load", c: "dim"}, {t: $load}],
+         battery: (if $bat == "" then [] else ($bat | ltrimstr("+") | tonumber) as $b
+           | [{t: "bat", c: "dim"}, {t: "\($bat)%", c: (if ($bat | startswith("+")) then "up" elif $b <= 10 then "down" elif $b <= 20 then "warn" else "" end)}] end)} as $g
+        | ($F | split(" ")) as $f
+        | {rows: ([{f: true, c: [$f[] | $g[.] // empty | .[]]}] | map(select(.c | length > 0)))
+            + (if ($f | index("uptime")) then [{f: true, c: [{t: "up", c: "dim"}, {t: $up}]}] else [] end)
+            + (if ($f | index("health")) then (if $health == "" then [{f: true, c: [{t: "all well", c: "up"}]}]
+                else [$health | split("\n")[] | select(. != "") | {f: true, c: [{t: ., c: "down"}]}] end) else [] end)
+            + (if ($f | index("hosts")) then [$hosts | split("\n")[] | select(. != "") | {f: true, c: [{t: ., c: "dim"}]}] else [] end)}' ;;
+    net)
+      net 2>/dev/null | jq -Rn --arg F "$F" '[inputs | capture("^(?<k>\\S+)\\s+(?<v>.*)$")] | map({(.k): .v}) | add // {} | . as $n
+        | {rows: [$F | split(" ")[] | select($n[.] != null) | {c: [{t: ., c: "dim"},
+            {t: $n[.], c: (if . == "vpn" or . == "tailnet" then (if $n[.] | test("^(Disconnected|-)$") then "dim" else "up" end) else "" end)}]}]}' ;;
+    markets)
+      mkt json 2>/dev/null | jq -c '{rows: map({c: .}), empty: "no quotes (offline?)"}' || echo '{"rows":[]}' ;;
+    weather)
+      weather 2>/dev/null | head -n "$(($(opt weather days) + 1))" | jq -Rn --arg F "$F" '[inputs] as $l | ($F | split(" ")) as $f
+        | {rows: ((if $f | index("now") then [{f: true, c: [{t: ($l[0] // ""), c: "acc"}]}] else [] end)
+            + (if $f | index("forecast") then [$l[1:][] | {c: [splits("  +") | {t: .}]}] else [] end)), empty: "no weather (offline?)"}' ;;
+    music)
+      media json 2>/dev/null | jq -c --arg F "$F" '. as $m | ($F | split(" ")) as $f
+        | {title: [{t: (if $m.status == "Playing" then "▶" else "⏸" end), c: "acc"}, {t: $m.title, c: "b"}], artist: [{t: $m.artist}],
+           album: [{t: $m.album, c: "dim"}], time: [{t: ($m.pos + (if $m.len != "" then " / " + $m.len else "" end)), c: "dim"}],
+           player: [{t: $m.player, c: "dim"}]} as $e
+        | if $m.status == "" or $m.status == "Stopped" then {rows: [], empty: "nothing playing", controls: false}
+          else {rows: [$f[] | select(. != "controls") | $e[.] | map(select(.t != "")) | select(length > 0) | {f: true, c: .}],
+                controls: ($f | index("controls") != null)} end' ;;
+    inbox)
+      tail -n "$(opt inbox max)" ~/doc/notes/inbox.md 2>/dev/null | cut -c3- |
+        jq -Rn '{rows: [inputs | select(. != "") | {f: true, c: [{t: (if length > 60 then .[:59] + "…" else . end)}]}], empty: "inbox is empty"}' ;;
+    month)
+      local y m first days wk=() d
+      y=$(date +%Y) m=$(date +%m) first=$(date -d "$y-$m-01" +%u) days=$(date -d "$y-$m-01 +1 month -1 day" +%d)
+      for ((d = 2 - first; d <= 10#$days; d += 7)); do wk+=("$(date -d "$y-$m-01 $(printf '%+d' $((d - 1))) days" +%V)"); done
+      jq -n --arg F "$F" --arg title "$(date '+%B %Y')" --argjson first "$first" --argjson days "$((10#$days))" \
+        --argjson today "$((10#$(date +%d)))" --argjson wk "$(printf '%s\n' "${wk[@]}" | jq -sc 'map(tonumber)')" '
+        ($F | split(" ")) as $f | ($f | index("weeknums") != null) as $wn
+        | def cell($d): if $d < 1 or $d > $days then {t: "  "} else {t: ($d | tostring | if length < 2 then " " + . else . end),
+            c: (if $d == $today then "acc b" elif $d < $today then "dim" else "" end)} end;
+        {rows: [{f: true, c: [{t: $title, c: "acc"}]}]
+          + (if $f | index("weekdays") then [{c: ((if $wn then [{t: "  "}] else [] end) + ("Mo Tu We Th Fr Sa Su" | split(" ") | map({t: ., c: "dim"})))}] else [] end)
+          + [range($wk | length) as $i | {c: ((if $wn then [{t: ($wk[$i] | tostring | if length < 2 then " " + . else . end), c: "dim"}] else [] end)
+              + [range(7) as $j | cell($i * 7 + $j + 2 - $first)])}]}' ;;
+    services)
+      probe 2>/dev/null | jq -Rn --arg F "$F" '[inputs | capture("^(?<st>up|DOWN)\\s+(?<name>.*)$")] as $s
+        | if ($s | length) == 0 then {rows: [], empty: "no services in config/homelab/services"}
+          else {rows: [$s[] | {dot: {t: (if .st == "up" then "●" else "○" end), c: (if .st == "up" then "up" else "down" end)},
+            name: {t: .name}, state: {t: (.st | ascii_downcase), c: (if .st == "up" then "up" else "down" end)}} as $e
+            | {c: [$F | split(" ")[] | $e[.]]}]} end' ;;
+    *) echo "widgets: no data for '$n'" >&2; return 1 ;;
+  esac | finish
+}
+
+# ---- the widgets app (eww window widgets-app) ----
+app_open() { eww active-windows 2>/dev/null | grep -q '^widgets-app:'; }
+app_json() {
+  local sel f k
+  sel=$(cat "$state/widgets-app-sel" 2>/dev/null); names | grep -qx "${sel:-x}" || sel=markets
+  {
+    table | jq -Rn --arg sel "$sel" '[inputs | split("\t") | {name: .[0], on: (.[1] == "on"), place: .[2], sel: (.[0] == $sel)}]'
+    cur=" $(shown "$sel") "
+    { for f in $(shown "$sel"); do printf '%s\t%s\ttrue\n' "$f" "${label[$sel.$f]:-}"; done
+      for f in ${fields[$sel]:-}; do [[ $cur == *" $f "* ]] || printf '%s\t%s\tfalse\n' "$f" "${label[$sel.$f]:-}"; done; } |
+      jq -Rn '[inputs | split("\t") | {k: .[0], label: .[1], on: (.[2] == "true")}]'
+    for f in ${options[$sel]:-}; do k=${f%%=*}; printf '%s\t%s\t%s\n' "$k" "$(opt "$sel" "$k")" "${label[opt.$k]:-$k}"; done |
+      jq -Rn '[inputs | split("\t") | {k: .[0], v: .[1], label: .[2]}]'
+  } | jq -sc --arg sel "$sel" --arg about "${about[$sel]:-}" --argjson hidden "$([ -e "$state/widgets-hidden" ] && echo true || echo false)" \
+    '{widgets: .[0], fields: .[1], opts: .[2], sel: $sel, about: $about, hidden: $hidden}'
+}
+app_refresh() { app_open && eww update "wapp=$(app_json)" >/dev/null 2>&1; return 0; }
 
 case ${1:-menu} in
   apply) apply ;;
   is) is_on "${2:?}" && echo true || echo false ;; # for eww (show_<name>)
   layout) layout "${2:?usage: widgets layout <place>}" ;; # for eww (dash_<place>)
-  data) data "${2:?usage: widgets data <name>}" ;;       # for eww
+  data) data "${2:?usage: widgets data <name>}" ;;       # for eww (d_<name>)
+  shown) shown "${2:?usage: widgets shown <name>}" ;;    # for mkt
   list) table | awk -F'\t' '{ printf "%-4s %-10s %s\n", $2, $1, $3 }' ;;
   on | off) set_one "${2:?usage: widgets on|off <name>}" "$1" ;;
   move) move "${2:?usage: widgets move <name> <place>|up|down|next}" "${3:?usage: widgets move <name> <place>|up|down|next}" ;;
   row) row "${2:?usage: widgets row <name>}" ;;
-  edit)
-    # shellcheck disable=SC2016 # $EDITOR and $1 belong to the inner shell
-    kitty --app-id settings-term sh -c '${EDITOR:-nvim} "$1"' _ "$conf"
-    apply
+  fields) fields_cmd "${2:?usage: widgets fields <name> [on|off|up|down <field> | swap <shown> <other> | set <field>...]}" "${@:3}" ;;
+  opt) opt_cmd "${2:?usage: widgets opt <name> <key> <value>|+|-}" "${3:?}" "${4:?}" ;;
+  app)
+    case ${2:-} in
+      json) app_json ;;
+      sel) # its data too, so the preview shows something while it is off
+        known "${3:?}"; echo "$3" >"$state/widgets-app-sel"; app_refresh
+        [ -z "${fields[$3]:-}" ] || eww update "d_$3=$(data "$3")" >/dev/null 2>&1 || true ;;
+      *) if app_open; then eww close widgets-app; else eww update "wapp=$(app_json)" >/dev/null 2>&1; eww open widgets-app; fi
+         popup sync ;;
+    esac
     ;;
-  show) rm -f "$state/widgets-hidden"; refresh ;;
-  hide) touch "$state/widgets-hidden"; refresh ;;
+  edit)
+    f=$conf; [ "${2:-}" != fields ] || f=$fconf
+    # shellcheck disable=SC2016 # $EDITOR and $1 belong to the inner shell
+    kitty --app-id settings-term sh -c '${EDITOR:-nvim} "$1"' _ "$f"
+    apply
+    for n in $(names); do ! is_on "$n" || eww update "d_$n=$(data "$n")" >/dev/null 2>&1; done
+    ;;
+  show) rm -f "$state/widgets-hidden"; refresh; app_refresh ;;
+  hide) touch "$state/widgets-hidden"; refresh; app_refresh ;;
   menu)
     pick=$({
+      echo "open the widgets app"
       if [ -e "$state/widgets-hidden" ]; then echo "show dashboard"; else echo "hide dashboard"; fi
-      echo "edit the layout"
       table | awk -F'\t' '{ printf "%s %s   (%s)\n", ($2 == "on" ? "[x]" : "[ ]"), $1, $3 }'
     } | fuzzel --dmenu --prompt 'widgets> ') || exit 0
     case $pick in
+      "open the widgets app") exec "$0" app ;;
       "show dashboard") "$0" show ;;
       "hide dashboard") "$0" hide ;;
-      "edit the layout") exec "$0" edit ;;
       "[x] "*) pick=${pick#\[x\] }; set_one "${pick%% *}" off; exec "$0" menu ;;
       "[ ] "*) pick=${pick#\[ \] }; set_one "${pick%% *}" on; exec "$0" menu ;;
     esac
@@ -194,5 +433,5 @@ case ${1:-menu} in
       while read -r _; do update; done < <(swaymsg -t subscribe -m '["window","workspace","output"]')
     done
     ;;
-  *) sed -n '2,13p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
+  *) sed -n '2,19p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
 esac

@@ -232,6 +232,7 @@ Mono, unscii; more are a line in `fonts.packages` (`modules/desktop.nix`).
 | `Super+C` / `Super+.` | Clipboard history / emoji (switch `pickers`) |
 | `Super+Shift+Q` | The side panel: quick settings, media, update, notifications, power (also the bar's status button) |
 | `Super+T` | Toggle the dark and light palette, everywhere, instantly |
+| `Super+Ctrl+W` | The widgets app: where each wallpaper widget sits and what it shows |
 | `Super+Shift+W` | Settings window: look (palette, wallpaper, effects, lock screen, fonts), apps (default and optional), system (updates, do not disturb, night light, power, mode, features), desktop (bar, side panel, calendar, overview, widgets), help (docs, setup) |
 | `Esc` / `q` | Close the side panel, settings window or calendar while one is open (in the settings window only `Esc`: `q` goes to its find box). Until it closes, other `Super` keys wait |
 | `Super+F1` | The docs in the browser: everything on the machine, every key binding and command, this guide |
@@ -269,15 +270,35 @@ as a profile that is applied automatically when those monitors are connected.
 **Wallpaper widgets**: welcome (the setup steps still open, with a guided setup button; it goes
 away when everything is set up), agenda, tasks, focus, projects, system, net, markets, weather, music,
 inbox, month, services. They show only on empty workspaces, each as small as its contents, with
-colours from the palette (gains green, losses red, due tasks amber or red). Put each one where you
-like: nine places (top-left top top-right left center right bottom-left bottom bottom-right), in
-rows, in any order. In the settings window (`Super+Shift+W`, desktop) a widget's place button moves
-it to the next place, ↑ earlier, ↵ starts a new row; `widgets edit` opens the layout file
-(`config/eww/widgets.conf`: `@<place>` lines, `--` for a new row, `#!` for off). Also
-`widgets on|off <name>`, `widgets move <name> <place>|up|down`, `widgets row <name>`,
-`widgets show|hide`, and the menu (`widgets`). The markets widget shows the columns you pick (settings,
-or `mkt cols`): name, price, change over 1d 1w 1m 3m 6m ytd 1y, today's range, where the price sits in
-its 52-week range, % below the 52-week high, a 20-day sparkline.
+colours from the palette (gains green, losses red, due tasks amber or red, a busy cpu amber).
+
+**The widgets app** (`Super+Ctrl+W`, `widgets app`; Escape or q closes it) arranges them. On the
+left, every widget: on/off, its place (a click moves it on: top-left top top-right left center
+right bottom-left bottom bottom-right), ↑ ↓ its order, ↵ a new row. A name opens it on the right:
+what it can show, ● the fields it shows in order (↑ ↓ to reorder, a click hides one), ○ the rest
+(a click adds it), ⇄ to put another field in one's place (say the 1-month change where the
+intraday change was), its options (days ahead, how many lines) and a preview. The fields per widget:
+
+| Widget | Fields (options) |
+|---|---|
+| agenda | time, title, end, location, calendar (days, max) |
+| tasks | title, project, due, urgency, tags, id (max) |
+| focus | mode, block, tracked |
+| projects | status, name (max) |
+| system | cpu, ram, disk, swap, temp, battery, load (one line, in your order), uptime, health, hosts |
+| net | wifi, address, vpn, tailnet |
+| markets | name, price, 1d 1w 1m 3m 6m ytd 1y (change), day (today's range), 52w (where it sits in the year's range), high (% below the 52-week high), spark (20 days) |
+| weather | now, forecast (days) |
+| music | title, artist, album, time, controls, player |
+| inbox | text (max) |
+| month | weekdays, weeknums |
+| services | dot, name, state |
+
+The same from the command line: `widgets fields <name>` (what it can show), `widgets fields <name>
+on|off|up|down <field>`, `widgets fields <name> swap <shown> <other>`, `widgets opt <name> <key>
+<n>|+|-`, `widgets on|off|move|row <name> ...`, `widgets show|hide`. Both files are plain text:
+`config/eww/widgets.conf` (where: `@<place>` lines, `--` a new row, `#!` off; `widgets edit`) and
+`config/eww/fields.conf` (what: a widget's fields in order, then `key=value`; `widgets edit fields`).
 Location for the weather (and the night light): `weather` in your user file.
 
 **Keyboard layout**: `hub.keyboard = { layout = "us"; variant = ""; };` in the host's `default.nix`
@@ -363,7 +384,7 @@ most commands (carapace) in a fuzzy menu. `ls` is plain lsd; `ll`/`la` the long 
 
 - `hub vault open|close|status`: the separately encrypted directory `~/vlt`. `~/fin` points into it. It closes on lock and suspend. While it is open the bar shows **vlt** (`look vault`); a click closes it. The passphrase comes from KeePassXC only when its database is already unlocked (an entry with the attribute `hub=vault`); otherwise `vault open` asks for it in the terminal and leaves KeePassXC alone.
 - `hub fava` opens the vault and the accounting dashboard (ledger in `~/fin/ledger`).
-- `hub mkt` prints quotes for `config/market/watchlist`, with the columns of `config/market/columns` (`mkt cols`); `hub mkt hist <symbol>` stores daily history as parquet in `~/dat/mkt`.
+- `hub mkt` prints quotes for `config/market/watchlist`, with the markets widget's columns (`mkt cols` = `widgets fields markets`); `hub mkt hist <symbol>` stores daily history as parquet in `~/dat/mkt`.
 - `hub new quant <name>` creates a research project (polars, duckdb, numba, jupyter).
 
 ## Battery and performance

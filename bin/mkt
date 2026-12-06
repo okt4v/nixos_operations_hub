@@ -2,30 +2,22 @@
 # mkt [json|cols ...|hist <symbol>] — market data from Yahoo Finance.
 #   mkt                 quotes for config/market/watchlist (cached 5 minutes)
 #   mkt json            the same as JSON for the markets widget (cells with a colour class)
-#   mkt cols            the columns there are, and which are shown (config/market/columns)
-#   mkt cols <c> on|off show or hide one; mkt cols set <c>...  all at once, in that order
+#   mkt cols [...]      the columns: the markets widget's fields (= widgets fields markets ...)
 #   mkt hist <symbol>   full daily history -> ~/dat/mkt/<symbol>.parquet
-# Columns: name, price, 1d 1w 1m 3m 6m ytd 1y (change in %), day (today's
-# low-high), 52w (where the price sits in the year's range), high (% below
-# the 52-week high), spark (the last 20 days). The symbol is always shown.
+# Columns (config/eww/fields.conf, the widgets app): name, price, 1d 1w 1m 3m
+# 6m ytd 1y (change in %), day (today's low-high), 52w (where the price sits
+# in the year's range), high (% below the 52-week high), spark (the last 20
+# days). The symbol is always shown.
 set -eu
 
 hub=$(dirname "$(dirname "$(readlink -f "$0")")")
 store=$HOME/dat/mkt
 cache=$store/quotes.json
-colsf=$hub/config/market/columns
-all="name price 1d 1w 1m 3m 6m ytd 1y day 52w high spark"
 api=https://query1.finance.yahoo.com/v8/finance/chart
 get() { curl -fsS -m 15 -A 'Mozilla/5.0' "$api/$1?$2"; }
 mkdir -p "$store"
 
-cols() { if [ -s "$colsf" ]; then grep -vE '^\s*(#|$)' "$colsf" | xargs; else echo "price 1d 1w ytd spark"; fi; }
-setcols() { # keeps the file's comment lines
-  local head
-  head=$(grep -E '^\s*#' "$colsf" 2>/dev/null || echo "# Columns of \`mkt\` and the markets widget, in order (mkt cols).")
-  printf '%s\n%s\n' "$head" "$*" >"$colsf"
-  eww update mkt="$(json)" >/dev/null 2>&1 || true
-}
+cols() { "$hub/bin/widgets" shown markets; }
 
 quotes() { # one year of daily closes per symbol; refresh when older than 5 minutes, keep the old when offline
   if [ ! -s "$cache" ] || [ -n "$(find "$cache" -mmin +5)" ]; then
@@ -83,25 +75,7 @@ case ${1:-} in
   "") table | jq -r '.[] | map((if .c == "up" then "\u001b[32m" elif .c == "down" then "\u001b[31m"
         elif .c == "acc" then "\u001b[1m" elif .c == "dim" then "\u001b[2m" else "" end) + .t + "\u001b[0m") | join("  ")' ;;
   json) json ;;
-  cols)
-    case ${2:-} in
-      "") cur=" $(cols) "
-        for c in $all; do printf '%-4s %s\n' "$([[ $cur == *" $c "* ]] && echo on || echo off)" "$c"; done ;;
-      --json) cur=" $(cols) "
-        for c in $all; do printf '%s\t%s\n' "$c" "$([[ $cur == *" $c "* ]] && echo true || echo false)"; done |
-          jq -Rnc '[inputs | split("\t") | {k: .[0], on: (.[1] == "true")}]' ;;
-      set) shift 2; for c in "$@"; do [[ " $all " == *" $c "* ]] || { echo "mkt: no column '$c' (have: $all)" >&2; exit 1; }; done; setcols "$@" ;;
-      *)
-        c=$2
-        [[ " $all " == *" $c "* ]] || { echo "mkt: no column '$c' (have: $all)" >&2; exit 1; }
-        cur=" $(cols) "; cur=${cur// $c / }
-        # on: in the catalog's order, so a column switched back on lands where it belongs
-        if [ "${3:-}" = on ]; then new=; for a in $all; do [[ $cur == *" $a "* || $a == "$c" ]] && new+=" $a"; done; cur=$new; fi
-        # shellcheck disable=SC2086 # the column names
-        setcols $cur
-        ;;
-    esac
-    ;;
+  cols) shift; exec "$hub/bin/widgets" fields markets "$@" ;;
   hist)
     sym=${2:?usage: mkt hist <symbol>}
     csv=$(mktemp --suffix=.csv)

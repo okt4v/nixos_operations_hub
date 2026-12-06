@@ -95,7 +95,7 @@ edit:
 keys:
     @bin/keys
 
-# wallpaper widgets: menu, or hub widgets list|on|off <name>|move <name> <place>|row <name>|edit|show|hide
+# wallpaper widgets: menu, or hub widgets app|list|on|off|move|row|fields|opt|edit|show|hide
 widgets *args:
     @bin/widgets {{ args }}
 
@@ -235,7 +235,7 @@ untex file:
 fava:
     @bin/fava-open
 
-# quotes for the watchlist; `hub mkt cols` the columns, `hub mkt hist <symbol>` parquet history
+# quotes for the watchlist; `hub mkt cols` the columns (widgets fields markets), `hub mkt hist <symbol>` parquet history
 mkt *args:
     @bin/mkt {{ args }}
 

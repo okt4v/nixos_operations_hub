@@ -1,7 +1,8 @@
-;; Wallpaper dashboard. Which widgets are on, and where, is config/eww/widgets.conf
-;; (`widgets`); a widget's poll only runs while it is on and the dashboard is
-;; open. To add one: a show_<name> poll below, its polls with :run-while, a
-;; (defwidget w-<name> []) and a line in widgets.conf. Colours are classes
+;; Wallpaper dashboard. Which widgets are on, and where, is config/eww/widgets.conf;
+;; what each shows is config/eww/fields.conf (`widgets`, the widgets app below).
+;; A widget's poll only runs while it is on. To add one: a show_<name> poll, a
+;; d_<name> poll with :run-while, a (defwidget w-<name> []) (mostly a card), its
+;; data and fields in bin/widgets, and a line in widgets.conf. Colours are classes
 ;; (up down warn acc dim) set from the data, never written into it.
 
 ;; Every poll here needs a :run-while: a widget inside (literal) is invisible to
@@ -21,24 +22,22 @@
 (defpoll show_services :interval "24h" :initial false "widgets is services")
 (defpoll show_welcome :interval "24h" :initial false "widgets is welcome")
 
-(defpoll clock    :interval "20s" :initial "" :run-while show_agenda "date '+%H:%M'")
-(defpoll day      :interval "10m" :initial "" :run-while show_agenda "date '+%A %d %B'")
-(defpoll agenda   :interval "5m"  :initial "[]" :run-while show_agenda   "widgets data agenda")
-(defpoll tasks    :interval "2m"  :initial "[]" :run-while show_tasks    "widgets data tasks")
-(defpoll health   :interval "1m"  :initial "" :run-while show_system   "health")
-(defpoll hosts    :interval "1m"  :initial "" :run-while show_system   "hp --list")
-(defpoll mkt      :interval "5m"  :initial "[]" :run-while show_markets  "mkt json")
-(defpoll hubmode  :interval "5s"  :initial "" :run-while show_focus    "cat ~/.local/state/hub/mode 2>/dev/null")
-(defpoll focus    :interval "20s" :initial "" :run-while show_focus    "focus --text")
-(defpoll tracked  :interval "1m"  :initial "" :run-while show_focus    "timew summary :day 2>/dev/null | awk '$NF ~ /^[0-9]+:[0-9][0-9]:[0-9][0-9]$/ { last = $NF } END { print (last ? last : \"0:00\") }'")
-(defpoll weather  :interval "10m" :initial "[]" :run-while show_weather  "widgets data weather")
-(defpoll projects :interval "1m"  :initial "[]" :run-while show_projects "widgets data projects")
-(defpoll netinfo  :interval "30s" :initial "" :run-while show_net      "net")
-(defpoll music    :interval "3s"  :initial '{"status":"","title":"","artist":"","album":"","pos":"","len":""}' :run-while show_music "media json")
-(defpoll inboxtxt :interval "1m"  :initial "" :run-while show_inbox    "tail -n 7 ~/doc/notes/inbox.md 2>/dev/null | cut -c3-")
-(defpoll services :interval "1m"  :initial "[]" :run-while show_services "widgets data services")
-(defpoll welcome  :interval "10m" :initial "" :run-while show_welcome  "doctor --tsv 2>/dev/null | grep '^todo' | cut -f2 | sed 's/^/○ /' | head -6")
-(defpoll month    :interval "1h"  :initial "" :run-while show_month    "cal -m | sed 's/_\\x08//g'")
+(defpoll clock :interval "20s" :initial "" :run-while show_agenda "date '+%H:%M'")
+(defpoll day   :interval "10m" :initial "" :run-while show_agenda "date '+%A %d %B'")
+;; each widget's rows (`widgets data <name>`: the fields of config/eww/fields.conf, in order)
+(defpoll d_agenda   :interval "5m"  :initial '{"rows":[]}' :run-while show_agenda   "widgets data agenda")
+(defpoll d_tasks    :interval "2m"  :initial '{"rows":[]}' :run-while show_tasks    "widgets data tasks")
+(defpoll d_system   :interval "5s"  :initial '{"rows":[]}' :run-while show_system   "widgets data system")
+(defpoll d_markets  :interval "5m"  :initial '{"rows":[]}' :run-while show_markets  "widgets data markets")
+(defpoll d_focus    :interval "20s" :initial '{"rows":[]}' :run-while show_focus    "widgets data focus")
+(defpoll d_weather  :interval "10m" :initial '{"rows":[]}' :run-while show_weather  "widgets data weather")
+(defpoll d_projects :interval "1m"  :initial '{"rows":[]}' :run-while show_projects "widgets data projects")
+(defpoll d_net      :interval "30s" :initial '{"rows":[]}' :run-while show_net      "widgets data net")
+(defpoll d_music    :interval "3s"  :initial '{"rows":[]}' :run-while show_music    "widgets data music")
+(defpoll d_inbox    :interval "1m"  :initial '{"rows":[]}' :run-while show_inbox    "widgets data inbox")
+(defpoll d_month    :interval "1h"  :initial '{"rows":[]}' :run-while show_month    "widgets data month")
+(defpoll d_services :interval "1m"  :initial '{"rows":[]}' :run-while show_services "widgets data services")
+(defpoll welcome    :interval "10m" :initial "" :run-while show_welcome "doctor --tsv 2>/dev/null | grep '^todo' | cut -f2 | sed 's/^/○ /' | head -6")
 
 ;; what each place shows: rows of (w-<name>), built by `widgets layout` from widgets.conf
 (defpoll dash_top_left     :interval "24h" :initial "(box)" "widgets layout top-left")
@@ -56,121 +55,45 @@
     (label :class "title" :xalign 0 :text title)
     (children)))
 
-(defwidget text [value ?class]
-  (label :class "body ${class}" :visible {value != ""} :xalign 0 :yalign 0 :unindent false :text value))
-
-;; a share in % with its colour: amber from 70, red from 90
-(defwidget gauge [name value]
-  (box :space-evenly false :spacing 4
-    (label :class "dim" :text name)
-    (label :class "mono ${value >= 90 ? 'down' : value >= 70 ? 'warn' : ''}" :text "${round(value, 0)}%")))
+;; one widget: its rows, 14 cells each (eww renders no loop inside a loop), the empty ones hidden
+(defwidget cell [c]
+  (label :class "mono ${c.c}" :visible {c.t != ""} :xalign 0 :unindent false :text {c.t}))
+(defwidget card [title d]
+  (box :class "panel" :orientation "v" :space-evenly false :spacing 6 :valign "start"
+    (label :class "title" :xalign 0 :text title)
+    (label :class "body dim" :xalign 0 :visible {arraylength(d.rows) == 0} :text {d.empty ?: "–"})
+    (box :class "body" :orientation "v" :space-evenly false :spacing 2 :visible {arraylength(d.rows) > 0}
+      (for r in {d.rows}
+        (box :space-evenly false :spacing 10
+          (cell :c {r.c[0]}) (cell :c {r.c[1]}) (cell :c {r.c[2]}) (cell :c {r.c[3]}) (cell :c {r.c[4]}) (cell :c {r.c[5]}) (cell :c {r.c[6]})
+          (cell :c {r.c[7]}) (cell :c {r.c[8]}) (cell :c {r.c[9]}) (cell :c {r.c[10]}) (cell :c {r.c[11]}) (cell :c {r.c[12]}) (cell :c {r.c[13]}))))
+    (children)))
 
 (defwidget w-welcome []
   ;; the open setup steps of `hub doctor`; gone once everything is set up
   (slot :title "WELCOME   steps still open on this machine"
-    (text :value {welcome == "" ? "all set up" : welcome})
+    (label :class "body" :xalign 0 :unindent false :text {welcome == "" ? "all set up" : welcome})
     (box :class "body" :space-evenly false :spacing 6
       (button :class "btn" :timeout "10s" :onclick "kitty --app-id settings-term --hold hub setup &" "guided setup")
       (button :class "btn" :timeout "10s" :onclick "settings &" "settings")
       (button :class "btn" :timeout "10s" :onclick "widgets off welcome" "hide this"))))
-
-(defwidget w-agenda []
-  (slot :title "${clock}   ${day}"
-    (label :class "body dim" :xalign 0 :visible {arraylength(agenda) == 0} :text "nothing scheduled")
-    (box :class "body" :orientation "v" :space-evenly false :spacing 2
-      (for e in agenda
-        (box :space-evenly false :spacing 8
-          (label :class "${e.head ? 'acc b' : 'mono acc'}" :xalign 0 :visible {e.head || e.time != ""} :text {e.head ? e.title : e.time})
-          (label :xalign 0 :visible {!e.head} :text {e.title}))))))
-
-(defwidget w-tasks []
-  (slot :title "TASKS"
-    (label :class "body dim" :xalign 0 :visible {arraylength(tasks) == 0} :text "no open tasks")
-    (box :class "body" :orientation "v" :space-evenly false :spacing 2
-      (for t in tasks
-        (box :space-evenly false :spacing 8
-          (label :class "acc" :text "•")
-          (label :xalign 0 :hexpand true :text {t.t})
-          (label :class "dim" :visible {t.proj != ""} :text {t.proj})
-          (label :class "mono ${t.c == '' ? 'dim' : t.c}" :visible {t.due != ""} :text {t.due}))))))
-
-(defwidget w-focus []
-  (slot :title "FOCUS"
-    (box :class "body" :space-evenly false :spacing 8
-      (label :class "dim" :text "mode")
-      (label :class {hubmode == "" ? "dim" : "acc b"} :text {hubmode == "" ? "–" : hubmode}))
-    (text :value focus)
-    (box :class "body" :space-evenly false :spacing 8
-      (label :class "dim" :text "tracked today")
-      (label :class "mono" :text tracked))))
-
-(defwidget w-projects []
-  (slot :title "PROJECTS"
-    (label :class "body dim" :xalign 0 :visible {arraylength(projects) == 0} :text "none in progress")
-    (box :class "body" :orientation "v" :space-evenly false :spacing 2
-      (for p in projects
-        (box :space-evenly false :spacing 8
-          (label :class "mono ${p.c}" :width 56 :xalign 0 :text {p.st})
-          (label :xalign 0 :text {p.name}))))))
-
-(defwidget w-system []
-  (slot :title "SYSTEM"
-    (box :class "body" :space-evenly false :spacing 14
-      (gauge :name "cpu" :value {EWW_CPU.avg})
-      (gauge :name "ram" :value {EWW_RAM.used_mem_perc})
-      (gauge :name "disk" :value {EWW_DISK['/'].used_perc}))
-    (text :class "down" :value health)
-    (label :class "body up" :xalign 0 :visible {health == ""} :text "all well")
-    (text :class "dim" :value hosts)))
-
-(defwidget w-net []
-  (slot :title "NETWORK" (text :class "mono" :value netinfo)))
-
-;; no loop in a loop: a row is 14 fixed cells, the empty ones hidden (mkt json)
-(defwidget cell [c]
-  (label :class "mono ${c.c}" :visible {c.t != ""} :xalign 0 :unindent false :text {c.t}))
-(defwidget w-markets []
-  (slot :title "MARKETS"
-    (label :class "body dim" :xalign 0 :visible {arraylength(mkt) == 0} :text "no quotes (offline?)")
-    (box :class "body" :orientation "v" :space-evenly false :spacing 1
-      (for r in mkt
-        (box :space-evenly false :spacing 12
-          (cell :c {r[0]}) (cell :c {r[1]}) (cell :c {r[2]}) (cell :c {r[3]}) (cell :c {r[4]}) (cell :c {r[5]}) (cell :c {r[6]})
-          (cell :c {r[7]}) (cell :c {r[8]}) (cell :c {r[9]}) (cell :c {r[10]}) (cell :c {r[11]}) (cell :c {r[12]}) (cell :c {r[13]}))))))
-
-(defwidget w-weather []
-  (slot :title "WEATHER"
-    (box :class "body" :orientation "v" :space-evenly false :spacing 2
-      (for l in weather (label :class "${l.c}" :xalign 0 :text {l.t})))))
-
+(defwidget w-agenda [] (card :title "${clock}   ${day}" :d d_agenda))
+(defwidget w-tasks [] (card :title "TASKS" :d d_tasks))
+(defwidget w-focus [] (card :title "FOCUS" :d d_focus))
+(defwidget w-projects [] (card :title "PROJECTS" :d d_projects))
+(defwidget w-system [] (card :title "SYSTEM" :d d_system))
+(defwidget w-net [] (card :title "NETWORK" :d d_net))
+(defwidget w-markets [] (card :title "MARKETS" :d d_markets))
+(defwidget w-weather [] (card :title "WEATHER" :d d_weather))
 (defwidget w-music []
-  (slot :title "MUSIC"
-    (label :class "body dim" :xalign 0 :visible {music.status == "" || music.status == "Stopped"} :text "nothing playing")
-    (box :class "body" :orientation "v" :space-evenly false :spacing 2 :visible {music.status != "" && music.status != "Stopped"}
-      (box :space-evenly false :spacing 8
-        (label :class "acc" :text {music.status == "Playing" ? "▶" : "⏸"})
-        (label :class "b" :xalign 0 :limit-width 40 :text {music.title}))
-      (label :xalign 0 :limit-width 44 :visible {music.artist != ""} :text {music.artist})
-      (label :class "dim" :xalign 0 :limit-width 44 :visible {music.album != ""} :text {music.album})
-      (box :space-evenly false :spacing 6
-        (button :class "btn" :timeout "10s" :onclick "playerctl previous" "⏮")
-        (button :class "btn" :timeout "10s" :onclick "playerctl play-pause" {music.status == "Playing" ? "⏸" : "▶"})
-        (button :class "btn" :timeout "10s" :onclick "playerctl next" "⏭")
-        (label :class "mono dim" :visible {music.len != ""} :text "${music.pos} / ${music.len}")))))
-
-(defwidget w-inbox []
-  (slot :title "INBOX" (text :value {inboxtxt == "" ? "inbox is empty" : inboxtxt})))
-
-(defwidget w-month []
-  (slot :title "MONTH" (text :class "mono" :value month)))
-
-(defwidget w-services []
-  (slot :title "SERVICES"
-    (box :class "body" :orientation "v" :space-evenly false :spacing 2
-      (for s in services
-        (box :space-evenly false :spacing 8
-          (label :class "mono ${s.c}" :visible {s.st != ""} :text {s.st == "up" ? "●" : "○"})
-          (label :class {s.st == "" ? "dim" : ""} :xalign 0 :text {s.name}))))))
+  (card :title "MUSIC" :d d_music
+    (box :class "body" :space-evenly false :spacing 6 :visible {d_music.controls ?: false}
+      (button :class "btn" :timeout "10s" :onclick "playerctl previous" "⏮")
+      (button :class "btn" :timeout "10s" :onclick "playerctl play-pause" "⏯")
+      (button :class "btn" :timeout "10s" :onclick "playerctl next" "⏭"))))
+(defwidget w-inbox [] (card :title "INBOX" :d d_inbox))
+(defwidget w-month [] (card :title "MONTH" :d d_month))
+(defwidget w-services [] (card :title "SERVICES" :d d_services))
 
 ;; one window per place, as large as what it holds (`widgets watch` opens the used ones).
 ;; The hidden label names the show_ switches: eww reads a poll only when an open
@@ -202,7 +125,7 @@
 ;; `settings json`; a click runs `settings do ...`, the same as the command line.
 ;; Every button may run 10 s (eww's default is 200 ms, then it kills the command).
 ;; filled by `settings json` again whenever eww reloads (theme, look), and on each change
-(defpoll settings :interval "24h" :initial '{"palettes":[],"walls":[],"widgets":[],"apps":[],"features":[],"setup":[],"pending":false,"hidden":false,"mkt":[],"defaults":[],"sys":{"ui":"","mono":"","fonts":[],"monos":[],"mode":"","modes":[],"profile":"","dnd":false,"night":false,"nightok":false}}' "settings json")
+(defpoll settings :interval "24h" :initial '{"palettes":[],"walls":[],"widgets":[],"apps":[],"features":[],"setup":[],"pending":false,"hidden":false,"defaults":[],"sys":{"ui":"","mono":"","fonts":[],"monos":[],"mode":"","modes":[],"profile":"","dnd":false,"night":false,"nightok":false}}' "settings json")
 ;; the open tab, kept in a file: eww resets its variables when it reloads (theme, look)
 (defpoll settings_page :interval "24h" :initial "look" "cat ~/.local/state/hub/settings-page 2>/dev/null || echo look")
 (defvar settings_role "")
@@ -406,28 +329,10 @@
           (button :class "row" :timeout "10s" :onclick "settings do widgets ${settings.hidden ? 'show' : 'hide'}"
             "${settings.hidden ? '○' : '●'} dashboard")
           (button :class "row" :tooltip "config/eww/widgets.conf: places, rows, order" :timeout "10s" :onclick "settings do widgets edit"
-            "edit the layout"))
-        (label :class "dim" :xalign 0 :text "a click on the place moves it to the next one; ↑ earlier")
-        (box :orientation "v" :spacing 4 :space-evenly false
-          (for w in {settings.widgets}
-            (box :space-evenly false :spacing 4
-              (button :class "row ${w.on ? 'on' : ''}" :hexpand true :timeout "10s" :onclick "settings do widgets ${w.on ? 'off' : 'on'} ${w.name}"
-                (label :xalign 0 :text "${w.on ? '[x]' : '[ ]'} ${w.name}"))
-              (button :class "row" :width 110 :tooltip "top-left top top-right left center right bottom-left bottom bottom-right" :timeout "10s"
-                :onclick "settings do widgets move ${w.name} next" {w.place})
-              (button :class "row" :tooltip "earlier in its place" :timeout "10s" :onclick "settings do widgets move ${w.name} up" "↑")
-              (button :class "row" :tooltip "a new row starts here (again: joins the row before)" :timeout "10s" :onclick "settings do widgets row ${w.name}" "↵")))))
-      (label :class "head" :xalign 0 :text "MARKETS   columns of the markets widget (mkt cols)")
-      (box :class "body" :orientation "v" :spacing 4 :space-evenly false
-        (box :spacing 4
-          (for c in {settings.mkt ?: []}
-            (button :class "row ${c.on ? 'on' : ''}" :visible {c.k == "name" || c.k == "price" || c.k == "day" || c.k == "52w" || c.k == "high" || c.k == "spark"}
-              :timeout "10s" :onclick "settings do mkt ${c.k} ${c.on ? 'off' : 'on'}" {c.k})))
-        (box :spacing 4
-          (for c in {settings.mkt ?: []}
-            (button :class "row ${c.on ? 'on' : ''}" :visible {c.k =~ "^[0-9y]"}
-              :timeout "10s" :onclick "settings do mkt ${c.k} ${c.on ? 'off' : 'on'}" {c.k}))))
-      (label :class "dim" :xalign 0 :text "same as: look, widgets, mkt cols"))
+            "edit the layout file"))
+        (button :class "row on" :tooltip "where each widget sits, what it shows (Super+Ctrl+W)" :timeout "10s"
+          :onclick "eww close settings; widgets app" "open the widgets app: places, order, what each shows"))
+      (label :class "dim" :xalign 0 :text "same as: look, widgets"))
 
     ;; HELP: docs, keys, open setup steps
     (box :orientation "v" :space-evenly false :spacing 10 :visible {settings_page == "help"}
@@ -632,3 +537,73 @@
       (for r in overview
         (box :class "body" :spacing 10 :space-evenly false
           (ocard :w {r[0]}) (ocard :w {r[1]}) (ocard :w {r[2]}) (ocard :w {r[3]}))))))
+
+;; The widgets app (`widgets app`, Super+Ctrl+W): where each widget sits and what
+;; it shows. Filled by `widgets app json`; a click runs `widgets ...`, the same as
+;; the command line, which fills it again. Two loops side by side, none inside another.
+(defpoll wapp :interval "24h" :initial '{"widgets":[],"fields":[],"opts":[],"sel":"","about":"","hidden":false}' "widgets app json")
+(defvar wapp_swap "") ;; the shown field to swap for the next one picked
+(defwindow widgets-app
+  :monitor 0 :stacking "overlay" :exclusive false :focusable false :namespace "eww-popup"
+  :geometry (geometry :anchor "center" :width "1000px" :height "82%")
+  (box :class "popup" :orientation "v" :space-evenly false :spacing 10
+    (box :class "title" :space-evenly false
+      (label :hexpand true :xalign 0 :text "WIDGETS   on the wallpaper of empty workspaces")
+      (button :class "close" :timeout "10s" :onclick "widgets app" "×"))
+    (box :space-evenly false :spacing 16 :vexpand true
+      ;; left: every widget: on/off, open it, its place, its order
+      (scroll :vscroll true :hscroll false :width 400
+        (box :class "body" :orientation "v" :space-evenly false :spacing 4
+          (box :spacing 4
+            (button :class "row ${wapp.hidden ? '' : 'on'}" :timeout "10s" :onclick "widgets ${wapp.hidden ? 'show' : 'hide'}"
+              "${wapp.hidden ? '○' : '●'} dashboard")
+            (button :class "row" :tooltip "config/eww/widgets.conf: places, rows, order" :timeout "10s" :onclick "widgets edit &" "layout file")
+            (button :class "row" :tooltip "config/eww/fields.conf: what each shows" :timeout "10s" :onclick "widgets edit fields &" "fields file"))
+          (label :class "dim" :xalign 0 :text "a name opens it on the right; the place moves on")
+          (box :orientation "v" :space-evenly false :spacing 4
+          (for w in {wapp.widgets}
+            (box :space-evenly false :spacing 4
+              (button :class "row ${w.on ? 'on' : ''}" :width 30 :tooltip "on / off" :timeout "10s"
+                :onclick "widgets ${w.on ? 'off' : 'on'} ${w.name}" {w.on ? "●" : "○"})
+              (button :class "row ${w.sel ? 'sel' : ''}" :hexpand true :timeout "10s" :onclick "eww update wapp_swap=; widgets app sel ${w.name}"
+                (label :xalign 0 :text "${w.sel ? '▸ ' : ''}${w.name}"))
+              (button :class "row" :width 100 :tooltip "top-left top top-right left center right bottom-left bottom bottom-right" :timeout "10s"
+                :onclick "widgets move ${w.name} next" {w.place})
+              (button :class "row" :tooltip "earlier" :timeout "10s" :onclick "widgets move ${w.name} up" "↑")
+              (button :class "row" :tooltip "later" :timeout "10s" :onclick "widgets move ${w.name} down" "↓")
+              (button :class "row" :tooltip "a new row starts here (again: joins the row before)" :timeout "10s" :onclick "widgets row ${w.name}" "↵"))))))
+      ;; right: what the chosen widget shows, in order; its options; how it looks
+      (scroll :vscroll true :hscroll false :hexpand true :width 520
+        (box :class "body" :orientation "v" :space-evenly false :spacing 6
+          (label :class "head" :xalign 0 :text "${wapp.sel}   ${wapp.about}")
+          (label :class "dim" :xalign 0 :visible {arraylength(wapp.fields) == 0} :text "nothing to choose here")
+          ;; (two labels: eww drops the backslash of \n)
+          (label :class "dim" :xalign 0 :visible {arraylength(wapp.fields) > 0}
+            :text {wapp_swap == "" ? "● shown, in this order (a click hides it)   ○ a click shows it" : "pick what goes in the place of ${wapp_swap}"})
+          (label :class "dim" :xalign 0 :visible {arraylength(wapp.fields) > 0}
+            :text {wapp_swap == "" ? "⇄ puts another one in its place   ↑ ↓ the order" : "(⇄ again: never mind)"})
+          ;; each loop in a box of its own: eww adds a loop's items at the end of its parent
+          (box :orientation "v" :space-evenly false :spacing 4
+          (for f in {wapp.fields}
+            (box :space-evenly false :spacing 4
+              (button :class "row ${f.on ? 'on' : ''} ${wapp_swap == f.k ? 'sel' : ''}" :hexpand true :timeout "10s"
+                :onclick {wapp_swap != "" && !f.on ? "eww update wapp_swap=; widgets fields ${wapp.sel} swap ${wapp_swap} ${f.k}" : "widgets fields ${wapp.sel} ${f.on ? 'off' : 'on'} ${f.k}"}
+                (box :space-evenly false :spacing 10
+                  (label :class "mono" :width 80 :xalign 0 :text "${f.on ? '●' : (wapp_swap != '' ? '⇄' : '○')} ${f.k}")
+                  (label :class "dim" :xalign 0 :text {f.label})))
+              (button :class "row ${wapp_swap == f.k ? 'on' : ''}" :visible {f.on} :tooltip "put another field in its place" :timeout "10s"
+                :onclick "eww update wapp_swap=${wapp_swap == f.k ? '' : f.k}" "⇄")
+              (button :class "row" :visible {f.on} :tooltip "earlier" :timeout "10s" :onclick "widgets fields ${wapp.sel} up ${f.k}" "↑")
+              (button :class "row" :visible {f.on} :tooltip "later" :timeout "10s" :onclick "widgets fields ${wapp.sel} down ${f.k}" "↓"))))
+          (label :class "head" :xalign 0 :visible {arraylength(wapp.opts) > 0} :text "OPTIONS")
+          (box :orientation "v" :space-evenly false :spacing 4
+          (for o in {wapp.opts}
+            (box :space-evenly false :spacing 4
+              (label :class "row" :hexpand true :xalign 0 :text {o.label})
+              (button :class "row" :timeout "10s" :onclick "widgets opt ${wapp.sel} ${o.k} -" "−")
+              (label :class "mono" :width 40 :text {o.v})
+              (button :class "row" :timeout "10s" :onclick "widgets opt ${wapp.sel} ${o.k} +" "+"))))
+          (label :class "head" :xalign 0 :text "PREVIEW")
+          (scroll :hscroll true :vscroll false
+            (box :halign "start" (literal :content {wapp.sel == "" ? "(box)" : "(w-${wapp.sel})"}))))))
+    (label :class "dim" :xalign 0 :text "same as: widgets on|off|move|row|fields|opt   Escape or q closes")))

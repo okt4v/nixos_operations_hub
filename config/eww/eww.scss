@@ -93,3 +93,5 @@ tooltip label { padding: 4px 6px; }
 .acc { color: $acc; }
 .b { font-weight: 700; }
 .panel .btn { padding: 0 6px; }
+.popup .row.sel { border-color: $acc; }
+.popup .panel .dim { padding: 0; } // the preview in the widgets app looks as on the wallpaper
