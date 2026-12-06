@@ -882,34 +882,60 @@ def page_png_with_marks(key, b, n, png):
     return out if os.path.exists(out) else png
 
 
-def cards(key, labels, where, n=12):
-    """Cards from book pages into a topic."""
+def drafted(s, t, out, cards, head):
+    """Cards to be looked at before they are kept; without a topic Claude named one in its first lines."""
+    if not t:
+        m = re.search(r"TOPIC:\s*`?([^\n`]+)", out)
+        t = L.slug(m.group(1).strip()) if m else ""
+        cards = [c for c in cards if not c.startswith("TOPIC:")]
+    return {"subject": s, "topic": t, "cards": cards, "heading": head}
+
+
+def cards(key, labels, where, n=0, draft=False):
+    """Cards from book pages into a topic (draft: as JSON, to be looked at first; then the topic may be missing)."""
     b = ensure_open(key)
     s, _, t = where.partition("/")
-    if not t:
+    if s not in L.subjects() or (not t and not draft):
         die("learn book cards <book> <pages> <subject>/<topic>")
+    t = L.slug(t) if t else ""
     pages = []
     for lab in labels:
-        if "-" in lab and not lab.startswith("#"):
+        if re.fullmatch(r"#\d+-#\d+|[^#]+-[^#]+", lab):
             a, z = lab.split("-", 1)
             pages += range(label_to_index(b, a), label_to_index(b, z) + 1)
         else:
             pages.append(label_to_index(b, lab))
-    pngs = [fetch_page(key, p)[1] for p in pages[:8]]
-    have = "\n".join(c["front"] for c in L.all_cards() if c["subject"] == s and c["topic"] == L.slug(t))
-    out = L.claude(f"""{L.TUTOR}
-Make at most {n} flashcards for the topic "{t}" ({s}) from these pages of the school book "{b['title']}":
+    if not pages:
+        die("which pages? 43 or 43-45")
+    if len(pages) > 24:
+        die(f"{len(pages)} pages are too many at once: 24 at most")
+    have = [c["front"] for c in L.all_cards() if c["subject"] == s and t in ("", c["topic"])]
+    lines, first = [], ""
+    for i in range(0, len(pages), 8):  # eight pages at a time: more and Claude reads them less closely
+        pngs = [fetch_page(key, p)[1] for p in pages[i:i + 8]]
+        topic = f'the topic "{t}" ({s})' if t else s
+        ask = "" if t else ("First line: TOPIC: and the slug of the topic these pages belong to, from this list (a new short name only if none fits): "
+                            + ", ".join(x["slug"] for x in L.topics(s)))
+        out = L.claude(f"""{L.TUTOR}
+Make at most {n or min(6 + 2 * len(pngs), 20)} flashcards for {topic} from these pages of the school book "{b['title']}":
 {chr(10).join(pngs)}
 Read each image. {L.speak(s)} One fact per card; definitions, rules and formulas the pages teach; a few "why"
 questions as  question ::? model answer; formulas in $...$. Not the exercises themselves. Skip what exists already:
-{have or '(none yet)'}
+{chr(10).join((have + lines)[-200:]) or '(none yet)'}
+{ask}
 Write ONLY the cards, one per line:  front :: back  (or  question ::? model answer, or a sentence with a {{{{gap}}}}).""",
-                   ["Read"], pngs)
-    lines = [x for x in (L.clean_card(ln) for ln in out.splitlines()) if x]
+                       ["Read"], pngs)
+        first = first or out
+        if not t:
+            t = drafted(s, "", out, [], "")["topic"]
+        lines += [x for x in (L.clean_card(ln) for ln in out.splitlines()) if x]
     if not lines:
         die("no cards came back")
-    pl = ", ".join(index_to_label(b, p) for p in pages[:8])
-    path = L.append_cards(s, L.slug(t), lines, f"{'Karten aus' if L.lang(s) == 'de' else 'Cards from'} {b['title']}, S. {pl}")
+    pl = index_to_label(b, pages[0]) + (f"–{index_to_label(b, pages[-1])}" if len(pages) > 1 else "")
+    head = f"{'Karten aus' if L.lang(s) == 'de' else 'Cards from'} {b['title']}, S. {pl}"
+    if draft:
+        return print(json.dumps(drafted(s, t, first, lines, head), ensure_ascii=False))
+    path = L.append_cards(s, t, lines, head)
     print("\n".join("  " + x for x in lines))
     print(dim(f"{len(lines)} cards -> {path}"))
 
@@ -1024,7 +1050,7 @@ def book_json(key, b, n=None):
     return out
 
 
-def main(args, as_json=False):
+def main(args, as_json=False, draft=False):
     sub, rest = (args[0], args[1:]) if args else ("list", [])
     if sub == "login":
         login_cmd()
@@ -1076,7 +1102,7 @@ def main(args, as_json=False):
     elif sub == "cards":  # learn book cards <book> <pages...> <subject>/<topic>
         if len(rest) < 3:
             die("learn book cards <book> <page or 12-15> <subject>/<topic>")
-        cards(find_book(rest[0])[0], rest[1:-1], rest[-1])
+        cards(find_book(rest[0])[0], rest[1:-1], rest[-1], draft=draft)
     elif sub == "subject":
         key, _b = find_book(rest[0])
         reg = registry()

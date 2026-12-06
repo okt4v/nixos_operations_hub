@@ -177,7 +177,7 @@ in
   };
 
   # `learn nudge` (look nudges): today's plan in the morning; the streak in the evening if
-  # nothing was studied yet (and the weekly coach on Sundays)
+  # nothing was studied yet (with the lessons not put in yet, and the weekly report on Sundays)
   systemd.user.services.hub-learn-nudge = {
     Unit.Description = "Study reminders (learn nudge)";
     Service = {

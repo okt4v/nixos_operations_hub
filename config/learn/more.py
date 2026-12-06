@@ -382,16 +382,11 @@ EXAM = {
 }
 
 
-def exam(args):
-    if args and args[0] == "check":
-        return exam_check(args[1:])
-    if not args:
-        die("learn exam <subject> [minutes]   ·   learn exam check <subject> <photos...>")
-    s = where_arg(args[0], need_topic=False)[0]
-    mins, style = EXAM.get(s, (180, "a final exam at Austrian AHS year 8 level"))
-    mins = int(args[1]) if len(args) > 1 and args[1].isdigit() else mins
+def exam_make(s, mins=0):
+    """A full mock exam: {subject, minutes, file, pdf (with the solutions), tasks (the PDF without them)}."""
+    usual, style = EXAM.get(s, (180, "a final exam at Austrian AHS year 8 level"))
+    mins = mins or usual
     tps = [t for t in L.topics(s) if t["matura"]] or L.topics(s)
-    busy("Claude is writing the mock exam (a few minutes)…")
     md = clean_md(L.claude(f"""{L.TUTOR}
 Write a full mock Matura exam for {s}, modelled closely on {style}. Working time: {mins} minutes.
 Spread the tasks over these topics: {', '.join(t['slug'] for t in tps)}. {L.speak(s)}
@@ -409,28 +404,28 @@ End with the grading key (Notenschlüssel) as used for the SRP.""", timeout=1200
     with open(base, "w", encoding="utf-8") as f:
         f.write(md + "\n")
     out = pdf(base, L.lang(s))
+    m = re.search(r"\n\\\\newpage\s*\n+(?=#+ *L(ö|oe)sung)|\n(?=#+ *L(ö|oe)sung)", md)
+    tasks = out
+    if m:
+        with open(base[:-3] + "-aufgaben.md", "w", encoding="utf-8") as f:
+            f.write(md[:m.start()].rstrip().removesuffix("\\newpage").rstrip() + "\n")
+        tasks = pdf(base[:-3] + "-aufgaben.md", L.lang(s))
     L.log("events", {"kind": "exam-made", "subject": s, "file": base})
-    print(f"mock exam -> {out}  ({mins} minutes)")
-    print(dim("print the pages before the solutions, or cover them. Then: learn exam check " + s + " <photos of your work>"))
-    subprocess.Popen(["xdg-open", out], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    if TTY and yes(f"start a {mins}-minute focus block now?"):
-        subprocess.run(["focus", str(mins), s], stderr=subprocess.DEVNULL)
+    return {"subject": s, "minutes": mins, "file": base, "pdf": out, "tasks": tasks, "split": bool(m)}
 
 
-def exam_check(args):
-    if len(args) < 2:
-        die("learn exam check <subject> <photos or files of your work...>")
-    s = where_arg(args[0], need_topic=False)[0]
-    work = [os.path.abspath(a) for a in args[1:]]
+def exam_mark(s, work, ex=None):
+    """Their work (photos, files) marked like an examiner; logged per topic."""
+    work = [os.path.abspath(a) for a in work]
     for w in work:
         if not os.path.exists(w):
             die(f"no such file: {w}")
-    d = os.path.join(L.ROOT, s, "exams")
-    exams = sorted(f for f in os.listdir(d) if f.endswith(".md")) if os.path.isdir(d) else []
-    if not exams:
-        die(f"no mock exam for {s} yet: learn exam {s}")
-    ex = os.path.join(d, exams[-1])
-    busy("Claude is marking the exam…")
+    if not ex:
+        d = os.path.join(L.ROOT, s, "exams")
+        exams = sorted(f for f in os.listdir(d) if f.endswith(".md") and not f.endswith("-aufgaben.md")) if os.path.isdir(d) else []
+        if not exams:
+            die(f"no mock exam for {s} yet: learn exam {s}")
+        ex = os.path.join(d, exams[-1])
     res = L.json_from(L.claude(f"""{L.TUTOR}
 Mark the student's mock Matura. The exam with solutions, marking points and topics: {ex}. Their work (read every
 file; photos of handwriting): {', '.join(work)}. {L.speak(s)} Mark strictly by the marking points, like a Matura
@@ -439,19 +434,45 @@ examiner. Reply with JSON only:
 "topic": "slug", "comment": "..."}}], "topics": {{"slug": 0-100}}, "mistakes": [{{"what": "...", "why":
 "concept|method|careless|memory|time"}}], "feedback": "what to work on before the real Matura",
 "cards": ["front :: back for the mistakes, at most 8"]}}""", ["Read"], [ex] + work, timeout=1200)) or {}
+    if res.get("score") is None:
+        die("no marking I could read")
     for slug_, sc in (res.get("topics") or {}).items():
         if isinstance(sc, (int, float)):
             L.log("events", {"kind": "exam", "subject": s, "topic": L.slug(slug_), "score": round(sc)})
     L.log("events", {"kind": "exam-result", "subject": s, "score": res.get("score"), "grade": res.get("grade"), "file": ex})
     for m in res.get("mistakes") or []:
         L.add_error(m.get("what", ""), m.get("why", ""), s, "", "exam")
+    res["cards"] = [x for x in (L.clean_card(x) for x in res.get("cards") or []) if x]
+    return res
+
+
+def exam(args):
+    if args and args[0] == "check":
+        return exam_check(args[1:])
+    if not args:
+        die("learn exam <subject> [minutes]   ·   learn exam check <subject> <photos...>")
+    s = where_arg(args[0], need_topic=False)[0]
+    busy("Claude is writing the mock exam (a few minutes)…")
+    e = exam_make(s, int(args[1]) if len(args) > 1 and args[1].isdigit() else 0)
+    print(f"mock exam -> {e['tasks']}  ({e['minutes']} minutes)")
+    print(dim(("with solutions: " + e["pdf"] if e["split"] else "cover the solutions at the end") + f". Then: learn exam check {s} <photos of your work>"))
+    subprocess.Popen(["xdg-open", e["tasks"]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if TTY and yes(f"start a {e['minutes']}-minute focus block now?"):
+        subprocess.run(["focus", str(e["minutes"]), s], stderr=subprocess.DEVNULL)
+
+
+def exam_check(args):
+    if len(args) < 2:
+        die("learn exam check <subject> <photos or files of your work...>")
+    s = where_arg(args[0], need_topic=False)[0]
+    busy("Claude is marking the exam…")
+    res = exam_mark(s, args[1:])
     print(bold("mock Matura ") + acc(f"{res.get('score')}/100, Note {res.get('grade')}"))
     for tk in res.get("tasks") or []:
-        print(f"  {str(tk.get('task')):>6}  {acc(tk.get('points', '')):<8} {dim(tk.get('topic', '')):<30} {wrap(tk.get('comment', ''))}")
-    print(wrap(res.get("feedback", "")))
-    cards = [x for x in (L.clean_card(x) for x in res.get("cards") or []) if x]
-    if cards and TTY and yes(f"add {len(cards)} cards for the mistakes?"):
-        print(dim("-> " + L.append_cards(s, "probematura", cards, f"Probematura {dt.date.today()}")))
+        print(f"  {str(tk.get('task')):>6}  {acc(str(tk.get('points', ''))):<8} {dim(str(tk.get('topic', ''))):<30} {wrap(L.pretty(str(tk.get('comment', ''))))}")
+    print(wrap(L.pretty(res.get("feedback", ""))))
+    if res["cards"] and TTY and yes(f"add {len(res['cards'])} cards for the mistakes?"):
+        print(dim("-> " + L.append_cards(s, "probematura", res["cards"], f"Probematura {dt.date.today()}")))
 
 
 # ---------------------------------------------------------------- essays --
@@ -675,6 +696,58 @@ def _parse(s):
         return None
 
 
+def sum_kind(q):
+    """What a mental sum trains: 7×, ÷7, +, −, 15%, 0.1 ×, a/b + …: for the statistics and the weak-spot runs."""
+    if "% of" in q:
+        return q.split("%")[0] + "%"
+    op = next(o for o in ("×", "÷", "+", "−") if f" {o} " in q)
+    a, b = q.split(f" {op} ")
+    if "/" in q:
+        return f"a/b {op}"
+    if "." in q:
+        return f"0.1 {op}"
+    return f"{a}×" if op == "×" else f"÷{b}" if op == "÷" else op
+
+
+def sum_group(k):
+    return "percent" if k.endswith("%") else "fractions" if k.startswith("a/b") else "decimals" if k.startswith("0.1") else k if k in ("+", "−") else "×" if "×" in k else "÷"
+
+
+def sum_times(days=60):
+    """{kind: {n, secs (mean), slow (against the mean of its group)}} of the last runs."""
+    tot = {}
+    for e in L.read_log("events"):
+        if e.get("sums") and e["t"] > L.NOW - days * L.DAY:
+            for k, (n, secs) in e["sums"].items():
+                x = tot.setdefault(k, [0, 0])
+                x[0] += n
+                x[1] += secs
+    g = {}
+    for k, (n, secs) in tot.items():
+        x = g.setdefault(sum_group(k), [0, 0])
+        x[0] += n
+        x[1] += secs
+    return {k: {"n": n, "secs": round(secs / n, 1), "slow": round(secs / n / max(g[sum_group(k)][1] / g[sum_group(k)][0], 0.1), 2)} for k, (n, secs) in tot.items() if n}
+
+
+def weak_sums(n=300):
+    """Sums of the kinds you are slowest at (against the others like them); a fifth are any. None before there is enough to tell."""
+    t = {k: v for k, v in sum_times().items() if v["n"] >= 2}
+    if len(t) < 6:
+        return None, []
+    weak = sorted(t, key=lambda k: -(v := t[k])["slow"] * min(v["secs"], 12))[:6]
+    out = []
+    modes = {"percent": "percent", "fractions": "fractions", "decimals": "decimals"}
+    while len(out) < n:
+        k = random.choice(weak)
+        for _ in range(400):
+            q = _q(modes.get(sum_group(k), "basic"))
+            if sum_kind(q[0]) == k:
+                break
+        out.append(q if random.random() < 0.8 else _q("basic"))
+    return weak, out
+
+
 def math_topic(mode):
     return "mental-math" if mode == "basic" else "mental-80in8" if mode == "mixed80" else f"mental-{mode}"
 
@@ -855,8 +928,10 @@ def move(args):
 
 
 # ----------------------------------------------------------------- coach --
-def coach(args, as_json=False):
-    """Two weeks of logs -> patterns and changes to the plan's settings (you decide)."""
+def report():
+    """The weekly report: the week in numbers, what slipped, three things for the next one. Kept in coach/<day>.json|.md."""
+    import planner
+    import stats as T
     since = L.NOW - 14 * L.DAY
     revs = [r for r in L.read_log("reviews") if r["t"] > since]
     hours = {}
@@ -882,38 +957,75 @@ def coach(args, as_json=False):
              "plan_blocks": plans[-120:], "weakest": weak, "confidence": L.calibration(), "settings": L.conf(),
              "time_per_subject_this_week_min": L.tracked(7), "streak": L.progress()["streak"], "matura_days": L.matura_days(),
              "tests": L.tests(21)}
-    busy("Claude is reading two weeks of logs…")
+    week = T.overview(7)
+    facts["this_week"], facts["the_week_before"] = week["now"], week["prev"]
+    facts["subjects_this_week"] = [{k: r[k] for k in ("subject", "min", "prev", "reviews", "due", "m", "mark", "test")} for r in week["subjects"]]
+    facts["goals"] = [{k: g.get(k) for k in ("unit", "of", "now", "target", "should", "by", "state")} for g in planner.goals()]
+    facts["tests"] = [{k: t[k] for k in ("title", "days", "ready")} for t in planner.tests(21)]
+    last = next(iter(reports(1)), None)
     res = L.json_from(L.claude(f"""{L.TUTOR}
-You are the student's learning coach. Here are the facts from the last two weeks of their study system (spaced
-repetition, plan blocks done or skipped, blurt/sheet/exam scores, the error log, confidence before answers):
-{json.dumps(facts, ensure_ascii=False)[:30000]}
-Find the patterns that matter (when they learn best, what they skip, which kind of mistake repeats, over- or
-underconfidence, subjects neglected compared with tests and the Matura) and give concrete advice. Be honest and brief.
-Reply with JSON only: {{"summary": "3 sentences", "patterns": ["..."], "do": ["the 3 changes for next week"],
+You are the student's learning coach and write the weekly report. The facts of the last two weeks of their study system
+(spaced repetition, plan blocks done or skipped, scores, the error log, confidence before answers, goals, tests):
+{json.dumps(facts, ensure_ascii=False)[:32000]}
+What you told them to do last time: {json.dumps(last['do'], ensure_ascii=False) if last else '(this is the first report)'}
+Find what matters (when they learn best, what they skip, which kind of mistake repeats, over- or underconfidence, subjects
+neglected compared with tests and the Matura). With few facts say so and do not guess. Be honest, brief and concrete.
+Reply with JSON only: {{"summary": "3 sentences on the week", "good": ["what went well"], "slipped": ["what slipped"],
+"patterns": ["..."], "last": "one sentence: did they do what you asked last time (empty the first time)",
+"do": ["exactly 3 things for next week, each doable and checkable"],
 "settings": {{"goal": minutes per day, "block": minutes, "new": new cards per day}}, "why_settings": "one sentence"}}""")) or {}
+    if not res.get("summary"):
+        die("no report came back")
+    cur = L.conf()
+    res["settings"] = {k: int(v) for k, v in (res.get("settings") or {}).items() if k in ("goal", "block", "new") and str(v).isdigit() and str(v) != cur.get(k)}
+    res.update(day=dt.date.today().isoformat(), now=week["now"], prev=week["prev"], current={k: cur.get(k) for k in ("goal", "block", "new")})
     d = os.path.join(L.ROOT, "coach")
     os.makedirs(d, exist_ok=True)
     path = os.path.join(d, f"{dt.date.today()}.md")
+    part = lambda head, xs: f"\n## {head}\n\n" + "".join(f"- {p}\n" for p in xs or []) if xs else ""  # noqa: E731
     with open(path, "w", encoding="utf-8") as f:
-        f.write(f"# Coach, {dt.date.today()}\n\n{res.get('summary', '')}\n\n## Patterns\n\n" + "".join(f"- {p}\n" for p in res.get("patterns") or [])
-                + "\n## Next week\n\n" + "".join(f"- {p}\n" for p in res.get("do") or [])
-                + f"\n## Settings\n\n{json.dumps(res.get('settings'))} — {res.get('why_settings', '')}\n")
+        f.write(f"# Weekly report, {dt.date.today()}\n\n{res['summary']}\n" + part("Went well", res.get("good")) + part("Slipped", res.get("slipped"))
+                + part("Patterns", res.get("patterns")) + part("Next week", res.get("do")))
+    with open(path[:-3] + ".json", "w", encoding="utf-8") as f:
+        json.dump(res, f, ensure_ascii=False)
     L.log("events", {"kind": "coach", "file": path})
+    return {**res, "file": path}
+
+
+def reports(n=12):
+    """The weekly reports, the newest first."""
+    d, out = os.path.join(L.ROOT, "coach"), []
+    for f in sorted((x for x in os.listdir(d) if x.endswith(".json")) if os.path.isdir(d) else [], reverse=True)[:n]:
+        try:
+            with open(os.path.join(d, f), encoding="utf-8") as fh:
+                out.append(json.load(fh))
+        except (OSError, ValueError):
+            pass
+    return out
+
+
+def report_due():
+    """A report is worth writing: something was studied, and the last one is six days old or it is Sunday."""
+    last = max([e["t"] for e in L.read_log("events") if e.get("kind") == "coach"], default=0)
+    busy_ = sum(e["t"] > L.NOW - 7 * L.DAY for e in L.read_log("events")) >= 5
+    return busy_ and last < L.NOW - (3 if dt.date.today().weekday() == 6 else 7) * L.DAY
+
+
+def coach(args, as_json=False):
+    """The weekly report in the terminal (the window: Stats > Report)."""
+    busy("Claude is reading two weeks of logs…")
+    res = report()
     if as_json:
-        return print(json.dumps({**res, "file": path}, ensure_ascii=False))
-    print(bold("coach ") + dim(path) + "\n" + wrap(res.get("summary", "")))
-    for p in res.get("patterns") or []:
-        print(dim("  · ") + wrap(p))
-    for p in res.get("do") or []:
-        print(acc("  ▸ ") + wrap(p))
-    st = res.get("settings") or {}
-    cur = L.conf()
-    change = {k: str(v) for k, v in st.items() if k in ("goal", "block", "new") and str(v) != cur.get(k)}
-    if change and TTY:
+        return print(json.dumps(res, ensure_ascii=False))
+    print(bold("weekly report ") + dim(res["file"]) + "\n" + wrap(res["summary"]))
+    for mark, k in ((ok("  ✓ "), "good"), (bad("  ✗ "), "slipped"), (dim("  · "), "patterns"), (acc("  ▸ "), "do")):
+        for p in res.get(k) or []:
+            print(mark + wrap(p))
+    if res["settings"] and TTY:
         print(dim(res.get("why_settings", "")))
-        if yes("apply " + ", ".join(f"{k} {cur.get(k)} → {v}" for k, v in change.items()) + "?"):
-            for k, v in change.items():
-                L.set_conf(k, v)
+        if yes("apply " + ", ".join(f"{k} {res['current'][k]} → {v}" for k, v in res["settings"].items()) + "?"):
+            for k, v in res["settings"].items():
+                L.set_conf(k, str(v))
             print(dim("learn.conf changed; tomorrow's plan follows it"))
 
 
@@ -943,7 +1055,11 @@ def nudge(args):
         notify("Today's plan", body + "  ·  learn go / Super+Ctrl+L")
     elif when == "evening":
         if dt.date.today().weekday() == 6 and not any(e.get("kind") == "coach" and e["t"] > L.NOW - 6 * L.DAY for e in L.read_log("events")):
-            notify("Weekly coach", "two weeks of logs, patterns, next week's changes: learn coach")
+            notify("Weekly report", "what you did, what slipped, three things for next week: Super+Ctrl+L, Stats › Report")
+        import planner
+        todo = planner.lessons()["todo"]
+        if todo:
+            notify("Today's lessons", ", ".join(todo) + ": what did you do? Super+Ctrl+L")
         if pr["today"]:
             return
         if pr["streak"]:

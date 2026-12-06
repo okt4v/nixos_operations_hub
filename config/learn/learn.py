@@ -704,7 +704,7 @@ def library():
             if os.path.isdir(k):
                 names = sorted(os.listdir(k))
                 for f in names:
-                    if f.endswith(".md") and f[:-3] + ".pdf" in names:
+                    if (f.endswith(".md") and f[:-3] + ".pdf" in names) or f.endswith("-antwort.txt"):
                         continue  # the PDF stands for it
                     out.append({"kind": kind, "subject": sub, "name": f, "path": os.path.join(k, f),
                                 "t": os.path.getmtime(os.path.join(k, f))})
@@ -839,7 +839,7 @@ def topic_table(subject, mast=None):
 
 
 # ------------------------------------------------------------- xp, streak --
-BOOKKEEPING = {"class", "suspend", "unsuspend", "seed", "vocab"}  # events that are not studying: no xp, no streak
+BOOKKEEPING = {"nolesson", "draft", "class", "suspend", "unsuspend", "seed", "vocab"}  # events that are not studying: no xp, no streak
 XP = {"review": 1, "blurt": 15, "feynman": 15, "sheet": 25, "grade": 3, "drill": 10, "tutor": 15, "block": 5, "problem": 10, "translate": 15,
       "lesson": 10}
 
@@ -954,8 +954,12 @@ def tests(days=21):
         tps = [t["slug"] for t in topics(subj) if t["name"].lower() in text] if subj else []
         res.append({"date": when.isoformat(), "days": (when - dt.date.today()).days, "title": parts[1].strip(),
                     "subject": subj, "topics": tps})
+    import planner
+    chosen = planner.load()["tests"]  # topics picked on the Planner page
     seen, uniq = set(), []
     for t in res:
+        if planner.key(t) in chosen:
+            t["topics"] = chosen[planner.key(t)]["topics"]
         if (t["date"], t["title"]) not in seen:
             seen.add((t["date"], t["title"]))
             uniq.append(t)
@@ -1013,24 +1017,17 @@ def make_plan():
         blocks.append({"kind": "review", "subject": "", "topic": "", "min": mins,
                        "why": f"{len(due)} due, {len(new)} new (" + ", ".join(f"{k} {v}" for k, v in sorted(by.items(), key=lambda kv: -kv[1])[:4]) + ")"})
     # 2. tests coming up: the closer, the more
-    for t in tests():
-        if not t["subject"]:
-            continue
-        tps = t["topics"] or [r["slug"] for r in sorted(topic_table(t["subject"], mast), key=lambda r: (r["m"] is not None, r["m"] or 0))[:2]]
-        reps = 3 if t["days"] <= 3 else 2 if t["days"] <= 7 else 1
-        if t["days"] <= 1 and any(c["subject"] == t["subject"] for c in cards):
-            blocks.append({"kind": "cram", "subject": t["subject"], "topic": tps[0] if len(tps) == 1 else "", "min": 15,
-                           "why": f"{t['title']} {'today' if t['days'] <= 0 else 'tomorrow'}: every card once more"})
-        for i in range(reps):
-            tp = tps[i % len(tps)] if tps else ""
-            blocks.append({"kind": "test", "subject": t["subject"], "topic": tp, "min": block,
-                           "why": f"{t['title']} in {t['days']} day{'s' if t['days'] != 1 else ''}"})
+    import planner  # it needs this module
+    blocks += planner.test_blocks(mast, block)
     # 2a. what class is doing now: the same day it sticks best (only while it is not known well yet)
     now = [r for s in subjects() for r in topic_table(s, mast) if r.get("cls") == "now" and (r["m"] is None or r["m"] < 80)]
     random.Random(dt.date.today().toordinal() + 2).shuffle(now)
+    school = planner.lessons()
+    now.sort(key=lambda r: (r["subject"] not in school["today"], r["subject"] not in school["next"]))  # had today, then what is next
     for r in now[:2]:
         blocks.append({"kind": "class", "subject": r["subject"], "topic": r["slug"], "min": block,
-                       "why": "in class now" + (f", mastery {r['m']}%" if r["m"] is not None else ", nothing done yet")})
+                       "why": ("you had it today" if r["subject"] in school["today"] else "you have it " + ("tomorrow" if school["next_in"] == 1 else "next")
+                               if r["subject"] in school["next"] else "in class now") + (f", mastery {r['m']}%" if r["m"] is not None else ", nothing done yet")})
     # 2b. topics due for another blurt or sheet (spaced like cards)
     for (s, tp), e in sorted(((k, e) for k, e in topic_due().items() if e["due"] <= NOW), key=lambda ke: ke[1]["due"])[:2]:
         blocks.append({"kind": "recheck", "subject": s, "topic": tp, "min": block,
@@ -1162,6 +1159,24 @@ def claude(prompt, tools=(), files=(), timeout=600):
 
 # \frac, \text … in JSON without the second backslash: JSON would read \f and \t as control characters
 TEX = re.compile(r"(?<!\\)\\(?=frac|text|times|theta|tau|tfrac|tan|to\b|triangle|beta|bar|binom|big|begin|boxed|rho|right|neq|nabla|forall)")
+
+
+def talk(msg, system, sid=""):
+    """One turn of a conversation with Claude: (reply, session id). The system prompt goes with every turn: a resumed
+    session does not keep it."""
+    cmd = ["claude", "-p", msg, "--output-format", "json", "--append-system-prompt", system]
+    if claude_model():
+        cmd += ["--model", claude_model()]
+    if sid:
+        cmd += ["--resume", sid]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL, cwd=ROOT if os.path.isdir(ROOT) else None)
+        r = json.loads(p.stdout)
+    except (OSError, subprocess.TimeoutExpired):
+        sys.exit("learn: claude did not answer")
+    except ValueError:
+        sys.exit("learn: claude failed: " + (p.stderr or p.stdout).strip()[:300])
+    return r.get("result", ""), r.get("session_id", sid)
 
 
 def json_from(text):

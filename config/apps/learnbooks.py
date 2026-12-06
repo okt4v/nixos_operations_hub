@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, PangoCairo  # n
 
 from hubgtk import button, clear, hbox, label, tool, vbox  # noqa: E402
 from hubicons import ibutton, icon, imenu, itoggle, set_icon, set_text  # noqa: E402
-from learnkit import markup as md_markup  # noqa: E402
+from learnkit import learn_json, markup as md_markup  # noqa: E402
 
 LEARN = tool("learn")
 OPEN_NEXT = os.path.expanduser("~/.cache/learn/book-open.json")
@@ -431,7 +431,7 @@ class BooksPage:
         more = imenu("more", "More", cls="flat")
         mp = Gtk.Popover()
         mb = margins(vbox(2), 6)
-        mb.append(flat(button("Cards from this page…", lambda: (mp.popdown(), self.book_cards_dialog()))))
+        mb.append(flat(button("Cards from this page or chapter…", lambda: (mp.popdown(), self.book_cards_dialog()))))
         mb.append(flat(button("Remove Claude's marks here", lambda: (mp.popdown(), self.clear_claude()))))
         mb.append(flat(button("Clear this conversation", lambda: (mp.popdown(), self.clear_chat()))))
         mp.set_child(mb)
@@ -1766,6 +1766,17 @@ class BooksPage:
         buf.place_cursor(buf.get_end_iter())
 
     # ------------------------------------------------------------ cards --
+    def chapter_pages(self):
+        """The pages of the chapter you are in, as printed: "43-58" (24 at most, from the page you are on if it is longer)."""
+        n = self.bk["data"]["n"]
+        ch = self.chapter_of(n)
+        if not ch:
+            return None
+        nxt = next((x["n"] for x in self.bk["toc"] if x["n"] > ch["n"] and x.get("depth", 0) <= ch.get("depth", 0)), self.bk["data"]["pages"] + 1)
+        a = ch["n"] if nxt - ch["n"] <= 24 else n
+        z = min(nxt - 1, a + 23)
+        return f"#{a}-#{z}", ch["title"], z - a + 1
+
     def book_cards_dialog(self):
         d = self.bk["data"]
         if not d:
@@ -1774,24 +1785,30 @@ class BooksPage:
         pop.set_parent(self.bk_chat_title)
         b = margins(vbox(6), 10)
         b.append(label("Cards from the book", "b"))
-        pages = Gtk.Entry(text=d.get("label", ""), placeholder_text="pages: 43 or 43-45")
-        where = Gtk.Entry(text=(d.get("subject") or "") + "/", placeholder_text="subject/topic, e.g. mathe/ableitungsregeln")
-        b.append(pages)
-        b.append(where)
+        b.append(label("Claude drafts them and finds the topic; you look at them before they are kept.", "dim", wrap=True))
+        subs = [x for x in (learn_json("topics") or {}) if x not in ("quant", "coding")] or ["…"]
+        sub = Gtk.DropDown.new_from_strings(subs)
+        if d.get("subject") in subs:
+            sub.set_selected(subs.index(d["subject"]))
+        b.append(sub)
 
-        def go():
-            if "/" not in where.get_text().strip("/"):
-                return self.say("pages and a subject/topic")
+        def go(pages):
             pop.popdown()
-            self.bk_run(["book", "cards", self.bk["key"], *pages.get_text().split(), where.get_text().strip()],
-                        "Claude is making cards from the page…")
+            self.draft(["book", "cards", self.bk["key"], *pages.split(), subs[sub.get_selected()]], "Claude is reading the pages and drafting cards…")
 
-        b.append(button("Make cards", go, None, "go"))
+        b.append(button(f"this page ({d.get('label') or '#' + str(d['n'])})", lambda: go(f"#{d['n']}"), None, "go"))
+        ch = self.chapter_pages()
+        if ch and ch[2] > 1:
+            b.append(button(f"this chapter: {ch[1][:34]} ({ch[2]} pages)", lambda: go(ch[0]), "takes a few minutes; you can go on reading"))
+        row = hbox(6)
+        pages = Gtk.Entry(placeholder_text="or pages: 43-47", hexpand=True)
+        pages.connect("activate", lambda *_: pages.get_text().strip() and go(pages.get_text().strip()))
+        row.append(pages)
+        row.append(button("draft", lambda: pages.get_text().strip() and go(pages.get_text().strip())))
+        b.append(row)
         pop.set_child(b)
         pop.connect("closed", lambda *_: GLib.idle_add(pop.unparent))
         pop.popup()
-        where.grab_focus()
-        where.set_position(-1)
 
     # ------------------------------------------------------------------ ask --
     def book_ask(self, question=None):

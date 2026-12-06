@@ -1,0 +1,287 @@
+"""The Planner page of the learn window (a mixin of its Window), in tabs: tests (topics, how ready you are, the steps up to the
+day), the timetable, goals; and what Today shows of them. The numbers are `learn json planner` (config/learn/planner.py)."""
+
+import datetime as dt
+
+from gi.repository import GLib, Gtk
+
+from hubgtk import button, clear, hbox, label, vbox
+from learnkit import SPACE, ell, json_async, learn_json, padded, picked, pill, scrolled, section, set_strings, step_async
+
+DAYS = [("mon", "Monday"), ("tue", "Tuesday"), ("wed", "Wednesday"), ("thu", "Thursday"), ("fri", "Friday"), ("sat", "Saturday")]
+SAY = {"time": "study time a week (minutes)", "reviews": "cards reviewed a week", "work": "exercises a week", "questions": "interview questions a week",
+       "begun": "Matura topics begun, by a day", "mastery": "mastery in %, by a day", "problems": "Blind 75 problems solved, by a day"}
+
+
+def nice(iso):
+    return dt.date.fromisoformat(iso).strftime("%a %d.%m.")
+
+
+def level(m):
+    return "" if m is None else "up" if m >= 75 else "warn" if m >= 45 else "down"
+
+
+class PlannerPage:
+    pl_tab = "tests"
+    pl = None
+
+    def page_planner(self):
+        outer = vbox(10)
+        bar = hbox(10)
+        tabs = Gtk.Box(css_classes=["linked"])
+        self.pl_tabs = {}
+        for tid, name in (("tests", "Tests"), ("timetable", "Timetable"), ("goals", "Goals")):
+            t = Gtk.ToggleButton(label=name, active=tid == self.pl_tab)
+            if self.pl_tabs:
+                t.set_group(self.pl_tabs["tests"])
+            t.connect("toggled", lambda t, tid=tid: t.get_active() and (setattr(self, "pl_tab", tid), self.fill_planner()))
+            self.pl_tabs[tid] = t
+            tabs.append(t)
+        bar.append(tabs)
+        bar.append(Gtk.Box(hexpand=True))
+        self.pl_add = self.add_test_button(self.load_planner)
+        bar.append(self.pl_add)
+        outer.append(bar)
+        self.pl_body = vbox(12)
+        outer.append(scrolled(self.pl_body))
+        return outer
+
+    def open_planner(self, tab):
+        self.go("planner")
+        self.pl_tabs[tab].set_active(True)
+
+    def load_planner(self):
+        for tid in ("tests", "timetable"):
+            self.pl_tabs[tid].set_visible(SPACE[0] != "quant")
+        if SPACE[0] == "quant":
+            self.pl_tabs["goals"].set_active(True)
+
+        def done(d):
+            if not d:
+                return self.say("learn did not answer (learn json planner)")
+            self.pl = d
+            self.fill_planner()
+
+        json_async(["planner"], done)
+
+    def fill_planner(self):
+        if not self.pl:
+            return
+        clear(self.pl_body)
+        self.pl_add.set_visible(self.pl_tab == "tests" and SPACE[0] != "quant")
+        {"tests": self.pl_tests, "timetable": self.pl_timetable, "goals": self.pl_goals}[self.pl_tab]()
+
+    # --------------------------------------------------------------- tests --
+    def pl_tests(self):
+        if not self.pl["tests"]:
+            self.pl_body.append(self.panel("", label("No tests in the next two months", "b"), label(
+                "Put in a Schularbeit or a test (+ test). You get its topics, how ready you are for each, and a schedule up to the day; every day's plan "
+                "then has that day's step. Tests already in your calendar show up by themselves.", "dim", wrap=True)))
+        for t in self.pl["tests"]:
+            self.pl_body.append(self.pl_test(t))
+
+    def pl_test(self, t):
+        head = hbox(10)
+        d = t["days"]
+        head.append(pill("today" if d <= 0 else "tomorrow" if d == 1 else f"{d} days", "down" if d <= 3 else "warn" if d <= 7 else ""))
+        head.append(ell(label(t["title"], "title"), 40))
+        head.append(label(nice(t["date"]), "dim"))
+        if not t["subject"]:
+            return self.panel("", head, label("no subject of yours is in its name, so there is nothing to prepare here", "dim"))
+        kids = [head]
+        r = hbox(10)
+        r.append(label("ready", "dim"))
+        r.append(Gtk.ProgressBar(fraction=(t["ready"] or 0) / 100, hexpand=True, valign=Gtk.Align.CENTER))
+        r.append(label("–" if t["ready"] is None else f"{t['ready']}%", "b", level(t["ready"])))
+        kids.append(r)
+        cols = Gtk.Box(spacing=20, homogeneous=True)
+        left = vbox(5)
+        th = hbox(8)
+        th.append(section("topics"))
+        th.append(Gtk.Box(hexpand=True))
+        th.append(self.pl_topics_button(t))
+        left.append(th)
+        if t["guess"]:
+            left.append(label("No topics chosen, this is a guess: what class is doing, or your weakest. Choose them.", "warn", wrap=True))
+        for x in t["rows"]:
+            row = hbox(8)
+            row.append(pill("new" if x["m"] is None else f"{x['m']}%", level(x["m"])))
+            nm = ell(label(x["name"]), 34)
+            nm.set_tooltip_text(x["name"])
+            row.append(nm)
+            w = f"{t['subject']}/{x['slug']}"
+            row.append(button("blurt", lambda w=w: self.goto_write(w), "write what you remember"))
+            left.append(row)
+        cols.append(left)
+        right = vbox(5)
+        right.append(section("up to the day"))
+        names = {x["slug"]: x["name"] for x in t["rows"]}
+        last = None
+        for st in t["steps"]:
+            row = hbox(8)
+            when = "today" if not st["in"] else "tomorrow" if st["in"] == 1 else nice(st["day"])
+            lb = label(when if when != last else "", "acc" if not st["in"] else "dim", xalign=0)
+            lb.set_width_chars(11)
+            last = when
+            row.append(lb)
+            row.append(ell(label(st["say"] + (f": {names.get(st['topic'], st['topic'])}" if st["topic"] else "")), 44))
+            if not st["in"]:
+                row.append(button("▶", lambda s_=st, t=t: self.test_step(t, s_), "do it now"))
+            right.append(row)
+        if not t["steps"]:
+            right.append(label("nothing to do: choose its topics", "dim"))
+        cols.append(right)
+        kids.append(cols)
+        return self.panel("", *kids)
+
+    def test_step(self, t, st):
+        w = f"{t['subject']}/{st['topic']}" if st["topic"] else t["subject"]
+        if st["do"] == "cram":
+            self.start_review(w, True)
+        elif st["do"] == "learn":
+            self.practice("pretest", w)
+        elif st["do"] == "sheet":
+            self.bg(["sheet", w], "Claude is writing the sheet (it opens as a PDF)…")
+        else:
+            self.goto_write(w)
+
+    def pl_topics_button(self, t):
+        mb = Gtk.MenuButton(label="choose", tooltip_text="which topics does the test cover?")
+        pop = Gtk.Popover()
+        box = padded(vbox(6))
+        checks = {}
+
+        def fill(*_):
+            clear(box)
+            checks.clear()
+            lst = vbox(2)
+            for r in (learn_json("topics") or {}).get(t["subject"], []):
+                c = Gtk.CheckButton(label=r["name"], active=r["slug"] in ([] if t["guess"] else [x["slug"] for x in t["rows"]]))
+                checks[r["slug"]] = c
+                lst.append(c)
+            sc = scrolled(lst)
+            sc.set_size_request(380, 320)
+            box.append(sc)
+            box.append(button("save", save, None, "go"))
+
+        def save():
+            pop.popdown()
+            step_async(["topics"], {"key": t["key"], "topics": [k for k, c in checks.items() if c.get_active()]},
+                       lambda _r: (self.say("the schedule follows; today's plan takes it in with ⋯ › plan again"), self.load_planner()), self.say)
+
+        pop.set_child(box)
+        pop.connect("show", fill)
+        mb.set_popover(pop)
+        return mb
+
+    # ----------------------------------------------------------- timetable --
+    def pl_timetable(self):
+        self.pl_body.append(label("Your subjects per day, in any order. After school Today asks what you did in each, and the plan prepares what comes next.",
+                                  "dim", wrap=True))
+        tt = self.pl["timetable"]
+        subjects = [s for s in (learn_json("topics") or {}) if s not in ("quant", "coding")]
+        cols = Gtk.Box(spacing=10, homogeneous=True)
+        for did, name in DAYS:
+            day = vbox(4)
+            mine = tt.get(did) or []
+            for s_ in subjects:
+                b = Gtk.ToggleButton(label=s_, active=s_ in mine)
+                b.connect("toggled", lambda b, did=did, s_=s_: self.set_lesson(did, s_, b.get_active()))
+                day.append(b)
+            cols.append(self.panel(name, day))
+        self.pl_body.append(cols)
+
+    def set_lesson(self, did, s_, on):
+        day = self.pl["timetable"].setdefault(did, [])
+        if on and s_ not in day:
+            day.append(s_)
+        elif not on and s_ in day:
+            day.remove(s_)
+        days, self.pl_saving = self.pl["timetable"], (token := object())  # once, after the last click
+
+        def save():
+            if self.pl_saving is token:
+                step_async(["timetable"], {"days": days}, lambda _r: self.say("timetable saved"), self.say)
+            return False
+
+        GLib.timeout_add(500, save)
+
+    # --------------------------------------------------------------- goals --
+    def pl_goals(self):
+        form = hbox(6)
+        kinds = [k for k in SAY if not (SPACE[0] == "school" and k in ("questions", "problems")) and not (SPACE[0] == "quant" and k == "begun")]
+        kind = Gtk.DropDown.new_from_strings([SAY[k] for k in kinds])
+        of = Gtk.DropDown.new_from_strings(["…"])
+        names = list(learn_json("topics") or {})
+        set_strings(of, ([""] if not SPACE[0] else []) + [x for x in ("school", "quant") if SPACE[0] in ("", x)] + [n for n in names if n != "quant"],
+                    (["everything"] if not SPACE[0] else []) + [{"school": "all school", "quant": "quant and coding"}[x] for x in ("school", "quant") if SPACE[0] in ("", x)]
+                    + [n for n in names if n != "quant"])
+        num = Gtk.Entry(placeholder_text="how many", width_chars=9)
+        by = Gtk.Entry(placeholder_text="by: 01.06.2027", width_chars=15)
+
+        def fit(*_):
+            k = kinds[kind.get_selected()]
+            by.set_visible(self.pl["kinds"][k]["per"] == "date")
+            of.set_visible(k not in ("questions", "problems"))
+
+        def add(*_):
+            k = kinds[kind.get_selected()]
+            if not num.get_text().strip().isdigit():
+                return self.say("how many? a whole number")
+            step_async(["goal"], {"kind": k, "of": "quant" if k in ("questions", "problems") else picked(of), "target": int(num.get_text()), "by": by.get_text().strip()},
+                       lambda _r: self.load_planner(), self.say)
+
+        kind.connect("notify::selected", fit)
+        num.connect("activate", add)
+        by.connect("activate", add)
+        for w in (kind, of, num, by, button("add", add, None, "go")):
+            form.append(w)
+        fit()
+        self.pl_body.append(self.panel("a new goal", form))
+        for g in self.pl["goals"]:
+            self.pl_body.append(self.panel("", self.goal_row(g, True)))
+        if not self.pl["goals"]:
+            self.pl_body.append(label("No goals yet. One or two are enough: they show on Today.", "dim"))
+
+    def goal_row(self, g, full=False):
+        v = vbox(4)
+        h = hbox(8)
+        of = {"": "", "school": "school: ", "quant": "quant: "}.get(g["of"], g["of"] + ": ")
+        h.append(ell(label(of + g["unit"], "b" if full else ""), 40 if full else 18))
+        h.append(label(f"{g['now']} / {g['target']}", "b"))
+        h.append(pill(g["state"], {"done": "up", "behind": "warn"}.get(g["state"], "")))
+        if full:
+            h.append(button("remove", lambda: step_async(["dropgoal"], {"id": g["id"]}, lambda _r: self.load_planner(), self.say), "drop this goal"))
+        v.append(h)
+        v.append(Gtk.ProgressBar(fraction=min(g["now"] / max(g["target"], 1), 1)))
+        if full:
+            v.append(label(("this week" if g["per"] == "week" else f"by {nice(g['by'])}{g['by'][:4]}") + f"  ·  {g['left']}  ·  to be on track now: {g['should']}", "dim"))
+        else:
+            v.set_tooltip_text(f"{g['left']}; to be on track now: {g['should']}")
+        return v
+
+    # --------------------------------------------------------------- Today --
+    def today_school(self, d):
+        """After school: the lessons not put in yet; then what is next."""
+        clear(self.t_school)
+        les = d["lessons"]
+        hour = dt.datetime.now().hour
+        rows = les["todo"] if d["space"] != "quant" and (hour >= 12 or hour < 4) else []
+        self.t_school.set_visible(bool(rows))
+        if not rows:
+            return
+        self.t_school.append(label("Today in school: what did you do?", "b"))
+        self.t_school.append(label("Keywords or a photo of the board become notes and cards, and the plan goes over it while it is fresh.", "dim", wrap=True))
+        fb = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=4, min_children_per_line=2, column_spacing=8, row_spacing=6)
+        for s_ in rows:
+            one = Gtk.Box(css_classes=["linked"])
+            one.append(button(s_, lambda s_=s_: self.open_lesson(s_), "put the lesson in"))
+            one.append(button("–", lambda s_=s_: step_async(["nolesson"], {"subject": s_}, lambda _r: self.load_today(), self.say), "nothing new, or no lesson"))
+            fb.append(one)
+        self.t_school.append(fb)
+
+    def today_goals(self, d):
+        clear(self.t_goals)
+        self.t_goals_box.set_visible(bool(d["goals"]))
+        for g in d["goals"][:4]:
+            self.t_goals.append(self.goal_row(g))

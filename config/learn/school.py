@@ -86,7 +86,7 @@ def class_cmd(args):
 
 
 # -------------------------------------------------------------- seed --
-def seed(args, yes=False, as_json=False):
+def seed(args, yes=False, as_json=False, draft=False):
     """Starter cards from the curriculum: for a topic before you have notes of your own."""
     if not args:
         die("learn seed <subject>/<topic> [n]   or   learn seed <subject>  (every taught topic without cards)")
@@ -104,10 +104,10 @@ def seed(args, yes=False, as_json=False):
             seed_topic(s, r["slug"], n, as_json=False)
         return
     s, t = where_arg(args[0])
-    seed_topic(s, t, n, as_json)
+    seed_topic(s, t, n, as_json, draft)
 
 
-def seed_topic(s, t, n, as_json=False):
+def seed_topic(s, t, n, as_json=False, draft=False):
     name = next((r["name"] for r in L.topics(s) if r["slug"] == t), t.replace("-", " "))
     have = existing_fronts(s, t)
     busy(f"Claude is writing starter cards for {name}…")
@@ -123,7 +123,10 @@ Do not repeat these existing cards:
     cards = cards_in(out)
     if not cards:
         die("no cards came back:\n" + out[:400])
-    path = L.append_cards(s, t, cards, heading(s, "Startkarten (Lehrplan)", "Starter cards (curriculum)"))
+    head = heading(s, "Startkarten (Lehrplan)", "Starter cards (curriculum)")
+    if draft:
+        return print(json.dumps({"subject": s, "topic": t, "cards": cards, "heading": head}, ensure_ascii=False))
+    path = L.append_cards(s, t, cards, head)
     L.log("events", {"kind": "seed", "subject": s, "topic": t, "n": len(cards)})
     if as_json:
         return print(json.dumps({"cards": cards, "file": path}, ensure_ascii=False))

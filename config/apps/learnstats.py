@@ -9,15 +9,15 @@ from gi.repository import Gtk
 
 from hubgtk import button, clear, hbox, label, vbox
 from learncharts import bars, chart, columns, draw_heat, legend, line, quant_colour
-from learnkit import (LEARN, SPACE, edit_file, ell, json_async, learn_json, picked, pill, rich, scrolled, section, set_strings, term, tile)
+from learnkit import (LEARN, SPACE, edit_file, ell, json_async, learn_json, picked, pill, rich, scrolled, section, set_strings, step_async, term, tile)
 
 PERIODS = [(7, "7 days"), (30, "30 days"), (90, "90 days"), (365, "a year")]
 TABS = [("overview", "Overview", ""), ("subjects", "Subjects", ""), ("school", "School work", "school"), ("quant", "Quant", "quant"),
-        ("memory", "Memory", ""), ("errors", "Errors", ""), ("activity", "Activity", "")]
+        ("memory", "Memory", ""), ("errors", "Errors", ""), ("activity", "Activity", ""), ("report", "Report", "")]
 WHY = ["concept", "memory", "careless", "method", "time"]
 KIND = {"cards": "cards", "blurt": "blurt", "feynman": "Feynman", "essay": "essay", "sheet": "practice sheet", "exam-result": "mock Matura",
         "translate": "translation", "tutor": "tutor", "problem": "coding problem", "move": "market move", "pretest": "pretest",
-        "lesson": "lesson put in", "book": "asked about a book page", "grade": "answer marked"}
+        "mock": "mock interview", "lesson": "lesson put in", "book": "asked about a book page", "grade": "answer marked"}
 DRILL = {"fermi": "Fermi", "prob": "probability", "ev": "expected value", "brain": "brainteaser"}
 
 
@@ -92,6 +92,93 @@ class StatsPage:
         clear(self.st_body)
         self.st_col = quant_colour() if self.st["space"] == "quant" else "acc"  # quant keeps its colour on every tab
         getattr(self, "st_" + self.st_tab + "_tab")(self.st)
+
+    # -------------------------------------------------------- weekly report --
+    def open_report(self, write=False):
+        self.st_tab = "report"
+        self.go("stats")
+        self.st_tabs["report"].set_active(True)
+        if write:
+            self.write_report()
+
+    def st_report_tab(self, _d):
+        box = vbox(12)
+        self.st_body.append(box)
+
+        def done(r):
+            if self.st_tab != "report":
+                return
+            clear(box)
+            bar = hbox(8)
+            self.st_write = button("Claude is writing it…" if self.st_writing else "write this week's report", self.write_report, "Claude reads two weeks of your logs",
+                                   "go" if r["due"] or not r["reports"] else "")
+            self.st_write.set_sensitive(not self.st_writing)
+            bar.append(self.st_write)
+            box.append(bar)
+            if not r["reports"]:
+                box.append(label("None yet. Once a week Claude looks at everything you did and tells you what went well, what slipped, and three things "
+                                 "for the next week; the one after checks whether you did them.", "dim", wrap=True))
+            for i, x in enumerate(r["reports"]):
+                body = self.report_body(x, i == 0)
+                if i == 0:
+                    box.append(self.panel(f"week to {day(x['day'])}", body))
+                else:
+                    ex = Gtk.Expander(label=f"week to {day(x['day'])}{x['day'][:4]}")
+                    ex.set_child(self.panel("", body))
+                    box.append(ex)
+
+        step_async(["reports"], None, done, self.say)
+
+    st_writing = False
+
+    def write_report(self):
+        if self.st_writing:
+            return
+        self.st_writing = True
+
+        def end(msg):
+            self.st_writing = False
+            self.say(msg)
+            self.load_today()
+            if self.stack.get_visible_child_name() == "stats" and self.st_tab == "report":
+                self.fill_stats()
+
+        self.say("Claude is reading two weeks of logs…")
+        step_async(["report"], None, lambda _r: end("the weekly report is there: Stats › Report"), lambda m: end("no report: " + m))
+        self.fill_stats()
+
+    def report_body(self, r, newest):
+        b = vbox(10)
+        b.append(rich(r["summary"], "reply"))
+        if r.get("now"):
+            b.append(label(f"{hm(r['now']['min'])} studied ({hm(r['prev']['min'])} the week before) · {r['now']['reviews']} reviews · {r['now']['work']} exercises", "dim"))
+        if r.get("last"):
+            b.append(rich("Last week's three things: " + r["last"], "dim"))
+        do = vbox(5)
+        for i, x in enumerate(r.get("do") or [], 1):
+            row = hbox(8)
+            row.append(pill(str(i), "acc"))
+            row.append(rich(x, "b", hexpand=True))
+            do.append(row)
+        b.append(section("for the next week"))
+        b.append(do)
+        two = Gtk.Box(spacing=20, homogeneous=True)
+        for head, k, sign, cls in (("went well", "good", "✓ ", "up"), ("slipped", "slipped", "✗ ", "warn"), ("patterns", "patterns", "· ", "")):
+            v = vbox(4)
+            v.append(section(head))
+            for x in r.get(k) or ["–"]:
+                v.append(rich(sign + x if x != "–" else x, cls if x != "–" else "dim"))
+            two.append(v)
+        b.append(two)
+        if newest and r.get("settings"):
+            names = {"goal": "minutes a day", "block": "minutes a block", "new": "new cards a day"}
+            row = hbox(8)
+            row.append(rich("Suggested: " + ", ".join(f"{names[k]} {r['current'].get(k)} → {v}" for k, v in r["settings"].items()) + f". {r.get('why_settings', '')}", hexpand=True))
+            use = button("use them", lambda: step_async(["settings"], r["settings"], lambda _x: (use.set_label("used ✓"), use.set_sensitive(False)), self.say),
+                         "into learn.conf; tomorrow's plan follows")
+            row.append(use)
+            b.append(row)
+        return b
 
     # --------------------------------------------------------------- parts --
     def st_panels(self, *rows):
@@ -268,10 +355,10 @@ class StatsPage:
         for k in q["kinds"]:
             name = button(k["name"], lambda i=k["id"]: self.practice(i), "another one") if k["id"] else label(k["name"])
             name.set_halign(Gtk.Align.START)
-            rows.append([name, k["n"], f"{k['score']}%", f"{k['right']}/{k['n']}", "–" if k["secs"] is None else f"{k['secs'] // 60}:{k['secs'] % 60:02d}", k["hints"] or "–"])
+            rows.append([name, f"{q['levels'][k['id']]:g}" if k["id"] else "–", k["n"], f"{k['score']}%", f"{k['right']}/{k['n']}", "–" if k["secs"] is None else f"{k['secs'] // 60}:{k['secs'] % 60:02d}", k["hints"] or "–"])
         self.st_panels([("interview questions: score, one after the other",
                          self.st_plot(150, asked, lambda cr, w, h, hits: line(cr, w, h, hits, asked, col, lambda v: f"{v}%", 0, 100), "none in this period: Practice")),
-                        ("by kind", self.table([("kind", "click for another one"), ("asked", ""), ("score", "mean"), ("right", "80 or more"), ("time", "mean per question"),
+                        ("by kind", self.table([("kind", "click for another one"), ("level", "1 to 5: questions follow it"), ("asked", ""), ("score", "mean"), ("right", "80 or more"), ("time", "mean per question"),
                                                 ("hints", "how often you took one")], rows) if rows else label("none in this period", "dim"))])
         plots = []
         for name, xs in q["maths"].items():
@@ -285,6 +372,13 @@ class StatsPage:
                                                                    "no game in this period: Practice › Market making")))
         for i in range(0, len(plots), 2):
             self.st_panels(plots[i:i + 2])
+        sums = [(k, s, f"{s:g} s", f"{k}: {s:g} s each, {n} done\n{'slower' if slow > 1 else 'quicker'} than your other sums of that sort" if slow != 1 else f"{k}: {s:g} s each, {n} done")
+                for k, s, n, slow in q["sums"][:12]]
+        mocks = [(when(x["t"]), x["v"], f"{when(x['t'])}  {x['v']}%") for x in q["mocks"]]
+        self.st_panels([("the sums that take you longest (60 days)", self.st_bars(sums, None, col, "after the next mental maths runs"),
+                         button("drill them", lambda: self.practice("weak"), "Practice › Weak spots")),
+                        ("mock interviews", self.st_plot(130, mocks, lambda cr, w, h, hits: line(cr, w, h, hits, mocks, col, lambda v: f"{v}%", 0, 100), "none in this period"),
+                         button("do one", lambda: self.practice("mock")))])
         self.st_panels([("Blind 75 by category", self.st_bars([(c, a / b * 100, f"{a}/{b}", f"{c}: {a} of {b} solved") for c, a, b in q["dsa"]], 100, col),
                          button("open the problems", lambda: self.practice("dsa")))])
 

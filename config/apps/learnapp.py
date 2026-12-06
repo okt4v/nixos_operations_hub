@@ -36,13 +36,16 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 gi.require_version("GdkPixbuf", "2.0")
-from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
 
 from hubgtk import button, clear, hbox, label, palette, reload_css, vbox  # noqa: E402
 from learnbooks import BooksPage  # noqa: E402
 from learncharts import P, chart, draw_bars, draw_ring, mix, rgb, text_at  # noqa: E402
 from learnkit import (LEARN, SPACE, edit_file, edit_term, edited, ell, fold, json_async, learn_async, in_space, learn_json, menu_button, padded,  # noqa: E402
                       pick, picked, pill, rich, scrolled, section, set_rich, set_strings, step_async, term, text_view, tile, topic_dropdown, tv_text)
+from learndraft import DraftPage  # noqa: E402
+from learnexam import ExamPage  # noqa: E402
+from learnplanner import PlannerPage  # noqa: E402
 from learnpractice import PracticePage  # noqa: E402
 from learnstats import StatsPage  # noqa: E402
 
@@ -51,16 +54,17 @@ OCC_NEXT = os.path.expanduser("~/.cache/learn/occlude-next.json")  # learn occlu
 ROOT = os.path.expanduser(os.environ.get("LEARN_DIR", "~/doc/learn"))
 ESSAYS = ["deutsch", "englisch", "franzoesisch"]  # subjects whose essays Claude marks
 # id, glyph, name, the group it starts, what it is for
-PAGES = [("today", "⌂", "Today", "study", ""), ("review", "◆", "Review", "", "Space shows the answer · j k l first: how sure · u takes a grade back"),
+PAGES = [("today", "⌂", "Today", "study", ""), ("planner", "◷", "Planner", "", "tests, your timetable, goals"),
+         ("review", "◆", "Review", "", "Space shows the answer · j k l first: how sure · u takes a grade back"),
          ("practice", "✦", "Practice", "", "questions, mental maths, market making, languages, code"),
          ("write", "✎", "Write", "", "write from memory, Claude checks"), ("tutor", "◐", "Tutor", "", "ask, be asked"),
          ("books", "▣", "Books", "", "your school books: draw, ask Claude, synced with digi4school"),
          ("topics", "☰", "Topics", "material", "how well you know each topic, and what to do about it"),
          ("cards", "⌕", "Cards", "", "every card, searchable"), ("library", "▤", "Library", "", "everything you made"),
          ("grades", "✓", "Grades", "progress", "your marks and what the next one needs"), ("stats", "▲", "Stats", "", "how it is going")]
-KEYS = [p[0] for p in PAGES if p[0] != "library"]  # Ctrl+1…0: ten pages have a key
-SUB = {"images": ("Image cards", "cards", "boxes over labels become cards")}  # pages behind another one: title, its parent, what for
-ALIAS = {"blurt": "write", "chat": "tutor", "home": "today"}
+KEYS = [p[0] for p in PAGES if p[0] not in ("library", "planner")]  # Ctrl+1…0: ten pages have a key
+SUB = {"images": ("Image cards", "cards", "boxes over labels become cards"), "draft": ("Drafted cards", "cards", "keep the good ones")}  # pages behind another one: title, its parent, what for
+ALIAS = {"tests": "planner", "goals": "planner", "blurt": "write", "chat": "tutor", "home": "today"}
 KINDS = {"review": "acc", "test": "down", "recheck": "warn", "weak": "warn", "unclear": "warn", "matura": "acc",
          "new": "", "mixed": "acc", "code": "", "quant": "", "class": "up", "cram": "down"}
 LANGS = ("latein", "franzoesisch", "englisch")  # translate and vocab
@@ -175,6 +179,7 @@ def app_css(p):
     .mmcard {{ background: {tile_bg}; border: 1px solid {line}; border-radius: 10px; min-width: 52px; min-height: 70px;
                font-size: 24px; font-weight: 800; font-family: "{p['mono']}"; }}
     .mmcard.open {{ border-color: {p['acc']}; color: {p['acc']}; }}
+    check:checked {{ background: {p['acc']}; border-color: {p['acc']}; color: {p['bg']}; }}
     .navkey {{ color: {p['mute']}; font-size: 10px; font-family: "{p['mono']}"; }}
     .bkbar {{ padding: 0 0 10px 0; }}
     .bkbar button.toggle {{ background: transparent; border-color: {line}; box-shadow: none; }}
@@ -238,7 +243,7 @@ def load_app_css():
 
 
 # ------------------------------------------------------------------ window --
-class Window(BooksPage, PracticePage, StatsPage, Gtk.ApplicationWindow):
+class Window(BooksPage, PracticePage, ExamPage, PlannerPage, DraftPage, StatsPage, Gtk.ApplicationWindow):
     def __init__(self, app, page="today"):
         super().__init__(application=app, title="Learn", default_width=1240, default_height=820)
         self.topics = {}
@@ -279,7 +284,7 @@ class Window(BooksPage, PracticePage, StatsPage, Gtk.ApplicationWindow):
                 self.nav_due = pill("", "acc")
                 self.nav_due.set_visible(False)
                 b.append(self.nav_due)
-            b.append(label(f"^{(KEYS.index(pid) + 1) % 10}" if pid in KEYS else "", "navkey"))
+            b.append(label(f"^{(KEYS.index(pid) + 1) % 10}" if pid in KEYS else "^P" if pid == "planner" else "", "navkey"))
             row.set_child(b)
             self.nav.append(row)
         self.nav.set_header_func(lambda row, _before: row.set_header(label(row.group.upper(), "navgroup") if row.group else None))
@@ -311,7 +316,7 @@ class Window(BooksPage, PracticePage, StatsPage, Gtk.ApplicationWindow):
 
         builders = {"today": self.page_today, "review": self.page_review, "practice": self.page_practice, "write": self.page_write, "tutor": self.page_tutor,
                     "images": self.page_images, "topics": self.page_topics, "cards": self.page_cards,
-                    "grades": self.page_grades, "library": self.page_library, "stats": self.page_stats,
+                    "planner": self.page_planner, "draft": self.page_draft, "grades": self.page_grades, "library": self.page_library, "stats": self.page_stats,
                     "books": self.page_books}
         for pid, build in builders.items():
             self.stack.add_named(build(), pid)
@@ -491,7 +496,8 @@ class Window(BooksPage, PracticePage, StatsPage, Gtk.ApplicationWindow):
         self.subtitle.set_text(time.strftime("%A, %d %B") if pid == "today" else what)
         {"today": self.load_today, "review": self.open_review, "write": self.load_pickers, "tutor": self.load_pickers,
          "images": self.load_images, "topics": self.load_topics, "cards": self.load_cards, "grades": self.load_grades,
-         "library": self.load_library, "stats": self.load_stats, "books": self.load_books, "practice": self.load_practice}[pid]()
+         "library": self.load_library, "stats": self.load_stats, "books": self.load_books, "practice": self.load_practice,
+         "planner": self.load_planner, "draft": self.load_draft}[pid]()
 
     def on_active(self, *_):
         """Back from the editor: read the page's data again."""
@@ -531,6 +537,9 @@ class Window(BooksPage, PracticePage, StatsPage, Gtk.ApplicationWindow):
         if ctrl and kv in (Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab):
             ids = [x[0] for x in SPACES]
             self.set_space(ids[(ids.index(SPACE[0]) + (1 if kv == Gdk.KEY_Tab else -1)) % len(ids)])
+            return True
+        if ctrl and kv == Gdk.KEY_p:
+            self.go("planner")
             return True
         if ctrl and Gdk.KEY_0 <= kv <= Gdk.KEY_9:
             self.go(KEYS[(kv - Gdk.KEY_0 - 1) % 10])
@@ -631,11 +640,20 @@ class Window(BooksPage, PracticePage, StatsPage, Gtk.ApplicationWindow):
         self.t_lesson = self.lesson_button()
         bar.append(self.t_lesson)
         bar.append(button("practice", lambda: self.go("practice"), "interview questions, mental maths, market making, languages, code"))
-        bar.append(menu_button("⋯", "plan again, coach, settings",
+        bar.append(menu_button("⋯", "plan again, weekly report, settings",
                                [("plan again", lambda: self.run_then(["plan", "redo"], self.load_today), "make today's plan anew (done blocks stay)"),
-                                ("coach", lambda: term("coach"), "two weeks of logs: patterns, next week's changes, new settings (Claude)"),
+                                ("weekly report", lambda: self.open_report(), "what you did, what slipped, three things for next week"),
                                 ("settings", lambda: term("conf"), "learn.conf: daily goal, block length, new cards a day, Matura date, server")]))
         left.append(bar)
+        self.t_report = vbox(6, visible=False)
+        self.t_report.add_css_class("panel2")
+        self.t_report.append(label("Your weekly report is due", "b"))
+        self.t_report.append(label("What you did, what slipped, three things for next week.", "dim"))
+        self.t_report.append(button("write it", lambda: self.open_report(True), "Claude reads two weeks of your logs (Stats › Report)", "go"))
+        left.append(self.t_report)
+        self.t_school = vbox(6, visible=False)
+        self.t_school.add_css_class("panel2")
+        left.append(self.t_school)
         self.t_hint = vbox(6, visible=False)
         self.t_hint.add_css_class("panel2")
         self.t_hint.append(label("No cards yet", "b"))
@@ -689,6 +707,16 @@ class Window(BooksPage, PracticePage, StatsPage, Gtk.ApplicationWindow):
         self.t_tests = vbox(4)
         tb.append(self.t_tests)
         right.append(tb)
+        self.t_goals_box = vbox(6)
+        self.t_goals_box.add_css_class("panel2")
+        gh = hbox(6)
+        gh.append(section("goals"))
+        gh.append(Gtk.Box(hexpand=True))
+        gh.append(button("all", lambda: self.open_planner("goals"), "Planner › Goals"))
+        self.t_goals_box.append(gh)
+        self.t_goals = vbox(8)
+        self.t_goals_box.append(self.t_goals)
+        right.append(self.t_goals_box)
         ring_box = vbox(6)
         ring_box.add_css_class("panel2")
         ring_box.append(section("focus"))
@@ -780,6 +808,9 @@ class Window(BooksPage, PracticePage, StatsPage, Gtk.ApplicationWindow):
         self.side_info.set_text(f"streak {d['streak']}" + (" ✓" if d["done"] else " · not yet today") + f"\n{d['minutes']} min today")
 
         self.t_hint.set_visible(not d["cards"])
+        self.t_report.set_visible(d["report"])
+        self.today_school(d)
+        self.today_goals(d)
         todo = [b for b in d["plan"] if b["state"] == "todo"]
         done = [b for b in d["plan"] if b["state"] == "done"]
         self.t_head.set_text("TODAY'S PLAN" + (f": {d['space'].upper()}" if d["space"] else "") + (f"  ·  {len(done)} OF {len(d['plan'])} DONE" if d["plan"] else "")
@@ -834,8 +865,13 @@ class Window(BooksPage, PracticePage, StatsPage, Gtk.ApplicationWindow):
         for t in d.get("tests") or []:
             r = hbox(8)
             r.append(pill(f"{t['days']}d", "down" if t["days"] <= 3 else "warn" if t["days"] <= 7 else ""))
-            r.append(ell(label(t["title"]), 22))
-            r.append(label(t["date"][8:10] + "." + t["date"][5:7] + ".", "dim"))
+            b_ = button(t["title"], lambda: self.open_planner("tests"), f"{t['date'][8:10]}.{t['date'][5:7]}.: topics and the days up to it", "tcell")
+            b_.get_child().set_ellipsize(Pango.EllipsizeMode.END)
+            b_.get_child().set_xalign(0)
+            b_.set_hexpand(True)
+            r.append(b_)
+            if t["ready"] is not None:
+                r.append(label(f"{t['ready']}% ready", "up" if t["ready"] >= 75 else "warn" if t["ready"] >= 45 else "down"))
             self.t_tests.append(r)
         if not d.get("tests"):
             self.t_tests.append(label("no tests in the next 3 weeks", "dim"))
@@ -855,7 +891,7 @@ class Window(BooksPage, PracticePage, StatsPage, Gtk.ApplicationWindow):
         self.t_fc_box.set_visible(any(d.get("forecast") or []))
         self.t_fc.queue_draw()
 
-    def add_test_button(self):
+    def add_test_button(self, then=None):
         mb = Gtk.MenuButton(label="+ test", tooltip_text="put a Schularbeit or test into the calendar: the plan prepares for it")
         pop = Gtk.Popover()
         b = vbox(6)
@@ -878,7 +914,7 @@ class Window(BooksPage, PracticePage, StatsPage, Gtk.ApplicationWindow):
                 return self.say("a date and a subject")
             pop.popdown()
             self.run_then(["test", "add", date.get_text().strip(), s_, tops.get_text().strip(),
-                           ["SA", "Test", "PÜ", "Matura"][kind.get_selected()]], self.load_today)
+                           ["SA", "Test", "PÜ", "Matura"][kind.get_selected()]], then or self.load_today)
 
         b.append(button("add", add, None, "go"))
         pop.set_child(b)
@@ -915,9 +951,12 @@ class Window(BooksPage, PracticePage, StatsPage, Gtk.ApplicationWindow):
             page = "sheet"
             self.bg(["sheet", "mixed", s_] if k == "mixed" or not t_ else ["sheet", where], "Claude is writing the sheet (it opens as a PDF)…",
                     lambda: self.worked("sheet"))
+        elif b.get("do") == "sheet":
+            page = "sheet"
+            self.bg(["sheet", where], "Claude is writing the sheet (it opens as a PDF)…", lambda: self.worked("sheet"))
         else:
             row = next((r for r in (learn_json("topics") or {}).get(s_, []) if r["slug"] == t_), {})
-            if k == "new" or (k == "matura" and not row.get("cards") and not row.get("cls")):
+            if k == "new" or b.get("do") == "learn" or (k == "matura" and not row.get("cards") and not row.get("cls")):
                 page = "practice"
                 self.practice("pretest", where)  # nothing to remember yet: guess first, then read
             else:
@@ -983,6 +1022,7 @@ class Window(BooksPage, PracticePage, StatsPage, Gtk.ApplicationWindow):
         b.append(tv)
         self.lesson_files = []
         files_lb = label("", "dim", wrap=True)
+        self.lesson_subject, self.lesson_text = subj, tv
 
         def refresh(*_):
             set_strings(subj, [s_ for s_ in (learn_json("topics") or {}) if s_ not in ("coding", "quant")])
@@ -1037,6 +1077,12 @@ class Window(BooksPage, PracticePage, StatsPage, Gtk.ApplicationWindow):
         pop.connect("show", refresh)
         mb.set_popover(pop)
         return mb
+
+    def open_lesson(self, s_):
+        """The + lesson form, for a subject."""
+        self.t_lesson.popup()
+        pick(self.lesson_subject, s_)
+        self.lesson_text.grab_focus()
 
     # -------------------------------------------------------------- review --
     def page_review(self):
@@ -1562,12 +1608,8 @@ class Window(BooksPage, PracticePage, StatsPage, Gtk.ApplicationWindow):
         if not where or "/" not in where or not self.chat_log:
             return self.say("a topic and a conversation first")
         text = "\n\n".join(f"{'Student' if w == 'me' else 'Tutor'}: {t}" for w, t in self.chat_log)
-        self.say("Claude is making cards from the chat…")
 
-        def done(ok, out, err):
-            self.say((out if ok else err).strip().splitlines()[-1][:200] if (out or err).strip() else "done")
-
-        learn_async(["cards", "-", where, "8"], done, stdin=text)
+        self.draft(["cards", "-", where, "8"], "Claude is making cards from the chat…", text)
 
     # -------------------------------------------------------------- images --
     def page_images(self):
@@ -1735,7 +1777,7 @@ class Window(BooksPage, PracticePage, StatsPage, Gtk.ApplicationWindow):
         head.append(self.tp_vocab)
         head.append(button("mixed sheet", lambda: self.tp_sel and self.bg(["sheet", "mixed", self.tp_sel], "Claude is writing a mixed sheet (it opens as a PDF)…"),
                            "tasks over your recent topics, without headings"))
-        head.append(button("mock Matura", lambda: self.tp_sel and term("exam", self.tp_sel), "a full mock exam as PDF; then learn exam check with photos"))
+        head.append(button("mock Matura", lambda: self.practice("exam"), "a full exam, timed and marked (Practice)"))
         head.append(menu_button("⋯", "starter cards for what is taught, the topic list", [
             ("starter cards for every taught topic", lambda: self.tp_sel and self.bg(
                 ["seed", self.tp_sel, "--yes"], "Claude is writing starter cards for every taught topic without cards…", self.load_topics),
@@ -1812,7 +1854,7 @@ class Window(BooksPage, PracticePage, StatsPage, Gtk.ApplicationWindow):
             row.append(cb)
             w = f"{s_}/{r['slug']}"
             first = (("cards", lambda w=w: self.start_review(w), "review its cards") if r["cards"] else
-                     ("seed", lambda w=w: self.bg(["seed", w], f"Claude is writing starter cards for {w}…", self.load_topics),
+                     ("seed", lambda w=w: self.draft(["seed", w], f"Claude is writing starter cards for {w}…"),
                       "no cards yet: starter cards from the curriculum (check them against class)"))
             for text, cb, tip in (first,
                                   ("blurt", lambda w=w: self.goto_write(w), "write what you remember"),
@@ -1822,7 +1864,7 @@ class Window(BooksPage, PracticePage, StatsPage, Gtk.ApplicationWindow):
                 ("write a card…", lambda w=w: (self.go("cards"), self.new_card(w)), None),
                 ("cards from a file…", lambda w=w: self.cards_from_file(w), "a PDF, notes, a photo"),
                 ("image cards…", lambda w=w: (self.go("images"), self.set_where(w, self.im_subject, self.im_topic)), "boxes over a diagram"),
-                ("starter cards (curriculum)", lambda w=w: self.bg(["seed", w], f"Claude is writing starter cards for {w}…", self.load_topics), None),
+                ("starter cards (curriculum)", lambda w=w: self.draft(["seed", w], f"Claude is writing starter cards for {w}…"), None),
                 ("pretest: guess before reading", lambda w=w: self.practice("pretest", w), None),
                 ("cram: every card, due or not", lambda w=w: self.start_review(w, True), None),
                 ("practice sheet (PDF)", lambda w=w: self.bg(["sheet", w], "Claude is writing the sheet (it opens as a PDF)…"), None),
@@ -1858,7 +1900,7 @@ class Window(BooksPage, PracticePage, StatsPage, Gtk.ApplicationWindow):
                 f = d.open_finish(res)
             except GLib.Error:
                 return
-            self.bg(["cards", f.get_path(), where], f"Claude is making cards for {where}…", self.load_topics)
+            self.draft(["cards", f.get_path(), where], f"Claude is making cards for {where}…")
 
         dlg.open(self, None, done)
 
@@ -1881,6 +1923,9 @@ class Window(BooksPage, PracticePage, StatsPage, Gtk.ApplicationWindow):
         bar = hbox(6)
         self.cb_count = label("", "dim", hexpand=True)
         bar.append(self.cb_count)
+        self.cb_drafts = button("drafts", lambda: self.go("draft"), "cards Claude drafted: look at them, keep the good ones", "go")
+        self.cb_drafts.set_visible(False)
+        bar.append(self.cb_drafts)
         bar.append(self.new_card_button())
         bar.append(button("image cards…", lambda: self.go("images"), "boxes over a diagram's labels become cards"))
         left.append(bar)
@@ -1939,6 +1984,7 @@ class Window(BooksPage, PracticePage, StatsPage, Gtk.ApplicationWindow):
         GLib.timeout_add(250, lambda: (self.nc_button.popup(), False)[1])  # once the page shows
 
     def load_cards(self):
+        self.draft_button()
         self.topics = learn_json("topics") or {}
         set_strings(self.nc_subject, list(self.topics))
         self.fill_topics(self.nc_subject, self.nc_topic)

@@ -38,7 +38,7 @@ AI (claude -p; school subjects in German):
   learn exam <subject> [minutes]   a full mock Matura (PDF);  learn exam check <subject> <photos...>
   learn codecards <file|folder>    cards that train reading your own code
   learn move [symbol]        explain the watchlist's biggest move today; Claude checks the news
-  learn coach                two weeks of logs: patterns, next week's changes, new settings to accept
+  learn coach                the weekly report: what went well, what slipped, three things for next week, settings to accept
 Drills:
   learn drill math [basic|decimals|fractions|percent|80in8] [s]   mental maths
   learn drill mm             market making on hidden cards;  learn drill prob|ev|fermi|brain   interview questions
@@ -76,6 +76,7 @@ import learn as L  # noqa: E402
 
 import more as M  # noqa: E402
 import practice as P  # noqa: E402
+import planner  # noqa: E402
 import stats as T  # noqa: E402
 import school as S  # noqa: E402
 import books as B  # noqa: E402
@@ -192,6 +193,8 @@ def go(args):
         blurt(where)
         if any(L.queue(where)):
             review(where)
+    elif k == "test" and b.get("do") in ("learn", "sheet") and b["topic"]:
+        M.pretest(where) if b["do"] == "learn" else sheet([where])
     elif k in ("test", "weak", "matura") and b["topic"]:
         print(dim("blurt first (what do you remember?), then a practice sheet on what is weak"))
         blurt(where)
@@ -568,10 +571,15 @@ def is_media(p):
     return p.lower().endswith((".png", ".jpg", ".jpeg", ".webp", ".gif", ".pdf", ".heic"))
 
 
-def cards_from(args, as_json=False):
+def pick_topic(s):
+    """For a prompt that has to find the topic itself."""
+    return "First line: TOPIC: and the slug of the topic the material belongs to, from this list (a new short name only if none fits): " + ", ".join(t["slug"] for t in L.topics(s))
+
+
+def cards_from(args, as_json=False, draft=False):
     if len(args) < 2:
         die("learn cards <file|photo|url|-> <subject>/<topic> [how many]")
-    src, (s, t) = args[0], where_arg(args[1])
+    src, (s, t) = args[0], where_arg(args[1], need_topic=not draft)
     n = int(args[2]) if len(args) > 2 and args[2].isdigit() else 15
     tools, files, body = [], [], ""
     if src == "-":
@@ -589,9 +597,10 @@ def cards_from(args, as_json=False):
                 body = f.read()[:60000]
     else:
         die(f"no such file: {src}")
-    existing = "\n".join(c["front"] for c in L.all_cards() if c["subject"] == s and c["topic"] == t)
+    existing = "\n".join(c["front"] for c in L.all_cards() if c["subject"] == s and t in ("", c["topic"]))
     prompt = f"""{L.TUTOR}
-Make at most {n} flashcards for the topic "{t}" ({s}) from the material below. {L.speak(s)}
+Make at most {n} flashcards for {f'the topic "{t}" ({s})' if t else s} from the material below. {L.speak(s)}
+{'' if t else pick_topic(s)}
 Rules for good cards: one fact per card; precise questions with one clear answer; definitions and formulas as cloze
 or front/back; "why" and "explain" questions as  question ::? model answer  (at most a quarter of them); no cards
 on trivia; keep formulas in $...$. Do not repeat cards that exist already:
@@ -611,6 +620,8 @@ a sentence with a {{{{gap}}}} to fill in
         die("no cards came back:\n" + out[:500])
     name = {"-": "Text", "clip": "Zwischenablage"}.get(src, os.path.basename(src.rstrip("/")))
     head = (f"Karten aus {name} ({dt.date.today()})" if L.lang(s) == "de" else f"Cards from {name} ({dt.date.today()})")
+    if draft:
+        return jdump(B.drafted(s, t, out, cards, head))
     path = L.append_cards(s, t, cards, head)
     if as_json:
         return print(json.dumps({"cards": cards, "file": path}, ensure_ascii=False))
@@ -881,7 +892,7 @@ Restart=on-failure
 WantedBy=default.target
 """
     subprocess.run(["ssh", host, f"mkdir -p {app} learn/.log .config/systemd/user"], check=True)
-    subprocess.run(["rsync", "-az", os.path.join(here, "learn.py"), os.path.join(here, "formulas.py"), os.path.join(here, "web.py"), f"{host}:{app}/"], check=True)
+    subprocess.run(["rsync", "-az", os.path.join(here, "learn.py"), os.path.join(here, "formulas.py"), os.path.join(here, "planner.py"), os.path.join(here, "web.py"), f"{host}:{app}/"], check=True)
     subprocess.run(["ssh", host, "cat > .config/systemd/user/learn-web.service"], input=unit, text=True, check=True)
     cf = os.path.join(L.ROOT, "learn.conf")
     with open(cf, encoding="utf-8") as f:
@@ -956,6 +967,8 @@ def json_cmd(args, space=""):
         jdump(P.grade_answer(cd["front"], sys.stdin.read(), cd["back"], cd["subject"], quiet=True))
     elif what == "dashboard":
         jdump(T.dashboard(space))
+    elif what == "planner":
+        jdump(planner.overview(space))
     elif what == "overview":
         jdump(T.overview(int(args[1]) if len(args) > 1 else 30, space))
     elif what == "cards":  # the card browser: every card with its state
@@ -985,7 +998,7 @@ def json_cmd(args, space=""):
     elif what == "widget":
         widget(args[1] if len(args) > 1 else "due streak plan tests")
     else:
-        die("learn json overview [days]|today|next [where [cram]]|stats|topics|errors|grade <id>|lint [where]|class|widget [fields]")
+        die("learn json planner|overview [days]|today|next [where [cram]]|stats|topics|errors|grade <id>|lint [where]|class|widget [fields]")
 
 
 def widget(fields):
@@ -1101,26 +1114,15 @@ def chat(args, opt):
         die("the message comes on stdin")
     mode = opt.get("--mode", "socratic")
     sid = opt.get("--session", "")
-    cmd = ["claude", "-p", msg, "--output-format", "json"]
-    if L.claude_model():
-        cmd += ["--model", L.claude_model()]
-    if sid:
-        cmd += ["--resume", sid]
-    else:
-        style = {"socratic": "Never just give the answer: ask one question at a time and lead the student to it with hints.",
-                 "explain": "Explain clearly and briefly, with one example, then check understanding with one question.",
-                 "quiz": "Quiz the student: one question at a time, mark each answer (right / partly / wrong, why), then the next, getting harder."}[mode]
-        topic = f'"{t_}" ({s_})' if t_ else s_
-        cmd += ["--append-system-prompt", f"{L.TUTOR}\nYou tutor {topic}. {style} {L.speak(s_)} Keep answers short (it is a chat). "
-                f"Use $...$ for maths.\nTheir material:\n{L.material(s_, t_)[:15000] if t_ else ''}"]
-    p = subprocess.run(cmd, capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL)
-    try:
-        r = json.loads(p.stdout)
-    except ValueError:
-        die("claude failed: " + (p.stderr or p.stdout).strip()[:300])
+    style = {"socratic": "Never just give the answer: ask one question at a time and lead the student to it with hints.",
+             "explain": "Explain clearly and briefly, with one example, then check understanding with one question.",
+             "quiz": "Quiz the student: one question at a time, mark each answer (right / partly / wrong, why), then the next, getting harder."}[mode]
+    topic = f'"{t_}" ({s_})' if t_ else s_
+    reply, new = L.talk(msg, f"{L.TUTOR}\nYou tutor {topic}. {style} {L.speak(s_)} Keep answers short (it is a chat). "
+                        f"Use $...$ for maths.\nTheir material:\n{L.material(s_, t_)[:15000] if t_ else ''}", sid)
     if not sid:
         L.log("events", {"kind": "tutor", "subject": s_, "topic": t_})
-    jdump({"reply": r.get("result", ""), "text": L.pretty(r.get("result", "")), "session": r.get("session_id", sid)})
+    jdump({"reply": reply, "text": L.pretty(reply), "session": new})
 
 
 # ------------------------------------------------------------------- main --
@@ -1146,7 +1148,7 @@ def main(argv):
         need_root()
         S.class_cmd(args)
     elif cmd == "seed":
-        S.seed(args, yes, as_json)
+        S.seed(args, yes, as_json, "--draft" in flags)
     elif cmd == "lesson":
         S.lesson(args, opt.get("--text-file"), as_json)
     elif cmd == "vocab":
@@ -1156,7 +1158,7 @@ def main(argv):
     elif cmd == "lint":
         S.lint(args)
     elif cmd in ("book", "books"):
-        B.main(args, as_json)
+        B.main(args, as_json, "--draft" in flags)
     elif cmd == "add":
         add(args)
     elif cmd == "edit":
@@ -1170,7 +1172,7 @@ def main(argv):
     elif cmd == "errors":
         errors(args, as_json)
     elif cmd == "cards":
-        cards_from(args, as_json)
+        cards_from(args, as_json, "--draft" in flags)
     elif cmd == "blurt":
         blurt(args[0] if args else "", opt.get("--text-file"), yes, as_json)
     elif cmd == "feynman":

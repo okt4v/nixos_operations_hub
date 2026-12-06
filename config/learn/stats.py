@@ -7,10 +7,12 @@ import subprocess
 
 import learn as L
 import more as M
+import planner
+import practice as P
 
 ASK = {"fermi": "Fermi", "prob": "Probability", "ev": "Expected value", "brain": "Brainteasers"}
-MATHS = {"mental-math": "Basic", "mental-decimals": "Decimals", "mental-fractions": "Fractions", "mental-percent": "Percent", "mental-80in8": "80 in 8"}
-WORK = ("blurt", "feynman", "essay", "sheet", "exam-result", "translate", "tutor", "drill", "problem", "move", "pretest", "lesson", "book", "grade")
+MATHS = {"mental-math": "Basic", "mental-decimals": "Decimals", "mental-fractions": "Fractions", "mental-percent": "Percent", "mental-80in8": "80 in 8", "mental-weak": "Weak spots"}
+WORK = ("blurt", "feynman", "essay", "sheet", "exam-result", "translate", "tutor", "drill", "problem", "move", "pretest", "lesson", "book", "grade", "mock")
 
 
 def mean(xs):
@@ -111,9 +113,10 @@ def dashboard(space=""):
             plan.append({**b, "min": max(1, min(b["min"], round(n * 8 / 60))), "why": f"{len(due)} due, {len(new)} new"} if b["state"] == "todo" else b)
     marks = [m["avg"] for m in L.marks().values() if m["avg"]]
     asked = [e["score"] for e in L.events("quant") if e.get("kind") == "drill" and e.get("topic") == "interview" and e.get("score") is not None]
-    return {"space": space, "due": len(due), "new": len(new), "streak": pr["streak"], "best": pr["best"], "done": pr["today"],
+    pl = planner.overview(space)
+    return {"lessons": pl["lessons"], "goals": pl["goals"], "report": bool(M.report_due()), "space": space, "due": len(due), "new": len(new), "streak": pr["streak"], "best": pr["best"], "done": pr["today"],
             "level": pr["level"], "xp": pr["xp"], "this": pr["this"], "next": pr["next"], "matura": L.matura_days(),
-            "tests": [t for t in L.tests(21) if not space or L.in_space(t["subject"] or "school", space)], "plan": plan,
+            "tests": [t for t in pl["tests"] if t["days"] <= 21], "plan": plan,
             "retention": rs["retention"], "forecast": rs["forecast"], "learned": rs["learned"], "mature": rs["mature"],
             "weak": weak, "names": {f"{s}/{t['slug']}": t["name"] for s in L.subjects() for t in L.topics(s)}, "cards": len(cards),
             "focus": round(L.focus_left(), 1), "block": int(L.conf()["block"]), "today_reviews": today["n"],
@@ -222,7 +225,9 @@ def quant(base):
             maths.setdefault(MATHS[e["topic"]], []).append({"t": e["t"], "v": e["n"], "secs": e.get("secs")})
     games = [{"t": e["t"], "v": e["n"]} for e in evs if e.get("topic") == "market-making" and e.get("n") is not None]
     solved = M.solved_problems()
-    return {"asked": [{"t": e["t"], "v": e["score"], "what": e.get("q", "")} for e in asked], "kinds": rows, "maths": maths, "games": games,
+    sums = sorted(([k, v["secs"], v["n"], v["slow"]] for k, v in M.sum_times().items() if v["n"] >= 2), key=lambda x: -x[1])
+    mocks = [{"t": e["t"], "v": e["score"]} for e in evs if e.get("kind") == "mock"]
+    return {"sums": sums, "mocks": mocks, "levels": P.levels(), "asked": [{"t": e["t"], "v": e["score"], "what": e.get("q", "")} for e in asked], "kinds": rows, "maths": maths, "games": games,
             "best": {MATHS[k]: v["best"] for k, v in L.drill_best().items() if k in MATHS},
             "dsa": [[cat, sum(solved.get(p, 0) >= 100 for p in ps.split()), len(ps.split())] for cat, ps in M.BLIND75.items()]}
 

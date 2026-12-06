@@ -18,7 +18,9 @@ from learnkit import LEARN, fold, in_space, menu_button, pill, rich, scrolled, s
 
 # id: (group it starts, name, what it is, the view it uses, the key of its record in `learn practice overview`)
 DRILLS = {
-    "fermi": ("interview questions", "Fermi estimate", "how many golf balls fit into a pool?", "ask", "fermi"),
+    "mix": ("interview questions", "What you need most", "your weakest kind, at your level", "ask", "mix"),
+    "mock": ("", "Mock interview", "30 minutes with someone who pushes back, then a debrief", "mock", "mock"),
+    "fermi": ("", "Fermi estimate", "how many golf balls fit into a pool?", "ask", "fermi"),
     "prob": ("", "Probability", "dice, cards, conditional probability", "ask", "prob"),
     "ev": ("", "Expected value", "what is this game worth to you?", "ask", "ev"),
     "brain": ("", "Brainteaser", "logic puzzles", "ask", "brain"),
@@ -27,8 +29,10 @@ DRILLS = {
     "fractions": ("", "Fractions", "answer as 7/12", "maths", "mental-fractions"),
     "percent": ("", "Percent", "two minutes", "maths", "mental-percent"),
     "80in8": ("", "80 in 8", "80 mixed questions in 8 minutes, as trading firms ask them", "maths", "mental-80in8"),
+    "weak": ("", "Weak spots", "the sums you are slowest at", "maths", "weak"),
     "mm": ("markets", "Market making", "quote on hidden cards, with an informed trader against you", "mm", "market-making"),
     "move": ("", "Today's move", "why did it move? Claude checks the news", "text", "move"),
+    "exam": ("Matura", "Mock Matura", "a full exam, timed and marked per task", "exam", "exam"),
     "fr": ("languages", "French forms", "conjugations to type", "forms", "franzoesisch"),
     "la": ("", "Latin forms", "conjugation and declension", "forms", "latein"),
     "en": ("", "English forms", "irregular verbs", "forms", "englisch"),
@@ -37,7 +41,7 @@ DRILLS = {
     "englisch": ("", "Into English", "six sentences, each a grammar trap", "text", "translate-englisch"),
     "dsa": ("code", "Blind 75", "the classic interview problems", "dsa", "dsa"),
 }
-LANGUAGE = ("fr", "la", "en", "latein", "franzoesisch", "englisch")  # the school drills; the others are quant
+LANGUAGE = ("exam", "fr", "la", "en", "latein", "franzoesisch", "englisch")  # the school drills; the others are quant
 SUBJECT = {"fr": "franzoesisch", "la": "latein", "en": "englisch"}
 
 
@@ -64,6 +68,7 @@ class PracticePage:
     pr_where = None   # a pretest's topic
     pr_ticking = False
     pr_enter = None   # what Enter does now
+    pr_exam = None    # the mock exam that is open
 
     def page_practice(self):
         self.pr_stack = Gtk.Stack(vexpand=True)
@@ -110,7 +115,7 @@ class PracticePage:
             v.append(label(name, "b"))
             v.append(label(what, "dim", wrap=True))
             v.append(Gtk.Box(vexpand=True))
-            v.append(label(rec.get(key) or "not tried yet", "acc" if rec.get(key) else "dim"))
+            v.append(label(rec.get(key) or "not tried yet", "acc" if rec.get(key) else "dim", wrap=True))
             b.set_child(v)
             b.connect("clicked", lambda _b, d=did: self.practice(d))
             fb.append(b)
@@ -119,6 +124,8 @@ class PracticePage:
         """Whose time it is (track), or None on the overview."""
         if self.pr_id == "pretest":
             return self.pr_where.split("/")[0]
+        if self.pr_id == "exam":
+            return (self.pr_exam or {}).get("subject", "deutsch")
         return self.pr_id and (SUBJECT.get(self.pr_id) or (self.pr_id if self.pr_id in LANGUAGE else "coding" if self.pr_id == "dsa" else "quant"))
 
     def practice_fits(self):
@@ -135,7 +142,7 @@ class PracticePage:
         self.pr_title.set_text("Guess before you read  ·  " + self.name_of(where) if did == "pretest" else DRILLS[did][1])
         self.pr_stack.set_visible_child_name("room")
         {"ask": self.ask_new, "maths": self.maths_ready, "mm": self.mm_new, "forms": self.forms_new, "text": self.text_new,
-         "dsa": self.dsa_load}["forms" if did == "pretest" else DRILLS[did][3]]()
+         "dsa": self.dsa_load, "exam": self.exam_open, "mock": self.iv_open}["forms" if did == "pretest" else DRILLS[did][3]]()
 
     def practice_escape(self):
         if self.pr_id is None:
@@ -251,7 +258,7 @@ class PracticePage:
     def ask_show(self, q, ans=""):
         self.pr_q = q
         self.pr_hinted = False
-        self.pr_clear(f"question {self.pr_done + 1}")
+        self.pr_clear(f"{q['name'] + ' · ' if self.pr_id == 'mix' else ''}level {q['level']} of 5 · question {self.pr_done + 1}")
         face = vbox(12)
         face.add_css_class("face")
         face.append(rich(q["q"], "question"))
@@ -259,7 +266,7 @@ class PracticePage:
         self.pr_hint.set_visible(False)
         face.append(self.pr_hint)
         self.pr_room.append(face)
-        self.pr_room.append(label("your estimate, and how you got there: the steps are marked too" if self.pr_id == "fermi"
+        self.pr_room.append(label("your estimate, and how you got there: the steps are marked too" if q["kind"] == "fermi"
                                   else "your answer, with the reasoning if you like", "dim"))
         self.pr_ans = text_view()
         self.pr_ans.get_buffer().set_text(ans)
@@ -298,7 +305,7 @@ class PracticePage:
     def ask_result(self, given, r):
         q, sc = given["q"], r["score"]
         self.pr_done += 1
-        self.pr_clear(f"{self.pr_done} done")
+        self.pr_clear(f"{q['name']}: you are at level {r['level']:g} of 5 · {self.pr_done} done")
         self.pr_clock.set_visible(True)
         self.pr_clock.set_text(clock(given["secs"]))
         out = vbox(12)
@@ -345,6 +352,8 @@ class PracticePage:
         b.append(label(clock(d["secs"]), "bigq", xalign=0.5))
         b.append(label(("80 questions; Enter skips one" if d["limit"] else "as many as you can") + " · it moves on by itself when the answer is right",
                        "dim", xalign=0.5))
+        if d.get("about"):
+            b.append(label(f"your slowest now:  {d['about']}", "warn", xalign=0.5))
         b.append(label(f"best so far: {d['best']}", "acc", xalign=0.5))
         b.append(button("start  ⏎", self.maths_start, None, "go big"))
         self.pr_room.append(b)
@@ -353,7 +362,7 @@ class PracticePage:
 
     def maths_start(self):
         self.pr_clear()
-        self.pr_n, self.pr_i = 0, 0
+        self.pr_n, self.pr_i, self.pr_sums = 0, 0, {}
         b = vbox(18, vexpand=True, valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER)
         self.pr_mq = label("", "bigq", xalign=0.5)
         b.append(self.pr_mq)
@@ -373,12 +382,16 @@ class PracticePage:
         if self.pr_i >= len(self.pr_m["qs"]):
             return self.maths_end()
         self.pr_mq.set_text(self.pr_m["qs"][self.pr_i][0])
+        self.pr_asked = time.time()
         self.pr_count.set_text(f"{self.pr_n} right" + (f" · {self.pr_i + 1} of {self.pr_m['limit']}" if self.pr_m["limit"] else ""))
         self.pr_me.set_text("")
         self.pr_me.grab_focus()
 
     def maths_typed(self, e):
         if e.get_text() and number(e.get_text()) == fractions.Fraction(self.pr_m["qs"][self.pr_i][1]):
+            x = self.pr_sums.setdefault(self.pr_m["qs"][self.pr_i][2], [0, 0])  # how long this kind of sum takes you
+            x[0] += 1
+            x[1] = round(x[1] + time.time() - self.pr_asked, 1)
             self.pr_n += 1
             self.pr_i += 1
             GLib.idle_add(lambda live=self.pr_live(): (live() and self.pr_ticking and self.maths_show(), False)[1])  # not inside the entry's own signal
@@ -392,12 +405,15 @@ class PracticePage:
         secs = max(min(self.pr_stop_clock(), self.pr_m["secs"]), 1)
         n, d = self.pr_n, self.pr_m
         self.pr_clock.set_visible(False)
-        step_async(["score"], {"topic": d["topic"], "n": n, "secs": secs}, lambda _r: None, self.say)
+        step_async(["score"], {"topic": d["topic"], "n": n, "secs": secs, "sums": self.pr_sums}, lambda _r: None, self.say)
         self.pr_clear()
         b = vbox(12, vexpand=True, valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER)
         b.append(label(str(n), "bigq", xalign=0.5))
         b.append(label("right" + (f" of {min(self.pr_i, d['limit'])}" if d["limit"] else "") + (f" · {secs / n:.1f} s each" if n else ""), "dim", xalign=0.5))
         b.append(label("a new best!" if n > d["best"] else f"best {d['best']}", "up" if n > d["best"] else "dim", xalign=0.5))
+        slow = sorted(((v[1] / v[0], k) for k, v in self.pr_sums.items()), reverse=True)[:4]
+        if slow:
+            b.append(label("slowest:  " + "   ".join(f"{k} {t:.1f} s" for t, k in slow), "dim", xalign=0.5))
         b.append(button("again  ⏎", self.maths_ready, None, "go big"))
         self.pr_room.append(b)
         self.set_focus(None)
@@ -574,7 +590,7 @@ class PracticePage:
             w = self.pr_where
             bar.append(button("explain it to me", lambda: (self.goto_tutor(w), self.c_mode.set_selected(1)), "the tutor, explaining", "go big"))
             bar.append(button("find resources", lambda: self.bg(["find", w], "Claude is searching…"), "videos, explanations, exercises: Library"))
-            bar.append(button("starter cards", lambda: self.bg(["seed", w], f"Claude is writing starter cards for {w}…"), "from the curriculum"))
+            bar.append(button("starter cards", lambda: self.draft(["seed", w], f"Claude is writing starter cards for {w}…"), "from the curriculum"))
         else:
             bar.append(button("12 more  ⏎", self.forms_new, None, "go big"))
             self.pr_enter = self.forms_new
