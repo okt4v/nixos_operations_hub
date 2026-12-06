@@ -340,6 +340,9 @@ class BooksPage:
         for adj in (self.bk_scroll.get_hadjustment(), self.bk_scroll.get_vadjustment()):
             adj.connect("changed", lambda *_: self.apply_pending_scroll())
         self.bk_scroll.set_child(self.bk_canvas)
+        # the page takes the keyboard focus when you click it (out of the page box); GTK would then scroll its top
+        # left corner into view, so the page jumped while drawing
+        self.bk_scroll.get_child().set_scroll_to_focus(False)
         ov.set_child(self.bk_scroll)
 
         self.bk_empty = vbox(8, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
