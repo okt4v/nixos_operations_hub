@@ -122,7 +122,7 @@ class Window(ListPage, TidyPages, Gtk.ApplicationWindow):
         drop.set_gtypes([Gdk.FileList, str])
         drop.connect("drop", self.on_drop)
         self.add_controller(drop)
-        self.connect("close-request", lambda *_: (self.flush(), False)[1])
+        self.connect("close-request", lambda *_: (self.flush(), self.em.down(), False)[-1])
         self.page = ""
         if search:
             self.q.set_text(search)
@@ -134,7 +134,7 @@ class Window(ListPage, TidyPages, Gtk.ApplicationWindow):
     # -------------------------------------------------------------- vectors --
     def embed_loop(self, data):
         """Turns searches into vectors. One thread for as long as the window lives: the model's server ends with it."""
-        em = work.Embedder(data)
+        em = self.em = work.Embedder(data)
         while True:
             text, done, typing = self.wanted.get()
             while typing and not self.wanted.empty():  # more was typed since: only the last one counts
