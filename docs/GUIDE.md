@@ -454,7 +454,9 @@ itself, and back to balanced on the charger.
   <host> off` lets go). `hub ssh wake <host>` wakes a machine that sleeps or is off (wake-on-LAN,
   on in its BIOS; same network only): its network card address is learned while it is up on your
   network, or give it once: `hub ssh wake <host> aa:bb:cc:dd:ee:ff`. `hub ssh status`: every
-  machine up or down (also the *hosts* widget). In kitty it connects with `kitten ssh`, so
+  machine up or down (also the *hosts* widget). Tailnet machines stay in the list while
+  Tailscale is off; going to one (or to any Tailscale address) asks "Turn it on? [y/n]" first,
+  and `y` turns Tailscale on (no password needed: you are its operator). In kitty it connects with `kitten ssh`, so
   the far side knows the terminal (colours, keys work), and sessions to one host share a connection.
 - `hub deploy <host>` rebuilds a remote host from here; `hub install <host> <ip>` installs one. `hub iso` (or `bin/build-iso` on a machine without NixOS) builds the installer into `iso/`, `hub flash` writes it to a USB stick; on boot it starts `hub-install`, a menu-driven installer (whole disk, free space or one partition next to Windows; see docs/INSTALL.md). `hub test-install [whole|dual|replace|tui|fresh]` installs a test host with it in a VM (~10 min; `dual` into free space next to a fake Windows, `replace` over one of its partitions, `tui` through the menus by keystroke, `fresh` with the freshRoot feature). `hub test-tools` boots dev-hub in a VM and runs `hub selftest` in it. `hub test-configs` evaluates every configuration the installer can write (each feature alone, all of them with every app, dual boot, other keyboards and time zones) and every host.
 - `hub net` shows wifi, address, VPN and tailnet state.

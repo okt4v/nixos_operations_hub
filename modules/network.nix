@@ -70,6 +70,8 @@ in
 
     # Homelab mesh. Log in once with `sudo tailscale up`; `hp` lists the hosts.
     services.tailscale.enable = true;
+    # the user may turn it on and off without sudo (`hub ssh` asks when a machine needs it)
+    services.tailscale.extraSetFlags = [ "--operator=${config.hub.user.name}" ];
     environment.systemPackages = [ trust ];
 
     # Re-evaluate whenever an address appears or disappears.

@@ -21,9 +21,9 @@
   kdenlive = false; # video editor
   qalculate = true; # calculator window (`menu calc` works without it)
   openscreen = true; # screen recorder with zoom effects
-  godot = true; # game engine
-  aseprite = true; # pixel art
-  blender = true; # 3D
+  godot = false; # game engine
+  aseprite = false; # pixel art
+  blender = false; # 3D
   freecad = false; # CAD
   vlc = false; # video player (mpv is always there)
   calibre = false; # e-book library
