@@ -7,7 +7,8 @@ one page: a reference of every program (with its usage), feature, app, default a
 palette, font and look switch, each with whether it is on here; every key binding and `hub` command; then this
 guide and the install notes. All of it is read from the live files and searchable with `Ctrl+F`.
 
-**The settings window** (`Super+Shift+W`, or `settings`) does most of it by click, in tabs: *look*
+**The settings window** (`Super+Shift+W`, or `settings`; a normal window that starts floating:
+move it, resize it, tile it; Escape or `Super+Shift+W` again closes it) does most of it by click, in tabs: *look*
 (palette, wallpaper, effects, lock screen, fonts), *apps* (default apps, optional apps), *system*
 (updates, do not disturb, night light, power profile, mode, features, energy, health), *desktop* (bar, side panel, calendar, overview, pickers, the wallpaper widgets), *help* (the
 docs, the open setup steps). The **find** box

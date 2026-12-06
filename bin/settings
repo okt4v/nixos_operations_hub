@@ -13,13 +13,12 @@
 #            search box (look); the wallpaper widgets (widgets)
 #   help     the docs (reference, keys, commands, guide), the setup steps still
 #            open (hub doctor), each with a Fix button
-#   settings            open/close the window (eww, config/eww/eww.yuck)
+#   settings            open the window (config/apps/settings.py, GTK; Escape closes it)
 #   settings json       its state as JSON
 #   settings do <cmd>   what a click runs: `theme|font|look|defaults|widgets|mode|energy|night ...`,
 #                       `dnd`, `lock`, `upd fetch|run`, `unmute <n>`, `charge`, `restore`, `apps|feature on|off <name>`, `fix <step>`, `term <cmd>`
-#   settings search <words>  jump to the tab that has it (the search box; look search)
-#   settings page <tab> switch to a tab
-#   settings role <r>   show the apps that can take default-app role r (- closes)
+#   settings search <words>  the tab that has it (the find box; look search)
+#   settings page <tab> the tab it opens on next
 #   settings doctor     re-check the setup steps (runs in the background on open)
 #   settings apply      run `hub switch` in a terminal, for the apps and features picked here
 # Every change is the same as the command line: `theme`, `font`, `look`, `defaults`, `widgets`,
@@ -32,7 +31,7 @@ hub=$(dirname "$(dirname "$(readlink -f "$0")")")
 walls=$HOME/med/img/wall
 thumbs=${XDG_CACHE_HOME:-$HOME/.cache}/hub/thumbs
 
-thumb() { # a 320x180 copy of a wallpaper, made once (eww would scale the full image on every open)
+thumb() { # a 320x180 copy of a wallpaper, made once (not the full image on every open)
   local t=$thumbs/$1.png
   [ "$t" -nt "$walls/$1" ] || { mkdir -p "$thumbs"; magick "$walls/$1[0]" -thumbnail 320x180^ -gravity center -extent 320x180 "$t" 2>/dev/null; }
   echo "$t"
@@ -85,33 +84,21 @@ json() {
     --argjson nightok "$(command -v wlsunset >/dev/null && echo true || echo false)" \
     '{$ui, $mono, $fonts, $monos, $mode, $modes, $profile, $dnd, $night, $nightok}')"
 }
-refresh() {
-  local j r
-  j=$(json) r=$(eww get settings_role 2>/dev/null || true)
-  # the open default-app role's choices, as their own list (see eww.yuck)
-  eww update settings="$j" settings_choices="$(jq -c --arg r "$r" '[.defaults[] | select(.role == $r) | .role as $role | .apps[] | . + {role: $role}]' <<<"$j")"
-}
-
 case ${1:-} in
   json) json ;;
-  role) # open (or with -, close) a role in the default apps
-    eww update settings_role="$([ "$2" = - ] || echo "$2")"
-    refresh
-    ;;
-  page) # switch tab (kept in a file, see eww.yuck)
+  page) # the tab it opens on (kept in a file; the window writes it too)
     mkdir -p "$state" && echo "$2" >"$state/settings-page"
-    eww update settings_page="$2"
     ;;
   do)
     shift
     case ${1:-} in
       widgets) [ "$2" != edit ] || { (widgets edit >/dev/null 2>&1 &); exit 0; }; "$@" >/dev/null ;; # the editor outlives a click
       theme | font | look | defaults | energy | night) "$@" >/dev/null ;;
-      lock) popup shut settings; lock; exit 0 ;;
-      upd) [ "$2" = run ] && exec upd run; upd fetch ;;
+      lock) (lock &) >/dev/null 2>&1 ;;
+      upd) if [ "$2" = run ]; then (upd run &) >/dev/null 2>&1; else upd fetch; fi ;;
       unmute) notifs unmute "$2" >/dev/null ;;
       charge) quick "do" charge >/dev/null 2>&1 ;;
-      restore) popup shut settings; (restore &) >/dev/null 2>&1; exit 0 ;;
+      restore) (restore &) >/dev/null 2>&1 ;;
       mode) mode "$2" >/dev/null 2>&1 || true ;; # a mode may open apps or ask in a terminal
       dnd) makoctl mode -t dnd >/dev/null ;;
       apps | feature) "$@" >/dev/null && touch "$state/apps-pending" ;; # applied by the next switch
@@ -123,9 +110,6 @@ case ${1:-} in
         exit 0 ;;
       *) echo "settings: do theme|font|look|defaults|widgets|mode|energy|night|dnd|lock|apps|feature|fix|term ..." >&2; exit 1 ;;
     esac
-    # `theme`, `font` and most of `look` reload eww, which closes this window and resets its state
-    popup is settings || popup open settings
-    refresh
     ;;
   search) # the first tab with a word that starts with what was typed
     q=$(tr '[:upper:]' '[:lower:]' <<<"${*:2}" | tr -s ' ' | sed 's/^ //; s/ $//')
@@ -138,24 +122,18 @@ desktop bar compact tidy panel calendar overview windows media music player quic
 help docs reference keys bindings commands guide setup doctor fix help
 EOT
     ) || true
-    [ -z "$tab" ] || "$0" page "$tab"
+    [ -z "$tab" ] || echo "$tab"
     ;;
   doctor)
     mkdir -p "$state"
     doctor --tsv >"$state/doctor.tsv.new" 2>/dev/null && mv "$state/doctor.tsv.new" "$state/doctor.tsv"
-    eww active-windows 2>/dev/null | grep -q '^settings' && refresh || true
     ;;
   apply) # install/remove the apps picked here: hub switch in a terminal (it asks for sudo)
-    popup shut settings
     exec kitty --hold sh -c "hub switch && rm -f '$state/apps-pending' && echo && echo 'Apps and features are in place.'"
     ;;
   '')
-    eww daemon >/dev/null 2>&1 || true
-    if popup is settings; then popup shut settings; else
-      refresh
-      popup open settings # Escape closes it (q is typed into the find box)
-      ("$0" doctor &)     # the setup steps take a moment; they fill in when ready
-    fi
+    command -v settings-app >/dev/null || { notify-send settings "the settings window comes with the next hub switch" 2>/dev/null; exit 1; }
+    exec settings-app
     ;;
-  *) echo "usage: settings [json|do <cmd>|search <words>|role <r>|doctor|apply]" >&2; exit 1 ;;
+  *) echo "usage: settings [json|do <cmd>|search <words>|page <tab>|doctor|apply]" >&2; exit 1 ;;
 esac

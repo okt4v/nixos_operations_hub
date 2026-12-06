@@ -11,26 +11,28 @@
 let
   live = path: config.lib.file.mkOutOfStoreSymlink "${osConfig.hub.dir}/${path}";
   pal = "${config.xdg.configHome}/pal/current";
-  # the widgets app (`widgets app`): GTK 4 from Python; its source stays live in the repo
-  widgetsApp = pkgs.writeShellScriptBin "widgets-app" ''
-    export GI_TYPELIB_PATH=${
-      lib.makeSearchPath "lib/girepository-1.0" (
-        with pkgs;
-        [
-          gtk4
-          pango.out
-          gdk-pixbuf
-          harfbuzz
-          graphene
-          glib.out
-          gobject-introspection
-        ]
-      )
-    }
-    exec ${
-      pkgs.python3.withPackages (p: [ p.pygobject3 ])
-    }/bin/python3 ${osConfig.hub.dir}/config/widgets-app/app.py "$@"
-  '';
+  # the settings and widgets apps (config/apps): GTK 4 from Python; their source stays live in the repo
+  hubApp =
+    name: file:
+    pkgs.writeShellScriptBin name ''
+      export GI_TYPELIB_PATH=${
+        lib.makeSearchPath "lib/girepository-1.0" (
+          with pkgs;
+          [
+            gtk4
+            pango.out
+            gdk-pixbuf
+            harfbuzz
+            graphene
+            glib.out
+            gobject-introspection
+          ]
+        )
+      }
+      exec ${
+        pkgs.python3.withPackages (p: [ p.pygobject3 ])
+      }/bin/python3 ${osConfig.hub.dir}/config/apps/${file} "$@"
+    '';
 in
 {
   xdg.configFile = {
@@ -191,7 +193,8 @@ in
   };
 
   home.packages = with pkgs; [
-    widgetsApp # widgets app: the wallpaper widgets in a window
+    (hubApp "settings-app" "settings.py") # the settings window (settings, Super+Shift+W)
+    (hubApp "widgets-app" "widgets.py") # the widgets app (widgets app, Super+Ctrl+W)
     glib # gsettings, used by `theme`
     libqalculate # qalc, used by `menu calc`
     bemoji # `menu emoji`

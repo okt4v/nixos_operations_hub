@@ -109,9 +109,9 @@ ok "waybar config is JSON" sh -c 'sed "s|//.*||" "$1/config/waybar/config.jsonc"
 # the running sway re-reads its config and says if anything in it is wrong
 sock=${SWAYSOCK:-$(ls "/run/user/$(id -u)"/sway-ipc.*.sock 2>/dev/null | head -1)}
 [ -z "$sock" ] || ok "sway config loads" env SWAYSOCK="$sock" swaymsg reload
-# eww parses its config when a window opens: the settings window (the biggest) must
-[ -z "$sock" ] || ok "settings window opens" env SWAYSOCK="$sock" WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}" \
-  sh -c 'eww open settings && sleep 1 && eww active-windows | grep -q "^settings" && eww close settings'
+# eww parses its config when a window opens: the side panel (the biggest) must
+[ -z "$sock" ] || ok "side panel opens" env SWAYSOCK="$sock" WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}" \
+  sh -c 'eww open quick && sleep 1 && eww active-windows | grep -q "^quick" && eww close quick'
 
 echo "== programs the tools call"
 has cap fuzzel task

@@ -43,6 +43,8 @@ A NixOS distribution as a flake. **First check which machine you are on:**
 - eww clicks run through a shell: pass numbers or ids only, never names that come from outside
   (SSIDs, device or app names; see `bin/connect`, `notifs mute`). mako takes `include=` only before
   its first `[section]`; anywhere else it rejects the whole config and shows nothing.
+  The settings and widgets windows are GTK 4 apps in Python (`config/apps/`, shared bits in
+  `hubgtk.py`; they only run the hub commands and read their JSON), not eww.
   eww windows get no keyboard: a popup that should close on Escape/q opens and closes through
   `popup open|shut <name>` (sway mode `popup`; it tracks what is open itself, never `eww
   active-windows`, which lags while the daemon is busy). Scripts run by user timers call hub's own `look` by path

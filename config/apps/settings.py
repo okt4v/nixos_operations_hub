@@ -1,0 +1,408 @@
+#!/usr/bin/env python3
+"""settings-app: the machine by click, in a normal window (GTK 4). Super+Shift+W.
+
+Tabs: look (palette, wallpaper, effects, lock screen, fonts), apps (default and
+optional apps), system (updates, now, files, mode, machine, features), desktop
+(bar and popups, muted apps, widgets), help (docs, setup steps). It shows what
+`settings json` says and every click runs `settings do ...`, the same as the
+command line (theme, font, look, defaults, apps, feature, ...); then it reads the
+state again. Escape closes it; Super+Shift+W again while it has focus too.
+"""
+
+import json
+import os
+import sys
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+from gi.repository import GLib, Gtk, Pango  # noqa: E402
+
+from hubgtk import (  # noqa: E402
+    button, clear, close_on_escape, hbox, label, reload_css, run_async, tool, vbox)
+
+SETTINGS = tool("settings")
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")), "hub")
+PAGE = os.path.join(STATE, "settings-page")
+TABS = ["look", "apps", "system", "desktop", "help"]
+
+# the `look` switches of the desktop tab: key, label, tooltip
+DESKTOP = [
+    ("compact", "tidy bar: one status button, the rest folded", "network, sound, battery in one button; cpu and the tray in drawers"),
+    ("quick", "side panel: quick settings", "wifi, bluetooth, volume, brightness, power, night light, dnd, stay awake"),
+    ("notifs", "side panel: notifications, by app", "their buttons, dismiss one, an app's or all"),
+    ("media", "what plays, in the bar and the panel", "play/pause, next, previous"),
+    ("calendar", "a click on the date: month and agenda", None),
+    ("overview", "Super+X: every window at once", None),
+    ("osd", "level popup on the volume and brightness keys", None),
+    ("wsicons", "app icons on the bar's workspaces", None),
+    ("vault", "\"vlt\" in the bar while the vault is open", "a click on it closes the vault"),
+    ("updates", "\"update\" in the bar when the repo is ahead", "it only looks (every hour); nothing updates until you click"),
+    ("pickers", "Super+C clipboard history, Super+. emoji", None),
+    ("search", "search box in this window", None),
+]
+
+
+def esc(s):
+    return GLib.markup_escape_text(str(s))
+
+
+class Window(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="Settings", default_width=640, default_height=820)
+        self.s = {}
+        self.busy = False      # while the pages are built, their signals do nothing
+        self.font_kind = "ui"
+        self.working = 0
+
+        outer = vbox(8)
+        outer.add_css_class("main")
+        for side in ("top", "bottom", "start", "end"):
+            getattr(outer, f"set_margin_{side}")(12)
+        self.set_child(outer)
+
+        top = hbox(8)
+        top.append(label("SETTINGS", "head"))
+        self.search = Gtk.SearchEntry(hexpand=True, placeholder_text="find: wallpaper, blur, browser, wifi, keys…")
+        self.search.connect("activate", self.on_search)
+        self.search.connect("search-changed", self.on_search)
+        top.append(self.search)
+        outer.append(top)
+
+        self.stack = Gtk.Stack(vexpand=True, transition_type=Gtk.StackTransitionType.NONE)
+        self.pages, self.tabs = {}, {}
+        for t in TABS:
+            box = vbox(8)
+            sc = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+            sc.set_child(box)
+            self.tabs[t] = self.stack.add_titled(sc, t, t)
+            self.pages[t] = box
+        sw = Gtk.StackSwitcher(stack=self.stack, halign=Gtk.Align.START)
+        outer.append(sw)
+        outer.append(self.stack)
+        self.stack.connect("notify::visible-child-name", self.on_tab)
+
+        self.status = label("", "status")
+        outer.append(self.status)
+
+        self.goto_saved_page()
+        self.load()
+        run_async([SETTINGS, "doctor"], lambda *_: self.load())  # the setup steps take a moment
+
+    # ---- state and actions ----
+    def load(self):
+        run_async([SETTINGS, "json"], self.loaded)
+
+    def loaded(self, ok, out, err):
+        try:
+            self.s = json.loads(out)
+        except json.JSONDecodeError:
+            self.say(f"settings json: {err.strip() or 'nothing readable'}")
+            return
+        self.build()
+
+    def act(self, *args, restyle=False):
+        """`settings do ...` in the background, then the state again."""
+        if self.busy:
+            return
+        self.working += 1
+        self.say("working…")
+
+        def done(ok, out, err):
+            self.working -= 1
+            self.say("" if ok else (err.strip() or out.strip() or "that did not work")[:200])
+            if restyle:
+                reload_css()
+            self.load()
+
+        run_async([SETTINGS, "do", *args], done)
+
+    def spawn(self, *cmd):
+        """Something that opens its own window (docs, widgets app)."""
+        run_async(list(cmd))
+
+    def say(self, msg):
+        self.status.set_text(msg)
+
+    def goto_saved_page(self):
+        try:
+            with open(PAGE) as f:
+                page = f.read().strip()
+        except OSError:
+            page = "look"
+        if page in TABS:
+            self.stack.set_visible_child_name(page)
+
+    def on_tab(self, *_):
+        name = self.stack.get_visible_child_name()
+        if name:
+            os.makedirs(STATE, exist_ok=True)
+            with open(PAGE, "w") as f:
+                f.write(name + "\n")
+
+    def on_search(self, entry):
+        text = entry.get_text().strip()
+        if len(text) < 2:
+            return
+        run_async([SETTINGS, "search", text], lambda ok, out, err: out.strip() in TABS and self.stack.set_visible_child_name(out.strip()))
+
+    # ---- building blocks ----
+    def switch_row(self, on, text, cb, tip=None):
+        row = hbox(10)
+        sw = Gtk.Switch(active=bool(on), valign=Gtk.Align.CENTER)
+        sw.connect("notify::active", lambda w, _p: cb(w.get_active()))
+        row.append(sw)
+        lb = label(text, hexpand=True, wrap=True)
+        row.append(lb)
+        if tip:
+            row.set_tooltip_text(tip)
+        return row
+
+    def look_switch(self, key, text, tip=None):
+        on = self.s["look"].get(key, True)
+        return self.switch_row(on, text, lambda v: self.act("look", key, "on" if v else "off", restyle=True), tip)
+
+    def choice(self, items, current, cb, cls=""):
+        """A row of buttons, the current one marked."""
+        row = hbox(4)
+        for value, text in items:
+            row.append(button(text, lambda v=value: cb(v), cls=("on " if value == current else "") + cls))
+        return row
+
+    # ---- the pages ----
+    def build(self):
+        self.busy = True
+        self.search.set_visible(self.s["look"].get("search", True))
+        for t, fill in (("look", self.page_look), ("apps", self.page_apps), ("system", self.page_system),
+                        ("desktop", self.page_desktop), ("help", self.page_help)):
+            box = self.pages[t]
+            clear(box)
+            fill(box)
+        n = len(self.s.get("setup", []))
+        self.tabs["help"].set_title(f"help ({n})" if n else "help")
+        self.busy = False
+
+    def page_look(self, p):
+        s = self.s
+        p.append(label("PALETTE   every app at once (theme, Super+T)", "head"))
+        flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=3, column_spacing=4, row_spacing=4)
+        for pal in s["palettes"]:
+            sw = "".join(f'<span foreground="#{pal[k]}">■</span>' for k in ("acc", "fg", "ok", "crit"))
+            b = Gtk.Button()
+            lb = Gtk.Label(xalign=0)
+            lb.set_markup(f'<span background="#{pal["bg"]}"> {sw} </span>  {"● " if pal["current"] else ""}{esc(pal["name"])}')
+            b.set_child(lb)
+            if pal["current"]:
+                b.add_css_class("on")
+            b.connect("clicked", lambda *_, n=pal["name"]: self.act("theme", n, restyle=True))
+            flow.append(b)
+        p.append(flow)
+
+        p.append(label("WALLPAPER   ~/med/img/wall, one per palette", "head"))
+        if not s["walls"]:
+            p.append(label("no images in ~/med/img/wall yet", "dim"))
+        else:
+            flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=3, column_spacing=6, row_spacing=6)
+            for w in s["walls"]:
+                b = Gtk.Button(tooltip_text=w["name"])
+                b.add_css_class("thumb")
+                if w["current"]:
+                    b.add_css_class("on")
+                pic = Gtk.Picture.new_for_filename(w["thumb"])
+                pic.set_size_request(160, 90)
+                pic.set_content_fit(Gtk.ContentFit.COVER)
+                b.set_child(pic)
+                b.connect("clicked", lambda *_, n=w["name"]: self.act("theme", "wall", n, restyle=True))
+                flow.append(b)
+            p.append(flow)
+            p.append(button("make a palette from this wallpaper now", lambda: self.act("theme", "wall-palette", restyle=True)))
+        p.append(self.look_switch("wallpal", "palette from the wallpaper (on each change)", "matugen picks the colours; the palette is called wallpaper"))
+        p.append(self.look_switch("daily", "a new random wallpaper every day"))
+
+        p.append(label("EFFECTS", "head"))
+        p.append(self.look_switch("blur", "blur behind the bar, popups and terminal", "makes them see-through"))
+        p.append(self.look_switch("shadows", "shadows under windows and popups"))
+        p.append(self.look_switch("dim", "dim windows without focus"))
+        row = hbox(8)
+        row.append(label("corners"))
+        row.append(self.choice([(c, "square" if c == 0 else f"{c}px") for c in (0, 4, 8, 12)], s["look"].get("corners"),
+                               lambda c: self.act("look", "corners", str(c), restyle=True)))
+        p.append(row)
+
+        p.append(label("LOCK SCREEN AND APPS", "head"))
+        p.append(self.look_switch("lock", "themed lock screen: blurred wallpaper, clock", "off: plain black"))
+        p.append(button("lock now, to see it", lambda: self.act("lock")))
+        p.append(self.look_switch("toolkit", "GTK and Qt apps in the palette's colours", "apps pick it up when they start"))
+
+        p.append(label("FONTS   each shown in itself; a click sets it everywhere", "head"))
+        sysd = s["sys"]
+        p.append(self.choice([("ui", f"interface: {sysd['ui']}"), ("mono", f"mono: {sysd['mono']}")], self.font_kind, self.set_font_kind))
+        cur = sysd["ui"] if self.font_kind == "ui" else sysd["mono"]
+        lst = vbox(4)
+        for f in sysd["fonts"] if self.font_kind == "ui" else sysd["monos"]:
+            b = Gtk.Button()
+            if f == cur:
+                b.add_css_class("on")
+            col = vbox(2)
+            col.append(label(f, "dim"))
+            sample = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END)
+            sample.set_markup(f'<span font_family="{esc(f)}" size="large">The quick brown fox jumps 0123456789 {{}}[]=&gt;</span>')
+            col.append(sample)
+            b.set_child(col)
+            b.connect("clicked", lambda *_, f=f: self.act("font", self.font_kind, f, restyle=True))
+            lst.append(b)
+        p.append(lst)
+        p.append(label("same as: theme, theme wall, look, font", "dim"))
+
+    def set_font_kind(self, k):
+        self.font_kind = k
+        self.build()
+
+    def page_apps(self, p):
+        s = self.s
+        p.append(label("DEFAULT APPS   what opens links and files", "head"))
+        for r in s["defaults"]:
+            row = hbox(8)
+            row.append(label(r["role"], hexpand=True))
+            apps = r.get("apps", [])
+            if apps:
+                dd = Gtk.DropDown.new_from_strings([a["name"] for a in apps])
+                on = [i for i, a in enumerate(apps) if a.get("on")]
+                dd.set_selected(on[0] if on else Gtk.INVALID_LIST_POSITION)
+                dd.connect("notify::selected", lambda d, _p, r=r, apps=apps:
+                           d.get_selected() < len(apps) and self.act("defaults", r["role"], apps[d.get_selected()]["id"]))
+                row.append(dd)
+            else:
+                row.append(label("nothing installed for it", "dim"))
+            p.append(row)
+
+        p.append(label("APPS   installed by Apply (hub switch)", "head"))
+        for a in s["apps"]:
+            p.append(self.switch_row(a["on"], f"{a['name']}   {a['desc']}", lambda v, n=a["name"]: self.act("apps", "on" if v else "off", n)))
+        p.append(self.apply_button("install / remove now"))
+        p.append(label("same as: defaults, hub apps", "dim"))
+
+    def apply_button(self, what):
+        pending = self.s.get("pending")
+        return button(f"● Apply: {what}" if pending else "Apply (nothing changed)",
+                      lambda: run_async([SETTINGS, "apply"]), "runs hub switch in a terminal (it asks for your password)",
+                      "go" if pending else None)
+
+    def page_system(self, p):
+        s, u, sysd = self.s, self.s.get("upd", {}), self.s["sys"]
+        p.append(label(f"UPDATES   checked {u.get('checked') or 'never'}", "head"))
+        p.append(self.look_switch("updates", "\"update\" in the bar when the repo is ahead",
+                                  "it only looks (every hour); nothing updates until you click"))
+        p.append(label("● up to date with the repo" if not u.get("text") else f"○ {u['text']}", None if not u.get("text") else "acc", wrap=True))
+        if u.get("log"):
+            p.append(label(u["log"], "dim", "mono", wrap=True))
+        row = hbox(4)
+        row.append(button("check now", lambda: self.act("upd", "fetch")))
+        row.append(button("update now", lambda: self.act("upd", "run"), "shows the new commits, then pulls and switches (hub pull, hub switch)",
+                          "go" if u.get("text") else None))
+        if u.get("pkgs"):
+            row.append(button(f"install {u['pkgs']} package updates", lambda: self.act("term", "hub update")))
+        if u.get("fw"):
+            row.append(button(f"firmware ({u['fw']})", lambda: self.act("term", "hub firmware")))
+        p.append(row)
+
+        p.append(label("NOW", "head"))
+        p.append(self.switch_row(sysd["dnd"], "do not disturb", lambda v: self.act("dnd"), "hold notifications"))
+        if sysd.get("nightok"):
+            p.append(self.switch_row(sysd["night"], "night light", lambda v: self.act("night", "on" if v else "off"), "warmer screen after sunset"))
+        p.append(self.look_switch("quiet", "do not disturb from 22:00 to 07:00"))
+        row = hbox(8)
+        row.append(label("power"))
+        row.append(self.choice([(x, x) for x in ("power-saver", "balanced", "performance")], sysd.get("profile"),
+                               lambda x: self.act("energy", "saver" if x == "power-saver" else x)))
+        p.append(row)
+        ch = s.get("charge", -1)
+        if ch and ch > 0:
+            p.append(self.switch_row(ch >= 100, f"charge to 100% (now stops at {ch}%)", lambda v: self.act("charge"),
+                                     "the battery lasts longer when it stops at 80%; 100% holds until the next boot"))
+
+        p.append(label("FILES", "head"))
+        p.append(button("restore a file from a snapshot" if s.get("snaps") else "restore a file (needs the feature snapshots)",
+                        lambda: self.act("restore"), "an older version of a file, or a deleted one, from the hourly snapshots of /home"))
+
+        p.append(label(f"MODE   {sysd.get('mode') or 'none'}", "head"))
+        flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=4, column_spacing=4, row_spacing=4)
+        for m in sysd.get("modes", []):
+            on = m == sysd.get("mode")
+            flow.append(button(("● " if on else "○ ") + m, lambda m=m, on=on: self.act("mode", "-" if on else m), cls="on" if on else None))
+        p.append(flow)
+
+        p.append(label("MACHINE", "head"))
+        row = hbox(4)
+        row.append(button("energy", lambda: self.act("term", "energy"), "battery, draw, what costs power"))
+        row.append(button("health", lambda: self.act("term", "hub health; hub status"), "problems: failed units, disk, backups"))
+        row.append(button("packages", lambda: self.act("term", "hub update"), "newest packages, then switch"))
+        p.append(row)
+
+        p.append(label("FEATURES   applied by Apply (hub switch)", "head"))
+        for f in s["features"]:
+            p.append(self.switch_row(f["on"], f"{f['name']}   {f['desc']}", lambda v, n=f["name"]: self.act("feature", "on" if v else "off", n)))
+        p.append(self.apply_button("switch now"))
+        p.append(label("same as: upd, mode, energy, night, look, hub feature, hub update", "dim"))
+
+    def page_desktop(self, p):
+        s = self.s
+        p.append(label("BAR AND POPUPS", "head"))
+        for key, text, tip in DESKTOP:
+            p.append(self.look_switch(key, text, tip))
+        p.append(label("MUTED APPS   their notifications never show (mute in the side panel)", "head"))
+        if not s.get("muted"):
+            p.append(label("none", "dim"))
+        for m in s.get("muted", []):
+            p.append(button(f"× {m['name']}", lambda i=m["i"]: self.act("unmute", str(i)), "show its notifications again"))
+        p.append(label("WIDGETS   on the wallpaper of empty workspaces", "head"))
+        p.append(self.switch_row(not s.get("hidden"), "dashboard", lambda v: self.act("widgets", "show" if v else "hide")))
+        row = hbox(4)
+        row.append(button("open the widgets app", lambda: self.spawn(tool("widgets"), "app"), "where each widget sits, what it shows (Super+Ctrl+W)", "go"))
+        row.append(button("layout file", lambda: self.act("widgets", "edit"), "config/eww/widgets.conf"))
+        p.append(row)
+        p.append(label("same as: look, widgets", "dim"))
+
+    def page_help(self, p):
+        s = self.s
+        p.append(label("DOCS", "head"))
+        for args, text, tip in ((("reference",), "the full reference: everything on this machine", "every program, feature, app, mode and setting (Super+F1)"),
+                                (("keys",), "every key binding", None), (("commands",), "every hub command", None),
+                                (("guide",), "the guide: how things fit together", None)):
+            p.append(button(text, lambda a=args: self.spawn(tool("docs"), *a), tip))
+        p.append(button("search key bindings", lambda: self.spawn("kitty", "--app-id", "keys", tool("keys")), "in a terminal (Alt+Ctrl+K)"))
+        steps = s.get("setup", [])
+        p.append(label("SETUP   " + (f"{len(steps)} open (hub doctor)" if steps else "nothing open"), "head"))
+        for t in steps:
+            row = hbox(6)
+            lb = label(f"○ {t['step']}", hexpand=True, wrap=True)
+            lb.set_tooltip_text(t["fix"])
+            row.append(lb)
+            if t.get("run"):
+                row.append(button("fix", lambda st=t["step"]: self.act("fix", st), t["fix"], "go"))
+            p.append(row)
+            p.append(label(t["fix"], "dim", wrap=True))
+        if steps:
+            p.append(button("guided setup: go through all of them", lambda: self.act("term", "hub setup")))
+
+
+class App(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="hub.settings")
+
+    def do_activate(self):
+        win = self.get_active_window()
+        if win is None:
+            reload_css()
+            win = Window(self)
+            close_on_escape(win)
+            win.present()
+        elif win.is_active():  # Super+Shift+W while it has focus: close, as before
+            win.close()
+        else:
+            win.goto_saved_page()  # `settings page <tab>` before, from the bar
+            win.present()
+
+
+if __name__ == "__main__":
+    sys.exit(App().run(sys.argv[:1]))

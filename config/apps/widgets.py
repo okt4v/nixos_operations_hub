@@ -6,22 +6,22 @@ the chosen widget shows, its options and a preview. Every change runs the
 `widgets` command, which edits config/eww/widgets.conf and config/eww/fields.conf
 and updates the dashboard; this window only shows what those files say (and
 follows them when they are edited elsewhere). Colours and fonts come from the
-palette (~/.config/pal/current/eww.scss), as everywhere else.
+palette (hubgtk), as everywhere else. Escape closes it.
 """
 
 import json
 import os
-import re
 import subprocess
 import sys
 
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Gio, GLib, Gtk  # noqa: E402
 
-HUB = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
-WIDGETS = os.path.join(HUB, "bin", "widgets")
+from hubgtk import HUB, button, clear, close_on_escape, label, reload_css, tool  # noqa: E402
+
+WIDGETS = tool("widgets")
 FILES = [os.path.join(HUB, "config", "eww", f) for f in ("widgets.conf", "fields.conf")]
 
 
@@ -29,65 +29,6 @@ def run(*args):
     """A `widgets` command; its complaint (if any) goes to the status line."""
     p = subprocess.run([WIDGETS, *args], capture_output=True, text=True)
     return p.returncode == 0, (p.stderr or p.stdout).strip()
-
-
-def palette():
-    """$name: value pairs of the palette's eww.scss (colours, $font, $mono)."""
-    pal = {"bg": "#000000", "fg": "#e6e6e6", "sel": "#2a2a2a", "mute": "#808080", "acc": "#ff9900",
-           "ok": "#00d26a", "warn": "#ffd400", "crit": "#ff3b30", "font": "sans", "mono": "monospace"}
-    try:
-        with open(os.path.expanduser("~/.config/pal/current/eww.scss")) as f:
-            for m in re.finditer(r"^\$(\w+):\s*(.+?);", f.read(), re.M):
-                pal[m.group(1)] = m.group(2).strip().strip('"')
-    except OSError:
-        pass
-    return pal
-
-
-def css(p):
-    return f"""
-    window, .main {{ background-color: {p['bg']}; color: {p['fg']}; font-family: "{p['font']}"; }}
-    label {{ color: {p['fg']}; }}
-    .head {{ color: {p['acc']}; font-weight: bold; }}
-    .dim, .dim label {{ color: {p['mute']}; }}
-    .up {{ color: {p['ok']}; }} .down {{ color: {p['crit']}; }} .warn {{ color: {p['warn']}; }} .acc {{ color: {p['acc']}; }}
-    .b {{ font-weight: bold; }}
-    .mono, .mono label {{ font-family: "{p['mono']}"; }}
-    button, dropdown > button, spinbutton {{ background: {p['bg']}; color: {p['fg']}; border: 1px solid {p['sel']}; box-shadow: none; }}
-    button:hover {{ border-color: {p['acc']}; }}
-    button.on {{ background: {p['sel']}; border-color: {p['acc']}; }}
-    row {{ padding: 2px 4px; }}
-    row:selected {{ background: {p['sel']}; }}
-    list {{ background: transparent; }}
-    switch:checked {{ background: {p['acc']}; }}
-    .panel {{ border: 1px solid {p['sel']}; padding-bottom: 8px; }}
-    .panel .title {{ background: {p['acc']}; color: {p['bg']}; font-weight: bold; padding: 2px 8px; }}
-    .panel .rows {{ padding: 4px 8px 0 8px; }}
-    .status {{ color: {p['mute']}; padding: 4px 8px; }}
-    """
-
-
-def clear(box):
-    while (c := box.get_first_child()) is not None:
-        box.remove(c)
-
-
-def button(text, cb, tip=None, cls=None):
-    b = Gtk.Button(label=text)
-    b.connect("clicked", lambda *_: cb())
-    if tip:
-        b.set_tooltip_text(tip)
-    if cls:
-        b.add_css_class(cls)
-    return b
-
-
-def label(text, *classes, xalign=0.0, hexpand=False):
-    lb = Gtk.Label(label=text, xalign=xalign, hexpand=hexpand)
-    for c in classes:
-        if c:
-            lb.add_css_class(c)
-    return lb
 
 
 class Window(Gtk.ApplicationWindow):
@@ -337,14 +278,11 @@ class App(Gtk.Application):
         super().__init__(application_id="hub.widgets", flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
 
     def do_activate(self):
-        win = self.get_active_window() or Window(self)
-        prov = Gtk.CssProvider()
-        text = css(palette())
-        if hasattr(prov, "load_from_string"):
-            prov.load_from_string(text)
-        else:
-            prov.load_from_data(text, -1)
-        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        win = self.get_active_window()
+        if win is None:
+            reload_css()
+            win = Window(self)
+            close_on_escape(win)
         win.present()
 
 
