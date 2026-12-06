@@ -195,33 +195,45 @@ def voices():
     print(f"voices in {VDIR}; `a` in a review reads a card aloud (Latin falls back to espeak-ng)")
 
 
-def conj(args):
-    """learn drill conj [fr|la|en] [tense or verbs]: forms to type, made by Claude, checked here."""
-    lang = args[0] if args and args[0] in ("fr", "la", "en", "de") else "fr"
-    focus = " ".join(a for a in args if a not in ("fr", "la", "en", "de"))
+FORM_SUBJECT = {"fr": "franzoesisch", "la": "latein", "en": "englisch", "de": "deutsch"}
+
+
+def forms(lang, focus=""):
+    """12 forms to type: [{q, a}]."""
     name = {"fr": "French", "la": "Latin", "en": "English irregular", "de": "German"}[lang]
-    busy("Claude is picking forms…")
-    data = L.json_from(L.claude(f"""Make 12 conjugation/declension prompts for {name} at AHS (Austrian Gymnasium,
+    items = (L.json_from(L.claude(f"""Make 12 conjugation/declension prompts for {name} at AHS (Austrian Gymnasium,
 year 7) level{', focus: ' + focus if focus else ' (mixed tenses, irregular verbs first)'}. Each asks for exactly one form.
-Reply with JSON only: {{"items": [{{"q": "aller — subjonctif présent — nous", "a": "allions"}}]}}""")) or {}
-    items = data.get("items") or []
+Reply with JSON only: {{"items": [{{"q": "aller — subjonctif présent — nous", "a": "allions"}}]}}""")) or {}).get("items") or []
     if not items:
         die("nothing came back")
-    right = 0
+    return items
+
+
+def forms_done(lang, res):
+    """res: [{q, a, ans}]: the wrong ones into the error log, the score into the events. -> [(mark 1-3)], score"""
+    subj = FORM_SUBJECT[lang]
+    marks = [typed_mark(r.get("ans", ""), r["a"]) for r in res]
+    for r, g in zip(res, marks):
+        if g == 1:
+            L.add_error(f"{r['q']}: {r.get('ans') or '–'} → {r['a']}", "memory", subj, "konjugation", "drill")
+    score = round(100 * sum(g >= 2 for g in marks) / max(len(marks), 1))
+    L.log("events", {"kind": "drill", "subject": subj, "topic": "konjugation", "score": score})
+    return marks, score
+
+
+def conj(args):
+    """learn drill conj [fr|la|en] [tense or verbs]: forms to type, made by Claude, checked here."""
+    lang = args[0] if args and args[0] in FORM_SUBJECT else "fr"
+    busy("Claude is picking forms…")
+    items = forms(lang, " ".join(a for a in args if a not in FORM_SUBJECT))
     for it in items:
         print(bold(it["q"]))
-        ans = input("› ").strip()
-        g = typed_mark(ans, it["a"])
-        right += g >= 2
+        it["ans"] = input("› ").strip()
+        g = typed_mark(it["ans"], it["a"])
         print((ok("✓") if g == 3 else acc("≈ " + it["a"]) if g == 2 else bad("✗ " + it["a"])))
-        if g == 1:
-            L.add_error(f"{it['q']}: {ans or '–'} → {it['a']}", "memory", {"fr": "franzoesisch", "la": "latein",
-                        "en": "englisch", "de": "deutsch"}[lang], "konjugation", "drill")
         say(it["a"], lang)
-    score = round(100 * right / len(items))
-    subj = {"fr": "franzoesisch", "la": "latein", "en": "englisch", "de": "deutsch"}[lang]
-    L.log("events", {"kind": "drill", "subject": subj, "topic": "konjugation", "score": score})
-    print(f"{right}/{len(items)}")
+    marks, _score = forms_done(lang, items)
+    print(f"{sum(g >= 2 for g in marks)}/{len(items)}")
 
 
 # --------------------------------------------------------------- leeches --
@@ -263,34 +275,42 @@ Topic: {c['subject']}/{c['topic']}""")
 
 
 # --------------------------------------------------------------- pretest --
-def pretest(where, quiet=False):
-    """Questions before reading: guessing first makes what you read afterwards stick."""
-    s, t = where_arg(where) if isinstance(where, str) else where
-    busy("Claude is asking…")
+def pretest_questions(s, t):
     qs = (L.json_from(L.claude(f"""{L.TUTOR}
 The student is about to learn "{t}" ({s}) and has NOT studied it yet. Ask 5 short questions that the topic answers,
 the central ideas, from easy to hard, answerable in a few words. {L.speak(s)}
 Reply with JSON only: {{"questions": [{{"q": "...", "a": "the short right answer"}}]}}""")) or {}).get("questions") or []
     if not qs:
         die("no questions came back")
-    qs = qs[:5]
+    return qs[:5]
+
+
+def pretest_done(s, t, res):
+    """res: [{q, a, ans}]: which guesses were right; the questions become cards. -> [bool], the topic file"""
+    right = [bool(typed_mark(r.get("ans", ""), r["a"]) >= 2 or (r.get("ans") and fold(r["a"]) in fold(r["ans"]))) for r in res]
+    path = L.append_cards(s, t, [" ".join(f"{r['q']} :: {r['a']}".split()) for r in res],
+                          f"{'Vorab-Fragen' if L.lang(s) == 'de' else 'Pretest'} ({dt.date.today()})")
+    L.log("events", {"kind": "pretest", "subject": s, "topic": t})  # no score: guessing is not knowing
+    return right, path
+
+
+def pretest(where, quiet=False):
+    """Questions before reading: guessing first makes what you read afterwards stick."""
+    s, t = where_arg(where) if isinstance(where, str) else where
+    busy("Claude is asking…")
+    qs = pretest_questions(s, t)
     print(bold("Guess before you read") + dim(" — a wrong guess helps too: you will notice the answer when you meet it"))
-    guesses = []
     for i, q in enumerate(qs, 1):
         print(f"\n{acc(str(i))} {wrap(L.pretty(q['q']))}")
         try:
-            guesses.append(input("› ").strip())
+            q["ans"] = input("› ").strip()
         except EOFError:
-            guesses.append("")
+            q["ans"] = ""
+    right, path = pretest_done(s, t, qs)
     print(bold("\nThe answers:"))
-    right = 0
-    for q, g in zip(qs, guesses):
-        mark = typed_mark(g, q["a"]) >= 2 or (g and fold(q["a"]) in fold(g))
-        right += bool(mark)
-        print(f"  {ok('✓') if mark else dim('·')} {wrap(L.pretty(q['q']))}  →  {ok(L.pretty(q['a']))}" + (dim(f"   (you: {g})") if g and not mark else ""))
-    path = L.append_cards(s, t, [f"{q['q']} :: {q['a']}" for q in qs],
-                          f"{'Vorab-Fragen' if L.lang(s) == 'de' else 'Pretest'} ({dt.date.today()})")
-    L.log("events", {"kind": "pretest", "subject": s, "topic": t})  # no score: guessing is not knowing
+    for q, good in zip(qs, right):
+        print(f"  {ok('✓') if good else dim('·')} {wrap(L.pretty(q['q']))}  →  {ok(L.pretty(q['a']))}"
+              + (dim(f"   (you: {q['ans']})") if q["ans"] and not good else ""))
     print(dim(f"the questions are cards now ({path}). Read up, then they come back in review."))
 
 
@@ -655,6 +675,10 @@ def _parse(s):
         return None
 
 
+def math_topic(mode):
+    return "mental-math" if mode == "basic" else "mental-80in8" if mode == "mixed80" else f"mental-{mode}"
+
+
 def drill_math(mode="basic", secs=120):
     """Mental maths. Modes: basic (like zetamac), decimals, fractions (answer as 7/12), percent, 80in8
     (80 mixed questions in 8 minutes, like trading firms' tests; Enter skips)."""
@@ -664,7 +688,7 @@ def drill_math(mode="basic", secs=120):
         limit = 10 ** 6
     if mode not in ("basic", "decimals", "fractions", "percent", "mixed80"):
         die("learn drill math [basic|decimals|fractions|percent|80in8] [seconds]")
-    topic = "mental-math" if mode == "basic" else f"mental-{'80in8' if mode == 'mixed80' else mode}"
+    topic = math_topic(mode)
     best = L.drill_best().get(topic, {}).get("best", 0)
     print(bold(f"mental maths: {topic.replace('mental-', '') if mode != 'basic' else 'basic'}, {secs} s")
           + dim(f"  (best {best})  type it, it moves on when right" + ("; Enter skips" if limit < 10 ** 6 else "") + "; Esc stops"))
@@ -706,19 +730,55 @@ def drill_math(mode="basic", secs=120):
     L.log("events", {"kind": "drill", "subject": "quant", "topic": topic, "n": n, "secs": round(took)})
 
 
+MM_ROUNDS = 6
+
+
+def mm_new(width=6):
+    """A market-making game: 8 hidden cards (1-13); each round you quote on their sum, then one is shown."""
+    return {"cards": [random.randint(1, 13) for _ in range(8)], "width": width, "round": 0, "pos": 0, "cash": 0, "log": []}
+
+
+def mm_quote(g, bid, ask):
+    """One round. A trader who has seen two more cards than you trades against bad quotes, noise traders at random."""
+    if not 0 < ask - bid <= g["width"]:
+        die(f"two numbers, ask above bid, at most {g['width']} apart")
+    rnd, cards = g["round"], g["cards"]
+    insider = sum(cards[:rnd + 2]) + 7 * (8 - rnd - 2)
+    trades = []
+    if bid > insider + 1:
+        trades.append(("sell", bid, "the informed trader"))
+    elif ask < insider - 1:
+        trades.append(("buy", ask, "the informed trader"))
+    if random.random() < 0.5:
+        side = random.choice(["sell", "buy"])
+        trades.append((side, bid if side == "sell" else ask, "a noise trader"))
+    for side, px, _who in trades:  # sell: they sell to you, at your bid
+        g["pos"] += 1 if side == "sell" else -1
+        g["cash"] += -px if side == "sell" else px
+    g["log"].append({"round": rnd + 1, "shown": cards[:rnd], "fair": sum(cards[:rnd]) + 7 * (8 - rnd), "bid": bid, "ask": ask, "trades": trades})
+    g["round"] += 1
+    if g["round"] == MM_ROUNDS:
+        g["total"] = sum(cards)
+        g["pnl"] = g["cash"] + g["pos"] * g["total"]
+        L.log("events", {"kind": "drill", "subject": "quant", "topic": "market-making", "n": round(g["pnl"])})
+    return g
+
+
+def mm_debrief(g):
+    return L.claude(f"""A student played a market-making game: 8 hidden cards 1-13, quote a bid/ask on the sum
+(max width {g['width']}), one card revealed per round; an informed trader sees 2 more cards. Rounds: {json.dumps(g['log'])}.
+Final sum {g['total']}, P&L {g['pnl']}. In 5 short bullet points: how good the quotes were (centering on expected value,
+updating after each card, skewing after getting filled by the informed trader, width), and the one habit to build.""")
+
+
 def drill_mm(args):
-    """Market making: 8 hidden cards (1-13), you make a market on their sum each round; a trader who has seen
-    two of the hidden cards trades against bad quotes. A card is shown each round. Settles on the true sum."""
-    cards = [random.randint(1, 13) for _ in range(8)]
-    total = sum(cards)
-    width = int(args[0]) if args and args[0].isdigit() else 6
-    pos, cash, log_ = 0, 0, []
+    """Market making in the terminal (the window has it on its Practice page)."""
+    g = mm_new(int(args[0]) if args and args[0].isdigit() else 6)
+    width = g["width"]
     print(bold("market making") + dim(f": 8 hidden cards, each 1–13 (13 = K); quote  bid ask  on their SUM, at most {width} wide."))
     print(dim("A trader who has seen 2 more cards than you hits bad quotes; noise traders trade at random. One card turns per round."))
-    for rnd in range(6):
-        shown = cards[:rnd]
-        fair = sum(shown) + 7 * (8 - rnd)
-        print(f"\n{acc(f'round {rnd + 1}')}  shown: {' '.join(map(str, shown)) or '–'}   position {pos:+d}, cash {cash:+g}")
+    while g["round"] < MM_ROUNDS:
+        print(f"\n{acc('round ' + str(g['round'] + 1))}  shown: {' '.join(map(str, g['cards'][:g['round']])) or '–'}   position {g['pos']:+d}, cash {g['cash']:+g}")
         while True:
             raw = input("bid ask › ").replace(",", " ").split()
             try:
@@ -728,81 +788,70 @@ def drill_mm(args):
             except (ValueError, IndexError):
                 pass
             print(dim(f"two numbers, ask above bid, at most {width} apart"))
-        insider = sum(cards[:rnd + 2]) + 7 * (8 - rnd - 2) if rnd + 2 <= 8 else total
-        trades = []
-        if bid > insider + 1:
-            trades.append(("sell", bid, "the informed trader"))
-        elif ask < insider - 1:
-            trades.append(("buy", ask, "the informed trader"))
-        if random.random() < 0.5:
-            side = random.choice(["sell", "buy"])
-            trades.append((side, bid if side == "sell" else ask, "a noise trader"))
-        for side, px, who in trades:
-            if side == "sell":  # they sell to you at your bid
-                pos += 1
-                cash -= px
-                print(f"  {who} sells you one at {px:g}")
-            else:
-                pos -= 1
-                cash += px
-                print(f"  {who} buys one from you at {px:g}")
-        if not trades:
+        mm_quote(g, bid, ask)
+        for side, px, who in g["log"][-1]["trades"]:
+            print(f"  {who} sells you one at {px:g}" if side == "sell" else f"  {who} buys one from you at {px:g}")
+        if not g["log"][-1]["trades"]:
             print(dim("  no trades"))
-        log_.append({"round": rnd + 1, "shown": shown, "fair": fair, "bid": bid, "ask": ask, "trades": trades})
-    pnl = cash + pos * total
-    print(f"\ncards: {' '.join(map(str, cards))} = {bold(str(total))}.  position {pos:+d} settles at {total}: "
-          + (ok if pnl >= 0 else bad)(f"P&L {pnl:+g}"))
-    for e in log_:
+    print(f"\ncards: {' '.join(map(str, g['cards']))} = {bold(str(g['total']))}.  position {g['pos']:+d} settles at {g['total']}: "
+          + (ok if g["pnl"] >= 0 else bad)(f"P&L {g['pnl']:+g}"))
+    for e in g["log"]:
         mid = (e["bid"] + e["ask"]) / 2
         print(dim(f"  round {e['round']}: fair (shown + 7 per hidden) {e['fair']}, your mid {mid:g}"
                   + ("  ← far off" if abs(mid - e["fair"]) > width else "")))
-    L.log("events", {"kind": "drill", "subject": "quant", "topic": "market-making", "n": round(pnl)})
     if TTY and shutil.which("claude") and yes("Claude's debrief?"):
         busy("Claude is looking at your quotes…")
-        print(wrap(L.claude(f"""A student played a market-making game: 8 hidden cards 1-13, quote a bid/ask on the sum
-(max width {width}), one card revealed per round; an informed trader sees 2 more cards. Rounds: {json.dumps(log_)}.
-Final sum {total}, P&L {pnl}. In 5 short bullet points: how good the quotes were (centering on expected value,
-updating after each card, skewing after getting filled by the informed trader, width), and the one habit to build.""")))
+        print(wrap(L.pretty(mm_debrief(g))))
 
 
-def move(args):
-    """Explain today's move: the biggest mover on your watchlist; you explain why, Claude checks the news."""
-    try:
-        with open(os.path.expanduser("~/dat/mkt/quotes.json")) as f:
-            qs = json.load(f)
-    except (OSError, ValueError):
-        qs = []
-    if not qs:
-        subprocess.run(["mkt"], capture_output=True)
+def move_pick(sym=None):
+    """The biggest mover on the watchlist today (or sym): {sym, name, 1d, 1w, ytd}."""
+    def quotes():
         try:
             with open(os.path.expanduser("~/dat/mkt/quotes.json")) as f:
-                qs = json.load(f)
+                return json.load(f)
         except (OSError, ValueError):
-            die("no quotes (mkt): offline?")
-    pick = args[0].upper() if args else None
-    q = next((x for x in qs if x["sym"] == pick), None) if pick else max(qs, key=lambda x: abs(x.get("1d") or 0))
-    if not q:
-        die(f"{pick} is not on the watchlist")
-    print(bold(f"{q['sym']} ({q['name']}) {q.get('1d', 0):+.2f}% today") + dim(f"  1w {q.get('1w') or 0:+.1f}%  ytd {q.get('ytd') or 0:+.1f}%"))
-    print(dim("Why did it move? A few sentences: the cause, and why the market cared (an empty line ends)"))
-    text = lines_in()
+            return []
+
+    qs = quotes()
+    if not qs:
+        subprocess.run(["mkt"], capture_output=True)
+        qs = quotes() or die("no quotes (mkt): offline?")
+    q = next((x for x in qs if x["sym"] == sym), None) if sym else max(qs, key=lambda x: abs(x.get("1d") or 0))
+    return q or die(f"{sym} is not on the watchlist")
+
+
+def move_check(q, text):
     if len(text) < 15:
         die("write a few sentences")
-    busy("Claude is checking the news…")
     res = L.json_from(L.claude(f"""{L.TUTOR}
-{q['sym']} ({q['name']}) moved {q.get('1d', 0):+.2f}% today ({dt.date.today()}). Search the news for the actual reason.
+{q['sym']} ({q['name']}) moved {q.get('1d') or 0:+.2f}% today ({dt.date.today()}). Search the news for the actual reason.
 The student's explanation: {text}
 Reply with JSON only: {{"score": 0-100, "reason": "what actually happened, 2-3 sentences, with the source",
 "feedback": "what they got right or missed", "concept": "the finance concept behind it (e.g. guidance vs. earnings,
 rate expectations, sector rotation), explained in 3 sentences", "card": "front :: back for that concept"}}""",
-                                 ["WebSearch", "WebFetch"])) or {}
-    print(acc(f"{res.get('score')}/100  ") + wrap(res.get("reason", "")))
-    print(wrap(res.get("feedback", "")))
-    print(bold("concept: ") + wrap(res.get("concept", "")))
+                               ["WebSearch", "WebFetch"])) or {}
+    if res.get("score") is None:
+        die("no marking I could read")
     L.log("events", {"kind": "move", "subject": "quant", "topic": "markets", "score": res.get("score"), "sym": q["sym"]})
     c = L.clean_card(res.get("card") or "")
-    if c and TTY and yes("keep the concept as a card?"):
-        L.append_cards("quant", "markets", [c], f"Markets ({dt.date.today()})")
+    res["cards"] = [c] if c else []
+    return res
+
+
+def move(args):
+    """Explain today's move: the biggest mover on your watchlist; you explain why, Claude checks the news."""
+    q = move_pick(args[0].upper() if args else None)
+    print(bold(f"{q['sym']} ({q['name']}) {q.get('1d') or 0:+.2f}% today") + dim(f"  1w {q.get('1w') or 0:+.1f}%  ytd {q.get('ytd') or 0:+.1f}%"))
+    print(dim("Why did it move? A few sentences: the cause, and why the market cared (an empty line ends)"))
+    text = lines_in()
+    busy("Claude is checking the news…")
+    res = move_check(q, text)
+    print(acc(f"{res.get('score')}/100  ") + wrap(L.pretty(res.get("reason", ""))))
+    print(wrap(L.pretty(res.get("feedback", ""))))
+    print(bold("concept: ") + wrap(L.pretty(res.get("concept", ""))))
+    if res["cards"] and TTY and yes("keep the concept as a card?"):
+        L.append_cards("quant", "markets", res["cards"], f"Markets ({dt.date.today()})")
 
 
 # ----------------------------------------------------------------- coach --

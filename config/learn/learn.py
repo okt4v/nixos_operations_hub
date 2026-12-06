@@ -34,6 +34,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from formulas import pretty  # noqa: E402, F401  (L.pretty everywhere)
+
 HUB = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 ROOT = os.path.expanduser(os.environ.get("LEARN_DIR", "~/doc/learn"))
 LOG = os.path.join(ROOT, ".log")
@@ -1127,13 +1130,20 @@ def claude(prompt, tools=(), files=(), timeout=600):
     return p.stdout.strip()
 
 
+# \frac, \text … in JSON without the second backslash: JSON would read \f and \t as control characters
+TEX = re.compile(r"(?<!\\)\\(?=frac|text|times|theta|tau|tfrac|tan|to\b|triangle|beta|bar|binom|big|begin|boxed|rho|right|neq|nabla|forall)")
+
+
 def json_from(text):
     m = re.search(r"```(?:json)?\s*(\{.*?\}|\[.*?\])\s*```", text, re.S)
     raw = m.group(1) if m else text[text.find("{"):text.rfind("}") + 1] if "{" in text else text
-    try:
-        return json.loads(raw)
-    except ValueError:
-        return None
+    raw = TEX.sub(r"\\\\", raw)
+    for x in (raw, re.sub(r'(?<!\\)\\(?![\\"/bfnrtu])', r"\\\\", raw)):  # LaTeX whose backslashes are not doubled (\approx)
+        try:
+            return json.loads(x, strict=False)
+        except ValueError:
+            pass
+    return None
 
 
 def material(subject, topic):
@@ -1347,99 +1357,3 @@ def init():
         os.rename(old, old + ".imported")
         made.append(f"{n} cards from cards.tsv")
     return made
-
-
-# ------------------------------------------------- formulas for the terminal --
-SUPS, SUBS = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿˣⁱᵃᵏ", "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₙₓᵢₐₖ"
-SUP = str.maketrans("0123456789+-=()nxiak", SUPS)
-SUB = str.maketrans("0123456789+-=()nxiak", SUBS)
-SYMS = {"cdot": "·", "times": "×", "div": "÷", "pm": "±", "mp": "∓", "leq": "≤", "le": "≤", "geq": "≥", "ge": "≥",
-        "neq": "≠", "ne": "≠", "approx": "≈", "equiv": "≡", "infty": "∞", "to": "→", "rightarrow": "→", "Rightarrow": "⇒",
-        "Leftrightarrow": "⇔", "iff": "⇔", "implies": "⇒", "in": "∈", "notin": "∉", "subset": "⊂", "subseteq": "⊆",
-        "cup": "∪", "cap": "∩", "emptyset": "∅", "forall": "∀", "exists": "∃", "int": "∫", "sum": "Σ", "prod": "Π",
-        "partial": "∂", "nabla": "∇", "Delta": "Δ", "alpha": "α", "beta": "β", "gamma": "γ", "delta": "δ",
-        "epsilon": "ε", "varepsilon": "ε", "theta": "θ", "lambda": "λ", "mu": "μ", "pi": "π", "rho": "ρ", "sigma": "σ",
-        "Sigma": "Σ", "tau": "τ", "phi": "φ", "varphi": "φ", "omega": "ω", "Omega": "Ω", "Phi": "Φ", "chi": "χ",
-        "circ": "∘", "degree": "°", "ldots": "…", "dots": "…", "cdots": "⋯", "quad": "  ", "qquad": "    ",
-        "neg": "¬", "land": "∧", "lor": "∨", "perp": "⊥", "angle": "∠", "parallel": "∥", "sim": "∼", "propto": "∝"}
-BB = {"R": "ℝ", "N": "ℕ", "Z": "ℤ", "Q": "ℚ", "C": "ℂ"}
-SKIP = ("left", "right", "displaystyle", "limits", "big", "Big", "bigl", "bigr", "Bigl", "Bigr")
-
-
-def _group(t, i):
-    """The {…} group or the single token at t[i:]; returns (its text, where it ends)."""
-    if i < len(t) and t[i] == "{":
-        depth = 0
-        for j in range(i, len(t)):
-            depth += (t[j] == "{") - (t[j] == "}")
-            if depth == 0:
-                return t[i + 1:j], j + 1
-        return t[i + 1:], len(t)
-    if i < len(t) and t[i] == "\\":
-        m = re.match(r"\\[A-Za-z]+", t[i:])
-        if m:
-            return m.group(0), i + len(m.group(0))
-    return t[i:i + 1], i + 1
-
-
-def _paren(x):
-    return x if re.fullmatch(r"[\w.·√" + SUPS + "]+", x) else f"({x})"
-
-
-def _conv(t):
-    out, i = [], 0
-    while i < len(t):
-        ch = t[i]
-        m = re.match(r"\\(d|t)?frac", t[i:])
-        if m:
-            a, i = _group(t, i + len(m.group(0)))
-            b, i = _group(t, i)
-            out.append(f"{_paren(_conv(a))}/{_paren(_conv(b))}")
-        elif t.startswith("\\sqrt", i):
-            a, i = _group(t, i + 5)
-            a = _conv(a)
-            out.append(f"√{_paren(a)}")
-        elif t.startswith("\\mathbb", i):
-            a, i = _group(t, i + 7)
-            out.append(BB.get(a, a))
-        elif re.match(r"\\(text|mathrm|mathbf|operatorname|mathit)(?![A-Za-z])", t[i:]):
-            m = re.match(r"\\[a-z]+", t[i:])
-            a, i = _group(t, i + len(m.group(0)))
-            out.append(_conv(a))
-        elif ch in "^_":
-            a, i = _group(t, i + 1)
-            a = _conv(a)
-            small = a.translate(SUP if ch == "^" else SUB)
-            if all(c in SUPS + SUBS for c in small):
-                out.append(small)
-            else:
-                out.append(ch + (a if len(a) == 1 else f"({a})"))
-        elif ch == "\\":
-            m = re.match(r"\\([A-Za-z]+|.)", t[i:])
-            name = m.group(1)
-            i += len(m.group(0))
-            if name in SKIP:
-                continue
-            if name in (",", ";", ":", " "):
-                out.append(" ")
-            elif name == "!":
-                pass
-            elif name in ("{", "}", "%", "$", "&", "#"):
-                out.append(name)
-            elif name == "\\":
-                out.append("; ")
-            else:
-                out.append(SYMS.get(name, name))
-        elif ch in "{}":
-            i += 1
-        else:
-            out.append(ch)
-            i += 1
-    return "".join(out)
-
-
-def pretty(s):
-    """$…$ LaTeX as plain Unicode, for the terminal and the window (the phone page renders it with KaTeX)."""
-    if not s or "$" not in s:
-        return s
-    return re.sub(r"\$\$(.+?)\$\$|\$(.+?)\$", lambda m: _conv(m.group(1) or m.group(2)), s, flags=re.S)

@@ -27,6 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, PangoCairo  # n
 
 from hubgtk import button, clear, hbox, label, tool, vbox  # noqa: E402
 from hubicons import ibutton, icon, imenu, itoggle, set_icon, set_text  # noqa: E402
+from learnkit import markup as md_markup  # noqa: E402
 
 LEARN = tool("learn")
 OPEN_NEXT = os.path.expanduser("~/.cache/learn/book-open.json")
@@ -80,22 +81,6 @@ def css_rgb(c, default=(0, 0, 1)):
 def hex_to_css(h):
     r, g, b = (int(h[i:i + 2], 16) for i in (1, 3, 5))
     return f"rgb({r}, {g}, {b})"
-
-
-def md_markup(text):
-    """Claude's markdown as Pango markup: headings and **bold** bold, *italics*, `code`, lists with bullets."""
-    out = []
-    for ln in (text or "").split("\n"):
-        e = GLib.markup_escape_text(ln)
-        h = re.match(r"#{1,4}\s+(.*)", e)
-        if h:
-            e = f"<b>{h.group(1)}</b>"
-        e = re.sub(r"^(\s*)[-*]\s+", r"\1• ", e)
-        e = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", e)
-        e = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"<i>\1</i>", e)
-        e = re.sub(r"`([^`]+)`", r"<tt>\1</tt>", e)
-        out.append(e)
-    return "\n".join(out)
 
 
 def parse_path(d):

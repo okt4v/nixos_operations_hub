@@ -258,32 +258,25 @@ TRANSLATE = {
 }
 
 
-def translate(args):
-    """A passage to translate; Claude marks it like a teacher: per sense unit, with the errors logged."""
-    s = args[0] if args else "latein"
+def translate_task(s, focus=""):
+    """A text to translate: {title, text, notes, points, way}."""
     if s not in TRANSLATE:
         die("learn translate <latein|franzoesisch|englisch> [focus, e.g. 'Ovid' or 'subjonctif']")
-    focus = " ".join(args[1:])
     way, what = TRANSLATE[s]
-    busy("Claude is choosing a text…")
     task = L.json_from(L.claude(f"""{L.TUTOR}
 Write {what}.{f' Focus: {focus}.' if focus else ''} Not a famous passage they can look up word for word.
 Reply with JSON only: {{"title": "...", "text": "the text to translate", "notes": ["Angaben: word = meaning"],
 "points": "what the text tests, in a few words"}}""")) or {}
     if not task.get("text"):
         die("no text came back")
-    head = f"%% {task.get('title', '')} ({way})\n%% Translate it below the line. Save and quit when done.\n%%\n"
-    head += "".join(f"%% {ln}\n" for ln in task["text"].splitlines())
-    if task.get("notes"):
-        head += "%%\n" + "".join(f"%%   {x}\n" for x in task["notes"])
-    print(bold(task.get("title", "")) + dim(f"  ({way})"))
-    print(wrap(task["text"]))
-    for x in task.get("notes") or []:
-        print(dim("  " + x))
-    text, secs = editor(head + "%% ---\n\n")
+    return {**task, "way": way}
+
+
+def translate_mark(s, task, text, secs):
+    """Marked per sense unit; saved, the errors logged. {score, feedback, errors, model, cards, file}"""
     if len(text) < 10:
         die("nothing translated")
-    busy("Claude is marking it…")
+    way = task["way"]
     res = L.json_from(L.claude(f"""{L.TUTOR}
 Mark this translation ({way}) like an Austrian teacher: go through it sense unit by sense unit, find every error
 (grammar, vocabulary, missing or added meaning, style), and say why it is wrong. {L.speak("deutsch")}
@@ -312,12 +305,32 @@ must produce as  front ::= answer ); at most 8"]}}
     for e in res.get("errors") or []:
         L.add_error(f"{e.get('said')} → {e.get('correct')} ({e.get('why')})",
                     "memory" if e.get("kind") == "vocabulary" else "concept", s, "uebersetzung", "translate")
+    return {**res, "file": path, "cards": cards_in("\n".join(res.get("cards") or []))}
+
+
+def translate(args):
+    """A passage to translate; Claude marks it like a teacher: per sense unit, with the errors logged."""
+    s = args[0] if args else "latein"
+    busy("Claude is choosing a text…")
+    task = translate_task(s, " ".join(args[1:]))
+    way = task["way"]
+    head = f"%% {task.get('title', '')} ({way})\n%% Translate it below the line. Save and quit when done.\n%%\n"
+    head += "".join(f"%% {ln}\n" for ln in task["text"].splitlines())
+    if task.get("notes"):
+        head += "%%\n" + "".join(f"%%   {x}\n" for x in task["notes"])
+    print(bold(task.get("title", "")) + dim(f"  ({way})"))
+    print(wrap(task["text"]))
+    for x in task.get("notes") or []:
+        print(dim("  " + x))
+    text, secs = editor(head + "%% ---\n\n")
+    busy("Claude is marking it…")
+    res = translate_mark(s, task, text, secs)
+    path, cards = res["file"], res["cards"]
     print(f"\n{bold('translation')} {acc(str(res['score']) + '/100')}  " + dim(path))
     print(wrap(res.get("feedback", "")))
     for e in res.get("errors") or []:
         print(bad("  ✗ ") + f"{e.get('said')}  →  {ok(str(e.get('correct')))}" + dim(f"   {e.get('why', '')}"))
     print(dim("\nmodel: ") + wrap(res.get("model", "")))
-    cards = cards_in("\n".join(res.get("cards") or []))
     if cards:
         print(bold(f"\n{len(cards)} cards for what went wrong:"))
         for x in cards:

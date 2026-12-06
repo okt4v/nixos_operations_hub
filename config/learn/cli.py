@@ -57,7 +57,7 @@ School: learn marks [add <subject> <1-5> [what] [weight] | need <subject> <targe
   learn serve [port]         the phone page here;   learn deploy <user@host> [port]   on your server
 Other: learn init (folders and topic lists), learn conf (settings), learn due [--bar], learn json <what>,
   learn rate <id> <1-4> [seconds], learn unrate <id> (takes the last grade back),
-  learn app [today|review|write|tutor|books|topics|cards|images|library|grades|stats] (the window, Super+Ctrl+L)
+  learn app [today|review|practice|write|tutor|books|topics|cards|images|library|grades|stats] (the window, Super+Ctrl+L)
 Files: ~/doc/learn (LEARN_DIR): <subject>/<topic>.md, <subject>/topics.md, learn.conf, .log/.
 """
 
@@ -75,6 +75,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import learn as L  # noqa: E402
 
 import more as M  # noqa: E402
+import practice as P  # noqa: E402
 import school as S  # noqa: E402
 import books as B  # noqa: E402
 from ui import TTY, acc, bad, bold, busy, dim, die, editor, key, need_root, ok, wrap, where_arg  # noqa: E402
@@ -136,7 +137,7 @@ def do_plan(args):
     if cmd in ("skip", "done", "todo"):
         blocks[i]["state"] = {"skip": "skipped", "done": "done", "todo": "todo"}[cmd]
         if cmd == "done":
-            L.log("events", {"kind": "block", "subject": blocks[i]["subject"], "topic": blocks[i]["topic"]})
+            L.log("events", {"kind": "block", "subject": blocks[i]["subject"], "topic": blocks[i]["topic"], "why": blocks[i].get("why", "")})
     elif cmd in ("up", "down"):
         js = range(i - 1, -1, -1) if cmd == "up" else range(i + 1, len(blocks))
         j = next((j for j in js if blocks[j]["state"] == "todo"), None)  # past the done ones: a swap with those changes nothing
@@ -272,7 +273,7 @@ def review(where="", cram=False):
                         break
                     lines.append(ln)
                 if lines:
-                    res = grade_answer(cd["front"], "\n".join(lines), cd["back"], cd["subject"])
+                    res = P.grade_answer(cd["front"], "\n".join(lines), cd["back"], cd["subject"])
                     print(acc(f"{res.get('score', '?')}/100") + "  " + wrap(L.pretty(res.get("feedback", ""))))
                     g = res.get("rating")
                 print(dim("model answer: ") + wrap(L.pretty(cd["back"])))
@@ -456,32 +457,13 @@ def errors(args, as_json=False):
 
 
 # --------------------------------------------------------------------- AI --
-def grade_answer(question, answer, model_answer, subject, quiet=False):
-    prompt = f"""{L.TUTOR}
-Mark this answer to a study question. {L.speak(subject)}
-Question: {question}
-Model answer (what a full answer contains): {model_answer or '(none given: use your own knowledge)'}
-Student's answer: {answer}
-
-Reply with JSON only: {{"score": 0-100, "rating": 1-4, "correct": true|false, "missing": ["..."], "wrong": ["..."],
-"feedback": "two or three sentences: what was right, what is missing or wrong, the one thing to remember"}}
-rating: 1 = wrong or mostly missing, 2 = partly right, 3 = right, 4 = complete and precise. Be strict but fair:
-wording does not matter, content does."""
-    if not quiet:
-        busy("marking…")
-    res = L.json_from(L.claude(prompt)) or {}
-    if res.get("rating") not in (1, 2, 3, 4):
-        res["rating"] = 3 if res.get("correct") else 1
-    return res
-
-
 def grade(args):
     if not args:
         die('learn grade "<question>" [answer|-]')
     q = args[0]
     ans = sys.stdin.read() if len(args) > 1 and args[1] == "-" else " ".join(args[1:]) if len(args) > 1 else editor(f"%% {q}\n%% your answer below; lines starting with %% are ignored\n\n")[0]
-    res = grade_answer(q, ans, "", "deutsch" if re.search(r"[äöüß]|\b(der|die|das|und|ist)\b", q, re.I) else "coding")
-    print(acc(f"{res.get('score', '?')}/100") + "  " + wrap(res.get("feedback", "")))
+    res = P.grade_answer(q, ans, "", "deutsch" if re.search(r"[äöüß]|\b(der|die|das|und|ist)\b", q, re.I) else "coding")
+    print(acc(f"{res.get('score', '?')}/100") + "  " + wrap(L.pretty(res.get("feedback", ""))))
     for m in res.get("missing", []):
         print(dim("  missing: ") + m)
     for w in res.get("wrong", []):
@@ -795,46 +777,31 @@ def drill(args):
         return M.drill_mm(args[1:])
     if kind == "conj":
         return M.conj(args[1:])
-    if kind not in ("prob", "fermi", "ev", "brain"):
+    if kind not in P.ASK:
         die("learn drill [math [basic|decimals|fractions|percent|80in8] [seconds]|mm|conj [fr|la|en]|prob|fermi|ev|brain]")
-    what = {"prob": "a probability question (dice, cards, coins, conditional probability, expected value)",
-            "fermi": "a Fermi estimation question (order of magnitude)",
-            "ev": "an expected-value / betting game question as asked in trading interviews",
-            "brain": "a logic brainteaser as asked in quant interviews"}[kind]
-    seen = [e.get("q", "") for e in L.read_log("events") if e.get("kind") == "drill" and e.get("q")][-30:]
     rounds, total = 0, 0
     while True:
         busy("Claude is thinking of a question…")
-        qj = L.json_from(L.claude(f"""{L.TUTOR}
-Give {what}, interview level (Jane Street / Optiver / SIG style), solvable in 2–5 minutes without a computer.
-Not one of these: {'; '.join(seen[-15:])}
-Reply with JSON only: {{"q": "the question", "answer": "the exact answer (a number or short phrase)",
-"solution": "the full solution, short", "hint": "a hint that does not give it away"}}""")) or {}
-        if not qj.get("q"):
-            die("no question came back")
-        print(bold("\n" + wrap(qj["q"])))
+        q = P.question(kind)
+        print(bold("\n" + wrap(L.pretty(q["q"]))))
         t0 = time.time()
         ans = input(dim("your answer (h hint, Enter skip, q stop)") + "\n› ").strip()
         if ans == "h":
-            print(dim(qj.get("hint", "")))
+            print(dim(wrap(L.pretty(q.get("hint", "")))))
             ans = input("› ").strip()
         if ans == "q":
             break
-        secs = round(time.time() - t0)
-        if not ans:
-            sc = 0
-            print(acc("answer: ") + qj["answer"] + "\n" + wrap(qj.get("solution", "")))
-        else:
-            res = grade_answer(qj["q"], ans, f"{qj['answer']} — {qj.get('solution', '')}", "quant", quiet=True)
-            sc = res.get("score") or 0
-            print((ok("right") if res.get("correct") else bad("not quite")) + f" ({sc}/100, {secs}s)  " + wrap(res.get("feedback", "")))
-            print(dim("answer: " + qj["answer"] + " — " + qj.get("solution", "")))
-        L.log("events", {"kind": "drill", "subject": "quant", "topic": "interview", "score": sc, "q": qj["q"][:120], "secs": secs})
-        if sc < 60:
-            L.add_error(f"{qj['q'][:160]} → {qj['answer']}", "method", "quant", "interview", "drill")
+        if ans:
+            busy("marking…")
+        res = P.mark(q, ans, round(time.time() - t0))
+        if ans:
+            print((ok("right") if res["correct"] else bad("not quite")) + f" ({res['score']}/100, {res['secs']}s)\n" + wrap(L.pretty(res["feedback"])))
+        print(acc("\nanswer: ") + wrap(L.pretty(q["answer"])))
+        for i, st in enumerate(q["steps"], 1):
+            print(dim(f"{i}. ") + wrap(L.pretty(st)))
         rounds += 1
-        total += sc
-        if input(dim("another? [Y/n] ")).strip().lower() not in ("", "y", "j"):
+        total += res["score"]
+        if input(dim("\nanother? [Y/n] ")).strip().lower() not in ("", "y", "j"):
             break
     if rounds:
         print(f"{rounds} question(s), average {total // rounds}/100")
@@ -847,19 +814,7 @@ def problem(args):
     if res not in ("ok", "fail"):
         res = "ok" if input("solved it? [y/n] ").strip().lower() in ("y", "j") else "fail"
     idea = input("the key idea, in one line (what makes it work): ").strip() or "?"
-    front = f"Solve again: {name} — outline the approach and its complexity"
-    path = L.topic_file("coding", "problems")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    new = not os.path.exists(path)
-    with open(path, "a", encoding="utf-8") as f:
-        if new:
-            f.write("# Problems\nCoding problems to solve again. `learn problem` adds them; review asks for the approach.\n\n")
-        f.write(f"{front} ::? {idea}\n")
-    cid = L.card_id("coding", "problems", "explain", front)
-    L.log("reviews", {"id": cid, "g": 3 if res == "ok" else 1, "s": 0})
-    L.log("events", {"kind": "problem", "subject": "coding", "topic": "problems", "score": 100 if res == "ok" else 30, "name": name})
-    if res == "fail":
-        L.add_error(f"could not solve {name}: {idea}", "method", "coding", "problems", "problem")
+    P.log_problem(name, res, idea)
     print(f"logged ({res}); it comes back " + ("in a few days" if res == "ok" else "soon"))
 
 
@@ -923,7 +878,7 @@ Restart=on-failure
 WantedBy=default.target
 """
     subprocess.run(["ssh", host, f"mkdir -p {app} learn/.log .config/systemd/user"], check=True)
-    subprocess.run(["rsync", "-az", os.path.join(here, "learn.py"), os.path.join(here, "web.py"), f"{host}:{app}/"], check=True)
+    subprocess.run(["rsync", "-az", os.path.join(here, "learn.py"), os.path.join(here, "formulas.py"), os.path.join(here, "web.py"), f"{host}:{app}/"], check=True)
     subprocess.run(["ssh", host, "cat > .config/systemd/user/learn-web.service"], input=unit, text=True, check=True)
     cf = os.path.join(L.ROOT, "learn.conf")
     with open(cf, encoding="utf-8") as f:
@@ -1001,7 +956,7 @@ def json_cmd(args):
         cd = next((x for x in L.all_cards() if x["id"] == (args[1] if len(args) > 1 else "")), None)
         if not cd:
             die("no such card")
-        jdump(grade_answer(cd["front"], sys.stdin.read(), cd["back"], cd["subject"], quiet=True))
+        jdump(P.grade_answer(cd["front"], sys.stdin.read(), cd["back"], cd["subject"], quiet=True))
     elif what == "dashboard":
         pr = L.progress()
         cards, st = L.all_cards(), L.states()
@@ -1260,6 +1215,8 @@ def main(argv):
         ocr(args)
     elif cmd == "drill":
         drill(args)
+    elif cmd == "practice":  # the window's Practice page: one step, JSON in (stdin) and out
+        P.main(args)
     elif cmd in ("suspend", "unsuspend"):
         if not args:
             die(f"learn {cmd} <card id>")

@@ -95,8 +95,8 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | get my essay marked | `learn essay deutsch text.md --task="Kommentar, 400 Wörter"`, or the *Write* page, mode *essay* |
 | write a mock Matura | `learn exam mathe` (PDF, timed), then `learn exam check mathe foto1.jpg foto2.jpg` |
 | make image cards (biology, maps) | `learn occlude zelle.png biologie/zellbiologie`: draw boxes over the labels (or *Cards* › `image cards…`) |
-| practise for trading interviews | `learn drill math 80in8`, `learn drill mm` (market making), `learn drill prob`; `learn move` explains today's market |
-| practise coding problems | `learn dsa` (the Blind 75), `hub new dsa practice`, then `solve new two-sum` and `solve test two-sum` |
+| practise for trading interviews | the *Practice* page, or in the terminal `learn drill math 80in8`, `learn drill mm` (market making), `learn drill prob`; `learn move` explains today's market |
+| practise coding problems | *Practice* › Blind 75, or `learn dsa` (the Blind 75), `hub new dsa practice`, then `solve new two-sum` and `solve test two-sum` |
 | see what to change in how I study | `learn coach` (Sundays it reminds you) |
 | enter my school marks | the *Grades* page, or `learn marks add mathe 2 "SA 1" 2` (1-5, what, how much it counts); `learn marks need mathe 2` says what the next one needs |
 | look at a page of my school book with Claude | *Books*, the page, write the question, *ask* (or *+ mark* to have it marked); `learn book ask mathematik 43 "Hinweis zu 2.91"` |
@@ -460,13 +460,14 @@ most commands (carapace) in a fuzzy menu. `ls` is plain lsd; `ll`/`la` the long 
 `learn` is the study system: school subjects, coding, quant and finance. **The window** is
 `Super+Ctrl+L` (`learn app [page]`, or *Learn* in the launcher, `Super+Space`); everything also works in the terminal.
 
-The window has a sidebar of ten pages, `Ctrl+1` … `Ctrl+0`, in three groups: **study** (Today, Review, Write,
-Tutor, Books), **material** (Topics, Cards, Library) and **progress** (Grades, Stats). The number on *Review* is the cards waiting.
+The window has a sidebar of pages, `Ctrl+1` … `Ctrl+0` (all but Library), in three groups: **study** (Today, Review,
+Practice, Write, Tutor, Books), **material** (Topics, Cards, Library) and **progress** (Grades, Stats). The number on *Review* is the cards waiting.
 
 | Page | What is on it |
 |---|---|
-| Today | tiles (cards waiting: click to review, today's reviews, streak, days to the Matura, memory, level); *start* begins the plan's next block; `+ lesson`; *practice* (all drills); ⋯ (plan again, coach, settings); the plan, what is left first (▶ start, ↑ earlier, ✓ done, skip; a skipped block can be brought back). A review block counts as done when its cards are through, so you can stop and go on later. On the right the tests coming up (`+ test` puts one into the calendar), 25/50-minute focus blocks, the weakest topics, the reviews of the week ahead |
+| Today | tiles (cards waiting: click to review, today's reviews, streak, days to the Matura, memory, level); *start* begins the plan's next block; `+ lesson`; *practice*; ⋯ (plan again, coach, settings); the plan, what is left first (▶ start, ↑ earlier, ✓ done, skip; a skipped block can be brought back). Every block opens on the page it belongs to (cards in Review, interview questions and pretests in Practice, blurts in Write) and counts as done when the work there is, so you can stop and go on later; then Today asks for one line learned and one still unclear. On the right the tests coming up (`+ test` puts one into the calendar), 25/50-minute focus blocks, the weakest topics, the reviews of the week ahead |
 | Review | the card; `j k l` say how sure you are, Space shows the answer; each grade button shows the pause it would give (again 5m, good 9d…); `u` or *undo* takes the last grade back; a session bar; say, edit, suspend. The list at the top has the subjects, and the topic you came from |
+| Practice | every drill as a tile with your record, done in the page itself. *Interview questions* (Fermi, probability, expected value, brainteasers): write your answer with its working, ask for a hint, Ctrl+Enter has Claude mark it; then the solution in steps, *keep as a card*, *ask the tutor*. A Fermi estimate is marked by its order of magnitude. *Mental maths* against the clock, *market making* on hidden cards (with a debrief), *today's move*, French, Latin and English forms, translations with your version next to the text, the *Blind 75*. Enter goes on, Esc goes back |
 | Write | blurt, Feynman or an essay (with its task), with a timer and word count, and the feedback next to it; Ctrl+Enter checks it |
 | Tutor | a chat about a topic: Socratic (leads you there), explain-then-check, or quiz me. Another topic or manner starts a new conversation. *cards from it* turns the conversation into cards |
 | Books | your digi4school books, page by page. The page gets the room: the left panel (☰, Ctrl+B) has your books with covers (this school year first, older years folded), the book's contents (and the pages you marked) and all pages as thumbnails; the right panel (Claude, Ctrl+K) is a conversation about the page you are on (buttons for explain, a hint, check my answer, mark what matters; *mark it on the page* has Claude box, circle and label things: they show in digi4school too, and *Claude's marks* (◉) hides or removes them). A palette on the page: look, pen, highlighter, box, text, sticky note, eraser, colour and line, undo, what to show. Sticky notes and texts: drag one to move it, click it to edit (text, colour, size, *open on the page* for a note, handwriting or print for a text, delete; Ctrl+Enter saves, an empty text deletes); your marks are synced with digi4school, so they show in the browser too. Two pages side by side as in the book (the spread button, D): the even page on the left, page turns go by two, and a click on a page makes it the one your tools and Claude work on (outlined). Keys: ← → (Space, Backspace) turn pages, Home End, Ctrl+G a page, P H B T N E V tools, Ctrl+Z undo, Ctrl+scroll zooms where the pointer is (Ctrl ± around the middle), the middle mouse button (or the left one with the hand) moves the page, F focus (the page alone), Esc back |
@@ -589,7 +590,7 @@ Pages are fetched as you open them and kept in `~/.cache/learn/books`; your mark
 | `learn lesson <subject> [photos\|file\|url\|-]` | after school: today's lesson, typed as keywords or as photos of the board and the book. Claude picks its topic, writes clean notes into the topic file (saying what it corrected), adds cards and marks the topic *now*. *Today* › `+ lesson` |
 | `learn seed <subject>/<topic> [n]` | starter cards from the curriculum, for a topic you have no notes on yet (check them against class). `learn seed <subject>`: every taught topic without cards. The *seed* button on an empty topic |
 | `learn vocab <englisch\|franzoesisch\|latein>[/topic] <text\|photo\|url\|->` | vocabulary cards from a text: only words worth learning at your level, none you have already; Latin with Stammformen and genitive. *Topics* › `vocab from…` |
-| `learn translate <latein\|franzoesisch\|englisch> [focus]` | Latin: a Matura-style passage into German; French and English: six German sentences, each a grammar trap. Marked per sense unit, the errors into the error log, cards for them. *Today* › practice |
+| `learn translate <latein\|franzoesisch\|englisch> [focus]` | Latin: a Matura-style passage into German; French and English: six German sentences, each a grammar trap. Marked per sense unit, the errors into the error log, cards for them. *Practice* |
 | `learn cram <subject>[/topic]` | the night before a test: every card of it, the least sure first, due or not (also *⋯* on a topic) |
 | `learn lint [subject[/topic]] [fix]` | cards that are hard to learn for how they are written: long answers, lists, the same question twice. `fix`: Claude rewrites them (you confirm). *Stats* › card check |
 
@@ -597,8 +598,8 @@ New cards wait while many are due: `cap` in `learn conf` (150 reviews a day) hol
 as the pile grows, so a batch of generated cards cannot bury you.
 
 The *Write* page does blurt, Feynman and essays in the window. The *Topics* tab has these tools as
-buttons on every topic (and a mixed sheet and a mock Matura per subject). The *Today* tab has the
-drills under *practice*, and the coach.
+buttons on every topic (and a mixed sheet and a mock Matura per subject). The *Practice* page has the
+drills; the coach is on *Today* under ⋯.
 
 **Progress.** Each topic has a **mastery** score: how likely you are to remember its cards today,
 plus your last blurt, sheet and Feynman scores, fading over a month. `learn topics` and the
