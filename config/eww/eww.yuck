@@ -145,7 +145,7 @@
   (box :class "settings" :orientation "v" :space-evenly false :spacing 10
     (box :class "title" :space-evenly false
       (label :hexpand true :xalign 0 :text "SETTINGS")
-      (button :class "close" :timeout "10s" :onclick "eww close settings; popup sync" "×"))
+      (button :class "close" :timeout "10s" :onclick "popup shut settings" "×"))
     (box :class "body" :space-evenly false :spacing 8 :visible {settings.look.search ?: true}
       (label :class "find" :text "find")
       (input :class "search" :hexpand true :timeout "10s" :onchange "settings search {}"
@@ -331,7 +331,7 @@
           (button :class "row" :tooltip "config/eww/widgets.conf: places, rows, order" :timeout "10s" :onclick "settings do widgets edit"
             "edit the layout file"))
         (button :class "row on" :tooltip "where each widget sits, what it shows (Super+Ctrl+W)" :timeout "10s"
-          :onclick "eww close settings; popup sync; widgets app &" "open the widgets app: places, order, what each shows"))
+          :onclick "popup shut settings; widgets app &" "open the widgets app: places, order, what each shows"))
       (label :class "dim" :xalign 0 :text "same as: look, widgets"))
 
     ;; HELP: docs, keys, open setup steps

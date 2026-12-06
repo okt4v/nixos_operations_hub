@@ -43,8 +43,9 @@ A NixOS distribution as a flake. **First check which machine you are on:**
 - eww clicks run through a shell: pass numbers or ids only, never names that come from outside
   (SSIDs, device or app names; see `bin/connect`, `notifs mute`). mako takes `include=` only before
   its first `[section]`; anywhere else it rejects the whole config and shows nothing.
-  eww windows get no keyboard: a popup that should close on Escape/q calls `popup sync` after it
-  opens or closes (sway mode `popup`). Scripts run by user timers call hub's own `look` by path
+  eww windows get no keyboard: a popup that should close on Escape/q opens and closes through
+  `popup open|shut <name>` (sway mode `popup`; it tracks what is open itself, never `eww
+  active-windows`, which lags while the daemon is busy). Scripts run by user timers call hub's own `look` by path
   (`$hub/bin/look`): util-linux has a `look` too.
   Update `docs/GUIDE.md` in the same change; a new script's header comment is its entry in `docs` (reference).
 - `git add` new files (nix ignores untracked ones). Commit and push every change; never an AI as (co-)author.

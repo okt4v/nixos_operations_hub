@@ -16,12 +16,11 @@ case ${1:-} in
   "")
     [ "$(look get calendar)" = on ] || exit 0
     eww ping >/dev/null 2>&1 || { eww daemon >/dev/null 2>&1; sleep 0.3; }
-    if eww active-windows 2>/dev/null | grep -q '^calendar'; then eww close calendar; else
+    if popup is calendar; then popup shut calendar; else # Escape or q closes it
       day today
       eww update cal_weather="$(timeout 12 weather 2>/dev/null | head -1 | sed 's/^ *//')" & # cached; slow only once in 30 min
-      eww open calendar --screen "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused).name')"
+      popup open calendar
     fi
-    popup sync # Escape or q closes it
     ;;
   *) sed -n '2,6p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
 esac

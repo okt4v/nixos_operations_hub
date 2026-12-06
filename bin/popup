@@ -1,28 +1,55 @@
 #!/usr/bin/env bash
-# popup [sync|close] — Escape or q closes the side panel, the settings window and
-# the calendar. eww windows get no keyboard, so while one of them is open sway is
-# in the mode "popup" (config/sway/keybindings.conf), whose Escape and q run
-# `popup close`. Keys sway does not bind there (Super+1 and the like) do nothing
-# until the popup closes. In the settings window q is typed into the find box, so
-# with it open only Escape closes (mode "popup-type").
-#   popup sync    after a popup opened or closed: the matching sway mode
-#   popup close   close them all and go back to the default mode
+# popup [sync|close|open|shut|is|forget] — the eww popups (side panel, settings,
+# calendar): opening, closing, and Escape or q to close them. eww windows get no
+# keyboard, so while one is open sway is in the mode "popup"
+# (config/sway/keybindings.conf), whose Escape and q run `popup close`. In the
+# settings window q is typed into the find box, so with it open only Escape
+# closes (mode "popup-type").
+#   popup open <name>   open it where you are (quick, settings, calendar)
+#   popup shut <name>   close it
+#   popup is <name>     is it open?
+#   popup sync          the sway mode that matches what is open
+#   popup close         close them all, back to the default mode (Escape, q)
+#   popup forget        after `eww reload` (which closes them): nothing is open
+# What is open is kept here ($XDG_RUNTIME_DIR/hub-popups), not asked of eww: its
+# daemon sometimes stalls for a moment, and its answers then lag a step behind,
+# which left a window up with Escape unbound.
 set -u
 
+st=${XDG_RUNTIME_DIR:-/tmp}/hub-popups
+is() { grep -qx "$1" "$st" 2>/dev/null; }
+known() { case $1 in quick | settings | calendar) ;; *) echo "popup: no popup '$1' (quick, settings, calendar)" >&2; exit 1 ;; esac; }
+shut() {
+  pkill -f "^eww open $1( |\$)" 2>/dev/null # a client stuck on a busy daemon
+  timeout 3 eww close "$1" >/dev/null 2>&1
+  [ "$1" != quick ] || timeout 3 eww update quick_open=false quick_list= quick_items='[]' >/dev/null 2>&1
+  sed -i "/^$1\$/d" "$st" 2>/dev/null
+}
+sync() {
+  local cur want
+  cur=$(swaymsg -t get_binding_state -r 2>/dev/null | jq -r .name)
+  case $cur in default | popup | popup-type) ;; *) return 0 ;; esac # resize, move, overview: not ours
+  if is settings && [ "$("$(dirname "$(readlink -f "$0")")/look" get search)" = on ]; then want=popup-type
+  elif [ -s "$st" ]; then want=popup
+  else want=default; fi
+  [ "$want" = "$cur" ] || swaymsg mode "$want" >/dev/null
+}
+
 case ${1:-sync} in
-  sync)
-    cur=$(swaymsg -t get_binding_state -r 2>/dev/null | jq -r .name)
-    case $cur in default | popup | popup-type) ;; *) exit 0 ;; esac # resize, move, overview: not ours
-    open=$(eww active-windows 2>/dev/null | cut -d: -f1)
-    if grep -qx settings <<<"$open" && [ "$("$(dirname "$(readlink -f "$0")")/look" get search)" = on ]; then want=popup-type
-    elif grep -qxE 'quick|settings|calendar' <<<"$open"; then want=popup
-    else want=default; fi
-    [ "$want" = "$cur" ] || swaymsg mode "$want" >/dev/null
+  sync) sync ;;
+  is) known "${2:?usage: popup is <name>}"; is "$2" ;;
+  open)
+    known "${2:?usage: popup open <name>}"
+    timeout 5 eww open "$2" --screen "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused).name')" >/dev/null 2>&1 # where you are
+    is "$2" || echo "$2" >>"$st"
+    sync
     ;;
+  shut) known "${2:?usage: popup shut <name>}"; shut "$2"; sync ;;
   close)
-    for w in quick settings calendar; do eww close "$w" >/dev/null 2>&1; done # one not open fails the others
-    eww update quick_open=false quick_list= quick_items='[]' >/dev/null 2>&1
+    for w in quick settings calendar; do shut "$w"; done
+    : >"$st"
     swaymsg mode default >/dev/null
     ;;
-  *) sed -n '2,10p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
+  forget) : >"$st"; sync ;;
+  *) sed -n '2,16p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
 esac
