@@ -330,8 +330,10 @@ audio, wifi, bluetooth, vpn, night, wall, kill, pass, theme, apps, settings, set
 `h j k l` arrows, `u i o p` Home/PgDn/PgUp/End, `n` Backspace, `m` Delete,
 `a s d f` → `{ [ ] }`, `g` → `\`, `q` → `|`, `w` → `~`, `e` → `@`.
 
-**Monitors:** `hub mon` opens a drag-and-drop arranger; `hub mon save <name>` stores the layout
-as a profile that is applied automatically when those monitors are connected.
+**Monitors:** `hub mon` opens a drag-and-drop arranger, which changes the layout only until the
+next reload. `hub mon save <name>` stores the layout as a profile in `config/kanshi/config`, applied
+automatically when those monitors are connected and again after every sway reload (a theme change
+reloads sway). Profiles name monitors by make, model and serial, not by port, because a dock renumbers its ports.
 
 **Wallpaper widgets**: welcome (the setup steps still open, with a guided setup button; it goes
 away when everything is set up), agenda, tasks, focus, projects, system, net, markets, weather, music,

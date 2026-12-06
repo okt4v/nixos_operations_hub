@@ -1,12 +1,30 @@
 # Monitor profiles. kanshi applies the first profile whose outputs are all
 # connected; with no match sway just extends to whatever is plugged in.
+# Monitors are named by "make model serial" (swaymsg -t get_outputs), not by
+# port: a dock renumbers its ports (DP-8 one day, DP-7 the next), and a profile
+# by port then matches nothing and the layout falls back to sway's default.
+# startup.conf re-applies the profile after every `swaymsg reload` (theme,
+# look), which otherwise resets everything set here.
 # Arrange by drag and drop with `hub mon`, then `hub mon save <name>` appends
 # the current layout here as a new profile.
 
+# The 4K on the very left at 2x, the Dell next to it, the laptop on the right.
 profile desk {
-    output HDMI-A-1 mode 3840x2160@60Hz position 0,0 scale 2
-    output DP-8     mode 1920x1080@60Hz position 1920,0 scale 1
-    output eDP-1    mode 1920x1200@60Hz position 3840,0 scale 1
+    output "LG Electronics LG ULTRAFINE 504NTBK6N245" mode 3840x2160@60Hz position 0,0 scale 2
+    output "Dell Inc. DELL E2423HN 90YSP44" mode 1920x1080@60Hz position 1920,0 scale 1
+    output eDP-1 enable mode 1920x1200@60Hz position 3840,0 scale 1
+}
+
+# Lid closed at the desk (the laptop panel gone).
+profile desk-closed {
+    output "LG Electronics LG ULTRAFINE 504NTBK6N245" mode 3840x2160@60Hz position 0,0 scale 2
+    output "Dell Inc. DELL E2423HN 90YSP44" mode 1920x1080@60Hz position 1920,0 scale 1
+}
+
+# Only the 4K and the laptop.
+profile lg {
+    output "LG Electronics LG ULTRAFINE 504NTBK6N245" mode 3840x2160@60Hz position 0,0 scale 2
+    output eDP-1 enable mode 1920x1200@60Hz position 1920,0 scale 1
 }
 
 profile mobile {
