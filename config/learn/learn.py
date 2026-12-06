@@ -307,6 +307,34 @@ def read_log(kind):
     return sorted(out, key=lambda r: r.get("t", 0))
 
 
+QUANT = ("quant", "coding")
+
+
+def in_space(subject, space):
+    """The window's two halves: quant (with coding) and school (everything else, and the inbox). "" is both."""
+    return not space or (bool(subject) and (subject in QUANT) == (space == "quant"))
+
+
+_subject_of = {}
+
+
+def reviews(space=""):
+    """The review log, each with its subject; of one space."""
+    if not _subject_of:
+        _subject_of.update({c["id"]: c["subject"] for c in all_cards()})
+    out = []
+    for r in read_log("reviews"):
+        if r.get("id") and r.get("g") in (1, 2, 3, 4):
+            r["sub"] = _subject_of.get(r["id"]) or r.get("sub") or ""  # a card that is gone: what was noted with the grade
+            if in_space(r["sub"], space):
+                out.append(r)
+    return out
+
+
+def events(space=""):
+    return [e for e in read_log("events") if in_space(e.get("subject"), space)]
+
+
 def unrate(cid):
     """Take back this device's last grade of a card (the log is append-only: a line that names it). True if there was one."""
     mine = os.path.join(LOG, f"reviews-{DEVICE}.jsonl")
@@ -466,6 +494,8 @@ def preview(card_id, st=None):
 def match(c, where):
     if not where:
         return True
+    if where.startswith("@"):  # a whole space: @school, @quant
+        return in_space(c["subject"], where[1:])
     s, _, t = where.partition("/")
     return c["subject"] == s and (not t or c["topic"] == t or c["topic"] == slug(t))
 
@@ -526,12 +556,12 @@ def topic_due():
     return out
 
 
-def by_hour():
+def by_hour(space=""):
     """When in the day you remember best: per 3-hour slot, reviews of cards seen a day or more before and how many
     you knew (last 60 days). [{h: 6, n, ok}] for 6-9, 9-12, ... A slot needs about 30 reviews to mean anything."""
     r_want = float(conf()["retention"])
     st2, slots = {}, {}
-    for rv in read_log("reviews"):
+    for rv in reviews(space):
         prev = st2.get(rv["id"])
         if prev and rv["t"] - prev["last"] > 0.5 * DAY and rv["t"] > NOW - 60 * DAY:
             h = dt.datetime.fromtimestamp(rv["t"]).hour // 3 * 3
@@ -544,10 +574,10 @@ def by_hour():
             for h in range(0, 24, 3)]
 
 
-def calibration():
+def calibration(space=""):
     """How sure you said you were before the answer (1 unsure, 2 fairly, 3 sure) against how often you knew it."""
     by = {1: [0, 0], 2: [0, 0], 3: [0, 0]}
-    for rv in read_log("reviews"):
+    for rv in reviews(space):
         c = rv.get("conf")
         if c in by:
             by[c][0] += 1
@@ -561,14 +591,14 @@ def leeches(cards=None, st=None):
     return [dict(c, lapses=st[c["id"]]["lapses"]) for c in cards if c["id"] in st and st[c["id"]]["lapses"] >= LEECH]
 
 
-def history(days=90):
+def history(days=90, space=""):
     """Per day (oldest first): reviews, remembered % of the ones after a gap, minutes spent reviewing."""
     base = day_start() - (days - 1) * DAY
     out = [{"day": dt.date.fromtimestamp(base + i * DAY + 3600).isoformat(), "n": 0, "ok": 0, "checked": 0, "secs": 0}
            for i in range(days)]
     r_want = float(conf()["retention"])
     st = {}
-    for rv in read_log("reviews"):
+    for rv in reviews(space):
         if rv.get("g") not in (1, 2, 3, 4):
             continue
         prev = st.get(rv["id"])
@@ -814,13 +844,13 @@ XP = {"review": 1, "blurt": 15, "feynman": 15, "sheet": 25, "grade": 3, "drill":
       "lesson": 10}
 
 
-def progress():
+def progress(space=""):
     days, xp = {}, 0
-    for rv in read_log("reviews"):
+    for rv in reviews(space):
         d = dt.date.fromtimestamp(day_start(rv["t"]) + 3600).isoformat()
         days[d] = days.get(d, 0) + 1
         xp += 1 + (rv.get("g", 1) >= 3)
-    for ev in read_log("events"):
+    for ev in events(space):
         if ev.get("kind") in BOOKKEEPING:
             continue
         d = dt.date.fromtimestamp(day_start(ev["t"]) + 3600).isoformat()
@@ -843,11 +873,11 @@ def progress():
             "best": best, "today": days.get(today.isoformat(), 0) >= 10, "days": days}
 
 
-def retention_stats(st=None):
+def retention_stats(st=None, space=""):
     """How often you remembered a card that was due after a day or more (last 30 days), and reviews a day ahead."""
     r_want = float(conf()["retention"])
     st2, ok, n = {}, 0, 0
-    for rv in read_log("reviews"):
+    for rv in reviews(space):
         prev = st2.get(rv["id"])
         if prev and rv["t"] - prev["last"] > 0.5 * DAY and rv["t"] > NOW - 30 * DAY:
             n += 1

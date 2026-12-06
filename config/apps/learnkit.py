@@ -17,10 +17,20 @@ sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__
 from formulas import markup  # noqa: E402  (the one module of config/learn the window uses itself: text only)
 
 LEARN = tool("learn")
+SPACE = [""]  # what the window shows: "" everything, "school", "quant" (with coding); every `learn json` gets it
+QUANT = ("quant", "coding")
+
+
+def in_space(subject):
+    return not SPACE[0] or (subject in QUANT) == (SPACE[0] == "quant")
+
+
+def space_flag():
+    return [f"--space={SPACE[0]}"] if SPACE[0] else []
 
 
 def learn_json(*args):
-    p = subprocess.run([LEARN, "json", *args], capture_output=True, text=True)
+    p = subprocess.run([LEARN, "json", *args, *space_flag()], capture_output=True, text=True)
     try:
         return json.loads(p.stdout)
     except ValueError:
@@ -42,13 +52,18 @@ def learn_async(args, done, stdin=None):
 
 
 def json_async(args, done):
+    """done(JSON or None); an answer for a space that is no longer shown is dropped."""
+    space = SPACE[0]
+
     def fin(_ok, out, _err):
+        if space != SPACE[0]:
+            return
         try:
             done(json.loads(out))
         except ValueError:
             done(None)
 
-    learn_async(["json", *args], fin)
+    learn_async(["json", *args, *space_flag()], fin)
 
 
 def term(*args):

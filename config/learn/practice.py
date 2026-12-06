@@ -121,7 +121,7 @@ def maths(mode):
 def main(args):
     step, rest = (args[0], args[1:]) if args else ("", [])
     given = {}
-    if step in ("mark", "score", "mm", "debrief", "formsdone", "pretestdone", "translated", "moved", "keep", "problem", "reflect"):
+    if step in ("mark", "score", "mm", "debrief", "formsdone", "pretestdone", "translated", "moved", "keep", "problem", "reflect", "track"):
         raw = sys.stdin.read()
         given = json.loads(raw) if raw.strip() else {}
     g = given.get
@@ -171,11 +171,16 @@ def main(args):
     elif step == "problem":
         log_problem(g("name"), "ok" if g("ok") else "fail", g("idea") or "")
         out = {}
+    elif step == "track":  # the window: time at work per subject and page
+        for r in g("times") or []:
+            if r.get("s", 0) >= 5:
+                L.log("time", {"subject": r.get("subject") or "", "page": r.get("page") or "", "s": round(r["s"])})
+        out = {}
     elif step == "reflect":
         if g("learned") or g("unclear"):
             L.log("events", {"kind": "reflect", **{k: g(k) or "" for k in ("subject", "topic", "learned", "unclear")}})
         out = {}
     else:
         die("learn practice overview|question|mark|maths|score|mm|debrief|forms|formsdone|pretest|pretestdone|text|translated|"
-            "move|moved|keep|dsa|problem|reflect")
+            "move|moved|keep|dsa|problem|reflect|track")
     print(json.dumps(out, ensure_ascii=False))

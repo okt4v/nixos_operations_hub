@@ -14,7 +14,7 @@ import time
 from gi.repository import GLib, Gdk, Gtk
 
 from hubgtk import button, clear, hbox, label, vbox
-from learnkit import LEARN, fold, menu_button, pill, rich, scrolled, section, set_rich, step_async, text_view, tile, tv_text
+from learnkit import LEARN, fold, in_space, menu_button, pill, rich, scrolled, section, set_rich, step_async, text_view, tile, tv_text
 
 # id: (group it starts, name, what it is, the view it uses, the key of its record in `learn practice overview`)
 DRILLS = {
@@ -37,6 +37,7 @@ DRILLS = {
     "englisch": ("", "Into English", "six sentences, each a grammar trap", "text", "translate-englisch"),
     "dsa": ("code", "Blind 75", "the classic interview problems", "dsa", "dsa"),
 }
+LANGUAGE = ("fr", "la", "en", "latein", "franzoesisch", "englisch")  # the school drills; the others are quant
 SUBJECT = {"fr": "franzoesisch", "la": "latein", "en": "englisch"}
 
 
@@ -97,6 +98,8 @@ class PracticePage:
         clear(self.pr_home)
         fb = None
         for did, (group, name, what, _view, key) in DRILLS.items():
+            if not in_space("deutsch" if did in LANGUAGE else "quant"):
+                continue
             if group:
                 self.pr_home.append(section(group))
                 fb = flow(4, 4)
@@ -112,8 +115,18 @@ class PracticePage:
             b.connect("clicked", lambda _b, d=did: self.practice(d))
             fb.append(b)
 
+    def practice_subject(self):
+        """Whose time it is (track), or None on the overview."""
+        if self.pr_id == "pretest":
+            return self.pr_where.split("/")[0]
+        return self.pr_id and (SUBJECT.get(self.pr_id) or (self.pr_id if self.pr_id in LANGUAGE else "coding" if self.pr_id == "dsa" else "quant"))
+
+    def practice_fits(self):
+        return in_space(self.practice_subject())
+
     def practice(self, did, where=None):
         """Open a drill and begin."""
+        self.need_space(where or ("deutsch" if did in LANGUAGE else "quant"))
         self.pr_id, self.pr_where = did, where
         if self.stack.get_visible_child_name() != "practice":
             self.go("practice")

@@ -463,6 +463,11 @@ most commands (carapace) in a fuzzy menu. `ls` is plain lsd; `ll`/`la` the long 
 The window has a sidebar of pages, `Ctrl+1` … `Ctrl+0` (all but Library), in three groups: **study** (Today, Review,
 Practice, Write, Tutor, Books), **material** (Topics, Cards, Library) and **progress** (Grades, Stats). The number on *Review* is the cards waiting.
 
+**All, School, Quant.** The switch at the top of the sidebar (`Ctrl+Tab` goes round) decides what the whole window shows:
+*School* has only the school subjects, with books, marks, languages and essays; *Quant* only quant and coding, with interview
+questions, mental maths, market making and the Blind 75 (Books and Grades are hidden). Today's plan, its tiles and streak, the
+cards, topics, library and stats follow it, and the choice is kept. Opening something of the other half goes back to *All*.
+
 | Page | What is on it |
 |---|---|
 | Today | tiles (cards waiting: click to review, today's reviews, streak, days to the Matura, memory, level); *start* begins the plan's next block; `+ lesson`; *practice*; ⋯ (plan again, coach, settings); the plan, what is left first (▶ start, ↑ earlier, ✓ done, skip; a skipped block can be brought back). Every block opens on the page it belongs to (cards in Review, interview questions and pretests in Practice, blurts in Write) and counts as done when the work there is, so you can stop and go on later; then Today asks for one line learned and one still unclear. On the right the tests coming up (`+ test` puts one into the calendar), 25/50-minute focus blocks, the weakest topics, the reviews of the week ahead |
@@ -475,7 +480,7 @@ Practice, Write, Tutor, Books), **material** (Topics, Cards, Library) and **prog
 | Cards | every card: `+ card` writes one (basic, both ways, typed, explain), search, filter (due, new, leeches, suspended, by kind), details, edit, suspend. *image cards…* opens a page where you draw boxes over a diagram's labels (Esc goes back) |
 | Library | every sheet, mock exam, essay, blurt, resource list and coach note, to open; by kind and subject |
 | Grades | your school marks: the average per subject (weighted: a Schularbeit counts 2×), and what the next one needs for the grade you want; a click on a mark can remove it |
-| Stats | reviews per day with the remembered-% line, half a year as a heatmap, minutes and mastery per subject, calibration, when in the day you remember best, drill records, the error log (add your own), a check of badly written cards, the Anki export, 18 achievements |
+| Stats | for 7, 30, 90 days or a year, against the period before, in tabs. *Overview*: time studied, days, reviews, remembered %, exercises, score; time per day (school and quant, with your goal), both halves side by side, a heatmap. *Subjects*: a table (time and its change, reviews, due, mastery, topics and Matura topics begun, mark, next test, when last) and how mastery moves. *School work*: the scores of blurts, essays, sheets, translations and mock exams, the Matura pool, marks. *Quant*: interview questions by kind (score, time, hints), mental maths runs, market-making P&L, Blind 75 by category. *Memory*: remembered %, where your cards stand, calibration, time of day, reviews ahead, badly written cards, the Anki export. *Errors*: why and where, the log (add your own). *Activity*: everything you did, and the achievements. Point at a chart for its numbers |
 
 Your material lives in `~/doc/learn`, as plain Markdown next to your notes:
 
@@ -611,6 +616,10 @@ plus your last blurt, sheet and Feynman scores, fading over a month. `learn topi
 - the reviews coming in the next week;
 - time per subject this week (from the focus blocks);
 - 12 weeks of activity.
+
+**Time studied** counts by itself: while the window has the focus and you are working in Review, Practice, Write, Tutor or
+Books, per subject (it stops after two minutes without a key or the mouse, five while you read a book or the tutor). Focus blocks
+(`focus 25 mathe`) count too, for work on paper; the same time is never counted twice. Mastery per subject is noted once a day.
 
 **The error log** collects every mistake with its reason: concept, memory, careless, method or
 time. Blurts, sheets and drills add to it themselves; add your own with `learn err "…"`. `hub review`

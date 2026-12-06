@@ -23,7 +23,6 @@ drill) opens in kitty. Colours and fonts come from the palette (hubgtk). Escape 
 
 import datetime
 import json
-import math
 import os
 import random
 import subprocess
@@ -41,9 +40,11 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
 from hubgtk import button, clear, hbox, label, palette, reload_css, vbox  # noqa: E402
 from learnbooks import BooksPage  # noqa: E402
-from learnkit import (LEARN, edit_file, edit_term, edited, ell, fold, json_async, learn_async, learn_json, menu_button, padded,  # noqa: E402
+from learncharts import P, chart, draw_bars, draw_ring, mix, rgb, text_at  # noqa: E402
+from learnkit import (LEARN, SPACE, edit_file, edit_term, edited, ell, fold, json_async, learn_async, in_space, learn_json, menu_button, padded,  # noqa: E402
                       pick, picked, pill, rich, scrolled, section, set_rich, set_strings, step_async, term, text_view, tile, topic_dropdown, tv_text)
 from learnpractice import PracticePage  # noqa: E402
+from learnstats import StatsPage  # noqa: E402
 
 warnings.filterwarnings("ignore", category=DeprecationWarning)  # Gdk.cairo_set_source_pixbuf: still the way to paint a pixbuf
 OCC_NEXT = os.path.expanduser("~/.cache/learn/occlude-next.json")  # learn occlude <image> hands it over
@@ -67,6 +68,16 @@ CLS_NEXT = {"": ("now", "not yet", "not taught yet: click when class starts it")
             "done": ("off", "taught ✓", "taught in class: click to unmark")}
 
 
+SPACES = [("", "All", "school and quant together"), ("school", "School", "only school: subjects, books, marks, languages"),
+          ("quant", "Quant", "only quant and coding: interview questions, maths, markets, problems")]
+ONLY = {"books": "school", "grades": "school"}  # pages that one space has and the other does not
+SPACE_FILE = os.path.expanduser("~/.cache/learn/space")
+try:
+    with open(SPACE_FILE) as _f:
+        _s = _f.read().strip()
+        SPACE[0] = _s if _s in [x[0] for x in SPACES] else ""
+except OSError:
+    pass
 MODELS = [("Claude's default", ""), ("Fable", "fable"), ("Opus", "opus"), ("Sonnet", "sonnet"), ("Haiku", "haiku")]
 MODEL_FILE = os.path.expanduser("~/.cache/learn/model")
 try:  # the model picked last time; every `learn` the window runs gets it as LEARN_MODEL
@@ -77,28 +88,12 @@ except OSError:
 
 
 # ------------------------------------------------------------------ helpers --
-def hexrgb(h):
-    h = h.lstrip("#")
-    if len(h) == 3:
-        h = "".join(c * 2 for c in h)
-    try:
-        return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
-    except ValueError:
-        return (0.5, 0.5, 0.5)
-
-
-def mix(a, b, t):
-    ra, rb = hexrgb(a), hexrgb(b)
-    return "#" + "".join(f"{round((x + (y - x) * t) * 255):02x}" for x, y in zip(ra, rb))
-
-
 def ago(t):
     d = (datetime.date.today() - datetime.date.fromtimestamp(t)).days
     return "today" if d < 1 else "yesterday" if d == 1 else f"{d} days ago" if d < 30 else time.strftime("%d.%m.%y", time.localtime(t))
 
 
 # ------------------------------------------------------------------- style --
-P = palette()
 
 
 def app_css(p):
@@ -110,6 +105,14 @@ def app_css(p):
     .side list {{ background: transparent; }}
     .side row {{ padding: 7px 12px; border-radius: 9px; margin: 1px 2px; }}
     .side row:selected {{ background: {tile_bg}; }}
+    .spaces {{ margin: 4px 4px 4px 4px; }}
+    .spaces button {{ padding: 3px 2px; min-height: 0; font-size: 12px; }}
+    .spaces button:checked {{ background: {p['acc']}; border-color: {p['acc']}; }}
+    .spaces button:checked label {{ color: {p['bg']}; }}
+    .tcell {{ padding: 5px 8px; }}
+    button.tcell {{ background: transparent; border-color: transparent; min-height: 0; }}
+    button.tcell:hover {{ border-color: {p['acc']}; }}
+    .thead {{ color: {p['mute']}; font-size: 10px; font-weight: 700; letter-spacing: 1px; padding: 3px 8px; }}
     .navgroup {{ color: {p['mute']}; font-size: 10px; font-weight: 700; letter-spacing: 2px; padding: 12px 14px 4px 14px; }}
     .side row:selected label {{ color: {p['acc']}; }}
     .side row:selected label.pill {{ color: {p['bg']}; }}
@@ -220,8 +223,8 @@ _app_provider = None
 
 
 def load_app_css():
-    global _app_provider, P
-    P = palette()
+    global _app_provider
+    P.update(palette())
     disp = Gdk.Display.get_default()
     if _app_provider is not None:
         Gtk.StyleContext.remove_provider_for_display(disp, _app_provider)
@@ -234,134 +237,8 @@ def load_app_css():
     Gtk.StyleContext.add_provider_for_display(disp, _app_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
 
 
-# ------------------------------------------------------------------ charts --
-def rgb(cr, name, a=1.0):
-    r, g, b = hexrgb(P.get(name, name) if not str(name).startswith("#") else name)
-    cr.set_source_rgba(r, g, b, a)
-
-
-def text_at(cr, x, y, s, size=11, color="mute", bold=False, align="left"):
-    cr.select_font_face(P.get("mono", "monospace"), 0, 1 if bold else 0)
-    cr.set_font_size(size)
-    ext = cr.text_extents(s)
-    if align == "center":
-        x -= ext.width / 2 + ext.x_bearing
-    elif align == "right":
-        x -= ext.width + ext.x_bearing
-    rgb(cr, color)
-    cr.move_to(x, y)
-    cr.show_text(s)
-
-
-def rounded(cr, x, y, w, h, r):
-    r = min(r, w / 2, h / 2)
-    cr.new_sub_path()
-    cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
-    cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
-    cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
-    cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
-    cr.close_path()
-
-
-def chart(width, height, draw):
-    da = Gtk.DrawingArea(content_width=width, content_height=height, hexpand=True)
-    da.set_draw_func(lambda _a, cr, w, h: draw(cr, w, h))
-    return da
-
-
-def draw_ring(cr, w, h, frac, big, small, color="acc"):
-    cx, cy, r = w / 2, h / 2, min(w, h) / 2 - 10
-    cr.set_line_width(10)
-    rgb(cr, mix(P["bg"], P["fg"], 0.12))
-    cr.arc(cx, cy, r, 0, 2 * math.pi)
-    cr.stroke()
-    if frac > 0:
-        rgb(cr, color)
-        cr.set_line_cap(1)
-        cr.arc(cx, cy, r, -math.pi / 2, -math.pi / 2 + 2 * math.pi * min(frac, 1))
-        cr.stroke()
-    text_at(cr, cx, cy + 6, big, 26, "fg", True, "center")
-    text_at(cr, cx, cy + 26, small, 11, "mute", False, "center")
-
-
-def draw_heat(cr, w, h, days):
-    """GitHub-like: columns are weeks, rows weekdays; the last value is today."""
-    n = len(days)
-    weeks = math.ceil(n / 7) + 1
-    cell = min((w - 30) / weeks, (h - 4) / 7)
-    gap = max(1.5, cell * 0.15)
-    today_wd = time.localtime().tm_wday
-    hi = max(max(days), 30)
-    for i, v in enumerate(days):
-        back = n - 1 - i
-        col = weeks - 1 - (back + (6 - today_wd)) // 7
-        row = (today_wd - back) % 7
-        x, y = 26 + col * cell, row * cell
-        if v:
-            rgb(cr, "acc", 0.25 + 0.75 * min(v / hi, 1))
-        else:
-            rgb(cr, mix(P["bg"], P["fg"], 0.08))
-        rounded(cr, x, y, cell - gap, cell - gap, 2)
-        cr.fill()
-    for row, name in ((0, "Mo"), (2, "We"), (4, "Fr"), (6, "Su")):
-        text_at(cr, 0, row * cell + cell * 0.7, name, 9)
-
-
-def draw_bars(cr, w, h, values, labels, color="acc", fmt=str, line=None):
-    """Bars with labels under them; line: an optional second series 0-100 drawn over them (retention)."""
-    n = len(values)
-    if not n:
-        return
-    top = max(max(values), 1)
-    base = h - 16
-    bw = (w - 10) / n
-    for i, v in enumerate(values):
-        bh = (base - 14) * v / top
-        rgb(cr, color, 0.9 if i == n - 1 else 0.6)
-        rounded(cr, 5 + i * bw + bw * 0.12, base - bh, bw * 0.76, max(bh, 1), 3)
-        cr.fill()
-        if n <= 14 and v:
-            text_at(cr, 5 + i * bw + bw / 2, base - bh - 3, fmt(v), 10, "fg", False, "center")
-        if labels and (n <= 14 or i % max(1, n // 8) == 0):
-            text_at(cr, max(5 + i * bw + bw / 2, 16), h - 3, labels[i], 9, "mute", False, "center")
-    if line:
-        rgb(cr, "ok")
-        cr.set_line_width(2)
-        started = False
-        for i, v in enumerate(line):
-            if v is None:
-                continue
-            x, y = 5 + i * bw + bw / 2, base - (base - 14) * v / 100
-            if started:
-                cr.line_to(x, y)
-            else:
-                cr.move_to(x, y)
-                started = True
-        cr.stroke()
-
-
-def draw_hbars(cr, w, h, items, maxv=100, suffix="%", by_level=True):
-    """Horizontal bars: [(label, value)], coloured by level (red < 50 < amber < 80 < green)."""
-    if not items:
-        text_at(cr, 4, 16, "nothing yet", 11)
-        return
-    row = min(26, h / len(items))
-    lw = min(130, w * 0.35)
-    for i, (name, v) in enumerate(items):
-        y = i * row
-        text_at(cr, 0, y + row * 0.65, name[:18], 11, "fg")
-        rgb(cr, mix(P["bg"], P["fg"], 0.08))
-        rounded(cr, lw, y + row * 0.25, w - lw - 50, row * 0.5, 4)
-        cr.fill()
-        col = ("crit" if v < 50 else "warn" if v < 80 else "ok") if by_level else "acc"
-        rgb(cr, col)
-        rounded(cr, lw, y + row * 0.25, max((w - lw - 50) * min(v / maxv, 1), 3), row * 0.5, 4)
-        cr.fill()
-        text_at(cr, w - 4, y + row * 0.65, f"{v:g}{suffix}", 11, "fg", False, "right")
-
-
 # ------------------------------------------------------------------ window --
-class Window(BooksPage, PracticePage, Gtk.ApplicationWindow):
+class Window(BooksPage, PracticePage, StatsPage, Gtk.ApplicationWindow):
     def __init__(self, app, page="today"):
         super().__init__(application=app, title="Learn", default_width=1240, default_height=820)
         self.topics = {}
@@ -390,6 +267,7 @@ class Window(BooksPage, PracticePage, Gtk.ApplicationWindow):
         side.add_css_class("side")
         side.set_size_request(170, -1)
         side.append(label("LEARN", "brand"))
+        side.append(self.space_switch())
         self.nav = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
         for pid, glyph, name, group, _what in PAGES:
             row = Gtk.ListBoxRow()
@@ -441,12 +319,114 @@ class Window(BooksPage, PracticePage, Gtk.ApplicationWindow):
         keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
         keys.connect("key-pressed", self.on_key)
         self.add_controller(keys)
+        self.track_setup()
+        self.show_space()
         self.connect("notify::is-active", self.on_active)
         self.go(page)
         if self.stack.get_visible_child_name() != "today":
             self.load_today()  # the sidebar's numbers
         GLib.timeout_add_seconds(15, self.tick)
         GLib.timeout_add_seconds(1, self.tick_focus)
+
+    # --------------------------------------------------- school or quant --
+    def space_switch(self):
+        """All | School | Quant: what the whole window shows (Ctrl+Tab goes round)."""
+        b = Gtk.Box(css_classes=["linked", "spaces"], homogeneous=True)
+        self.space_buttons = {}
+        for sid, name, tip in SPACES:
+            t = Gtk.ToggleButton(label=name, tooltip_text=tip + " (Ctrl+Tab goes round)", active=SPACE[0] == sid)
+            if self.space_buttons:
+                t.set_group(self.space_buttons[""])
+            self.space_buttons[sid] = t
+            t.connect("toggled", lambda t, sid=sid: t.get_active() and self.set_space(sid))
+            b.append(t)
+        return b
+
+    def set_space(self, sid):
+        if SPACE[0] == sid:
+            return
+        SPACE[0] = sid
+        os.makedirs(os.path.dirname(SPACE_FILE), exist_ok=True)
+        with open(SPACE_FILE, "w") as f:
+            f.write(sid)
+        self.space_buttons[sid].set_active(True)
+        self.show_space()
+        if self.where and not in_space(self.where.split("/")[0]):
+            self.where, self.cram, self.block = "", False, None
+        self.last_rated = None
+        self.session = {"done": 0, "good": 0, "t0": time.time()}
+        self.tp_keep = self.tp_sel = None
+        if self.pr_id and not self.practice_fits():
+            self.practice_home()
+        page = self.stack.get_visible_child_name()
+        self.go("today" if sid and ONLY.get(page, sid) != sid else page)
+        if self.stack.get_visible_child_name() != "today":
+            self.load_today()
+
+    def show_space(self):
+        """The pages and writing modes of the space."""
+        for i, p in enumerate(PAGES):
+            self.nav.get_row_at_index(i).set_visible(not SPACE[0] or ONLY.get(p[0], SPACE[0]) == SPACE[0])
+        if self.w_mode.get_selected() == 2 and SPACE[0] == "quant":
+            self.w_mode.set_selected(0)
+        set_strings(self.w_mode, ["blurt", "Feynman"] + ([] if SPACE[0] == "quant" else ["essay"]))
+
+    def need_space(self, where):
+        """Something of the other space is wanted (a link, a plan block): show everything."""
+        if where and not in_space(where.split("/")[0]):
+            self.set_space("")
+
+    # -------------------------------------------------------- time at work --
+    def track_setup(self):
+        """Counts the time you work, per subject and page: while the window has the focus and something moved in the last
+        minutes (reading needs no keys: books and the tutor wait longer). `learn practice track` writes it down."""
+        self.tr = {}
+        self.tr_moved = self.tr_last = self.tr_saved = time.time()
+        move = Gtk.EventControllerMotion(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        move.connect("motion", lambda *_: setattr(self, "tr_moved", time.time()))
+        self.add_controller(move)
+        wheel = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.VERTICAL, propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        wheel.connect("scroll", lambda *_: (setattr(self, "tr_moved", time.time()), False)[1])
+        self.add_controller(wheel)
+        self.connect("close-request", lambda *_: (self.track_save(True), False)[1])
+        GLib.timeout_add_seconds(5, self.track)
+
+    def working_on(self):
+        """The subject you are working on, or None where the page is not study."""
+        page = self.stack.get_visible_child_name()
+        if page == "review":
+            return self.card and self.card["subject"]
+        if page == "practice":
+            return self.practice_subject()
+        if page == "write":
+            return picked(self.w_subject)
+        if page == "tutor":
+            return picked(self.c_subject)
+        if page == "books":
+            return self.bk["data"] and ((self.bk["data"] or {}).get("subject") or "other")
+        return None
+
+    def track(self):
+        now = time.time()
+        gone, self.tr_last = min(now - self.tr_last, 10), now
+        page = self.stack.get_visible_child_name()
+        sub = self.working_on()
+        if sub and self.is_active() and now - self.tr_moved < (300 if page in ("books", "tutor") else 120):
+            self.tr[(sub, page)] = self.tr.get((sub, page), 0) + gone
+        if now - self.tr_saved > 300:
+            self.track_save()
+        return True
+
+    def track_save(self, wait=False):
+        rows = [{"subject": s_, "page": p, "s": round(v)} for (s_, p), v in self.tr.items() if v >= 5]
+        self.tr_saved = time.time()
+        if not rows:
+            return
+        self.tr = {k: v for k, v in self.tr.items() if v < 5}
+        if wait:
+            subprocess.run([LEARN, "practice", "track"], input=json.dumps({"times": rows}), text=True, capture_output=True, timeout=10)
+        else:
+            step_async(["track"], {"times": rows}, lambda _r: None, self.say)
 
     # --------------------------------------------------------------- model --
     def model_picker(self):
@@ -484,6 +464,9 @@ class Window(BooksPage, PracticePage, Gtk.ApplicationWindow):
         ids = [p[0] for p in PAGES]
         if pid not in ids and pid not in SUB:
             pid = "today"
+        if SPACE[0] and ONLY.get(SUB[pid][1] if pid in SUB else pid, SPACE[0]) != SPACE[0]:
+            self.going = None
+            self.set_space("")
         row = self.nav.get_row_at_index(ids.index(SUB[pid][1] if pid in SUB else pid))
         self.going = pid
         self.nav.select_row(row)  # on_nav shows it, unless the row was selected already
@@ -499,6 +482,8 @@ class Window(BooksPage, PracticePage, Gtk.ApplicationWindow):
             self.show_page(pid)
 
     def show_page(self, pid):
+        if time.time() - self.said > 6 and not self.status.get_text().startswith("Claude is"):
+            self.say("")  # an old message has nothing to do with the next page
         self.stack.set_visible_child_name(pid)
         self.head_box.set_visible(pid != "books")  # the Books page has its own bar: the page gets the room
         name, what = next(((n, w) for p, _g, n, _gr, w in PAGES if p == pid), None) or (SUB[pid][0], SUB[pid][2])
@@ -531,14 +516,22 @@ class Window(BooksPage, PracticePage, Gtk.ApplicationWindow):
 
     focus_end = 0
 
+    said = 0
+
     def say(self, msg):
+        self.said = time.time()
         self.status.set_text(msg)
 
     def typing(self):
         return isinstance(self.get_focus(), (Gtk.Text, Gtk.TextView, Gtk.Entry))
 
     def on_key(self, _c, kv, _code, state):
+        self.tr_moved = time.time()
         ctrl = state & Gdk.ModifierType.CONTROL_MASK
+        if ctrl and kv in (Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab):
+            ids = [x[0] for x in SPACES]
+            self.set_space(ids[(ids.index(SPACE[0]) + (1 if kv == Gdk.KEY_Tab else -1)) % len(ids)])
+            return True
         if ctrl and Gdk.KEY_0 <= kv <= Gdk.KEY_9:
             self.go(KEYS[(kv - Gdk.KEY_0 - 1) % 10])
             return True
@@ -635,7 +628,8 @@ class Window(BooksPage, PracticePage, Gtk.ApplicationWindow):
         self.t_start = button("▶  start", lambda: self.start(None),
                               "the plan's next block, with a focus timer: cards here, the rest in a terminal", "go big")
         bar.append(self.t_start)
-        bar.append(self.lesson_button())
+        self.t_lesson = self.lesson_button()
+        bar.append(self.t_lesson)
         bar.append(button("practice", lambda: self.go("practice"), "interview questions, mental maths, market making, languages, code"))
         bar.append(menu_button("⋯", "plan again, coach, settings",
                                [("plan again", lambda: self.run_then(["plan", "redo"], self.load_today), "make today's plan anew (done blocks stay)"),
@@ -677,7 +671,15 @@ class Window(BooksPage, PracticePage, Gtk.ApplicationWindow):
         right = vbox(10)
         right.set_size_request(310, -1)
         right.set_hexpand(False)
+        qb = vbox(6)
+        qb.add_css_class("panel2")
+        qb.append(section("a quick one"))
+        for did, text in (("fermi", "Fermi estimate"), ("prob", "Probability"), ("basic", "Mental maths"), ("mm", "Market making")):
+            qb.append(button(text, lambda d_=did: self.practice(d_), None))
+        self.t_quant_box = qb
+        right.append(qb)
         tb = vbox(4)
+        self.t_tests_box = tb
         tb.add_css_class("panel2")
         th = hbox(6)
         th.append(section("coming up"))
@@ -749,24 +751,38 @@ class Window(BooksPage, PracticePage, Gtk.ApplicationWindow):
         cards.set_child(inner)
         cards.connect("clicked", lambda *_: self.start_review(""))
         self.t_tiles.append(cards)
-        self.t_tiles.append(tile("today", f"{d['today_reviews']}", f"reviews · {d['today_min']} min"))
+        td = tile("today", f"{d['minutes']} min", f"{d['today_reviews']} reviews" + ("" if d["space"] else f" · goal {d['goal']}"))
+        if not d["space"]:
+            td.append(Gtk.ProgressBar(fraction=min(d["minutes"] / max(d["goal"], 1), 1)))
+        self.t_tiles.append(td)
         self.t_tiles.append(tile("streak", f"{d['streak']}", f"best {d['best']}" + (" · today ✓" if d["done"] else " · not yet today"),
                                  "up" if d["done"] else "warn"))
+        self.t_tests_box.set_visible(d["space"] != "quant")
+        self.t_lesson.set_visible(d["space"] != "quant")
+        self.t_quant_box.set_visible(d["space"] == "quant")
+        if d["space"] == "quant":
+            self.t_tiles.append(tile("interview", "–" if d["asked"] is None else f"{d['asked']}%", f"last 10 · {d['asked_n']} asked"))
+            self.t_tiles.append(tile("maths", "–" if d["maths"] is None else f"{d['maths']}", "best in 2 min"))
+            self.t_tiles.append(tile("P&L", f"{d['pnl']:+g}", "market making", "up" if d["pnl"] > 0 else "down" if d["pnl"] < 0 else ""))
         md = d.get("matura")
-        self.t_tiles.append(tile("matura", "–" if md is None else f"{md}", "days left", "warn" if md is not None and md < 150 else ""))
-        self.t_tiles.append(tile("memory", "–" if d["retention"] is None else f"{d['retention']}%",
-                                 f"{d['mature']} of {d['learned']} long-term"))
+        if d["space"] != "quant":
+            self.t_tiles.append(tile("matura", "–" if md is None else f"{md}", "days left", "warn" if md is not None and md < 150 else ""))
+            self.t_tiles.append(tile("memory", "–" if d["retention"] is None else f"{d['retention']}%",
+                                     f"{d['mature']} of {d['learned']} long-term"))
+        if d["space"] == "school":
+            self.t_tiles.append(tile("marks", "–" if d["mark"] is None else f"{d['mark']:.2f}", "average"))
         lv = tile("level", f"{d['level']}", f"{d['next'] - d['xp']} xp to {d['level'] + 1}")
         lv.append(Gtk.ProgressBar(fraction=(d["xp"] - d["this"]) / max(d["next"] - d["this"], 1)))
-        self.t_tiles.append(lv)
+        if not d["space"]:
+            self.t_tiles.append(lv)
         self.nav_due.set_text(str(n))
         self.nav_due.set_visible(n > 0)
-        self.side_info.set_text(f"streak {d['streak']}" + (" ✓" if d["done"] else " · not yet today") + f"\nlevel {d['level']}")
+        self.side_info.set_text(f"streak {d['streak']}" + (" ✓" if d["done"] else " · not yet today") + f"\n{d['minutes']} min today")
 
         self.t_hint.set_visible(not d["cards"])
         todo = [b for b in d["plan"] if b["state"] == "todo"]
         done = [b for b in d["plan"] if b["state"] == "done"]
-        self.t_head.set_text("TODAY'S PLAN" + (f"  ·  {len(done)} OF {len(d['plan'])} DONE" if d["plan"] else "")
+        self.t_head.set_text("TODAY'S PLAN" + (f": {d['space'].upper()}" if d["space"] else "") + (f"  ·  {len(done)} OF {len(d['plan'])} DONE" if d["plan"] else "")
                              + (f"  ·  {sum(b['min'] for b in todo)} MIN LEFT" if todo else ""))
         self.t_start.set_sensitive(bool(todo))
         self.t_start.set_label(f"▶  start  ·  {todo[0]['kind']}, {todo[0]['min']} min" if todo else "✓  done for today" if d["plan"] else "▶  start")
@@ -794,7 +810,9 @@ class Window(BooksPage, PracticePage, Gtk.ApplicationWindow):
             if st == "todo":
                 acts = [("▶", lambda n=n: self.start(n), "start this block")]
                 if b is not todo[0]:
-                    acts.append(("↑", lambda n=n: self.run_then(["plan", "up", n], self.load_today), "earlier"))
+                    before = str(todo[todo.index(b) - 1]["n"])
+                    up = ["plan", "up", n] + ([before] if int(before) < b["n"] else [])
+                    acts.append(("↑", lambda up=up: self.run_then(up, self.load_today), "earlier"))
                 acts += [("✓", lambda n=n: self.run_then(["plan", "done", n], self.load_today), "mark it done"),
                          ("skip", lambda n=n: self.run_then(["plan", "skip", n], self.load_today), "not today")]
             elif st == "skipped":
@@ -805,7 +823,12 @@ class Window(BooksPage, PracticePage, Gtk.ApplicationWindow):
                 row.append(bt)
             self.t_plan.append(row)
         if not d["plan"]:
-            self.t_plan.append(label("no plan: learn init, then topics and cards", "dim"))
+            self.t_plan.append(label(f"nothing from {d['space']} in today's plan" if d["space"] else "no plan: learn init, then topics and cards", "dim"))
+        if d["space"] == "quant":
+            more = hbox(6)
+            for text, kind, sub_ in (("+ a quant block", "quant", "quant"), ("+ a coding block", "code", "coding")):
+                more.append(button(text, lambda k=kind, s_=sub_: self.run_then(["plan", "add", k, s_], self.load_today), "into today's plan"))
+            self.t_plan.append(more)
 
         clear(self.t_tests)
         for t in d.get("tests") or []:
@@ -865,8 +888,10 @@ class Window(BooksPage, PracticePage, Gtk.ApplicationWindow):
 
     def start(self, n):
         """A block of the plan, on the page it belongs to; it is done when the work there is (worked)."""
+        if not n:  # the next one of what is shown
+            n = next((str(x["n"]) for x in self.dash.get("plan") or [] if x["state"] == "todo"), "0")
         d = learn_json("today") or {"plan": []}
-        b = next((x for x in d["plan"] if (str(x["n"]) == n if n else x["state"] == "todo")), None)
+        b = next((x for x in d["plan"] if str(x["n"]) == n and x["state"] == "todo"), None)
         if not b:
             return self.say("all done for today: Practice, or ⋯ › plan again")
         k, s_, t_ = b["kind"], b["subject"], b["topic"]
@@ -907,6 +932,9 @@ class Window(BooksPage, PracticePage, Gtk.ApplicationWindow):
             self.finish_block()
 
     def finish_block(self):
+        if SPACE[0] and self.block == ("review", "", "") and self.left_of(""):
+            self.block = None
+            return self.say(f"the {SPACE[0]} cards are done ✓ (the other cards of that block are still waiting)")
         want, self.block = self.block, None
         d = learn_json("today") or {"plan": []}
         b = next((x for x in d["plan"] if x["state"] == "todo" and (x["kind"], x["subject"], x["topic"]) == want), None)
@@ -925,7 +953,15 @@ class Window(BooksPage, PracticePage, Gtk.ApplicationWindow):
         self.t_learned.set_text("")
         self.t_unclear.set_text("")
 
+    def left_of(self, where):
+        p = subprocess.run([LEARN, "json", "next", where], capture_output=True, text=True)
+        try:
+            return json.loads(p.stdout)["left"]
+        except (ValueError, KeyError):
+            return 1
+
     def start_review(self, where, cram=False, block=None):
+        self.need_space(where)
         self.where, self.cram, self.block, self.block_page = where, cram, block, "review"
         self.last_rated = None
         self.session = {"done": 0, "good": 0, "t0": time.time()}
@@ -1079,14 +1115,14 @@ class Window(BooksPage, PracticePage, Gtk.ApplicationWindow):
 
     def next_card(self):
         self.card, self.rv_busy = None, True
-        asked = (self.where, self.cram)
+        asked = (self.where, self.cram, SPACE[0])
 
         def got(d):
-            if asked == (self.where, self.cram):  # not if another subject was picked meanwhile
+            if asked == (self.where, self.cram, SPACE[0]):  # not if another subject was picked meanwhile
                 self.rv_busy = False
                 self.show_next(d or {})
 
-        json_async(["next", self.where, *(["cram"] if self.cram and self.where else [])], got)
+        json_async(["next", self.where or (f"@{SPACE[0]}" if SPACE[0] else ""), *(["cram"] if self.cram and self.where else [])], got)
 
     def show_next(self, d):
         self.card = d.get("card")
@@ -1194,7 +1230,7 @@ class Window(BooksPage, PracticePage, Gtk.ApplicationWindow):
             self.session["good"] += g >= 3
             self.next_card()
 
-        learn_async(["rate", c["id"], str(g), str(round(time.time() - self.t0)), str(self.conf or "")], done)
+        learn_async(["rate", c["id"], str(g), str(round(time.time() - self.t0)), str(self.conf or ""), c["subject"]], done)
 
     def undo_rate(self):
         if not self.last_rated or self.rv_busy:
@@ -1343,6 +1379,7 @@ class Window(BooksPage, PracticePage, Gtk.ApplicationWindow):
             GLib.timeout_add_seconds(1, tick)
 
     def goto_write(self, where, mode=0):
+        self.need_space(where)
         self.go("write")
         self.w_mode.set_selected(mode)
         self.set_where(where, self.w_subject, self.w_topic)
@@ -1806,6 +1843,7 @@ class Window(BooksPage, PracticePage, Gtk.ApplicationWindow):
         dlg.open(self, None, done)
 
     def goto_tutor(self, where):
+        self.need_space(where)
         self.go("tutor")
         self.set_where(where, self.c_subject, self.c_topic, True)
         if self.chat_about and self.chat_about[0] != where:
@@ -2145,163 +2183,6 @@ class Window(BooksPage, PracticePage, Gtk.ApplicationWindow):
             self.lb_list.append(row)
         if not n:
             self.lb_list.append(label("nothing matches" if self.lb_all else "nothing yet: sheets, mock exams, essays and blurts land here", "dim"))
-
-    # --------------------------------------------------------------- stats --
-    def page_stats(self):
-        outer = vbox(12)
-        self.st_tiles = Gtk.Box(spacing=10, homogeneous=True)
-        outer.append(self.st_tiles)
-        grid = Gtk.Grid(column_spacing=14, row_spacing=14, column_homogeneous=True)
-        self.st_data = {}
-
-        def panel(title, child, col, row, width=1):
-            b = vbox(4)
-            b.add_css_class("panel2")
-            b.append(section(title))
-            b.append(child)
-            grid.attach(b, col, row, width, 1)
-
-        self.st_hist = chart(600, 150, self.draw_history)
-        panel("reviews per day, 90 days  ·  line: remembered %", self.st_hist, 0, 0, 2)
-        self.st_heat = chart(300, 110, lambda cr, w, h: draw_heat(cr, w, h, self.st_data.get("heat") or [0] * 182))
-        panel("half a year", self.st_heat, 0, 1)
-        self.st_subj = chart(300, 80, lambda cr, w, h: draw_hbars(cr, w, h, self.st_data.get("mastery") or []))
-        panel("mastery per subject", self.st_subj, 0, 2)
-        self.st_time = chart(300, 80, lambda cr, w, h: draw_hbars(cr, w, h, self.st_data.get("time") or [],
-                                                                    max([v for _k, v in self.st_data.get("time") or []] or [1]), "m", False))
-        panel("minutes per subject, this week", self.st_time, 1, 1)
-        self.st_cal = chart(300, 110, lambda cr, w, h: draw_bars(cr, w, h, self.st_data["cal"], ["unsure", "fairly", "sure"], "acc", lambda v: f"{v}%")
-                            if any(self.st_data.get("cal") or []) else text_at(cr, 4, 16, "say how sure you are before the answer (j k l): it shows here", 11))
-        panel("how sure → how often right", self.st_cal, 1, 2)
-        self.st_hours = chart(300, 110, self.draw_hours)
-        panel("when you remember best (60 days)", self.st_hours, 0, 3)
-        err_box = vbox(6)
-        add = hbox(6)
-        self.err_entry = Gtk.Entry(placeholder_text="what went wrong (e.g. forgot the minus in the quotient rule)", hexpand=True)
-        self.err_entry.connect("activate", lambda *_: self.add_error())
-        add.append(self.err_entry)
-        self.err_subject = Gtk.DropDown.new_from_strings(["no subject"])
-        add.append(self.err_subject)
-        self.err_why = Gtk.DropDown.new_from_strings(["concept", "memory", "careless", "method", "time"])
-        add.append(self.err_why)
-        add.append(button("log it", self.add_error, "into the error log; the weekly review and the sheets use it"))
-        err_box.append(add)
-        self.err_list = vbox(3)
-        err_box.append(self.err_list)
-        panel("error log, 30 days", err_box, 0, 4, 2)
-        lint_box = vbox(3)
-        lint_box.append(label("cards written so they are hard to learn", "dim"))
-        self.st_lint = vbox(3)
-        lint_box.append(self.st_lint)
-        lh = hbox(6)
-        self.st_fix = button("fix with Claude", lambda: term("lint", "fix"), "Claude rewrites each (you confirm)")
-        lh.append(self.st_fix)
-        lh.append(button("fit scheduler", lambda: term("optimize"), "fit the spacing to how you forget (after about 1000 reviews)"))
-        lh.append(button("Anki export", lambda: self.bg(["export"], "exporting…"), os.path.join(ROOT, "anki-export.txt")))
-        lint_box.append(lh)
-        panel("card check", lint_box, 0, 5, 2)
-        self.st_drills = vbox(3)
-        panel("drills · best", self.st_drills, 1, 3)
-        outer.append(grid)
-        outer.append(section("achievements"))
-        self.st_ach = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=6, min_children_per_line=3,
-                                  homogeneous=True, column_spacing=8, row_spacing=8)
-        outer.append(self.st_ach)
-        return scrolled(outer)
-
-    def draw_hours(self, cr, w, h):
-        hours = self.st_data.get("hours") or []
-        if sum(x["n"] for x in hours) < 30:
-            return text_at(cr, 4, 16, "after about 30 reviews of older cards it shows here", 11)
-        draw_bars(cr, w, h, [x["ok"] or 0 for x in hours], [f"{x['h']}h" for x in hours], "acc", lambda v: f"{v}%")
-
-    def draw_history(self, cr, w, h):
-        days = self.st_data.get("days") or []
-        if not days:
-            return text_at(cr, 4, 16, "no reviews yet", 11)
-        draw_bars(cr, w, h, [d["n"] for d in days], [d["day"][8:10] + "." + d["day"][5:7] for d in days], "acc", str,
-                  [d["ret"] for d in days])
-
-    def load_stats(self):
-        def done(d):
-            if not d:
-                return
-            subj = sorted(((s_, round(sum(v) / len(v))) for s_, v in d["subjects"].items() if v), key=lambda x: -x[1])
-            cal = d["confidence"]
-            self.st_data = {"days": d["days"], "mastery": subj, "time": sorted(d["week"].items(), key=lambda kv: -kv[1])[:8],
-                            "cal": [(cal.get(k) or {}).get("ok") or 0 for k in ("1", "2", "3")], "hours": d.get("hours") or [], "heat": d.get("heat")}
-            self.st_subj.set_content_height(max(50, 26 * len(subj)))
-            self.st_time.set_content_height(max(50, 26 * len(self.st_data["time"])))
-            for da in (self.st_hist, self.st_heat, self.st_subj, self.st_time, self.st_cal, self.st_hours):
-                da.queue_draw()
-            total = sum(x["n"] for x in d["days"])
-            rets = [x["ret"] for x in d["days"][-30:] if x["ret"] is not None]
-            clear(self.st_tiles)
-            self.st_tiles.append(tile("reviews", str(total), "in 90 days"))
-            self.st_tiles.append(tile("per day", f"{total / 90:.1f}", "average"))
-            self.st_tiles.append(tile("remembered", f"{round(sum(rets) / len(rets))}%" if rets else "–", "last 30 days"))
-            self.st_tiles.append(tile("minutes", str(sum(x["min"] for x in d["days"])), "on cards, 90 days"))
-            got = sum(a["got"] for a in d["achievements"])
-            self.st_tiles.append(tile("badges", f"{got}/{len(d['achievements'])}", "achievements", "acc"))
-            clear(self.st_drills)
-            for k, v in (d.get("drills") or {}).items():
-                r = hbox(8)
-                r.append(label({"mental-math": "maths · basic"}.get(k, k.replace("mental-", "maths · ").replace("market-making", "market making (P&L)")), hexpand=True))
-                r.append(pill(str(v["best"]), "acc"))
-                r.append(label(f"last {v['last']} · {v['runs']}×", "dim"))
-                self.st_drills.append(r)
-            if not d.get("drills"):
-                self.st_drills.append(label("none yet: Practice", "dim"))
-            while (c := self.st_ach.get_first_child()) is not None:
-                self.st_ach.remove(c)
-            for a in d["achievements"]:
-                b = vbox(2)
-                b.add_css_class("ach")
-                b.add_css_class("got" if a["got"] else "locked")
-                b.append(label(("★ " if a["got"] else "☆ ") + a["name"], "b"))
-                b.append(label(a["how"], "dim", wrap=True))
-                self.st_ach.append(b)
-
-        json_async(["history", "90"], done)
-
-        def lint_done(items):
-            clear(self.st_lint)
-            self.st_fix.set_visible(bool(items))
-            for it in (items or [])[:8]:
-                r = hbox(8)
-                info = vbox(0, hexpand=True)
-                info.append(ell(label(it["front"], "b"), 40))
-                info.append(label(it["why"], "warn", wrap=True))
-                r.append(info)
-                r.append(button("edit", lambda it=it: edit_file(it["file"], it["line"]), f"{it['subject']}/{it['topic']}"))
-                self.st_lint.append(r)
-            if items and len(items) > 8:
-                self.st_lint.append(label(f"and {len(items) - 8} more (learn lint)", "dim"))
-            if not items:
-                self.st_lint.append(label("the cards look fine", "dim"))
-
-        json_async(["lint"], lint_done)
-        set_strings(self.err_subject, ["no subject"] + list(learn_json("topics") or {}))
-        clear(self.err_list)
-        errs = learn_json("errors", "30") or []
-        if not errs:
-            self.err_list.append(label("none logged: blurts, sheets and drills add theirs by themselves", "dim"))
-        for e in errs:
-            row = hbox(8)
-            row.append(label(time.strftime("%a %d.%m", time.localtime(e["t"])), "dim"))
-            row.append(pill(e.get("why") or "?", {"concept": "down", "careless": "warn", "memory": "acc"}.get(e.get("why"), "")))
-            row.append(rich(e["what"], hexpand=True))
-            row.append(label(f"{e.get('subject', '')}/{e.get('topic', '')}".strip("/"), "dim"))
-            self.err_list.append(row)
-
-    def add_error(self):
-        what = self.err_entry.get_text().strip()
-        if what:
-            why = ["concept", "memory", "careless", "method", "time"][self.err_why.get_selected()]
-            subj = picked(self.err_subject)
-            subprocess.run([LEARN, "err", what, why] + ([subj] if subj and subj != "no subject" else []), capture_output=True)
-            self.err_entry.set_text("")
-            self.load_stats()
 
 
 class App(Gtk.Application):

@@ -44,7 +44,7 @@ A NixOS distribution as a flake. **First check which machine you are on:**
   (SSIDs, device or app names; see `bin/connect`, `notifs mute`). mako takes `include=` only before
   its first `[section]`; anywhere else it rejects the whole config and shows nothing.
   `learn` (study: cards with FSRS, daily plan, `claude -p` tutor tools) is Python in `config/learn/`
-  behind `bin/learn` (newer commands in `more.py`, the Practice page's steps in `practice.py`, formulas in `formulas.py`, school ones in `school.py`, digi4school books in `books.py`); data in `~/doc/learn`, append-only logs per device; its window is `learnapp.py`.
+  behind `bin/learn` (newer commands in `more.py`, the Practice page's steps in `practice.py`, formulas in `formulas.py`, the numbers in `stats.py`, school ones in `school.py`, digi4school books in `books.py`); data in `~/doc/learn`, append-only logs per device; its window is `learnapp.py`.
   The settings and widgets windows are GTK 4 apps in Python (`config/apps/`, shared bits in
   `hubgtk.py`; they only run the hub commands and read their JSON), not eww.
   eww windows get no keyboard: a popup that should close on Escape/q opens and closes through

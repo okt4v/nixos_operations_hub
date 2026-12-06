@@ -76,6 +76,7 @@ import learn as L  # noqa: E402
 
 import more as M  # noqa: E402
 import practice as P  # noqa: E402
+import stats as T  # noqa: E402
 import school as S  # noqa: E402
 import books as B  # noqa: E402
 from ui import TTY, acc, bad, bold, busy, dim, die, editor, key, need_root, ok, wrap, where_arg  # noqa: E402
@@ -138,6 +139,8 @@ def do_plan(args):
         blocks[i]["state"] = {"skip": "skipped", "done": "done", "todo": "todo"}[cmd]
         if cmd == "done":
             L.log("events", {"kind": "block", "subject": blocks[i]["subject"], "topic": blocks[i]["topic"], "why": blocks[i].get("why", "")})
+    elif cmd == "up" and len(args) > 2 and args[2].isdigit() and 1 <= int(args[2]) <= i:  # learn plan up <n> <m>: to where m is
+        blocks.insert(int(args[2]) - 1, blocks.pop(i))
     elif cmd in ("up", "down"):
         js = range(i - 1, -1, -1) if cmd == "up" else range(i + 1, len(blocks))
         j = next((j for j in js if blocks[j]["state"] == "todo"), None)  # past the done ones: a swap with those changes nothing
@@ -314,7 +317,7 @@ def review(where="", cram=False):
                 if ch in ("q", "\x1b"):
                     raise StopIteration
             print("\r\033[K" if TTY else "", end="")
-            rec = {"id": cd["id"], "g": g, "s": round(time.time() - t0)}
+            rec = {"id": cd["id"], "g": g, "s": round(time.time() - t0), "sub": cd["subject"]}
             if conf:
                 rec["conf"] = conf
             L.log("reviews", rec)
@@ -439,9 +442,9 @@ def err(args):
     print(f"logged{' (' + why + ')' if why else ''}. " + dim("learn errors: the log; the weekly review shows it"))
 
 
-def errors(args, as_json=False):
+def errors(args, as_json=False, space=""):
     days = int(args[0]) if args and args[0].isdigit() else 7
-    es = [e for e in L.read_log("errors") if e["t"] > L.NOW - days * L.DAY]
+    es = [e for e in L.read_log("errors") if e["t"] > L.NOW - days * L.DAY and L.in_space(e.get("subject"), space)]
     if as_json:
         return print(json.dumps(es[::-1], ensure_ascii=False))
     if not es:
@@ -917,13 +920,7 @@ def jdump(x):
     print(json.dumps(x, ensure_ascii=False))
 
 
-def heat():
-    """Half a year of activity, a number per day, today last."""
-    days = L.progress()["days"]
-    return [days.get((dt.date.today() - dt.timedelta(days=i)).isoformat(), 0) for i in range(181, -1, -1)]
-
-
-def json_cmd(args):
+def json_cmd(args, space=""):
     what = args[0] if args else "today"
     need_root()
     if what == "today":
@@ -943,7 +940,7 @@ def json_cmd(args):
         mast = L.mastery()
         tdue = L.topic_due()
         out = {}
-        for s in L.subjects():
+        for s in (x for x in L.subjects() if L.in_space(x, space)):
             rows = L.topic_table(s, mast)
             for r in rows:
                 td = tdue.get((s, r["slug"]))
@@ -951,52 +948,30 @@ def json_cmd(args):
             out[s] = rows
         jdump(out)
     elif what == "errors":
-        errors(args[1:], as_json=True)
+        errors(args[1:], as_json=True, space=space)
     elif what == "grade":  # learn json grade <card id>, the answer on stdin (the app's explain cards)
         cd = next((x for x in L.all_cards() if x["id"] == (args[1] if len(args) > 1 else "")), None)
         if not cd:
             die("no such card")
         jdump(P.grade_answer(cd["front"], sys.stdin.read(), cd["back"], cd["subject"], quiet=True))
     elif what == "dashboard":
-        pr = L.progress()
-        cards, st = L.all_cards(), L.states()
-        due, new = L.queue("", cards, st)
-        rs = L.retention_stats(st)
-        mast = L.mastery(cards, st)
-        subj = {}
-        for (s_, t_), e in mast.items():
-            if e["m"] is not None and s_ != "inbox":
-                subj.setdefault(s_, []).append(e["m"])
-        weak = sorted(((f"{s_}/{t_}", e["m"]) for (s_, t_), e in mast.items() if e["m"] is not None and s_ != "inbox"),
-                      key=lambda x: x[1])[:5]
-        today = L.history(1)[0]
-        names = {f"{s_}/{t['slug']}": t["name"] for s_ in L.subjects() for t in L.topics(s_)}
-        jdump({"due": len(due), "new": len(new), "streak": pr["streak"], "best": pr["best"], "done": pr["today"],
-               "level": pr["level"], "xp": pr["xp"], "this": pr["this"], "next": pr["next"], "matura": L.matura_days(),
-               "tests": L.tests(21), "plan": L.plan(), "retention": rs["retention"], "forecast": rs["forecast"],
-               "learned": rs["learned"], "mature": rs["mature"], "subjects": {k: round(sum(v) / len(v)) for k, v in subj.items()},
-               "weak": weak, "names": names, "cards": len(cards),
-               "focus": round(L.focus_left(), 1), "block": int(L.conf()["block"]), "today_reviews": today["n"],
-               "today_min": today["min"], "week": L.tracked(7), "achievements": L.achievements()})
+        jdump(T.dashboard(space))
+    elif what == "overview":
+        jdump(T.overview(int(args[1]) if len(args) > 1 else 30, space))
     elif what == "cards":  # the card browser: every card with its state
         st, off = L.states(), L.suspended()
         out = []
-        for c in L.all_cards():
+        for c in (x for x in L.all_cards() if L.in_space(x["subject"], space)):
             v = st.get(c["id"])
             out.append({k: c.get(k) for k in ("id", "subject", "topic", "section", "kind", "front", "back", "file", "line")}
                        | {"due": v["due"] if v else None, "reps": v["reps"] if v else 0, "lapses": v["lapses"] if v else 0,
                           "stab": round(v["s"], 1) if v else None, "susp": c["id"] in off,
                           "pfront": L.pretty(c["front"]), "pback": L.pretty(c["back"])})
         jdump(out)
-    elif what == "history":
-        jdump({"days": L.history(int(args[1]) if len(args) > 1 else 90), "confidence": L.calibration(),
-               "drills": L.drill_best(), "week": L.tracked(7), "achievements": L.achievements(),
-               "subjects": {s_: [r["m"] for r in L.topic_table(s_) if r["m"] is not None] for s_ in L.subjects()},
-               "hours": L.by_hour(), "heat": heat()})
     elif what == "library":
-        jdump(L.library())
+        jdump([e for e in L.library() if L.in_space(e["subject"], space)])
     elif what == "marks":
-        jdump({"marks": L.marks(), "subjects": L.subjects()})
+        jdump({"marks": L.marks(), "subjects": [s_ for s_ in L.subjects() if L.in_space(s_, "school")]})
     elif what == "masked":  # learn json masked <card id>: the image card as a PNG (boxes drawn)
         cd = next((x for x in L.all_cards() if x["id"] == (args[1] if len(args) > 1 else "")), None)
         if not cd or cd["kind"] != "image":
@@ -1004,13 +979,13 @@ def json_cmd(args):
         jdump({"png": M.masked(cd)})
     elif what == "lint":
         jdump([{"id": c["id"], "subject": c["subject"], "topic": c["topic"], "front": L.pretty(c["front"]), "why": why,
-                "file": c["file"], "line": c["line"]} for c, why in S.lint_cards(args[1] if len(args) > 1 else "")])
+                "file": c["file"], "line": c["line"]} for c, why in S.lint_cards(args[1] if len(args) > 1 else "") if L.in_space(c["subject"], space)])
     elif what == "class":
         jdump({s_: [r for r in L.topics(s_) if r["cls"] == "now"] for s_ in L.subjects()})
     elif what == "widget":
         widget(args[1] if len(args) > 1 else "due streak plan tests")
     else:
-        die("learn json today|next [where [cram]]|stats|topics|errors|grade <id>|lint [where]|class|widget [fields]")
+        die("learn json overview [days]|today|next [where [cram]]|stats|topics|errors|grade <id>|lint [where]|class|widget [fields]")
 
 
 def widget(fields):
@@ -1052,6 +1027,8 @@ def rate(args):
     if len(args) < 2 or args[1] not in "1234":
         die("learn rate <card id> <1-4> [seconds] [confidence 1-3]")
     rec = {"id": args[0], "g": int(args[1]), "s": int(args[2]) if len(args) > 2 else 0}
+    if len(args) > 4 and args[4]:
+        rec["sub"] = args[4]  # its subject: the stats keep it when the card is gone
     if len(args) > 3 and args[3] in ("1", "2", "3"):
         rec["conf"] = int(args[3])  # how sure before the answer
     L.log("reviews", rec)
@@ -1269,7 +1246,7 @@ def main(argv):
     elif cmd == "due":
         due_cmd(args + list(flags))
     elif cmd == "json":
-        json_cmd(args)
+        json_cmd(args, opt.get("--space", ""))
     elif cmd == "rate":
         rate(args)
     elif cmd == "unrate":
