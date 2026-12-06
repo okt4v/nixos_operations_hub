@@ -38,6 +38,9 @@ Cards: typed answers (front ::= answer), image cards (learn occlude <image> <sub
 Phone and Anki:
   learn export [file]        cards for Anki (File > Import; updates cards imported before)
   learn sync                 swap with the phone page's server (server = in learn.conf)
+School: learn marks [add <subject> <1-5> [what] [weight] | need <subject> <target>]   your marks and averages
+  learn tests | learn test add <date> <subject> ["topics"] [SA|Test]   tests in the calendar (they shape the plan)
+  learn suspend|unsuspend <card id>   set a card aside;  learn chat <subject>[/<topic>]   one tutor turn (the window)
   learn nudge morning|evening   the day's notifications (timers; look nudges off stops them)
   learn serve [port]         the phone page here;   learn deploy <user@host> [port]   on your server
 Other: learn init (folders and topic lists), learn conf (settings), learn due [--bar], learn json <what>,
@@ -938,7 +941,7 @@ def json_cmd(args):
         where = args[1] if len(args) > 1 else ""
         due, new = L.queue(where)
         q = due + new
-        card = dict(q[0], pfront=L.pretty(q[0]["front"]), pback=L.pretty(q[0]["back"])) if q else None
+        card = dict(q[0], pfront=L.pretty(q[0]["front"]), pback=L.pretty(q[0]["back"]), ivl=L.preview(q[0]["id"])) if q else None
         jdump({"left": len(q), "due": len(due), "new": len(new), "card": card})
     elif what == "stats":
         stats(as_json=True)
@@ -960,6 +963,44 @@ def json_cmd(args):
         if not cd:
             die("no such card")
         jdump(grade_answer(cd["front"], sys.stdin.read(), cd["back"], cd["subject"], quiet=True))
+    elif what == "dashboard":
+        pr = L.progress()
+        cards, st = L.all_cards(), L.states()
+        due, new = L.queue("", cards, st)
+        rs = L.retention_stats(st)
+        mast = L.mastery(cards, st)
+        subj = {}
+        for (s_, t_), e in mast.items():
+            if e["m"] is not None and s_ != "inbox":
+                subj.setdefault(s_, []).append(e["m"])
+        weak = sorted(((f"{s_}/{t_}", e["m"]) for (s_, t_), e in mast.items() if e["m"] is not None and s_ != "inbox"),
+                      key=lambda x: x[1])[:5]
+        today = L.history(1)[0]
+        jdump({"due": len(due), "new": len(new), "streak": pr["streak"], "best": pr["best"], "done": pr["today"],
+               "level": pr["level"], "xp": pr["xp"], "this": pr["this"], "next": pr["next"], "matura": L.matura_days(),
+               "tests": L.tests(21), "plan": L.plan(), "retention": rs["retention"], "forecast": rs["forecast"],
+               "learned": rs["learned"], "mature": rs["mature"], "subjects": {k: round(sum(v) / len(v)) for k, v in subj.items()},
+               "weak": weak, "heat": [pr["days"].get((dt.date.today() - dt.timedelta(days=i)).isoformat(), 0) for i in range(181, -1, -1)],
+               "focus": round(L.focus_left(), 1), "block": int(L.conf()["block"]), "today_reviews": today["n"],
+               "today_min": today["min"], "week": L.tracked(7), "achievements": L.achievements()})
+    elif what == "cards":  # the card browser: every card with its state
+        st, off = L.states(), L.suspended()
+        out = []
+        for c in L.all_cards():
+            v = st.get(c["id"])
+            out.append({k: c.get(k) for k in ("id", "subject", "topic", "section", "kind", "front", "back", "file", "line")}
+                       | {"due": v["due"] if v else None, "reps": v["reps"] if v else 0, "lapses": v["lapses"] if v else 0,
+                          "stab": round(v["s"], 1) if v else None, "susp": c["id"] in off,
+                          "pfront": L.pretty(c["front"]), "pback": L.pretty(c["back"])})
+        jdump(out)
+    elif what == "history":
+        jdump({"days": L.history(int(args[1]) if len(args) > 1 else 90), "confidence": L.calibration(),
+               "drills": L.drill_best(), "week": L.tracked(7), "achievements": L.achievements(),
+               "subjects": {s_: [r["m"] for r in L.topic_table(s_) if r["m"] is not None] for s_ in L.subjects()}})
+    elif what == "library":
+        jdump(L.library())
+    elif what == "marks":
+        jdump({"marks": L.marks(), "subjects": L.subjects()})
     elif what == "masked":  # learn json masked <card id>: the image card as a PNG (boxes drawn)
         cd = next((x for x in L.all_cards() if x["id"] == (args[1] if len(args) > 1 else "")), None)
         if not cd or cd["kind"] != "image":
@@ -1016,6 +1057,94 @@ def rate(args):
     subprocess.run(["pkill", "-RTMIN+15", "waybar"], stderr=subprocess.DEVNULL)
 
 
+# ------------------------------------------------------------ school marks --
+def marks_cmd(args):
+    """learn marks                       averages per subject
+    learn marks add <subject> <1-5> [what] [weight]   e.g. learn marks add mathe 2 "SA 1" 2
+    learn marks rm <subject> <n>         remove the n-th entry of a subject
+    learn marks need <subject> <target> [weight]      what the next one must be for that average"""
+    if not args:
+        ms = L.marks()
+        if not ms:
+            return print('no marks yet: learn marks add mathe 2 "SA 1" 2   (weight: how much it counts)')
+        for s_, m in sorted(ms.items()):
+            col = ok if m["avg"] < 2.5 else acc if m["avg"] < 3.5 else bad
+            print(f"  {s_:<14} {col(f'{m['avg']:.2f}')}  " + dim("  ".join(f"{e['grade']}{'×' + str(e['weight']) if e.get('weight', 1) != 1 else ''} {e.get('what', '')}".strip()
+                                                                      for e in m["entries"])))
+        return
+    if args[0] == "add" and len(args) >= 3 and args[2].isdigit() and 1 <= int(args[2]) <= 5:
+        s_ = where_arg(args[1], need_topic=False)[0]
+        w = float(args[4]) if len(args) > 4 else 1
+        w = int(w) if w == int(w) else w
+        L.log("marks", {"subject": s_, "grade": int(args[2]), "what": args[3] if len(args) > 3 else "", "weight": w})
+        m = L.marks()[s_]
+        return print(f"{s_}: now {m['avg']:.2f}")
+    if args[0] == "rm" and len(args) == 3 and args[2].isdigit():
+        es = L.marks().get(args[1], {}).get("entries", [])
+        i = int(args[2]) - 1
+        if not 0 <= i < len(es):
+            die(f"{args[1]} has {len(es)} entries")
+        L.log("marks", {"rm": es[i]["t"]})
+        return print("removed")
+    if args[0] == "need" and len(args) >= 3:
+        n = L.need_for(args[1], float(args[2]), float(args[3]) if len(args) > 3 else 1)
+        if n is None:
+            die(f"no marks for {args[1]}")
+        return print(f"the next one needs {n:.2f} or better" if 1 <= n <= 5 else
+                     ("already safe, even with a 5" if n > 5 else "not reachable with one more mark"))
+    die("learn marks [add <subject> <1-5> [what] [weight] | rm <subject> <n> | need <subject> <target> [weight]]")
+
+
+def test_cmd(args):
+    """learn tests: the next 3 weeks;  learn test add <date> <subject> ["topics"] [SA|Test|PÜ]"""
+    if not args or args[0] != "add":
+        ts = L.tests(int(args[0]) if args and args[0].isdigit() else 21)
+        if not ts:
+            return print("no tests in the calendar for the next 3 weeks. learn test add 2027-01-14 mathe \"Integrale, Ableitungen\"")
+        for t in ts:
+            print(f"  {(bad if t['days'] <= 3 else acc)(t['date'])}  {t['days']:>2} d  {t['title']}  {dim(t['subject'] + ' ' + ' '.join(t['topics']))}")
+        return
+    if len(args) < 3:
+        die('learn test add <YYYY-MM-DD> <subject> ["topics, comma-separated"] [SA|Test|PÜ]')
+    date = L.parse_date(args[1])
+    if not date:
+        die(f"not a date: {args[1]} (2027-01-14 or 14.01.2027)")
+    s_ = where_arg(args[2], need_topic=False)[0]
+    good, msg = L.add_test(date.isoformat(), s_, args[3] if len(args) > 3 else "", args[4] if len(args) > 4 else "SA")
+    print(msg if good else "learn: " + msg)
+
+
+def chat(args, opt):
+    """learn chat <subject>/<topic> [--session=ID] [--mode=socratic|explain|quiz]: one turn, the message on stdin,
+    JSON {reply, session} out (the window's tutor; a session continues with --resume)."""
+    s_, t_ = where_arg(args[0] if args else "", need_topic=False)
+    msg = sys.stdin.read().strip()
+    if not msg:
+        die("the message comes on stdin")
+    mode = opt.get("--mode", "socratic")
+    sid = opt.get("--session", "")
+    cmd = ["claude", "-p", msg, "--output-format", "json"]
+    if L.conf()["model"]:
+        cmd += ["--model", L.conf()["model"]]
+    if sid:
+        cmd += ["--resume", sid]
+    else:
+        style = {"socratic": "Never just give the answer: ask one question at a time and lead the student to it with hints.",
+                 "explain": "Explain clearly and briefly, with one example, then check understanding with one question.",
+                 "quiz": "Quiz the student: one question at a time, mark each answer (right / partly / wrong, why), then the next, getting harder."}[mode]
+        topic = f'"{t_}" ({s_})' if t_ else s_
+        cmd += ["--append-system-prompt", f"{L.TUTOR}\nYou tutor {topic}. {style} {L.speak(s_)} Keep answers short (it is a chat). "
+                f"Use $...$ for maths.\nTheir material:\n{L.material(s_, t_)[:15000] if t_ else ''}"]
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL)
+    try:
+        r = json.loads(p.stdout)
+    except ValueError:
+        die("claude failed: " + (p.stderr or p.stdout).strip()[:300])
+    if not sid:
+        L.log("events", {"kind": "tutor", "subject": s_, "topic": t_})
+    jdump({"reply": r.get("result", ""), "text": L.pretty(r.get("result", "")), "session": r.get("session_id", sid)})
+
+
 # ------------------------------------------------------------------- main --
 def main(argv):
     cmd, args = (argv[0], argv[1:]) if argv else ("today", [])
@@ -1066,6 +1195,17 @@ def main(argv):
         ocr(args)
     elif cmd == "drill":
         drill(args)
+    elif cmd in ("suspend", "unsuspend"):
+        if not args:
+            die(f"learn {cmd} <card id>")
+        L.log("events", {"kind": cmd, "id": args[0]})
+        print(f"{cmd}ed {args[0]}")
+    elif cmd == "marks":
+        marks_cmd(args)
+    elif cmd in ("test", "tests"):
+        test_cmd(args)
+    elif cmd == "chat":
+        chat(args, opt)
     elif cmd == "leeches":
         M.leeches(args)
     elif cmd == "pretest":

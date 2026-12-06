@@ -188,10 +188,14 @@ def parse_file(path, subject, topic):
     return cards
 
 
+NOT_SUBJECTS = {"coach"}  # folders in ~/doc/learn that hold something else
+
+
 def subjects():
     if not os.path.isdir(ROOT):
         return []
-    return sorted(d for d in os.listdir(ROOT) if os.path.isdir(os.path.join(ROOT, d)) and not d.startswith("."))
+    return sorted(d for d in os.listdir(ROOT) if os.path.isdir(os.path.join(ROOT, d)) and not d.startswith(".")
+                  and d not in NOT_SUBJECTS)
 
 
 def all_cards():
@@ -346,7 +350,8 @@ def queue(where="", cards=None, st=None, limit_new=True):
     """Cards to review now: due ones (most overdue first), then new ones up to today's allowance."""
     cards = cards if cards is not None else all_cards()
     st = st if st is not None else states()
-    pick = [c for c in cards if match(c, where)]
+    off = suspended()
+    pick = [c for c in cards if match(c, where) and c["id"] not in off]
     due = sorted((c for c in pick if c["id"] in st and st[c["id"]]["due"] <= NOW), key=lambda c: st[c["id"]]["due"])
     new = [c for c in pick if c["id"] not in st]
     if limit_new:
@@ -354,6 +359,37 @@ def queue(where="", cards=None, st=None, limit_new=True):
         started = sum(1 for v in st.values() if v["first"] >= today)
         new = new[:max(0, int(conf()["new"]) - started)]
     return due, new
+
+
+def suspended():
+    """Card ids set aside (learn suspend <id>; learn unsuspend <id>), from the event log."""
+    off = set()
+    for ev in read_log("events"):
+        if ev.get("kind") == "suspend":
+            off.add(ev.get("id"))
+        elif ev.get("kind") == "unsuspend":
+            off.discard(ev.get("id"))
+    return off
+
+
+def human_days(d):
+    if d < 1 / 24:
+        return f"{max(1, round(d * 1440))}m"
+    if d < 1:
+        return f"{round(d * 24)}h"
+    if d < 30:
+        return f"{round(d)}d"
+    if d < 365:
+        return f"{d / 30:.1f}mo".replace(".0mo", "mo")
+    return f"{d / 365:.1f}y"
+
+
+def preview(card_id, st=None):
+    """What each grade would do: {1: '5m', 2: '2d', 3: '9d', 4: '21d'}."""
+    st = st if st is not None else states()
+    r_want = float(conf()["retention"])
+    cur = st.get(card_id)
+    return {g: human_days((step(cur, g, NOW, r_want)["due"] - NOW) / DAY) for g in (1, 2, 3, 4)}
 
 
 def match(c, where):
@@ -434,6 +470,171 @@ def leeches(cards=None, st=None):
     cards = cards if cards is not None else all_cards()
     st = st if st is not None else states()
     return [dict(c, lapses=st[c["id"]]["lapses"]) for c in cards if c["id"] in st and st[c["id"]]["lapses"] >= LEECH]
+
+
+def history(days=90):
+    """Per day (oldest first): reviews, remembered % of the ones after a gap, minutes spent reviewing."""
+    base = day_start() - (days - 1) * DAY
+    out = [{"day": dt.date.fromtimestamp(base + i * DAY + 3600).isoformat(), "n": 0, "ok": 0, "checked": 0, "secs": 0}
+           for i in range(days)]
+    r_want = float(conf()["retention"])
+    st = {}
+    for rv in read_log("reviews"):
+        if rv.get("g") not in (1, 2, 3, 4):
+            continue
+        prev = st.get(rv["id"])
+        i = int((rv["t"] - base) // DAY)
+        if 0 <= i < days:
+            e = out[i]
+            e["n"] += 1
+            e["secs"] += min(rv.get("s") or 0, 300)
+            if prev and rv["t"] - prev["last"] > 0.5 * DAY:
+                e["checked"] += 1
+                e["ok"] += rv["g"] > 1
+        st[rv["id"]] = step(prev, rv["g"], rv["t"], r_want)
+    for e in out:
+        e["ret"] = round(100 * e["ok"] / e["checked"]) if e["checked"] else None
+        e["min"] = round(e["secs"] / 60)
+        del e["secs"]
+    return out
+
+
+ACHIEVEMENTS = [  # id, name, how
+    ("first", "First steps", "your first review"),
+    ("r100", "Hundred", "100 reviews"),
+    ("r1000", "Thousand", "1000 reviews"),
+    ("r10000", "Ten thousand", "10000 reviews"),
+    ("s7", "A week", "a 7-day streak"),
+    ("s30", "A month", "a 30-day streak"),
+    ("s100", "Unbroken", "a 100-day streak"),
+    ("blurt90", "Clear head", "a blurt with 90% or more"),
+    ("feynman", "Teacher", "a Feynman check with 80% or more"),
+    ("exam", "Examiner", "a mock Matura marked"),
+    ("exam1", "Sehr gut", "a mock Matura with Note 1"),
+    ("essay5", "Writer", "5 essays marked"),
+    ("math40", "Quick maths", "40 right in the 120-second drill"),
+    ("mm", "Market maker", "a market-making game with a profit"),
+    ("deep", "Deep work", "6 plan blocks done in one day"),
+    ("calib", "Calibrated", "50 'sure' answers, 90% of them right"),
+    ("mature100", "Long memory", "100 cards remembered for 3 weeks or more"),
+    ("dsa25", "Grinder", "25 coding problems solved"),
+]
+
+
+def achievements():
+    revs = read_log("reviews")
+    evs = read_log("events")
+    pr = progress()
+    rs = retention_stats()
+    cal = calibration()[3]
+    blocks_by_day = {}
+    for e in evs:
+        if e.get("kind") == "block":
+            d = dt.date.fromtimestamp(e["t"]).isoformat()
+            blocks_by_day[d] = blocks_by_day.get(d, 0) + 1
+    kinds = lambda k, f=lambda e: True: [e for e in evs if e.get("kind") == k and f(e)]  # noqa: E731
+    have = {
+        "first": len(revs) >= 1, "r100": len(revs) >= 100, "r1000": len(revs) >= 1000, "r10000": len(revs) >= 10000,
+        "s7": pr["best"] >= 7, "s30": pr["best"] >= 30, "s100": pr["best"] >= 100,
+        "blurt90": bool(kinds("blurt", lambda e: (e.get("score") or 0) >= 90)),
+        "feynman": bool(kinds("feynman", lambda e: (e.get("score") or 0) >= 80)),
+        "exam": bool(kinds("exam-result")), "exam1": bool(kinds("exam-result", lambda e: str(e.get("grade", "")).startswith("1"))),
+        "essay5": len(kinds("essay")) >= 5,
+        "math40": bool(kinds("drill", lambda e: e.get("topic") == "mental-math" and (e.get("n") or 0) >= 40)),
+        "mm": bool(kinds("drill", lambda e: e.get("topic") == "market-making" and (e.get("n") or 0) > 0)),
+        "deep": max(blocks_by_day.values(), default=0) >= 6,
+        "calib": cal["n"] >= 50 and (cal["ok"] or 0) >= 90,
+        "mature100": rs["mature"] >= 100,
+        "dsa25": len({e.get("name") for e in kinds("problem", lambda e: (e.get("score") or 0) >= 100)}) >= 25,
+    }
+    return [{"id": i, "name": n, "how": h, "got": have.get(i, False)} for i, n, h in ACHIEVEMENTS]
+
+
+def marks():
+    """School marks (learn marks add): per subject the entries and the weighted average (1 best, 5 worst)."""
+    gone = {e.get("rm") for e in read_log("marks") if e.get("rm")}
+    out = {}
+    for e in read_log("marks"):
+        if e.get("rm") or e["t"] in gone or not e.get("subject"):
+            continue
+        out.setdefault(e["subject"], []).append(e)
+    res = {}
+    for s_, es in out.items():
+        w = sum(e.get("weight", 1) for e in es)
+        avg = sum(e["grade"] * e.get("weight", 1) for e in es) / w if w else None
+        res[s_] = {"entries": es, "avg": round(avg, 2) if avg else None, "weight": w}
+    return res
+
+
+def need_for(subject, target, weight=1):
+    """The mark the next entry (of this weight) needs so the average reaches the target (or better)."""
+    m = marks().get(subject)
+    if not m:
+        return None
+    total = sum(e["grade"] * e.get("weight", 1) for e in m["entries"])
+    return round((target * (m["weight"] + weight) - total) / weight, 2)
+
+
+def library():
+    """What you made: sheets, mock exams, essays, blurts, resources, coach notes, topic files."""
+    out = []
+    for sub in subjects():
+        d = os.path.join(ROOT, sub)
+        for kind in ("sheets", "exams", "essays", "blurts"):
+            k = os.path.join(d, kind)
+            if os.path.isdir(k):
+                names = sorted(os.listdir(k))
+                for f in names:
+                    if f.endswith(".md") and f[:-3] + ".pdf" in names:
+                        continue  # the PDF stands for it
+                    out.append({"kind": kind, "subject": sub, "name": f, "path": os.path.join(k, f),
+                                "t": os.path.getmtime(os.path.join(k, f))})
+        if os.path.exists(os.path.join(d, "resources.md")):
+            out.append({"kind": "resources", "subject": sub, "name": "resources.md", "path": os.path.join(d, "resources.md"),
+                        "t": os.path.getmtime(os.path.join(d, "resources.md"))})
+        for f in sorted(os.listdir(d)):
+            if f.endswith(".md") and f not in ("topics.md", "resources.md"):
+                out.append({"kind": "notes", "subject": sub, "name": f, "path": os.path.join(d, f), "t": os.path.getmtime(os.path.join(d, f))})
+    cd = os.path.join(ROOT, "coach")
+    if os.path.isdir(cd):
+        for f in sorted(os.listdir(cd)):
+            out.append({"kind": "coach", "subject": "", "name": f, "path": os.path.join(cd, f), "t": os.path.getmtime(os.path.join(cd, f))})
+    return sorted(out, key=lambda e: -e["t"])
+
+
+def calendars():
+    """khal's calendars (folder names); the one for tests: learn.conf calendar = …, else home/school-like, else the first."""
+    try:
+        out = subprocess.run(["khal", "printcalendars"], capture_output=True, text=True, timeout=10).stdout.split()
+    except (OSError, subprocess.SubprocessError):
+        return [], None
+    pref = conf().get("calendar", "")
+    pick = pref if pref in out else next((c for c in out if c.lower() in ("schule", "school", "home", "personal", "privat")), out[0] if out else None)
+    return out, pick
+
+
+def add_test(date, subject, topics_text="", kind="SA"):
+    cals, cal = calendars()
+    if not cal:
+        return False, "no calendar (khal printcalendars)"
+    title = f"{subject.capitalize() if subject != 'mathe' else 'Mathe'} {kind}"
+    d = dt.date.fromisoformat(date)
+    p = None
+    for fmt in ("%d.%m.%Y", "%Y-%m-%d", "%m/%d/%Y", "%d/%m/%Y"):  # khal reads dates in its configured format
+        args = ["khal", "new", "-a", cal, d.strftime(fmt), title] + (["::", topics_text] if topics_text else [])
+        p = subprocess.run(args, capture_output=True, text=True)
+        if p.returncode == 0 and "Could not parse" not in p.stderr:
+            return True, f"{title} on {d:%d.%m.%Y} in the calendar '{cal}'"
+    return False, (p.stderr or p.stdout).strip()[:300]
+
+
+def focus_left():
+    """Minutes left in the running focus block (bin/focus keeps its end time), or 0."""
+    try:
+        with open(os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "hub-focus")) as f:
+            return max(0, (int(f.read().strip()) - time.time()) / 60)
+    except (OSError, ValueError):
+        return 0
 
 
 def drill_best():
@@ -609,7 +810,7 @@ def tests(days=21):
     """Upcoming tests from khal: [{date, days, title, subject, topics}]."""
     try:
         out = subprocess.run(["khal", "list", "today", f"{days}d", "--day-format", "",
-                              "--format", "{start-date}\t{title}\t{description}"],
+                              "--format", "{start-date-long}\t{title}\t{description}"],
                              capture_output=True, text=True, timeout=10).stdout
     except (OSError, subprocess.SubprocessError):
         return []

@@ -98,6 +98,9 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | practise for trading interviews | `learn drill math 80in8`, `learn drill mm` (market making), `learn drill prob`; `learn move` explains today's market |
 | practise coding problems | `learn dsa` (the Blind 75), `hub new dsa practice`, then `solve new two-sum` and `solve test two-sum` |
 | see what to change in how I study | `learn coach` (Sundays it reminds you) |
+| enter my school marks | the *Grades* page, or `learn marks add mathe 2 "SA 1" 2` (1-5, what, how much it counts); `learn marks need mathe 2` says what the next one needs |
+| put a Schularbeit in the calendar | *Today* › `+ test`, or `learn test add 2027-01-14 mathe "Integrale, Ableitungen"` (`learn tests` lists them) |
+| set a card aside | *suspend* in review or on the *Cards* page (`learn suspend <id>`) |
 | change the topic lists or my daily goal | `learn edit <subject>` (its `topics.md`, `[matura]` marks the Matura pool); `learn conf` (goal, block length, new cards a day, Matura date) |
 
 **What feeds each widget:**
@@ -445,7 +448,22 @@ most commands (carapace) in a fuzzy menu. `ls` is plain lsd; `ll`/`la` the long 
 ## Learning
 
 `learn` is the study system: school subjects, coding, quant and finance. **The window** is
-`Super+Ctrl+L` (`learn app`, or *Learn* in the launcher, `Super+Space`); everything also works in the terminal. Your material lives in
+`Super+Ctrl+L` (`learn app [page]`, or *Learn* in the launcher, `Super+Space`); everything also works in the terminal.
+
+The window has a sidebar of pages, `Ctrl+1` … `Ctrl+0`:
+
+| Page | What is on it |
+|---|---|
+| Today | tiles (streak, cards due, level, today's reviews, memory, days to the Matura); the plan; a focus ring with 25/50-minute blocks; tests coming up (`+ test` puts one into the calendar); the weakest topics; half a year of activity as a heatmap; the reviews of the week ahead; *practice* (all drills) and the coach |
+| Review | the card; `j k l` say how sure you are, Space shows the answer; each grade button shows the pause it would give (again 5m, good 9d…); a session bar; say, edit, suspend |
+| Write | blurt, Feynman or an essay, with a timer and word count, and the feedback next to it |
+| Tutor | a chat about a topic: Socratic (leads you there), explain-then-check, or quiz me. *cards from it* turns the conversation into cards |
+| Images | draw boxes over a diagram's labels: image cards |
+| Topics | subjects with their mastery and cards due; per topic cards, blurt, tutor and ⋯ (pretest, sheet, resources, cards from a file, edit); a mixed sheet and a mock Matura per subject |
+| Cards | every card: search, filter (due, new, leeches, suspended, by kind), details, edit, suspend |
+| Grades | your school marks: the average per subject (weighted: a Schularbeit counts 2×), and what the next one needs for the grade you want |
+| Library | every sheet, mock exam, essay, blurt, resource list and coach note, to open |
+| Stats | reviews per day with the remembered-% line, mastery and minutes per subject, calibration, drill records, 18 achievements, the error log | Your material lives in
 `~/doc/learn`, as plain Markdown next to your notes:
 
 - one folder per subject (`mathe deutsch englisch latein franzoesisch physik chemie biologie
