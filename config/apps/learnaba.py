@@ -1,6 +1,6 @@
 """The ABA page of the learn window (a mixin of its Window, its methods start with ab_): the abschließende Arbeit, the paper of the Matura. Its steps
-and days, the topic as the portal wants it, the Begleitprotokoll with every use of AI, the state of the paper, and Claude, who asks and does not
-write. The data is `learn json aba`, every change `learn practice aba` (config/learn/aba.py)."""
+and days, the topic as the portal wants it, the Begleitprotokoll with every use of AI, the state of the paper, its sources (learnread.py) and data (learndata.py), and
+Claude, who asks and does not write. The data is `learn json aba`, every change `learn practice aba` (config/learn/aba.py)."""
 
 import datetime as dt
 import json

@@ -1,4 +1,4 @@
-"""Reading for the ABA (a mixin of the learn window's Window, its methods start with rd_): the papers and documents of its folder page by page, with
+"""Reading for the ABA (a mixin of the learn window's Window, its methods start with rd_): the papers and documents of its folder page by page, its notes rendered (learnmd.py), with
 highlights and notes, a search over all of them, the citation for a passage with the page number that is printed on it, and Claude on what you
 selected. Highlights and places are in the folder's aba.json (config/learn/aba.py); the pages come from config/learn/pdfs.py."""
 

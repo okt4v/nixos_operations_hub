@@ -2,7 +2,7 @@
 (Erwartungshorizont), the Begleitprotokoll, which AI was used for what, the state of the LaTeX paper, and Claude as the one who asks.
 
 Everything is in the paper's own folder (`aba` in learn.conf): aba.json is what the page keeps; AI_LOG.md is yours, rows are only added and
-their last column filled in; README.md and the other notes are only read. Claude asks and criticises, it does not write the paper: the
+their last column filled in; ai-logs/ has the conversations, the .bib gets an entry when you add one; README.md and the other notes are only read. Claude asks and criticises, it does not write the paper: the
 thinking has to be the student's, and every use of AI has to be documented (§ 9 Prüfungsordnung AHS), so each one here writes itself down."""
 
 import contextlib

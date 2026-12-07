@@ -3,6 +3,7 @@
 #   learn            today's plan, cards due, streak      learn go     start the next block
 #   learn review     cards due (Space, then 1-4)          learn app    the window (Super+Ctrl+L)
 #   learn blurt|feynman|sheet|tutor|cards|find <subject>/<topic>   the AI tools
+#   learn matura     which subjects to take, the dates     learn aba    your abschließende Arbeit: what is next
 #   learn help       everything. Files: ~/doc/learn. The program: config/learn/cli.py
 set -eu
 hub=$(dirname "$(dirname "$(readlink -f "$0")")")

@@ -4,11 +4,12 @@
 A sidebar of pages (Ctrl+1…0) in four groups.
 Study
 - Today: tiles (cards, today, streak, Matura, memory, level), the plan, tests, focus, weak spots, the week ahead.
+- Planner: tests, the timetable, goals (learnplanner.py, learnuntis.py). Homework: WebUntis and eduvidual (learnhomework.py).
 - Review: the card, how sure you are (j k l), the grade buttons with the pause each would give, u takes one back.
 - Practice: interview questions, mental maths, market making, forms, translations, coding (learnpractice.py).
 - Write: blurt, Feynman, essay (marked by Claude).
 - Tutor: a chat (Socratic, explain, or quiz).
-- Books: the school books (learnbooks.py).
+- Books: the school books (learnbooks.py). eduvidual: the courses (learnedu.py).
 Matura
 - ABA: the abschließende Arbeit (learnaba.py), with a reader for its papers (learnread.py) and its tables (learndata.py).
 - Matura: which subjects to take, dates, marks (learnmatura.py).
@@ -21,7 +22,7 @@ Progress
 - Stats: charts, calibration, drills, the error log, achievements.
 
 It only runs `learn ...` and shows what comes back (`learn json ...`); what needs a terminal (an editor, a
-drill) opens in kitty. Colours and fonts come from the palette (hubgtk). Escape closes (not while you write).
+drill) opens in kitty. Only the ABA's reader and tables use their engines (pdfs.py, tables.py) themselves. Colours and fonts come from the palette (hubgtk). Escape closes (not while you write).
 """
 
 import datetime
