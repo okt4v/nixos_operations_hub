@@ -94,6 +94,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | find a page I saved | `Super+Ctrl+B` and type what it was about; `bkmarker <words>` in a terminal; *bookmarks* in the menu (`Super+Shift+Space`) opens one straight away. See *Bookmarks* |
 | bring in my browser's bookmarks | the bkmarker window, *Add* (`Ctrl+7`): the browser's name; or `bkmarker import zen` |
 | study today | `Super+Ctrl+L` (the learn window) or `learn`: today's plan; `learn go` starts the next block. See *Learning* |
+| use my phone as touchpad or keyboard, send files to it | the KDE Connect app, paired once, both on the same wifi; from here `kdeconnect-cli -n <phone> --share <file>` or the tray icon |
 | review my cards | `learn review`, the *Review* tab, or click `cards N` in the bar. The phone page: `learn deploy <user@server>` |
 | make cards | *Cards* › `+ card`, or write `front :: back` lines into a topic file (`learn edit mathe/integralrechnung`); from a PDF or a photo of notes: `learn cards <file> <subject>/<topic>`; from the clipboard: `Super+Ctrl+F` |
 | check what I remember | `learn blurt <subject>/<topic>`: write everything down, Claude finds the gaps (or the *Write* page) |
@@ -248,7 +249,7 @@ Everything optional is a flag in `hosts/<host>/features.nix`, one per line.
 | `splash` | Graphical boot (firmware logo, spinner, the passphrase asked there) instead of kernel messages; the login screen in the palette's colours. Old hosts get the line (off) the first time `hub feature` runs |
 | `timezone` | The clock follows your location |
 | `boxes` | distrobox: other Linux distributions as containers sharing your home |
-| `phone` | KDE Connect |
+| `phone` | KDE Connect: clipboard, files, the phone as touchpad and keyboard, find my laptop |
 | `mail`, `calendar` | Terminal mail; calendar sync (CalDAV). Servers from your user file (`mail.*`), password from the secret `icloud` |
 | `browser` | Zen (and Firefox, if installed) with extensions and privacy settings from the repo |
 | `ai` | Local LLM |
@@ -482,8 +483,11 @@ most commands (carapace) in a fuzzy menu. `ls` is plain lsd; `ll`/`la` the long 
 - **Meeting notes** (feature `minutes`): `Super+F10` starts recording your microphone and what you
   hear; press it again to stop. The transcript lands in `~/doc/notes/meetings/`, with a summary on
   top when the feature `ai` is on. The first run downloads the speech model (about 470 MB).
-- **Phone** (feature `phone`): pair from the tray icon. Notifications, clipboard and files then
-  move between phone and laptop. It is stopped on untrusted wifi.
+- **Phone** (feature `phone`): pair from the tray icon. Clipboard and files (into `~/dl`) then move
+  between phone and laptop, the phone is a touchpad and keyboard, *find my device* rings the laptop
+  even when it is muted, and commands you add in the KDE Connect window run from the phone. An iPhone
+  is connected only while its app is open, and Apple lets it pass on neither notifications nor media
+  control; Android does both. On untrusted wifi the link is blocked, at home it is back by itself.
 
 ### The day
 
