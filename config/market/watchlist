@@ -1,6 +1,14 @@
 # One Yahoo Finance symbol per line. Shown by `mkt`, the bar and the widgets.
 SPY
-QQQ
-VWCE.DE
+AMZN
+TTWO
+USB
+UBER
+VUSA
+RTX
+LLY
+GLDW
+KTOS
+NVDA
 BTC-EUR
 EURUSD=X
