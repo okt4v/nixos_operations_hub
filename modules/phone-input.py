@@ -1,21 +1,17 @@
 """The portal sway lacks: org.freedesktop.impl.portal.RemoteDesktop, so that a
 phone paired with KDE Connect works as touchpad and keyboard (modules/phone.nix).
 
-The pointer is a wlroots virtual pointer, spoken to over the Wayland socket
-directly (five requests, not worth a library); keys go through wtype, which
-types any character whatever the keyboard layout. D-Bus starts this on first use.
+A virtual pointer and keyboard, spoken to over the Wayland socket directly (a
+dozen requests, not worth a library). D-Bus starts this on first use.
 
 Nobody is asked: the phone was paired by hand, and a program outside a sandbox
 could use the same Wayland protocols without us. Everything else is refused.
 """
 
 import os
-import queue
 import socket
 import struct
-import subprocess
 import sys
-import threading
 import time
 
 from gi.repository import Gio, GLib
@@ -73,10 +69,27 @@ XML = """<node>
 </node>"""
 
 
-class Pointer:
-    """A zwlr_virtual_pointer_v1 on a Wayland connection of its own."""
+# what a US keyboard has on its keys, by evdev code: plain and with shift
+ROWS = {2: ("1234567890-=", "!@#$%^&*()_+"), 16: ("qwertyuiop[]", "QWERTYUIOP{}"), 30: ("asdfghjkl;'`", 'ASDFGHJKL:"~'),
+        43: ("\\zxcvbnm,./", "|ZXCVBNM<>?"), 57: (" ", "")}  # fmt: skip
+ASCII = {ord(c): (first + i, bool(level)) for first, row in ROWS.items() for level in (0, 1) for i, c in enumerate(row[level])}
+# control characters in a text: Return (also for a line feed), Tab, BackSpace, Escape, Delete
+ASCII |= {sym: (code, False) for sym, code in ((0xFF0A, 28), (0xFF0D, 28), (0xFF09, 15), (0xFF08, 14), (0xFF1B, 1), (0xFFFF, 111))}
+# every other character gets one of the keys F13 to F24
+SPARE = 183
+MODS = {29: 4, 97: 4, 42: 1, 54: 1, 56: 8, 100: 128, 125: 64, 126: 64}  # ctrl, shift, alt, altgr, super
 
-    DISPLAY, REGISTRY, SYNCED, MANAGER, POINTER = 1, 2, 3, 4, 5
+
+class Input:
+    """A virtual pointer and a virtual keyboard on a Wayland connection of their own.
+
+    The keyboard is a US one, whatever the real layout: X11 programs (Chromium ones
+    such as ONLYOFFICE) go by the keycode, so Page Down has to be the key Page Down.
+    wtype numbers its keys from 1, which is Escape.
+    """
+
+    # in the order they are made: the compositor takes no gaps
+    DISPLAY, REGISTRY, SYNCED, POINTERS, SEAT, KEYBOARDS, POINTER, KEYBOARD = range(1, 9)
 
     def __init__(self):
         name = os.environ.get("WAYLAND_DISPLAY", "wayland-0")
@@ -84,111 +97,121 @@ class Pointer:
         self.sock.connect(os.path.join(os.environ["XDG_RUNTIME_DIR"], name))
         self.send(self.DISPLAY, 1, struct.pack("=I", self.REGISTRY))
         self.send(self.DISPLAY, 0, struct.pack("=I", self.SYNCED))
-        self.bind(self.find(b"zwlr_virtual_pointer_manager_v1"))
+        found = self.globals()
+        self.bind(found, b"zwlr_virtual_pointer_manager_v1", self.POINTERS)
+        self.bind(found, b"wl_seat", self.SEAT)
+        self.bind(found, b"zwp_virtual_keyboard_manager_v1", self.KEYBOARDS)
+        self.send(self.POINTERS, 0, struct.pack("=II", self.SEAT, self.POINTER))
+        self.send(self.KEYBOARDS, 0, struct.pack("=II", self.SEAT, self.KEYBOARD))
+        self.mods = 0
+        self.spare = [0xE4, 0xF6, 0xFC, 0xDF, 0xC4, 0xD6, 0xDC, 0x20AC, 0, 0, 0, 0]  # äöüßÄÖÜ€, four free ones
+        self.next = 8
+        self.keymap()
         GLib.io_add_watch(
             self.sock.fileno(), GLib.PRIORITY_DEFAULT, GLib.IOCondition.IN | GLib.IOCondition.HUP, self.drain
         )
 
-    def send(self, obj, opcode, args=b""):
-        self.sock.sendall(struct.pack("=II", obj, (8 + len(args)) << 16 | opcode) + args)
+    def send(self, obj, opcode, args=b"", fds=()):
+        data = struct.pack("=II", obj, (8 + len(args)) << 16 | opcode) + args
+        if fds:
+            socket.send_fds(self.sock, [data], fds)
+        else:
+            self.sock.sendall(data)
 
-    def find(self, interface):
-        """The global's number, from the registry's list (which ends with the sync's answer)."""
+    def globals(self):
+        """The registry's list, interface to number (it ends with the sync's answer)."""
+        found = {}
         with self.sock.makefile("rb") as events:
-            found = None
             while True:
                 obj, head = struct.unpack("=II", events.read(8))
                 body = events.read((head >> 16) - 8)
                 if obj == self.REGISTRY and head & 0xFFFF == 0:
                     number, length = struct.unpack_from("=II", body)
-                    if body[8 : 8 + length - 1] == interface:
-                        found = number
+                    found[body[8 : 8 + length - 1]] = number
                 elif obj == self.SYNCED:
-                    break
-        if found is None:
-            sys.exit("the compositor has no virtual pointer")
-        return found
+                    return found
 
-    def bind(self, number):
-        name = b"zwlr_virtual_pointer_manager_v1\0"  # 32 bytes: needs no padding
-        args = struct.pack("=II", number, len(name)) + name + struct.pack("=II", 1, self.MANAGER)
-        self.send(self.REGISTRY, 0, args)
-        self.send(self.MANAGER, 0, struct.pack("=II", 0, self.POINTER))  # 0: the default seat
+    def bind(self, found, interface, obj):
+        if interface not in found:
+            sys.exit(f"the compositor has no {interface.decode()}")
+        length = len(interface) + 1
+        name = interface.ljust(length + -length % 4, b"\0")
+        self.send(self.REGISTRY, 0, struct.pack("=II", found[interface], length) + name + struct.pack("=II", 1, obj))
 
     def drain(self, *_):
         data = self.sock.recv(65536)
         if not data or struct.unpack_from("=I", data)[0] == self.DISPLAY and data[4] == 0:
+            print("the Wayland connection ended", data, file=sys.stderr, flush=True)
             os._exit(1)  # sway is gone, or an error: D-Bus starts a new one when needed
         return True
 
-    def event(self, opcode, fmt, *args):
+    def event(self, obj, opcode, fmt, *args):
         now = time.monotonic_ns() // 1_000_000 & 0xFFFFFFFF
-        self.send(self.POINTER, opcode, struct.pack("=I" + fmt, now, *args))
+        self.send(obj, opcode, struct.pack("=I" + fmt, now, *args))
 
     def motion(self, dx, dy):
-        self.event(0, "ii", round(dx * 256), round(dy * 256))
+        self.event(self.POINTER, 0, "ii", round(dx * 256), round(dy * 256))
         self.send(self.POINTER, 4)
 
     def button(self, button, down):
-        self.event(2, "II", button, down)
+        self.event(self.POINTER, 2, "II", button, down)
         self.send(self.POINTER, 4)
 
     def axis(self, dx, dy):
         self.send(self.POINTER, 5, struct.pack("=I", 2))  # source: continuous
         for axis, value in ((0, dy), (1, dx)):
             if value:
-                self.event(3, "Ii", axis, round(value * 256))
+                self.event(self.POINTER, 3, "Ii", axis, round(value * 256))
         self.send(self.POINTER, 4)
 
+    def keymap(self):
+        spare = "".join(f"replace key <FK{13 + i}> {{ [ {sym:#x} ] }};\n" for i, sym in enumerate(self.spare) if sym)
+        text = f"""xkb_keymap {{
+            xkb_keycodes {{ include "evdev+aliases(qwerty)" }};
+            xkb_types {{ include "complete" }};
+            xkb_compat {{ include "complete" }};
+            xkb_symbols {{ include "pc+us+inet(evdev)"
+            {spare} }};
+        }};""".encode() + b"\0"
+        fd = os.memfd_create("keymap")
+        os.write(fd, text)
+        self.send(self.KEYBOARD, 0, struct.pack("=II", 1, len(text)), [fd])
+        os.close(fd)
 
-class Keys:
-    """Keys in the order they came, as few wtype runs as possible."""
-
-    # evdev codes: the ones KDE Connect sends
-    MODS = {29: "ctrl", 97: "ctrl", 42: "shift", 54: "shift", 56: "alt", 100: "altgr", 125: "logo", 126: "logo"}
-    NAMES = {
-        1: "Escape", 14: "BackSpace", 15: "Tab", 28: "Return", 70: "Scroll_Lock", 87: "F11", 88: "F12", 99: "Print",
-        101: "Linefeed", 102: "Home", 103: "Up", 104: "Prior", 105: "Left", 106: "Right", 107: "End", 108: "Down",
-        109: "Next", 111: "Delete", **{58 + n: f"F{n}" for n in range(1, 11)},
-    }  # fmt: skip
-
-    def __init__(self):
-        self.held = []
-        self.todo = queue.Queue()
-        threading.Thread(target=self.work, daemon=True).start()
+    def modifiers(self, mods):
+        self.send(self.KEYBOARD, 2, struct.pack("=IIII", mods, 0, 0, 0))
 
     def code(self, code, down):
-        if mod := self.MODS.get(code):
-            if down and mod not in self.held:
-                self.held.append(mod)
-            elif not down and mod in self.held:
-                self.held.remove(mod)
-        elif down and code in self.NAMES:
-            self.tap(self.NAMES[code])
+        """A key of the keyboard, by its evdev code."""
+        if mod := MODS.get(code):
+            self.mods = self.mods | mod if down else self.mods & ~mod
+            self.modifiers(self.mods)
+        elif code:
+            self.event(self.KEYBOARD, 1, "II", code, down)
 
-    def tap(self, key):
-        args = []
-        for mod in self.held:
-            args += ["-M", mod]
-        args += ["-k", key]
-        for mod in reversed(self.held):
-            args += ["-m", mod]
-        self.todo.put(args)
-
-    def work(self):
-        while True:
-            args = self.todo.get()
-            while not self.todo.empty() and len(args) < 400:
-                args = args + self.todo.get()
-            subprocess.run(["wtype", *args], check=False)
+    def sym(self, sym):
+        """A character, pressed and let go."""
+        if sym in ASCII:
+            code, shift = ASCII[sym]
+        else:
+            if sym not in self.spare:
+                self.spare[self.next] = sym
+                self.next = 8 + (self.next - 7) % 4
+                self.keymap()
+            code, shift = SPARE + self.spare.index(sym), False
+        if shift:
+            self.modifiers(self.mods | 1)
+        self.code(code, 1)
+        self.code(code, 0)
+        if shift:
+            self.modifiers(self.mods)
 
 
 class Portal:
     def __init__(self, bus):
         self.bus = bus
         self.node = Gio.DBusNodeInfo.new_for_xml(XML)
-        self.keys = Keys()
-        self.pointer = None
+        self.input = None
         self.sessions = {}
         bus.register_object(PATH, self.node.interfaces[0], self.call, self.get, None)
 
@@ -220,23 +243,24 @@ class Portal:
     def close(self, _bus, _sender, path, _interface, _method, _params, invocation):
         if path in self.sessions:
             self.bus.unregister_object(self.sessions.pop(path))
-        self.keys.held.clear()
+        if self.input and self.input.mods:
+            self.input.mods = 0
+            self.input.modifiers(0)
         invocation.return_value(None)
 
     def notify(self, method, a, b):
+        self.input = self.input or Input()
         if method == "NotifyKeyboardKeycode":
-            self.keys.code(a, b)
+            self.input.code(a, b)
         elif method == "NotifyKeyboardKeysym":
             if b:
-                self.keys.tap(hex(a))
+                self.input.sym(a)
+        elif method == "NotifyPointerMotion":
+            self.input.motion(a, b)
+        elif method == "NotifyPointerButton":
+            self.input.button(a, b)
         else:
-            self.pointer = self.pointer or Pointer()
-            if method == "NotifyPointerMotion":
-                self.pointer.motion(a, b)
-            elif method == "NotifyPointerButton":
-                self.pointer.button(a, b)
-            else:
-                self.pointer.axis(a, b)
+            self.input.axis(a, b)
 
 
 loop = GLib.MainLoop()

@@ -13,7 +13,6 @@ let
         pkgs.gobject-introspection
       ]
     }
-    export PATH=${lib.makeBinPath [ pkgs.wtype ]}
     exec ${pkgs.python3.withPackages (p: [ p.pygobject3 ])}/bin/python3 ${./phone-input.py}
   '';
   portal = pkgs.runCommand "hub-phone-portal" { } ''
