@@ -1,4 +1,4 @@
-# Home layout (see filestructure.txt). XDG dirs point into it so applications
+# Home layout. XDG dirs point into it so applications
 # stop recreating Downloads/, Documents/ and friends.
 { config, lib, ... }:
 
