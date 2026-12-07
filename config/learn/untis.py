@@ -279,7 +279,7 @@ def news(old, new):
     sign = lambda p: (p["date"], p["start"], p["name"], p["state"], p["room"], p["teacher"])  # noqa: E731
     before = {sign(p) for p in old["periods"]}
     for p in join([p for p in new["periods"] if p["state"] in ("cancelled", "changed") and p["date"] <= soon and f"{p['date']}T{p['start']}" > now and sign(p) not in before]):
-        out.append((f"{day_word(p['date'])} {p['start']} {p['long'] or p['name'] or 'lesson'}", change_word(p)))
+        out.append((f"{day_word(p['date'])} {p['start']} {p['long'] or p['name'] or p['note'] or 'lesson'}", f"until {p['end']}" if not p["name"] and p["note"] and p["state"] != "cancelled" else change_word(p)))
     known = {h["id"] for h in old.get("homework") or []}
     for h in new["homework"]:
         if h["id"] not in known and not h["done"] and h["due"] >= today.isoformat():
@@ -305,12 +305,20 @@ def change_word(p):
     return "  ·  ".join(w + ([p["note"]] if p["note"] else [])) or "changed"
 
 
+def during(ps):
+    """Each lesson with `under`: the trip or event it falls into. Schools put one (an entry without a subject) over the
+    normal lessons and often do not cancel those. A lesson that was itself changed, or is a test, stays."""
+    events = [p for p in ps if not p["name"] and p["note"] and p["state"] != "cancelled"]
+    return [{**p, "under": next((e["note"] for e in events if p["name"] and not p["state"] and e["date"] == p["date"]
+                                 and e["start"] <= p["start"] and p["end"] <= e["end"]), "")} for p in ps]
+
+
 def join(ps):
     """Double lessons as one."""
     out = []
     for p in sorted(ps, key=lambda p: (p["date"], p["name"], p["start"])):
         q = out[-1] if out else None
-        if q and all(q[k] == p[k] for k in ("date", "name", "teacher", "room", "state", "note")) and 0 <= mins(p["start"]) - mins(q["end"]) <= 25:
+        if q and all(q[k] == p[k] for k in ("date", "name", "teacher", "room", "state", "note")) and q.get("under") == p.get("under") and 0 <= mins(p["start"]) - mins(q["end"]) <= 25:
             q["end"] = p["end"]
             q["ids"].append(p["id"])
         else:

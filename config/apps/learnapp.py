@@ -120,6 +120,7 @@ def app_css(p):
     button.les.now {{ border-color: {p['acc']}; }}
     button.les.changed {{ border-left-color: {p['warn']}; }}
     button.les.cancelled {{ border-left-color: {p['crit']}; opacity: 0.6; }}
+    button.les.under {{ border-left-color: {line}; opacity: 0.5; }}
     button.les.cancelled .b {{ text-decoration: line-through; }}
     button.les.exam {{ border-color: {p['crit']}; }}
     .tcell {{ padding: 5px 8px; }}

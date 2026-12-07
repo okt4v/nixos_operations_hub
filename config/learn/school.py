@@ -509,11 +509,11 @@ def untis(args, flags=(), as_json=False):
         n = int(args[1]) if len(args) > 1 and args[1].lstrip("-").isdigit() else 0
         mon = dt.date.today() + dt.timedelta(days=7 * n - dt.date.today().weekday())
         days = [(mon + dt.timedelta(days=i)).isoformat() for i in range(7)]
-        ps = U.join([p for p in un.get("periods") or [] if p["date"] in days])
+        ps = U.join(U.during([p for p in un.get("periods") or [] if p["date"] in days]))
         for d in dict.fromkeys(p["date"] for p in ps):
             print(bold(f"{dt.date.fromisoformat(d):%A %d.%m.}"))
             for p in (p for p in ps if p["date"] == d):
-                untis_line({**p, "show": planner.nice_name(p, mine), "say": U.change_word(p) if p["state"] in ("cancelled", "changed") else p["note"]})
+                untis_line({**p, "show": planner.nice_name(p, mine), "say": planner.say(p)})
         if not ps:
             print("no lessons that week" if un.get("from", "") <= days[0] <= un.get("to", "") else "WebUntis does not show that week")
         return
@@ -532,8 +532,8 @@ def untis(args, flags=(), as_json=False):
 
 def untis_line(p):
     off = p["state"] == "cancelled"
-    print(f"  {dim(p['start'] + '–' + p['end'])}  {(dim if off else bold if p.get('now') else str)(p['show'])}  {dim(p['room'])}  "
-          + (bad(p["say"]) if off else acc(p["say"]) if p["state"] else dim(p["say"])))
+    print(f"  {dim(p['start'] + '–' + p['end'])}  {(dim if off or p["under"] else bold if p.get('now') else str)(p['show'])}  {dim(p['room'])}  "
+          + ("" if p["say"] == p["show"] else bad(p["say"]) if off else acc(p["say"]) if p["state"] else dim(p["say"])))
 
 
 def homework_cmd(args, short=False):

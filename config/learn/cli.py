@@ -1037,7 +1037,7 @@ def widget(fields):
             day = planner.school_day()
             for p in (day or {"lessons": []})["lessons"]:
                 off = p["state"] == "cancelled"
-                rows.append({"c": [{"t": p["start"], "c": "acc" if p["now"] else "dim"}, {"t": p["show"][:22], "c": "dim" if off or p["over"] else "b" if p["now"] else ""},
+                rows.append({"c": [{"t": p["start"], "c": "acc" if p["now"] else "dim"}, {"t": p["show"][:22], "c": "dim" if off or p["over"] or p["under"] else "b" if p["now"] else ""},
                                    {"t": "cancelled" if off else p["room"], "c": "down" if off else "warn" if p["state"] == "changed" else "dim"}]})
             if day:
                 rows.insert(len(rows) - len(day["lessons"]), {"c": [{"t": f"school {day['when']}", "c": "dim"}]})

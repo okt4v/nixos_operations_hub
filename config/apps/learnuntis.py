@@ -23,6 +23,23 @@ def failed(out, err):
     return (err or out).strip().replace("learn: ", "")[:300] or "no answer"
 
 
+def side_by_side(ps, slots):
+    """A day's lessons as groups that overlap: [(first row, rows, lanes)], a lane being [(lesson, its row, the row after it)]."""
+    out = []
+    for p in sorted(ps, key=lambda p: (p["start"], -int(p["end"].replace(":", "")), p["name"])):  # the longest first: a trip is on the left
+        a = slots.index(p["start"])
+        b = max(a + 1, sum(x < p["end"] for x in slots))
+        if not out or a >= out[-1][0] + out[-1][1]:
+            out.append([a, b - a, []])
+        g = out[-1]
+        g[1] = max(g[1], b - g[0])
+        lane = next((ln for ln in g[2] if ln[-1][2] <= a), None)
+        if lane is None:
+            g[2].append(lane := [])
+        lane.append((p, a, b))
+    return out
+
+
 class UntisPage:
     un_busy = False
     un_last = 0  # when the window last asked
@@ -205,7 +222,7 @@ class UntisPage:
             name = next((v for v in free.values() if v), "")
             self.pl_body.append(self.panel("", label(name or ("No lessons this week" if s_["from"] <= days[0] <= s_["to"] else "WebUntis does not show this week"), "b")))
         else:
-            grid = Gtk.Grid(column_spacing=6, row_spacing=4)
+            grid = Gtk.Grid(column_spacing=6, row_spacing=4, row_homogeneous=True)  # equal rows: the inner grids line up with them
             for c, d in enumerate(days[:n]):
                 h = label(dt.date.fromisoformat(d).strftime("%a %d.%m."), "b", *(["acc"] if d == today.isoformat() else []))
                 h.set_hexpand(True)
@@ -219,15 +236,13 @@ class UntisPage:
                 lb.set_valign(Gtk.Align.START)
                 lb.set_margin_top(5)
                 grid.attach(lb, 0, r + 1, 1, 1)
-            cells = {}
-            for p in ps:
-                cells.setdefault((p["date"], p["start"]), []).append(p)
-            for (d, t), here in cells.items():
-                box = Gtk.Box(spacing=4, homogeneous=True)
-                for p in here:
-                    box.append(self.un_lesson(p, len(here)))
-                end = max(p["end"] for p in here)
-                grid.attach(box, days.index(d) + 1, slots.index(t) + 1, 1, max(1, sum(t <= x < end for x in slots)))
+            for c, d in enumerate(days[:n]):
+                for top, rows, lanes in side_by_side([p for p in ps if p["date"] == d], slots):
+                    box = Gtk.Grid(column_spacing=4, row_spacing=4, row_homogeneous=True, column_homogeneous=True)
+                    for i, lane in enumerate(lanes):
+                        for p, a, b in lane:
+                            box.attach(self.un_lesson(p, len(lanes), b - a), i, a - top, 1, b - a)
+                    grid.attach(box, c + 1, top + 1, 1, rows)
             grid.set_column_homogeneous(False)
             self.pl_body.append(grid)
         if s_["messages"]:
@@ -242,19 +257,26 @@ class UntisPage:
         if s_["hidden"]:
             self.pl_body.append(label("Your school does not show here: " + ", ".join(s_["hidden"]), "dim", wrap=True))
 
-    def un_lesson(self, p, beside=1):
+    def un_lesson(self, p, beside=1, rows=1):
         """One lesson: click for who, where, what was done."""
         clock = dt.datetime.now().isoformat()[:16]
         over, now = f"{p['date']}T{p['end']}" <= clock, f"{p['date']}T{p['start']}" <= clock < f"{p['date']}T{p['end']}"
         v = vbox(0)
-        v.append(ell(label(p["show"] if beside == 1 else p["name"] or p["show"], "b"), 12 if beside == 1 else 5))
+        title = ell(label(p["show"] if beside == 1 else p["name"] or p["show"], "b"), 12 if beside == 1 else 5)
+        if rows > 1:  # a trip over several lessons has room for its whole name
+            title.set_wrap(True)
+            title.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            title.set_lines(2 * rows)
+        v.append(title)
+        if rows > 1:
+            v.append(ell(label(f"–{p['end']}" if beside > 1 else f"{p['start']}–{p['end']}", "dim"), 12 if beside == 1 else 6))
         sub = "cancelled" if p["state"] == "cancelled" else " · ".join(x for x in (p["room"], p["teacher"]) if x)
         v.append(ell(label(sub, {"cancelled": "down", "changed": "warn"}.get(p["state"], "dim")), 12 if beside == 1 else 5))
         for lb in (v.get_first_child(), v.get_last_child()):
             lb.set_width_chars(12 if beside == 1 else 3)  # every day as wide as the others
         b = Gtk.MenuButton(child=v, hexpand=True, always_show_arrow=False, tooltip_text=p["say"] or p["topic"] or None)
         inner = b.get_first_child()  # the MenuButton's own button has the looks
-        for c in ["les", *([p["state"]] if p["state"] else []), *(["now"] if now else ["over"] if over else [])]:
+        for c in ["les", *([p["state"]] if p["state"] else []), *(["under"] if p["under"] else []), *(["now"] if now else ["over"] if over else [])]:
             inner.add_css_class(c)
         pop = Gtk.Popover()
 
@@ -382,7 +404,7 @@ class UntisPage:
         for p in day["lessons"] if show else []:
             r = hbox(8)
             r.append(label(p["start"], "acc" if p["now"] else "dim"))
-            r.append(ell(label(p["show"], *(["b"] if p["now"] else ["dim"] if p["over"] or p["state"] == "cancelled" else [])), 18))
+            r.append(ell(label(p["show"], *(["b"] if p["now"] else ["dim"] if p["over"] or p["under"] or p["state"] == "cancelled" else [])), 18))
             r.append(label({"cancelled": "cancelled", "exam": "test"}.get(p["state"]) or p["room"], {"cancelled": "down", "changed": "warn", "exam": "down"}.get(p["state"], "dim")))
             r.set_tooltip_text("  ·  ".join(x for x in (f"{p['start']}–{p['end']}", p["say"]) if x))
             self.t_day.append(r)

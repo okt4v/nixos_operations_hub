@@ -133,7 +133,7 @@ def lessons():
     live = lambda x: bool(un.get("to")) and un["from"] <= x.isoformat() <= un["to"]  # noqa: E731
 
     def had(x):  # WebUntis: the lessons of a day that take place
-        return [p for p in un["periods"] if p["date"] == x.isoformat() and p["state"] != "cancelled"]
+        return [p for p in U.during([p for p in un["periods"] if p["date"] == x.isoformat()]) if p["state"] != "cancelled" and not p["under"]]
 
     def of(x):
         return [s for s in dict.fromkeys([mine.get(p["name"]) for p in had(x)] if live(x) else tt.get(DAYS[x.weekday()]) or []) if s in known]
@@ -166,7 +166,16 @@ def subject_names(un=None):
 
 def nice_name(x, mine=None):
     """A subject as it is shown: WebUntis' long name, shortened where it is a whole sentence."""
-    return x["long"] if x["long"] and len(x["long"]) <= 22 else (mine or {}).get(x["name"], "").capitalize() or x["name"] or x["long"] or "lesson"
+    return x["long"] if x["long"] and len(x["long"]) <= 22 else (mine or {}).get(x["name"], "").capitalize() or x["name"] or x["long"] or x.get("note") or "lesson"  # a trip has only its note
+
+
+def say(p):
+    """What is special about a lesson (from U.during)."""
+    if p["under"]:
+        return f"during: {p['under']}"
+    if not p["name"] and p["state"] != "cancelled":
+        return p["note"]
+    return U.change_word(p) if p["state"] in ("cancelled", "changed") else p["note"]
 
 
 def homework(un=None):
@@ -253,8 +262,10 @@ def school():
     if not os.path.exists(U.CRED):
         return {"on": False}
     mine = subject_names(un)
+    every = U.during(un.get("periods") or [])
+    every = U.join([p for p in every if p["state"] == "exam"]) + [p for p in every if p["state"] != "exam"]  # a test over three lessons is one
     ps = [{**p, "subject": mine.get(p["name"], ""), "show": nice_name(p, mine), "topic": (un.get("topics") or {}).get(str(p["id"]), ""),
-           "say": U.change_word(p) if p["state"] in ("cancelled", "changed") else p["note"]} for p in un.get("periods") or []]
+           "say": say(p)} for p in every]
     longs = {x["name"]: x["long"] for k in ("periods", "homework", "exams") for x in un.get(k) or []}
     return {"on": True, "at": un.get("at") or 0, "tried": un.get("tried") or 0, "error": un.get("error") or "", "again": bool(un.get("again")), "user": un.get("user") or "",
             "school": un.get("school") or "", "from": un.get("from") or "", "to": un.get("to") or "", "hidden": un.get("hidden") or [],
@@ -272,9 +283,9 @@ def school_day():
     day = next((p["date"] for p in left if p["state"] != "cancelled"), None)
     if not day:
         return None
-    ps = U.join([p for p in un["periods"] if p["date"] == day])
+    ps = U.join(U.during([p for p in un["periods"] if p["date"] == day]))
     return {"date": day, "when": U.day_word(day), "in": (dt.date.fromisoformat(day) - dt.date.today()).days,
-            "lessons": [{"start": p["start"], "end": p["end"], "show": nice_name(p, mine), "room": p["room"], "state": p["state"], "say": U.change_word(p) if p["state"] in ("cancelled", "changed") else p["note"],
+            "lessons": [{"start": p["start"], "end": p["end"], "show": nice_name(p, mine), "room": p["room"] or ("" if p["name"] else f"until {p['end']}"), "state": p["state"], "under": p["under"], "say": say(p),
                          "now": f"{day}T{p['start']}" <= clock < f"{day}T{p['end']}", "over": f"{day}T{p['end']}" <= clock} for p in ps]}
 
 

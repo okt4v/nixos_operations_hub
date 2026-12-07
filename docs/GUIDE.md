@@ -608,7 +608,7 @@ Pages are fetched as you open them and kept in `~/.cache/learn/books`; your mark
 your age key in `~/.config/learn/untis.age`. If your school signs you in through Microsoft or the like, tick *use a key* and
 take it from the WebUntis website (your name › Freigaben › Zugriff über Untis Mobile › Anzeigen). Then, by itself:
 
-- **the timetable**: the week with rooms, teachers, cancelled and changed lessons, holidays; click a lesson for its details and what
+- **the timetable**: the week with rooms, teachers, cancelled and changed lessons, holidays, and everything that overlaps side by side (a trip over several lessons at its full length; the lessons under it are grey and not asked for, even if the school did not cancel them); click a lesson for its details and what
   your teacher wrote down for it. Today shows the lessons of the day, or of the next school day. Holidays and cancelled lessons
   count: Today asks only about lessons that took place, as soon as they are over, with the teacher's entry filled in;
 - **homework**: on *Planner* › *Homework* and Today, with a tick. What is due by the day after tomorrow is a block in the day's plan; new
