@@ -856,7 +856,7 @@ def topic_table(subject, mast=None):
 
 
 # ------------------------------------------------------------- xp, streak --
-BOOKKEEPING = {"nolesson", "draft", "class", "suspend", "unsuspend", "seed", "vocab"}  # events that are not studying: no xp, no streak
+BOOKKEEPING = {"nolesson", "draft", "class", "suspend", "unsuspend", "seed", "vocab", "follow"}  # events that are not studying: no xp, no streak
 XP = {"review": 1, "blurt": 15, "feynman": 15, "sheet": 25, "grade": 3, "drill": 10, "tutor": 15, "block": 5, "problem": 10, "translate": 15,
       "lesson": 10}
 

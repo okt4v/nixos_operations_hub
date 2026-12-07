@@ -88,8 +88,9 @@ def schedule(days, rows, has_cards=True, per_day=2):
 def tests(days=60, mast=None):
     """The tests of the calendar with their topics, readiness and schedule."""
     mast = mast if mast is not None else L.mastery()
-    out = []
+    out, kept = [], load()["tests"]
     for t in L.tests(days):
+        t = {**t, "kit": (kept.get(key(t)) or {}).get("kit")}  # what was found for it (classroom.py)
         if not t["subject"]:  # a test of a subject nobody knows: it is shown, nothing more
             out.append({**t, "key": key(t), "rows": [], "guess": False, "ready": None, "steps": []})
             continue
@@ -108,7 +109,7 @@ def tests(days=60, mast=None):
 
 def set_topics(k, topics):
     with change() as d:
-        d["tests"][k] = {"topics": topics}
+        d["tests"][k] = {**(d["tests"].get(k) or {}), "topics": topics}
         d["tests"] = {x: v for x, v in d["tests"].items() if x[:10] >= (today() - dt.timedelta(days=30)).isoformat()}
 
 

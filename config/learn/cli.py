@@ -13,6 +13,8 @@
   learn errors [days]        the error log (default 7 days)
 School:
   learn untis [week [n]|sync|login|logout]   WebUntis: your lessons with their changes, homework, tests, messages
+  learn follow <subject>|all|undo <subject>   the topic list from what class really does (eduvidual, homework, books), with where class is
+  learn prepare [subject|test]       what the next test covers: its files and book pages, then cards and a practice test from them
   learn homework [done|todo <n>]     what is to do (WebUntis and eduvidual); done also ticks it in today's plan
   learn edu [find|get|text <words>|sync|login|logout]   eduvidual: your courses, their material, assignments.
                              get: fetches a file and prints its path (learn cards "$(learn edu get integral skript)" mathe/integralrechnung)
@@ -84,6 +86,7 @@ import planner  # noqa: E402
 import stats as T  # noqa: E402
 import school as S  # noqa: E402
 import books as B  # noqa: E402
+import classroom as C  # noqa: E402
 from ui import TTY, acc, bad, bold, busy, dim, die, editor, key, known, need_root, ok, wrap, where_arg  # noqa: E402
 
 
@@ -1182,6 +1185,12 @@ def main(argv):
         S.class_cmd(args)
     elif cmd == "untis":
         S.untis(args, flags, as_json)
+    elif cmd == "follow":
+        need_root()
+        C.follow_cmd(args, as_json)
+    elif cmd == "prepare":
+        need_root()
+        C.prepare(args, as_json)
     elif cmd in ("edu", "eduvidual"):
         S.edu(args, flags, as_json)
     elif cmd in ("homework", "hw"):

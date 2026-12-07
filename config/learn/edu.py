@@ -394,8 +394,11 @@ def get(url):
     return path
 
 
-def readable(path):
-    """The file as Claude can read it: Word, PowerPoint (old ones too), OpenDocument and web pages as text next to it, the rest as it is."""
+READABLE = ("pdf", "doc", "ppt", "docx", "pptx", "odt", "odp", "html", "htm", "png", "jpg", "jpeg", "webp", "gif", "txt", "md", "csv", "py", "tex")
+
+
+def readable(path, into=""):
+    """The file as Claude can read it: Word, PowerPoint (old ones too), OpenDocument and web pages as text next to it (or in `into`), the rest as it is."""
     ext = path.lower().rsplit(".", 1)[-1]
     parts = {"docx": r"word/document\.xml", "pptx": r"ppt/slides/slide\d+\.xml", "odt": r"content\.xml", "odp": r"content\.xml"}
     if ext in ("html", "htm"):
@@ -416,12 +419,15 @@ def readable(path):
         except (zipfile.BadZipFile, OSError):
             raise Refused("", "the file cannot be read") from None
         text = re.sub(r"\n{3,}", "\n\n", text)
-    elif ext in ("pdf", "png", "jpg", "jpeg", "webp", "gif", "txt", "md", "csv", "py", "tex"):
+    elif ext in READABLE:
         return path
     else:
         raise Refused("", f"Claude cannot read .{ext} files: open it instead")
     if not text.strip():
         raise Refused("", "there is no text in the file")
+    if into:
+        os.makedirs(into, exist_ok=True)
+        path = os.path.join(into, os.path.basename(path))
     with open(path + ".txt", "w", encoding="utf-8") as f:
         f.write(text)
     return path + ".txt"

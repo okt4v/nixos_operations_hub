@@ -2,11 +2,14 @@
 day), the timetable (from WebUntis: learnuntis.py), goals; and what Today shows of them. The numbers are `learn json planner` (config/learn/planner.py)."""
 
 import datetime as dt
+import json
+import os
+import subprocess
 
 from gi.repository import GLib, Gtk
 
 from hubgtk import button, clear, hbox, label, vbox
-from learnkit import SPACE, ell, json_async, learn_json, padded, picked, pill, scrolled, section, set_strings, step_async
+from learnkit import SPACE, ell, json_async, learn_async, learn_json, padded, picked, pill, scrolled, section, set_strings, step_async
 
 DAYS = [("mon", "Monday"), ("tue", "Tuesday"), ("wed", "Wednesday"), ("thu", "Thursday"), ("fri", "Friday"), ("sat", "Saturday")]
 SAY = {"time": "study time a week (minutes)", "reviews": "cards reviewed a week", "work": "exercises a week", "questions": "interview questions a week",
@@ -24,6 +27,8 @@ def level(m):
 class PlannerPage:
     pl_tab = "tests"
     pl = None
+    pl_busy = {}  # a test's key: what Claude is doing for it
+    pl_own = {}  # a test's key: files you added
 
     def page_planner(self):
         outer = vbox(10)
@@ -138,7 +143,103 @@ class PlannerPage:
             right.append(label("nothing to do: choose its topics", "dim"))
         cols.append(right)
         kids.append(cols)
+        kids.append(self.pl_kit(t))
         return self.panel("", *kids)
+
+    # -------------------------------------------------- what a test needs --
+    def pl_kit(self, t):
+        """What the test covers, the files and book pages for it, and one button that makes cards and a practice test from them."""
+        k, kit, v = t["key"], t["kit"], vbox(6)
+        top = hbox(8)
+        top.append(section("get it ready"))
+        v.append(top)
+        if k in self.pl_busy:
+            v.append(label(self.pl_busy[k], "acc"))
+            return v
+        said = Gtk.Entry(placeholder_text="what comes? e.g. Units 2 and 3, language in use, a blog post (empty: Claude works it out)", hexpand=True, text=(kit or {}).get("said", ""))
+        ask = button("find again" if kit else "find what it covers", lambda: self.kit_find(t, said.get_text()), "Claude goes through eduvidual, your homework and the school books", "" if kit else "go")
+        said.connect("activate", lambda *_: self.kit_find(t, said.get_text()))
+        row = hbox(6)
+        row.append(said)
+        row.append(ask)
+        v.append(row)
+        if not kit:
+            return v
+        v.append(label(kit["say"], "dim", wrap=True))
+        files, pages = {}, {}
+        for f in kit["files"]:
+            files[f["url"]] = c = Gtk.CheckButton(active=True, label=f["name"])
+            v.append(self.kit_row(c, f["why"], lambda f=f: self.ed_get(f, "get", lambda p: subprocess.Popen(["xdg-open", p], start_new_session=True))))
+        for i, p in enumerate(kit["pages"]):
+            pages[i] = c = Gtk.CheckButton(active=True, label=f"{p['title'][:44]}, S. {p['label']}")
+            v.append(self.kit_row(c, p["why"], lambda p=p: (self.go("books"), self.open_book(p["book"], p["from"]))))
+        own = self.pl_own.setdefault(k, [])
+        for path in own:
+            v.append(label("+ " + os.path.basename(path)))
+        bar = hbox(8)
+        bar.append(button("make cards and a practice test", lambda: self.kit_make(t, [u for u, c in files.items() if c.get_active()], [i for i, c in pages.items() if c.get_active()], own),
+                          "from what is ticked; it takes a few minutes, and you choose which cards to keep", "go"))
+        bar.append(button("add files…", lambda: self.kit_own(own), "photos of handouts, your notes, a PDF"))
+        v.append(bar)
+        return v
+
+    def kit_row(self, check, why, cb):
+        r = hbox(8)
+        r.append(check)
+        r.append(ell(label(why, "dim"), 50))
+        r.append(button("open", cb))
+        return r
+
+    def kit_own(self, own):
+        dlg = Gtk.FileDialog(title="for this test: photos, notes, PDFs")
+
+        def done(d, res):
+            try:
+                fl = d.open_multiple_finish(res)
+            except GLib.Error:
+                return
+            own.extend(p for i in range(fl.get_n_items()) if (p := fl.get_item(i).get_path()) and p not in own)
+            self.fill_planner()
+
+        dlg.open_multiple(self, None, done)
+
+    def kit_run(self, t, msg, args, given, then):
+        self.pl_busy[t["key"]] = msg
+        self.fill_planner()
+
+        def done(ok, out, err):
+            self.pl_busy.pop(t["key"], None)
+            try:
+                d = json.loads(out) if ok else None
+            except ValueError:
+                d = None
+            if d is None:
+                self.say((err or out).strip().replace("learn: ", "").splitlines()[-1][:250] if (err or out).strip() else "no answer")
+            else:
+                then(d)
+            self.pl = None  # shown anew also when nothing in it changed
+            if self.stack.get_visible_child_name() == "planner":
+                self.load_planner()
+
+        learn_async(["prepare", *args, "--json"], done, stdin=given)
+
+    def kit_find(self, t, said):
+        self.kit_run(t, "Claude is going through your material…", ["find", t["key"]], said, lambda _d: self.say(f"{t['title']}: look through it, then make the cards"))
+
+    def kit_make(self, t, files, pages, own):
+        if not files and not pages and not own:
+            return self.say("tick something first, or add files")
+
+        def made(d):
+            self.save_drafts(self.drafts() + d["drafts"])
+            self.draft_button()
+            n = sum(len(x["cards"]) for x in d["drafts"])
+            subprocess.Popen(["xdg-open", d["pdf"]], start_new_session=True)
+            if self.stack.get_visible_child_name() == "planner":
+                self.go("draft")
+            self.say(f"{n} cards drafted: keep the good ones (Cards › drafts). The practice test is in the Library")
+
+        self.kit_run(t, "Claude is making cards and a practice test, a few minutes…", ["make"], json.dumps({"key": t["key"], "files": files, "pages": pages, "own": own}), made)
 
     def test_step(self, t, st):
         w = f"{t['subject']}/{st['topic']}" if st["topic"] else t["subject"]

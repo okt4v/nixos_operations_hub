@@ -114,6 +114,8 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | learn the words in a text | `learn vocab französisch text.pdf` (a photo works), or *Topics* › `vocab from…` |
 | go over everything before a test | `learn cram mathe/integralrechnung`: every card once, due or not |
 | get my timetable and homework from WebUntis | the learn window › *Planner* › *Timetable*: find your school, sign in once (or `learn untis login`). See *WebUntis* |
+| get ready for a Schularbeit with my own material | *Planner* › the test › *find what it covers* (type the Stoff if you know it), then *make cards and a practice test*; or `learn prepare englisch` |
+| make the topic lists follow my class | *Topics* › a subject › ⋯ › *follow my lessons*; all of them: `learn follow all` |
 | see my homework | the learn window › *Homework* (`Ctrl+H`), or `learn homework`: WebUntis and eduvidual in one list |
 | get my courses and assignments from eduvidual | the learn window › *eduvidual* (`Ctrl+U`) › *sign in in the browser* (or `learn edu login`). See *eduvidual* |
 | make cards from a file on eduvidual | the learn window › *eduvidual* › the file's `cards`; `ask` talks about it with the tutor |
@@ -488,7 +490,7 @@ cards, topics, library and stats follow it, and the choice is kept. Opening some
 |---|---|
 | Today | tiles (cards waiting: click to review, today's reviews, streak, days to the Matura, memory, level); *start* begins the plan's next block; `+ lesson`; *practice*; ⋯ (plan again, weekly report, settings); the plan, what is left first (▶ start, ↑ earlier, ✓ done, skip; a skipped block can be brought back). Every block opens on the page it belongs to (cards in Review, interview questions and pretests in Practice, blurts in Write) and counts as done when the work there is, so you can stop and go on later; then Today asks for one line learned and one still unclear. On the right the tests coming up (`+ test` puts one into the calendar), 25/50-minute focus blocks, the weakest topics, the reviews of the week ahead |
 | Planner | *Tests*: every test in the calendar with its topics (*choose*), how ready you are (the mean mastery of its topics), and the steps up to the day: learn, write down what you know, practice tasks, check again, every card once more. It is worked out anew from your mastery every day, and the day's step is in Today's plan. The *Timetable* comes from WebUntis (below); without it you click your subjects per day together. After school Today asks what you did in each, and the plan goes over what you had and what comes next. *Goals*: study time, cards, exercises or interview questions a week; Matura topics begun, mastery or Blind 75 problems by a day; with where you should be now, also on Today |
-| Homework | everything to do from WebUntis and eduvidual, by when it is due (the buttons at the top show one of them). Tick it off here; *open* leads to the assignment on eduvidual, where you hand it in, and what you handed in is ticked by itself. An assignment's files are there to open, for cards or to ask about; *ask the tutor* gives a hint. What is more than three days late is folded away under *earlier* (*tick them all*) |
+| Homework | everything to do from WebUntis and eduvidual, by when it is due (the buttons at the top show one of them). Tick it off here; *open* leads to the assignment on eduvidual, where you hand it in, and what you handed in is ticked by itself. An assignment that is announced in WebUntis too (the same subject and day, and the text fits) is one entry. An assignment's files are there to open, for cards or to ask about; *ask the tutor* gives a hint. What is more than three days late is folded away under *earlier* (*tick them all*) |
 | eduvidual | your courses and their material (below) |
 | Review | the card; `j k l` say how sure you are, Space shows the answer; each grade button shows the pause it would give (again 5m, good 9d…); `u` or *undo* takes the last grade back; a session bar; say, edit, suspend. The list at the top has the subjects, and the topic you came from |
 | Practice | every drill as a tile with your record, done in the page itself. *Interview questions* (Fermi, probability, expected value, brainteasers): write your answer with its working, ask for a hint, Ctrl+Enter has Claude mark it; then the solution in steps, *keep as a card*, *ask the tutor*. A Fermi estimate is marked by its order of magnitude. Each kind has a level from 1 to 5 that follows your answers (up with a right one without a hint, down with a wrong one), and the questions with it; *What you need most* asks your weakest kind. The *mock interview* is 30 minutes with an interviewer who pushes back, then a written debrief that counts for the levels. *Weak spots* drills the sums you are slowest at (7×, ÷8, 15%…). The *mock Matura*: Claude writes it, the clock runs (also while the window is closed), you hand in photos or typed answers, it is marked per task. *Mental maths* against the clock, *market making* on hidden cards (with a debrief), *today's move*, French, Latin and English forms, translations with your version next to the text, the *Blind 75*. Enter goes on, Esc goes back |
@@ -504,7 +506,7 @@ cards, topics, library and stats follow it, and the choice is kept. Opening some
 Your material lives in `~/doc/learn`, as plain Markdown next to your notes:
 
 - one folder per subject (`mathe deutsch englisch latein französisch physik chemie biologie
-  geschichte geografie wirtschaft psychologie religion musik coding quant`), made by `learn init`.
+  geschichte geografie wirtschaft psychologie religion musik epwa coding quant`), made by `learn init`.
   Names keep their ä ö ü ß; typing `franzoesisch` finds `französisch` too. A subject you only have
   later is hidden until its first day with a line in `learn.conf` (`later.biologie = 2027-09-06`):
   no topics, no plan, no marks, while cards and books you have of it still work;
@@ -621,7 +623,7 @@ take it from the WebUntis website (your name › Freigaben › Zugriff über Unt
   count: Today asks only about lessons that took place, as soon as they are over, with the teacher's entry filled in;
 - **homework**: on the *Homework* page and Today, with a tick. What is due by the day after tomorrow is a block in the day's plan; new
   homework joins today's plan. The tick stays here, WebUntis is never changed;
-- **tests**: exams in WebUntis are tests like those in your calendar (one that is in both shows once). A test that is moved keeps
+- **tests**: exams in WebUntis, and lessons that are marked as a test in the timetable, are tests like those in your calendar (one that is in both shows once). A test that is moved keeps
   the topics you chose;
 - **messages of the day and absences**, below the timetable.
 
@@ -635,6 +637,8 @@ hides for its students is not there (the page says so); marks are not read. *sig
 | `learn untis week [n]` | this week, or n weeks on (`1` the next, `-1` the last) |
 | `learn untis sync` / `login` / `logout` | fetch it now / sign in / forget it all |
 | `learn homework [done\|todo <n>]` | homework (WebUntis and eduvidual); tick one off |
+| `learn follow <subject>` / `all` | makes the topic list from what class really does (the eduvidual course, homework, lesson entries, tests, this year's school book) and marks what is taught now and what is done. `[matura]` topics and topics you have cards or work in always stay. `learn follow undo <subject>` takes it back |
+| `learn prepare [subject or test]` | what the next test covers: Claude chooses its topics, files from eduvidual and pages of the school books, and says how sure it is; then cards and a practice test from them. In the window (*Planner* › *Tests*) you can type the Stoff, untick things, add your own files (photos of handouts) and choose which cards to keep |
 
 **eduvidual.** Sign in once on the *eduvidual* page (or `learn edu login`). *Sign in in the browser* works with the Bildungsportal and
 everything else the website takes: at the end the browser asks to open a link with learn, say yes (if it does not ask, copy the
@@ -645,7 +649,7 @@ kept, encrypted with your age key in `~/.config/learn/edu.age`. learn only reads
   its files and, once marked, the mark and comment;
 - **courses**: every course of this school year with its sections (*older courses* shows the rest) and a search over all of them. A file can be
   opened, made into `cards` (you keep the good ones) or talked about (`ask`: the tutor has read it). Claude reads PDF,
-  pictures, Word, PowerPoint, OpenDocument and pages; for those two the course needs a subject: learn guesses it, the list at the top changes it;
+  pictures, Word and PowerPoint (old ones too), OpenDocument and pages; for those two the course needs a subject: learn guesses it, the list at the top changes it;
 - **what is new** in the last week has a mark, and there is a notification for new assignments, moved dates, marks and new material (`look nudges off` stops them).
 
 Dates are fetched every half hour (6 to 22 h), material every three hours; ↻ fetches all of it now. Files you opened are in `~/.cache/learn/edu`. *sign out* deletes the token and everything fetched.

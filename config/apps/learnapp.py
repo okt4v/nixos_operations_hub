@@ -334,7 +334,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         main.append(head)
         self.stack = Gtk.Stack(vexpand=True, transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=120)
         main.append(self.stack)
-        self.status = label("", "status")
+        self.status = ell(label("", "status"), 200)
         main.append(self.status)
         root.append(main)
 
@@ -1835,6 +1835,8 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             ("starter cards for every taught topic", lambda: self.tp_sel and self.bg(
                 ["seed", self.tp_sel, "--yes"], "Claude is writing starter cards for every taught topic without cards…", self.load_topics),
              "from the curriculum, for each topic class has reached that has no cards yet"),
+            ("follow my lessons", lambda: self.tp_sel and self.follow_class(self.tp_sel), "Claude makes the list from what class really does: eduvidual, homework, the school book"),
+            ("undo: the list before that", lambda: self.tp_sel and self.run_then(["follow", "undo", self.tp_sel], self.load_topics), None),
             ("edit the topic list", lambda: self.tp_sel and edit_term("edit", self.tp_sel), "topics.md ([matura] marks the pool, - [>] in class now, - [x] taught)")]))
         right.append(head)
         self.tp_list = vbox(4)
@@ -1924,6 +1926,20 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
                 ("find resources", lambda w=w: self.bg(["find", w], "Claude is searching…"), None),
                 ("edit the topic file", lambda w=w: edit_term("edit", w), None)]))
             self.tp_list.append(row)
+
+    def follow_class(self, s_):
+        self.say(f"Claude is going through what {s_} is doing…")
+
+        def done(ok, out, err):
+            if not ok:
+                return self.say((err or out).strip().replace("learn: ", "").splitlines()[-1][:250])
+            r = json.loads(out.strip().splitlines()[-1])
+            self.say(f"{s_}: {len(r['new'])} new topics, {len(r['gone'])} gone. {r['say']}")
+            self.status.set_tooltip_text(r["say"])
+            if self.stack.get_visible_child_name() == "topics":
+                self.load_topics()
+
+        learn_async(["follow", s_, "--json"], done)
 
     def vocab_from_file(self, subject):
         dlg = Gtk.FileDialog(title=f"vocabulary for {subject} from… (a text, a photo, a PDF)")
