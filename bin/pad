@@ -10,7 +10,7 @@ case ${1:-} in
   agenda) match='app_id="pad-agenda"' cmd=(kitty --app-id pad-agenda ikhal) ;;
   calc) match='app_id="qalculate-gtk"' cmd=(qalculate-gtk) ;;
   pass) match='app_id="org.keepassxc.KeePassXC"' cmd=(keepassxc) ;;
-  music) match='class="Spotify"' cmd=(spotify) ;;
+  music) match='app_id="^spotify$"' cmd=(spotify) ;;
   *) echo "usage: pad term|note|agenda|calc|pass|music" >&2; exit 1 ;;
 esac
 
