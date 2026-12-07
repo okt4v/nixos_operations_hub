@@ -43,12 +43,12 @@ let
         firefox;
     chromium = chromium;
     thunderbird = thunderbird;
-    spotify = spotify;
+    spotify = callPackage ../pkgs/spotify.nix { };
     mullvad = mullvad-vpn; # GUI; the daemon is in modules/network.nix
     obsidian = obsidian;
     anki = anki-bin;
     zotero = zotero;
-    onlyoffice = onlyoffice-desktopeditors;
+    onlyoffice = callPackage ../pkgs/onlyoffice.nix { };
     libreoffice = libreoffice;
     vscode = unstable.vscode; # ponytail: fails to build on 26.05 (patchPhase); back to stable once fixed
     opencode = unstable.opencode; # moves fast, like claude-code
