@@ -574,9 +574,53 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
     def typing(self):
         return isinstance(self.get_focus(), (Gtk.Text, Gtk.TextView, Gtk.Entry))
 
+    jump_pop = None
+
+    def jump_open(self):
+        """Ctrl+K: type part of a page's name, Enter goes there."""
+        if not self.jump_pop:
+            self.jump_pop = Gtk.Popover(has_arrow=False, position=Gtk.PositionType.BOTTOM)
+            self.jump_pop.set_parent(self.title)
+            box = vbox(6)
+            self.jump_entry = Gtk.SearchEntry(placeholder_text="go to page…", width_chars=32)
+            self.jump_list = Gtk.ListBox()
+            box.append(self.jump_entry)
+            box.append(self.jump_list)
+            self.jump_pop.set_child(box)
+            self.jump_entry.connect("changed", lambda *_: self.jump_fill())
+            self.jump_entry.connect("activate", lambda *_: self.jump_to(self.jump_list.get_row_at_index(0)))
+            self.jump_entry.connect("stop-search", lambda *_: self.jump_pop.popdown())
+            self.jump_list.connect("row-activated", lambda _l, row: self.jump_to(row))
+        self.head_box.set_visible(True)  # the Books page hides it, and the box hangs from it
+        self.jump_entry.set_text("")
+        self.jump_fill()
+        self.jump_pop.popup()
+        self.jump_entry.grab_focus()
+
+    def jump_fill(self):
+        clear(self.jump_list)
+        want = self.jump_entry.get_text().strip().lower()
+        hits = [p for p in PAGES if want in f"{p[0]} {p[2]} {p[4]}".lower()]
+        for pid, glyph, name, _group, _what in sorted(hits, key=lambda p: not p[2].lower().startswith(want)):
+            row = Gtk.ListBoxRow()
+            row.pid = pid
+            row.set_child(label(f"{glyph}  {name}"))
+            self.jump_list.append(row)
+
+    def jump_to(self, row):
+        self.jump_pop.popdown()
+        self.head_box.set_visible(self.stack.get_visible_child_name() != "books")
+        if row:
+            self.go(row.pid)
+
     def on_key(self, _c, kv, _code, state):
         self.tr_moved = time.time()
         ctrl = state & Gdk.ModifierType.CONTROL_MASK
+        if self.jump_pop and self.jump_pop.get_visible():
+            return False
+        if ctrl and kv == Gdk.KEY_k:
+            self.jump_open()
+            return True
         if ctrl and kv in (Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab):
             ids = [x[0] for x in SPACES]
             self.set_space(ids[(ids.index(SPACE[0]) + (1 if kv == Gdk.KEY_Tab else -1)) % len(ids)])

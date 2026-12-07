@@ -49,7 +49,7 @@ only names the bindings you need daily.
 | Command | What it does |
 |---|---|
 | `hub` | Fuzzy menu of every operation, with a preview of what each one runs. `hub <recipe>` runs one directly; `h` and `ophub` are aliases. |
-| `pj` | Jump to a project (`Super+P`). |
+| `pj` | Jump to a project (`Super+P`: if it is open in a window already, you go there). |
 | `mode` | Switch context (`Super+O`). |
 
 And for what is installed:
@@ -351,7 +351,7 @@ Mono, unscii; more are a line in `fonts.packages` (`modules/desktop.nix`).
 
 **The menu** (`Super+Shift+Space`) has these sections: windows, restore, projects, modes, widgets, hosts,
 services, notes, links, bookmarks, snip, card, minutes, mail, grab, qr, focus, clipboard, calc, emoji, pw,
-audio, wifi, bluetooth, vpn, night, wall, kill, pass, theme, apps, settings, setup, docs, keys, energy, power. The less obvious ones:
+audio, wifi, bluetooth, vpn, night, wall, kill, pass, apps, settings, setup, docs, keys, energy, power. The ones you used last come first. The less obvious ones:
 
 - `links` opens one of the few quick links in `config/links`; `bookmarks` finds one in your link library (*Bookmarks*); `snip` copies a text snippet from `config/snippets`.
 - `qr` shows the clipboard as a QR code, to get a link onto your phone (`qr <text>` in a terminal).
@@ -450,6 +450,7 @@ A mode is one file, `config/mode/<name>.sh`, with an `up()` and a `down()` funct
   Templates: `py`, `quant`, `dsa` (coding problems with tests, `solve`), `node`, `c`, `go`, `rust`, `pen`, `tex`.
   Libraries belong in the project's `flake.nix`, never in the system.
 - `pj [query]` opens or resumes the project's tmux session (nvim plus a shell) and starts time tracking.
+- In tmux, `Alt+h/j/k/l` moves between panes. In nvim `Alt+j/k` move lines instead; `Ctrl+h/j/k/l` moves between splits and on into the next pane.
 - `pj -s [plan|wip|paused|done]` sets the status of the project you are in; `pj -l` lists all. Done projects sort last.
   `done` moves the project to `~/dev/finished`; any other status on a finished project moves it back to `~/dev/active`.
 - `pj -n` opens the notes of the project you are in (`~/doc/notes/projects/<name>.md`).
@@ -467,7 +468,7 @@ most commands (carapace) in a fuzzy menu. `ls` is plain lsd; `ll`/`la` the long 
 
 ## Notes, tasks, focus
 
-- `Super+N` captures one line into `~/doc/notes/inbox.md`. Start it with `t ` and it becomes a task instead.
+- `Super+N` captures one line into `~/doc/notes/inbox.md`. Start it with `t ` and it becomes a task instead (the prompt says so).
 - `hub triage` empties that inbox line by line: make it a task, move it to today's note, delete or keep.
 - `hub review` writes the weekly review note (tracked time, finished tasks, commits per project,
   open projects) into `~/doc/notes/weekly/` and opens it.
@@ -528,7 +529,7 @@ Each can be switched off: `look day off`, `look track off`, `look wind off`, or 
 `learn` is the study system: school subjects, coding, quant and finance. **The window** is
 `Super+Ctrl+L` (`learn app [page]`, or *Learn* in the launcher, `Super+Space`); everything also works in the terminal.
 
-The window has a sidebar of pages, `Ctrl+1` … `Ctrl+0` (all but Library; `Ctrl+P` is the Planner, `Ctrl+H` Homework, `Ctrl+U` eduvidual, `Ctrl+L` ABA, `Ctrl+M` Matura), in four groups: **study** (Today, Planner, Homework, Review,
+The window has a sidebar of pages, `Ctrl+1` … `Ctrl+0` (all but Library; `Ctrl+P` is the Planner, `Ctrl+H` Homework, `Ctrl+U` eduvidual, `Ctrl+L` ABA, `Ctrl+M` Matura; `Ctrl+K` goes to any page by name), in four groups: **study** (Today, Planner, Homework, Review,
 Practice, Write, Tutor, Books, eduvidual), **matura** (ABA, Matura), **material** (Topics, Cards, Library) and **progress** (Grades, Stats). The number on *Review* is the cards waiting, the one on *Homework* what is to do.
 
 **All, School, Quant.** The switch at the top of the sidebar (`Ctrl+Tab` goes round) decides what the whole window shows:
