@@ -22,7 +22,7 @@ all() {
       -e 's/^\s*\{\s*"([^"]+)".*desc *= *"([^"]+)".*/\1\t\2/p' | sort -u | row
 
   head "HUB (run: hub <recipe>)"
-  just --justfile "$hub/justfile" --list --list-heading '' | sed -E 's/^\s+(\S+[^#]*)# (.*)/\1\t\2/' | row
+  just --justfile "$hub/justfile" --list --list-heading '' | grep -vE '^\s*(\[.*\])?$' | sed -E 's/^\s+(\S+[^#]*)# (.*)/\1\t\2/' | row
 }
 if [ "${1:-}" = --tsv ]; then
   # the colours mark where the key ends and its description starts

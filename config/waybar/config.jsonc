@@ -11,12 +11,12 @@
         "sway/mode",
         "custom/mode",
         "custom/focus",
-        "custom/learn"
+        "custom/learn",
+        "custom/agenda"
     ],
     "modules-center": [
         "clock#time",
-        "clock#date",
-        "custom/agenda"
+        "clock#date"
     ],
 
     "custom/mode": {
@@ -46,6 +46,7 @@
     "custom/agenda": {
         "exec": "khal list now 1d --format '{start-time} {title}' --day-format '' 2>/dev/null | head -1",
         "interval": 300,
+        "max-length": 40,
         "on-click": "pad agenda",
         "tooltip": false
     },

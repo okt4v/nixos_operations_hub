@@ -16,24 +16,29 @@ stage:
 # get the newest repo. This machine's own changes (its host folder, which the
 # installer and hub switch stage; flags and widgets switched here) are set
 # aside, the new commits come in, and they are put back on top
+[group('system')]
 pull:
     git pull --rebase --autostash
 
 # build and activate this config
+[group('system')]
 switch: stage
     nh os switch .
     @bin/upd mark
 
 # activate until the next reboot only
+[group('system')]
 test: stage
     nh os test .
     @bin/upd mark
 
 # go back to the previous generation
+[group('system')]
 rollback:
     sudo nixos-rebuild switch --rollback
 
 # apply the update the weekly check prepared (branch `upd`), or update now
+[group('system')]
 update: stage
     #!/usr/bin/env bash
     set -eu
@@ -47,96 +52,119 @@ update: stage
     bin/upd mark
 
 # one-screen overview: mode, vpn, vault, projects, tasks, problems
+[group('machine')]
 status:
     @bin/status
 
 # is this machine fully set up? lists every open one-time step
+[group('machine')]
 doctor:
     @bin/doctor
 
 # guided setup: each open step of `hub doctor`, with an offer to run its fix
+[group('machine')]
 setup:
     @bin/doctor --fix
 
 # this guide, every key binding and command, as one page in the browser: hub docs [guide|keys|commands|install]
+[group('desktop')]
 docs page="":
     @bin/docs {{page}}
 
 # the settings window: look, apps, features, setup steps (Super+Shift+W)
+[group('desktop')]
 settings:
     @bin/settings
 
 # network: wifi, address, VPN, tailnet
+[group('machine')]
 net:
     @bin/net
 
 # build this config and show which packages would change, without activating
+[group('system')]
 diff: stage
     nix build .#nixosConfigurations.{{ host }}.config.system.build.toplevel -o /tmp/hub-diff
     nvd diff /run/current-system /tmp/hub-diff
 
 # list system generations
+[group('system')]
 gens:
     nixos-rebuild list-generations | head -15
 
 # delete old generations and unused store paths (keeps the last 5)
+[group('system')]
 gc:
     nh clean all --keep 5
 
 # search nixpkgs: hub search <words>
+[group('system')]
 search *words:
     nh search {{ words }}
 
 # open this repo in the editor
+[group('system')]
 edit:
     @nvim .
 
 # all key bindings (sway, tmux, keyboard layer, nvim, hub) in one searchable list
+[group('desktop')]
 keys:
     @bin/keys
 
 # wallpaper widgets: menu, or hub widgets app|list|on|off|move|row|fields|opt|quote|edit|show|hide
+[group('desktop')]
 widgets *args:
     @bin/widgets {{ args }}
 
 # effects and desktop extras on/off: hub look, or hub look <switch> on|off (blur, lock, osd, quick, ...)
+[group('desktop')]
 look *args:
     @bin/look {{ args }}
 
 # is this machine behind the repo? hub upd: what is out of date; hub upd run:
 # pull, then switch (the bar's "update" button). Nothing updates by itself
+[group('system')]
 upd *args:
     @bin/upd {{ args }}
 
 # switch features of this host on/off: menu, or hub feature list|on|off <name>
+[group('system')]
 feature *args:
     @bin/feature {{ args }}
 
 # do the tools in bin/ work here? read-only checks of every tool and the programs it needs
+[group('install-and-test')]
 selftest:
     @bin/selftest
 
 # boot a host (default dev-hub) headless in a VM and run hub selftest in it (KVM)
+[group('install-and-test')]
 test-tools *args:
     @bin/test-tools {{ args }}
 
 # evaluate every configuration the installer can make (each feature, all of them, dual boot, keyboards) and every host (~4 min)
+[group('install-and-test')]
 test-configs *args:
     @bin/test-configs {{ args }}
 
 # install/remove optional apps (anki, spotify, gimp, ...): menu, or hub apps list|on|off <name>
+[group('system')]
 apps *args:
     @bin/apps {{ args }}
 
 # homelab services from config/homelab/services: which are up
+[group('machine')]
 probe:
     @bin/probe
 
 # record a call and transcribe it into ~/doc/notes/meetings (run again to stop)
+[group('desktop')]
 minutes:
     @bin/minutes
 
 # change your password (also stores it for the feature freshRoot, where plain passwd is forgotten at reboot)
+[group('system')]
 passwd:
     #!/usr/bin/env bash
     set -eu
@@ -145,26 +173,32 @@ passwd:
     sudo sh -c "umask 077; getent shadow $USER | cut -d: -f2 > $dir/hub-password"
 
 # start the day (three things), close it, where the hours went, the wind-down: hub day morning|close|time|wind ...
+[group('day')]
 day *args:
     @bin/day {{ args }}
 
 # close the day (not the machine): what got done, what moves to tomorrow, the inbox, one line
+[group('day')]
 shutdown:
     @bin/day close
 
 # weekly review note: time, done tasks, commits, open projects
+[group('day')]
 review:
     @bin/review
 
 # empty the capture inbox line by line: task, note, delete or keep
+[group('day')]
 triage:
     @bin/triage
 
 # a notification later: hub remind 25m "call back", hub remind 17:30 "leave"
+[group('desktop')]
 remind *args:
     @bin/remind {{ args }}
 
 # BIOS and device firmware updates (feature firmware)
+[group('system')]
 firmware:
     fwupdmgr refresh --force
     fwupdmgr update
@@ -173,34 +207,42 @@ firmware:
     @pkill -RTMIN+12 waybar || true
 
 # what is using the disk: your home, interactively
+[group('machine')]
 disk:
     @ncdu -x ~
 
 # what needs attention (failed units, disk, snapshots, backups, updates)
+[group('machine')]
 health:
     @bin/health
 
 # evaluate everything, lint scripts and Python, run the day and bkmarker tests
+[group('system')]
 check:
     nix flake check
 
 # format nix files
+[group('system')]
 fmt:
     find flake.nix hosts modules home templates -name "*.nix" -exec nixfmt {} +
 
 # boot a host's config in a throwaway VM window (password: test): hub vm [host]
+[group('projects')]
 vm name=host:
     @bin/vm {{ name }}
 
 # edit encrypted secrets (creates your age key on first use)
+[group('machine')]
 sec:
     @bin/sec
 
 # open, close or show the encrypted vault ~/vlt: hub vault [open|close|status]
+[group('machine')]
 vault action="status":
     @bin/vault {{ action }}
 
 # run every enabled backup now
+[group('machine')]
 bak:
     #!/usr/bin/env bash
     units=$(systemctl list-unit-files 'restic-backups-*.service' --no-legend | awk '{print $1}')
@@ -208,89 +250,111 @@ bak:
     for u in $units; do echo "== $u"; sudo systemctl start "$u" && echo ok || journalctl -u "$u" -n 20 --no-pager; done
 
 # prove restores work: random file from snapshot and from each backup
+[group('machine')]
 drill:
     @bin/drill
 
 # monitors: arrange by drag and drop, or `hub mon save <name>` / `hub mon list`
+[group('machine')]
 mon *args:
     @bin/mon {{ args }}
 
 # battery, draw, time left, what costs power, advice: hub energy [saver|balanced|performance|top]
+[group('machine')]
 energy *args:
     @bin/energy {{args}}
 
 # put back an older version of a file (or a deleted one) from the snapshots of /home
+[group('machine')]
 restore *args:
     @bin/restore {{args}}
 
 # record the screen (again: stop); `hub rec region` for a part of it
+[group('desktop')]
 rec *args:
     @bin/rec {{args}}
 
 # charge to 100% this once (the 80% cap returns at the next boot)
+[group('machine')]
 charge:
     echo 100 | sudo tee /sys/class/power_supply/BAT0/charge_control_end_threshold
 
 # time tracked this week, by mode and project
+[group('day')]
 report:
     timew summary :week
 
 # turn a PDF or scan back into LaTeX source: hub untex <file.pdf>
+[group('day')]
 untex file:
     @cd "{{ invocation_directory() }}" && {{ justfile_directory() }}/bin/untex "{{ file }}"
 
 # accounting dashboard (opens the vault, starts fava)
+[group('day')]
 fava:
     @bin/fava-open
 
 # your machines: pick one and SSH in (tmux resumed); hub ssh <host> [command], hub ssh add|key|info|send|get|files|wake|status|edit
+[group('projects')]
 ssh *args:
     @bin/hp {{ args }}
 
 # study: today's plan, spaced-repetition cards, blurt/sheet/tutor with Claude, drills (`hub learn help`)
+[group('day')]
 learn *args:
     @bin/learn {{ args }}
 
 # your link library: hub bkmarker <words> finds, add saves, app opens the window (`hub bkmarker help`)
+[group('day')]
 bkmarker *args:
     @bin/bkmarker {{ args }}
 
 # quotes for the watchlist; `hub mkt watch add|rm <symbol>` changes it, `hub mkt cols` the columns, `hub mkt hist <symbol>` parquet history
+[group('day')]
 mkt *args:
     @bin/mkt {{ args }}
 
 # disposable lab VMs: hub lab up|down|reset <name>, hub lab list
+[group('projects')]
 lab *args:
     @bin/lab {{ args }}
 
 # run a coding agent in a jailed worktree of the current repo: hub agent <name> [command]
+[group('projects')]
 agent name *cmd:
     @cd "{{ invocation_directory() }}" && {{ justfile_directory() }}/bin/agent "{{ name }}" {{ cmd }}
 
 # project services from devenv.nix in the current directory: hub svc up|down
+[group('projects')]
 svc action="up":
     @cd "{{ invocation_directory() }}" && {{ justfile_directory() }}/bin/svc {{ action }}
 
 # build the installer USB image into iso/ (bin/build-iso, works on non-NixOS too)
+[group('install-and-test')]
 iso:
     @bin/build-iso
 
 # write the installer ISO to a USB stick (only USB disks are offered)
+[group('install-and-test')]
 flash:
     @bin/flash
 
 # install a test host with the real installer in a VM and boot it (~10 min, KVM); `dual`/`replace`: next to a fake Windows, `fresh`: freshRoot
+[group('install-and-test')]
 test-install *args:
     @bin/test-install {{ args }}
 
 # install a host onto a machine booted from the hub ISO: hub install <host> <ip>
+[group('install-and-test')]
 install name ip:
     nix run github:nix-community/nixos-anywhere -- --flake .#{{ name }} root@{{ ip }}
 
 # rebuild a remote host from here: hub deploy <host>
+[group('install-and-test')]
 deploy name:
     nixos-rebuild switch --flake .#{{ name }} --target-host {{ name }} --sudo
 
 # create a project from a template: hub new [template] [name]
+[group('projects')]
 new tpl="" name="":
     @bin/new "{{ tpl }}" "{{ name }}"

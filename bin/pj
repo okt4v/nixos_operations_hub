@@ -2,6 +2,7 @@
 # pj — project jumper with a status per project.
 #   pj [query]       fuzzy-pick a project in ~/dev/*/* (most used first, done
 #                    last) and open or resume its tmux session: nvim + a shell
+#   pj -j [query]    the same, but a project already open in a window: go there
 #   pj -s [status]   set the status of the project you are in (asks if omitted);
 #                    done moves it to ~/dev/finished, reopening moves it back
 #   pj -l            list all projects with their status
@@ -30,6 +31,9 @@ list() {
       END { for (i = 1; i <= n; i++) print late[i] }' "$db" -
 }
 show() { awk -F'\t' '{ printf "%-7s %s\n", $1, $2 }'; }
+
+jump=
+if [ "${1:-}" = -j ]; then jump=1; shift; fi
 
 case ${1:-} in
   -l)
@@ -85,6 +89,16 @@ zoxide add "$dir"
 # time tracking: current mode + project (`hub report`)
 mode=$(cat "${XDG_STATE_HOME:-$HOME/.local/state}/hub/mode" 2>/dev/null || true)
 timew start ${mode:+"$mode"} "$name" >/dev/null 2>&1 || true
+
+# -j: the window that shows this session already, found through its client's parents
+if [ -n "$jump" ]; then
+  for pid in $(tmux list-clients -t "=$name" -F '#{client_pid}'); do
+    while [ "${pid:-0}" -gt 1 ]; do
+      swaymsg "[pid=$pid] focus" >/dev/null 2>&1 && exit 0
+      pid=$(ps -o ppid= -p "$pid" | tr -d ' ')
+    done
+  done
+fi
 
 if [ -n "${TMUX:-}" ]; then
   tmux switch-client -t "=$name"

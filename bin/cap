@@ -4,7 +4,7 @@
 # Without arguments it asks in a launcher prompt.
 set -eu
 
-text=${*:-$(fuzzel --dmenu --lines 0 --width 60 --prompt 'capture> ' </dev/null || true)}
+text=${*:-$(fuzzel --dmenu --lines 0 --width 60 --prompt 'capture (t = task)> ' </dev/null || true)}
 [ -n "$text" ] || exit 0
 
 case $text in

@@ -8,8 +8,15 @@ pick() { fuzzel --dmenu --prompt "$1> "; }
 conf=$(dirname "$(dirname "$(readlink -f "$0")")")/config
 
 case ${1:-} in
-  "")
-    sec=$(printf '%s\n' windows restore projects modes widgets hosts services notes links bookmarks snip card minutes mail grab qr focus clipboard calc emoji pw audio wifi bluetooth vpn night wall kill pass theme apps settings setup docs keys energy power | pick menu) || exit 0
+  "") # the sections used last come first
+    all="windows restore projects modes widgets hosts services notes links bookmarks snip card minutes mail grab qr focus clipboard calc emoji pw audio wifi bluetooth vpn night wall kill pass apps settings setup docs keys energy power"
+    hist=${XDG_STATE_HOME:-$HOME/.local/state}/hub/menu
+    mkdir -p "$(dirname "$hist")"
+    touch "$hist"
+    sec=$({ cat "$hist"; printf '%s\n' $all; } | awk -v all="$all" '
+      BEGIN { split(all, a, " "); for (i in a) ok[a[i]] = 1 } ok[$0] && !seen[$0]++' | pick menu) || exit 0
+    { printf '%s\n' "$sec"; grep -vxF -- "$sec" "$hist" || true; } >"$hist.tmp"
+    mv "$hist.tmp" "$hist"
     exec "$0" "$sec"
     ;;
   windows)
@@ -18,7 +25,7 @@ case ${1:-} in
     swaymsg "[con_id=$id] focus" >/dev/null
     ;;
   restore) exec restore ;;
-  projects) exec kitty pj ;;
+  projects) exec kitty pj -j ;;
   modes) exec mode ;;
   widgets) exec widgets ;;
   hosts) exec hp ;;
@@ -78,9 +85,8 @@ case ${1:-} in
     [ -z "$pid" ] || kill "$pid"
     ;;
   pass) exec pad pass ;;
-  theme) exec settings ;;
   apps) exec kitty apps ;;
-  settings) exec settings ;;
+  settings | theme) exec settings ;;
   setup) exec kitty --hold doctor --fix ;;
   docs) exec docs ;;
   keys) exec kitty --app-id keys keys ;;

@@ -161,6 +161,7 @@ md() { # "##<TAB>section" -> heading + table head; "key<TAB>what" -> row; text -
   echo
   echo "Every \`hub <recipe>\`; \`hub\` alone is a menu of them."
   just --justfile "$hub/justfile" --list --list-heading '' |
+    grep -vE '^\s*(\[.*\])?$' |
     sed -nE 's/^\s+(\S+[^#]*\S)\s+# (.*)/hub \1\t\2/p; s/^\s+(\S+[^#]*\S)\s*$/hub \1\t-/p' |
     { printf '##\tAll\n'; cat; } | md Command
 } >"$out/reference.md"

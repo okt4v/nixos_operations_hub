@@ -19,7 +19,7 @@ alias vd='deactivate'
 alias tfwr-saves="cd ~/.local/share/Steam/steamapps/compatdata/2060160/pfx/drive_c/users/steamuser/AppData/LocalLow/TheFarmerWasReplaced/TheFarmerWasReplaced/Saves"
 
 # NixOS specific
-alias nrs="nh os switch"
+alias nrs="hub switch"
 alias excalidraw-start="sudo systemctl start docker-excalidraw && echo 'Excalidraw: http://localhost:3002'"
 alias excalidraw-stop="sudo systemctl stop docker-excalidraw"
 
