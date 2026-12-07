@@ -180,7 +180,7 @@ disk:
 health:
     @bin/health
 
-# evaluate everything and lint the scripts
+# evaluate everything, lint scripts and Python, run the day and bkmarker tests
 check:
     nix flake check
 

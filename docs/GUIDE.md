@@ -173,7 +173,7 @@ The repo lives at `~/tec/nix`.
   (`Super+Shift+C` for sway), done. No rebuild. Exception: `config/kanata` needs `hub switch`.
 - **Everything else** (`modules/`, `home/`, `hosts/`): edit, then `hub switch`.
   `hub test` activates until the next reboot only; `hub rollback` returns to the previous generation.
-- `hub diff` shows which packages a switch would change. `hub check` evaluates all hosts and lints the scripts.
+- `hub diff` shows which packages a switch would change. `hub check` evaluates all hosts, lints the scripts and Python and runs the `day` and `bkmarker` tests.
 - **Tests** (local, need KVM): `hub test-install [whole|dual|replace|tui|fresh|desk]` installs with the real
   installer in a VM (`tui` through its menus by keystroke; `desk` a full desktop in two stages, base then first boot); `whole` also hibernates and resumes the installed system; `hub test-tools` runs `hub selftest`
   inside a dev-hub VM (a failure is named again in the summary); `hub test-configs` evaluates every configuration the installer can write.

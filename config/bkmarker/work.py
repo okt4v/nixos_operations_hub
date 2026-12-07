@@ -273,7 +273,7 @@ def check(store):
         links = store.rows("WHERE deleted_at=0 ORDER BY checked_at")
         dead, missed = 0, []
         with cf.ThreadPoolExecutor(12) as pool:
-            jobs = {pool.submit(F.alive, l): l for l in links}
+            jobs = {pool.submit(F.alive, link): link for link in links}
             for n, f in enumerate(cf.as_completed(jobs), 1):
                 if f.exception():
                     continue

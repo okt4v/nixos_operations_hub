@@ -62,7 +62,7 @@ A NixOS distribution as a flake. **First check which machine you are on:**
 - `ponytail:` comments mark deliberate shortcuts with their upgrade path.
 
 ## Testing (VMs; need KVM)
-- `hub check` (eval + shellcheck), `hub test-configs` (every config the installer can write; after
+- `hub check` (eval, shellcheck, ruff, `day` and `bkmarker` tests), `hub test-configs` (every config the installer can write; after
   touching modules or the feature list), `hub test-tools` (dev-hub VM + `hub selftest`; after
   touching bin/ or config/), `hub test-install [whole|dual|replace|tui|fresh|desk]` (real installer,
   remote unlock, `whole` also hibernate, `desk` the two-stage desktop install (push first);

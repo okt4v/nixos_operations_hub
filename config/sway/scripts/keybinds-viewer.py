@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-import os, re
+import os
+import re
 
 SWAY_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 

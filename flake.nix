@@ -66,8 +66,8 @@
         lib.genAttrs hosts (name: system name false)
         // lib.listToAttrs (map (name: lib.nameValuePair "${name}-base" (system name true)) workstations);
 
-      # `hub check`: every host must evaluate (flake check does that itself)
-      # and every script must pass shellcheck.
+      # `hub check`: every host must evaluate (flake check does that itself),
+      # every script must pass shellcheck, the Python ruff and its own tests.
       checks.x86_64-linux.scripts =
         pkgs.runCommand "shellcheck-scripts" { nativeBuildInputs = [ pkgs.shellcheck ]; }
           ''
@@ -75,5 +75,16 @@
             touch $out
           '';
 
+      checks.x86_64-linux.python =
+        pkgs.runCommand "check-python" { nativeBuildInputs = [ pkgs.python3 pkgs.ruff pkgs.taskwarrior3 ]; }
+          ''
+            export HOME=$TMPDIR/home
+            mkdir -p $HOME repo
+            cp -r ${./config} repo/config
+            ruff check --no-cache repo/config ${./modules}
+            python3 -B repo/config/day/day.py test
+            python3 -B repo/config/bkmarker/cli.py test
+            touch $out
+          '';
     };
 }
