@@ -241,7 +241,7 @@ def version():
     git = lambda *a: subprocess.run(["git", *a], cwd=f, capture_output=True, text=True).stdout  # noqa: E731
     last = git("log", "-1", "--format=%ct%n%s").split("\n")
     t = int(last[0]) if last[0].isdigit() else 0
-    return {"on": True, "changes": len(git("status", "--porcelain").splitlines()), "days": int((L.NOW - t) // L.DAY) if t else None, "last": last[1] if t else ""}
+    return {"on": True, "changes": len(git("status", "--porcelain").splitlines()), "days": max(int((L.NOW - t) // L.DAY), 0) if t else None, "last": last[1] if t else ""}
 
 
 def save_version(msg):
