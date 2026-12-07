@@ -68,7 +68,8 @@
   (box :class "panel" :orientation "v" :space-evenly false :spacing 6 :valign "start"
     (label :class "title" :xalign 0 :text title)
     (label :class "body dim" :xalign 0 :visible {arraylength(d.rows) == 0} :text {d.empty ?: "–"})
-    (box :class "body" :orientation "v" :space-evenly false :spacing 2 :visible {arraylength(d.rows) > 0}
+    ;; always visible: rows added while their box is hidden stay undrawn
+    (box :class "body" :orientation "v" :space-evenly false :spacing 2
       (for r in {d.rows}
         (box :space-evenly false :spacing 10
           (cell :c {r.c[0]}) (cell :c {r.c[1]}) (cell :c {r.c[2]}) (cell :c {r.c[3]}) (cell :c {r.c[4]}) (cell :c {r.c[5]}) (cell :c {r.c[6]})
