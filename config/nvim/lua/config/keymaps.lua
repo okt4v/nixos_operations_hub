@@ -19,10 +19,16 @@ vim.api.nvim_create_user_command("Ask", function(o)
 end, { nargs = "+" })
 
 -- Window navigation
-map("n", "<C-h>", "<C-w>h")
-map("n", "<C-j>", "<C-w>j")
-map("n", "<C-k>", "<C-w>k")
-map("n", "<C-l>", "<C-w>l")
+-- Ctrl+hjkl: the next split, and past the last one the next tmux pane
+for key, flag in pairs({ h = "-L", j = "-D", k = "-U", l = "-R" }) do
+  map("n", "<C-" .. key .. ">", function()
+    local from = vim.fn.winnr()
+    vim.cmd.wincmd(key)
+    if vim.fn.winnr() == from and vim.env.TMUX then
+      vim.system({ "tmux", "select-pane", "-t", vim.env.TMUX_PANE, flag })
+    end
+  end)
+end
 
 -- File explorer
 map("n", "<leader>e", vim.cmd.Ex, { desc = "File explorer" })
