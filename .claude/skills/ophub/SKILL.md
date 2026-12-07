@@ -49,6 +49,8 @@ A NixOS distribution as a flake. **First check which machine you are on:**
   `bin/bkmarker`; data in `~/.local/share/bkmarker`; `bkmarker test` checks it, `BKMARKER_DIR` points it at a trial copy.
   `day` (three things in the morning, evening close, hours, wind-down) is Python in `config/day/` behind `bin/day`; `day test`
   checks it; after a change restart its watcher: `swaymsg exec day watch`.
+  The phone link (feature `phone`) is KDE Connect, patched in `modules/phone.nix`, with our own RemoteDesktop portal for sway
+  (`modules/phone-input.py`); on untrusted wifi `net-trust` (`modules/network.nix`) blocks its ports.
   The settings and widgets windows are GTK 4 apps in Python (`config/apps/`, shared bits in
   `hubgtk.py`; they only run the hub commands and read their JSON), not eww.
   eww windows get no keyboard: a popup that should close on Escape/q opens and closes through
@@ -62,7 +64,7 @@ A NixOS distribution as a flake. **First check which machine you are on:**
 ## Testing (VMs; need KVM)
 - `hub check` (eval + shellcheck), `hub test-configs` (every config the installer can write; after
   touching modules or the feature list), `hub test-tools` (dev-hub VM + `hub selftest`; after
-  touching bin/ or config/), `hub test-install [whole|dual|replace|tui|fresh]` (real installer,
+  touching bin/ or config/), `hub test-install [whole|dual|replace|tui|fresh|desk]` (real installer,
   remote unlock, `whole` also hibernate, `desk` the two-stage desktop install (push first);
   after touching the installer, disk, boot, first boot).
 - On an ophub machine, `hub test` then `hub switch` applies the change for real (after the checks above that fit).

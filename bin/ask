@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ask <question> — one-off question to the local model (needs hub.ai.enable).
+# ask <question> — one-off question to the local model (needs the feature `ai`).
 # Reads stdin too: `git diff | ask "review this"`.
 set -eu
 model=${HUB_MODEL:-llama3.2:3b}

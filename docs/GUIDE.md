@@ -52,6 +52,10 @@ only names the bindings you need daily.
 | `pj` | Jump to a project (`Super+P`). |
 | `mode` | Switch context (`Super+O`). |
 
+And for what is installed:
+
+| Command | What it does |
+|---|---|
 | `hub feature` | Switch features on and off. |
 | `hub apps` | Install or remove optional apps (Anki, Spotify, GIMP, Signal, ...). |
 
@@ -298,6 +302,10 @@ on|off` sets one.
 | `updates` | "update" in the bar when the machine is behind the repo; it only looks (on) |
 | `vault` | "vlt" in the bar while the vault `~/vlt` is open; a click closes it (on) |
 | `quiet` | Do not disturb from 22:00 to 07:00 (off) |
+| `nudges` | Study reminders, and notifications about changes in WebUntis and eduvidual (on) |
+| `day` | The morning page at the first use of a day (on) |
+| `wind` | The wind-down: warm screen, focus sites blocked, the evening page (on) |
+| `track` | Counts where the hours go, for `day time` and the *time* widget (on) |
 | `wsicons` | An icon per app on the bar's workspaces (on) |
 | `pickers` | `Super+C` clipboard history, `Super+.` emoji (on) |
 | `search` | The find box in the settings window (on) |
@@ -341,9 +349,9 @@ Mono, unscii; more are a line in `fonts.packages` (`modules/desktop.nix`).
 | `Super+F1` | The docs in the browser: everything on the machine, every key binding and command, this guide |
 | `Alt+Ctrl+L` | Lock (`lock`; themed with the switch `lock`) |
 
-**The menu** (`Super+Shift+Space`) has these sections: windows, projects, modes, widgets, hosts,
+**The menu** (`Super+Shift+Space`) has these sections: windows, restore, projects, modes, widgets, hosts,
 services, notes, links, bookmarks, snip, card, minutes, mail, grab, qr, focus, clipboard, calc, emoji, pw,
-audio, wifi, bluetooth, vpn, night, wall, kill, pass, theme, apps, settings, setup, docs, keys, power. The less obvious ones:
+audio, wifi, bluetooth, vpn, night, wall, kill, pass, theme, apps, settings, setup, docs, keys, energy, power. The less obvious ones:
 
 - `links` opens one of the few quick links in `config/links`; `bookmarks` finds one in your link library (*Bookmarks*); `snip` copies a text snippet from `config/snippets`.
 - `qr` shows the clipboard as a QR code, to get a link onto your phone (`qr <text>` in a terminal).
@@ -410,7 +418,7 @@ on|off|up|down <field>`, `widgets fields <name> swap <shown> <other>`, `widgets 
 <n>|+|-`, `widgets on|off|move|row <name> ...`, `widgets show|hide`. Both files are plain text:
 `config/eww/widgets.conf` (where: `@<place>` lines, `--` a new row, `#!` off; `widgets edit`) and
 `config/eww/fields.conf` (what: a widget's fields in order, then `key=value`; `widgets edit fields`).
-Location for the weather (and the night light): `weather` in your user file.
+Location for the weather (and `night auto`): `weather` in your user file.
 
 **Keyboard layout**: `hub.keyboard = { layout = "us"; variant = ""; };` in the host's `default.nix`
 (default German, no dead keys), then `hub switch`. It sets the console, the passphrase prompt at
@@ -509,7 +517,8 @@ night still belongs to the day before.
 **The wind-down** starts at 22:30 (Friday and Saturday 23:30) and ends at 05:00: a reminder 15 minutes
 before, then a warm screen (feature `nightlight`), the sites of `hub.focus.sites` blocked as in a focus
 block, and the evening page. `day wind at 22:00 00:30` sets the times, `day wind later` gives 30 more
-minutes, `day wind skip` leaves tonight out.
+minutes, `day wind skip` leaves tonight out. When it ends, the night light goes back to what it was before (off, unless
+you had switched it on or to `night auto`).
 
 Each can be switched off: `look day off`, `look track off`, `look wind off`, or the settings window,
 *system*. In the modes present, meet and game no page opens. `day watch`, started by sway, does all this.
@@ -740,7 +749,7 @@ Books, per subject (it stops after two minutes without a key or the mouse, five 
 (`focus 25 mathe`) count too, for work on paper; the same time is never counted twice. Mastery per subject is noted once a day.
 
 **The error log** collects every mistake with its reason: concept, memory, careless, method or
-time. Blurts, sheets and drills add to it themselves; add your own with `learn err "…"`. `hub review`
+time. Blurts, sheets and drills add to it themselves; add your own with `learn err "…"`, read it with `learn errors [days]`. `hub review`
 puts the week's errors and weakest topics into the weekly note. Practice sheets aim at them.
 
 **Coding and quant:**
@@ -777,9 +786,11 @@ phone over Tailscale and add it to the home screen.
 **Anki.** `learn export` writes `~/doc/learn/anki-export.txt`. In Anki, use File → Import; cards
 imported before are updated, not doubled. Formulas come out as MathJax.
 
+`learn help` lists every command.
+
 **Where it shows:**
 - the bar shows `cards N` while cards are due (click: review);
-- the *learn* widget shows cards due, streak, today's plan and tests (`widgets fields study`);
+- the *study* widget shows cards due, streak, today's plan and tests (`widgets fields study`);
 - the mode `school` opens the window;
 - **reminders** (`look nudges`, on; the settings window, *system*): today's plan at 08:00, with
   the deadlines of the Matura and the ABA that are near. At 19:30,
@@ -965,9 +976,9 @@ itself, and back to balanced on the charger.
   Tailscale is off; going to one (or to any Tailscale address) asks "Turn it on? [y/n]" first,
   and `y` turns Tailscale on (no password needed: you are its operator). In kitty it connects with `kitten ssh`, so
   the far side knows the terminal (colours, keys work), and sessions to one host share a connection.
-- `hub deploy <host>` rebuilds a remote host from here; `hub install <host> <ip>` installs one. `hub iso` (or `bin/build-iso` on a machine without NixOS) builds the installer into `iso/`, `hub flash` writes it to a USB stick; on boot it starts `hub-install`, a menu-driven installer (whole disk, free space or one partition next to Windows; see docs/INSTALL.md). `hub test-install [whole|dual|replace|tui|fresh]` installs a test host with it in a VM (~10 min; `dual` into free space next to a fake Windows, `replace` over one of its partitions, `tui` through the menus by keystroke, `fresh` with the freshRoot feature). `hub test-tools` boots dev-hub in a VM and runs `hub selftest` in it. `hub test-configs` evaluates every configuration the installer can write (each feature alone, all of them with every app, dual boot, other keyboards and time zones) and every host.
+- `hub deploy <host>` rebuilds a remote host from here; `hub install <host> <ip>` installs one. `hub iso` (or `bin/build-iso` on a machine without NixOS) builds the installer into `iso/`, `hub flash` writes it to a USB stick; on boot it starts `hub-install`, a menu-driven installer (whole disk, free space or one partition next to Windows; see docs/INSTALL.md). `hub test-install [whole|dual|replace|tui|fresh|desk]` installs a test host with it in a VM (~10 min; `dual` into free space next to a fake Windows, `replace` over one of its partitions, `tui` through the menus by keystroke, `fresh` with the freshRoot feature, `desk` a full desktop in two stages). `hub test-tools` boots dev-hub in a VM and runs `hub selftest` in it. `hub test-configs` evaluates every configuration the installer can write (each feature alone, all of them with every app, dual boot, other keyboards and time zones) and every host.
 - `hub net` shows wifi, address, VPN and tailnet state.
-- `ask <question>` queries the local model (needs `hub.ai.enable`); it reads stdin too: `git diff | ask "review this"`.
+- `ask <question>` queries the local model (feature `ai`); it reads stdin too: `git diff | ask "review this"`.
 
 ## Home directory
 

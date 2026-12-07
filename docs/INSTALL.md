@@ -124,6 +124,7 @@ settings window (`Super+Shift+W`) lists the open ones with a **fix** button.
 | Mullvad | `mullvad account login <number>` |
 | Features | `hub feature`: switch on or off what this machine should have |
 | Trusted wifi | `hub.net.trusted = [ "ssid" ];` in `hosts/dev-hub/default.nix` |
+| Phone | `hub feature on phone`, `hub switch`, then pair the KDE Connect app from the tray icon, both on the same wifi. That wifi has to be a trusted one (above): on any other the link is blocked |
 | Calendar, mail | servers in your user file (`email`, `mail.imap`/`smtp`/`caldav`; iCloud's are in `users/oktav.nix`), secret `icloud` (the app password, whichever provider), `hub feature on calendar` and/or `mail`, `hub switch`; for the calendar once `vdirsyncer discover` |
 | Git identities | `~/.config/git/work` and `~/.config/git/school`, each a `[user]` section |
 | Backups | label the drive's filesystem `bak`, `hub feature on backupExternal`, `hub switch`, `hub bak`, `hub drill` |

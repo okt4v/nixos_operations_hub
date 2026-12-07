@@ -14,11 +14,11 @@
   firmware = true; # `hub firmware`: BIOS and device firmware updates (fwupd)
   oom = true; # stop a runaway process before the machine freezes (earlyoom)
   batteryAlert = true; # notifications for low battery and charger changes
-  nightlight = true; # `night`: warmer screen after sunset
+  nightlight = true; # `night`: warmer screen by button, or `night auto` after sunset; off after every boot
   splash = true; # graphical boot (logo, spinner, passphrase) and the login in the palette's colours
   timezone = false; # the clock follows your location (geoclue)
   boxes = false; # distrobox: other distributions as containers
-  phone = false; # KDE Connect: phone notifications, clipboard, files
+  phone = false; # KDE Connect: clipboard, files, the phone as touchpad and keyboard; Android: notifications too
   mail = true; # terminal mail (aerc) and unread count; needs secret `icloud`
   calendar = true; # iCloud calendar sync; needs secret `icloud`
   browser = true; # Zen (and Firefox, an app) with extensions and privacy settings from this repo

@@ -78,7 +78,7 @@ declare -A label=(
   [services.dot]="● up, ○ down" [services.name]="name" [services.state]="up / down in words"
   [hosts.dot]="● up, ○ down" [hosts.name]="name" [hosts.state]="up / down in words" [hosts.system]="its system (tailnet)" [hosts.address]="its address"
   [study.due]="cards due and new" [study.streak]="streak, level, xp" [study.plan]="today's blocks" [study.tests]="tests in the next 14 days (khal, WebUntis)"
-  [study.lessons]="lessons today or on the next school day (WebUntis)" [study.homework]="homework to do (WebUntis)"
+  [study.lessons]="lessons today or on the next school day (WebUntis)" [study.homework]="homework to do (WebUntis, eduvidual)"
   [study.matura]="days to the Matura" [study.weak]="the three weakest topics"
   [quote.text]="the words" [quote.author]="who said it"
   [time.study]="studying" [time.code]="code and terminals" [time.talk]="mail, chats, calls" [time.distraction]="distraction (red: more than study and code)"

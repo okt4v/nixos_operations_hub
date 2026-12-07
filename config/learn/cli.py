@@ -29,6 +29,7 @@ School:
   learn lint [subject[/topic]] [fix]   cards that are hard to learn for how they are written; fix: Claude rewrites
 Books (digi4school; learn book login once):
   learn book list | open <book> [page] | ask <book> <page> "question" [--draw] | cards <book> <pages> <subject>/<topic>
+  learn book chat <book> [clear] | release <book> [page] (so the browser can open it) | resume <book>
   learn book sync [book] | audio <book> [track] | offset <book> [n] | add <url> [subject] [title]   (the window: Books)
 AI (claude -p; school subjects in German):
   learn cards <file|photo|url|-> <subject>/<topic> [n]   cards from material (PDF, notes, a photo of handwriting)
