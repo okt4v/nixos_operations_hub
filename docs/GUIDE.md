@@ -18,7 +18,8 @@ docs, the open setup steps). The **find** box
 at the top jumps to the tab for a word (`blur`, `browser`, `wifi`, `keys`...). Each click is the
 same as a command, named at the bottom of its tab.
 
-**The bar** keeps its right side short: one **status button** shows network, bluetooth, volume,
+**The bar** has the workspaces, mode, focus, cards due and the next calendar event on the left, and only
+time and date in the middle, so the clock does not move. It keeps its right side short: one **status button** shows network, bluetooth, volume,
 battery, the power profile when it is not balanced, and unread notifications as icons (point at it
 for the details; scroll for the volume). cpu, memory and temperature fold behind the chip icon
 (point at it; it shows the temperature or memory on its own when they run high), the tray behind
@@ -48,7 +49,7 @@ only names the bindings you need daily.
 
 | Command | What it does |
 |---|---|
-| `hub` | Fuzzy menu of every operation, with a preview of what each one runs. `hub <recipe>` runs one directly; `h` and `ophub` are aliases. |
+| `hub` | Fuzzy menu of every operation, with a preview of what each one runs. `hub <recipe>` runs one directly; `h` and `ophub` are aliases. `hub --list` shows them grouped. |
 | `pj` | Jump to a project (`Super+P`: if it is open in a window already, you go there). |
 | `mode` | Switch context (`Super+O`). |
 
@@ -361,7 +362,8 @@ audio, wifi, bluetooth, vpn, night, wall, kill, pass, apps, settings, setup, doc
 
 **Scratchpads** toggle a floating window and start the app on first use:
 `` Super+` `` terminal, `Super+Ctrl+N` note, `Super+Ctrl+C` calculator, `Super+Ctrl+A` agenda,
-`Super+Ctrl+P` KeePassXC, `Super+Ctrl+M` music, `Super+Ctrl+E` mail.
+`Super+Ctrl+P` KeePassXC, `Super+Ctrl+M` music, `Super+Ctrl+E` mail. Spotify runs as a Wayland window
+(`pkgs/spotify.nix`): under XWayland it could move itself to another monitor.
 
 **Screenshots:** `Print` region → annotate → clipboard; `Super+Print` region → file;
 `Shift+Print` whole screen → file. Files land in `~/med/img/shot`.
@@ -379,6 +381,7 @@ audio, wifi, bluetooth, vpn, night, wall, kill, pass, apps, settings, setup, doc
 next reload. `hub mon save <name>` stores the layout as a profile in `config/kanshi/config`, applied
 automatically when those monitors are connected and again after every sway reload (a theme change
 reloads sway). Profiles name monitors by make, model and serial, not by port, because a dock renumbers its ports.
+Which monitor each workspace prefers is in `config/sway/output.conf`, named the same way.
 
 **Wallpaper widgets**: welcome (the setup steps still open, with a guided setup button; it goes
 away when everything is set up), agenda, tasks, focus, projects, system, net, markets, weather, music,
@@ -464,7 +467,7 @@ A mode is one file, `config/mode/<name>.sh`, with an `up()` and a `down()` funct
 Shell: `Ctrl+R` searches history (atuin), `cd <fragment>` jumps to a known directory when the
 path does not exist, `mkcd`, `x <archive>` extracts. Tab completes options and arguments of
 most commands (carapace) in a fuzzy menu. `ls` is plain lsd; `ll`/`la` the long list (with hidden files: `la`) and a git status column. Aliases: `g` git, `lg` lazygit, `v` nvim,
-`t` task, `nd` nix develop, `del` moves files to the trash instead of deleting (`trash-restore` undoes).
+`t` task, `nd` nix develop, `nrs` `hub switch`, `del` moves files to the trash instead of deleting (`trash-restore` undoes).
 
 ## Notes, tasks, focus
 
