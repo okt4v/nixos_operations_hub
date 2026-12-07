@@ -1052,6 +1052,10 @@ def nudge(args):
         blocks = L.plan()
         tests = L.tests(7)
         body = f"{len(blocks)} blocks, {len(due)} cards due" + (f"; {tests[0]['title']} in {tests[0]['days']} days" if tests else "")
+        import matura
+        for r in matura.soon(14):
+            if r["days"] in (14, 7, 3, 1, 0):
+                notify(r["title"], ("today" if not r["days"] else "tomorrow" if r["days"] == 1 else f"in {r['days']} days") + f": {r['what']}")
         notify("Today's plan", body + "  ·  learn go / Super+Ctrl+L")
     elif when == "evening":
         if dt.date.today().weekday() == 6 and not any(e.get("kind") == "coach" and e["t"] > L.NOW - 6 * L.DAY for e in L.read_log("events")):

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """learn-app: the study window (GTK 4), over the `learn` command (config/learn).
 
-A sidebar of pages (Ctrl+1…0) in three groups.
+A sidebar of pages (Ctrl+1…0) in four groups.
 Study
 - Today: tiles (cards, today, streak, Matura, memory, level), the plan, tests, focus, weak spots, the week ahead.
 - Review: the card, how sure you are (j k l), the grade buttons with the pause each would give, u takes one back.
@@ -9,6 +9,9 @@ Study
 - Write: blurt, Feynman, essay (marked by Claude).
 - Tutor: a chat (Socratic, explain, or quiz).
 - Books: the school books (learnbooks.py).
+Matura
+- ABA: the abschließende Arbeit (learnaba.py).
+- Matura: which subjects to take, dates, marks (learnmatura.py).
 Material
 - Topics: mastery per subject and topic, the tools a click away.
 - Cards: add, search, filter, suspend; image cards (boxes over a diagram) are a page behind it.
@@ -43,10 +46,12 @@ from learnbooks import BooksPage  # noqa: E402
 from learncharts import P, chart, draw_bars, draw_ring, mix, rgb, text_at  # noqa: E402
 from learnkit import (LEARN, SPACE, edit_file, edit_term, edited, ell, fold, json_async, learn_async, in_space, learn_json, menu_button, padded,  # noqa: E402
                       pick, picked, pill, rich, scrolled, section, set_rich, set_strings, step_async, term, text_view, tile, topic_dropdown, tv_text)
+from learnaba import AbaPage  # noqa: E402
 from learndraft import DraftPage  # noqa: E402
 from learnedu import EduPage  # noqa: E402
 from learnexam import ExamPage  # noqa: E402
 from learnhomework import HomeworkPage  # noqa: E402
+from learnmatura import MaturaPage  # noqa: E402
 from learnplanner import PlannerPage  # noqa: E402
 from learnuntis import UntisPage  # noqa: E402
 from learnpractice import PracticePage  # noqa: E402
@@ -64,15 +69,17 @@ PAGES = [("today", "⌂", "Today", "study", ""), ("planner", "◷", "Planner", "
          ("write", "✎", "Write", "", "write from memory, Claude checks"), ("tutor", "◐", "Tutor", "", "ask, be asked"),
          ("books", "▣", "Books", "", "your school books: draw, ask Claude, synced with digi4school"),
          ("courses", "◫", "eduvidual", "", "your courses: open a file, make cards from it, ask about it"),
+         ("aba", "¶", "ABA", "matura", "your abschließende Arbeit: steps, topic, protocol, the paper"),
+         ("matura", "★", "Matura", "", "which subjects to take, the days that count"),
          ("topics", "☰", "Topics", "material", "how well you know each topic, and what to do about it"),
          ("cards", "⌕", "Cards", "", "every card, searchable"), ("library", "▤", "Library", "", "everything you made"),
          ("grades", "✓", "Grades", "progress", "your marks and what the next one needs"), ("stats", "▲", "Stats", "", "how it is going")]
-MORE_KEYS = {"planner": "P", "homework": "H", "courses": "U"}  # Ctrl+ these
+MORE_KEYS = {"planner": "P", "homework": "H", "courses": "U", "aba": "L", "matura": "M"}  # Ctrl+ these
 KEYS = [p[0] for p in PAGES if p[0] != "library" and p[0] not in MORE_KEYS]  # Ctrl+1…0: ten pages have a key
 SUB = {"images": ("Image cards", "cards", "boxes over labels become cards"), "draft": ("Drafted cards", "cards", "keep the good ones")}  # pages behind another one: title, its parent, what for
-ALIAS = {"tests": "planner", "goals": "planner", "edu": "courses", "eduvidual": "courses", "timetable": "planner", "blurt": "write", "chat": "tutor", "home": "today"}
+ALIAS = {"vwa": "aba", "exams": "matura", "tests": "planner", "goals": "planner", "edu": "courses", "eduvidual": "courses", "timetable": "planner", "blurt": "write", "chat": "tutor", "home": "today"}
 KINDS = {"review": "acc", "test": "down", "recheck": "warn", "weak": "warn", "unclear": "warn", "matura": "acc",
-         "new": "", "mixed": "acc", "code": "", "quant": "", "class": "up", "cram": "down", "homework": "warn"}
+         "new": "", "mixed": "acc", "code": "", "quant": "", "class": "up", "cram": "down", "homework": "warn", "aba": "acc"}
 LANGS = ("latein", "französisch", "englisch")  # translate and vocab
 CLS_NEXT = {"": ("now", "not yet", "not taught yet: click when class starts it"), "now": ("done", "in class", "in class now: click when class moves on"),
             "done": ("off", "taught ✓", "taught in class: click to unmark")}
@@ -80,7 +87,7 @@ CLS_NEXT = {"": ("now", "not yet", "not taught yet: click when class starts it")
 
 SPACES = [("", "All", "school and quant together"), ("school", "School", "only school: subjects, books, marks, languages"),
           ("quant", "Quant", "only quant and coding: interview questions, maths, markets, problems")]
-ONLY = {"books": "school", "grades": "school", "homework": "school", "courses": "school"}  # pages that one space has and the other does not
+ONLY = {"books": "school", "grades": "school", "homework": "school", "courses": "school", "aba": "school", "matura": "school"}  # pages that one space has and the other does not
 SPACE_FILE = os.path.expanduser("~/.cache/learn/space")
 try:
     with open(SPACE_FILE) as _f:
@@ -177,6 +184,7 @@ def app_css(p):
     .editor, .editor text {{ background: {tile_bg}; color: {p['fg']}; caret-color: {p['acc']}; }}
     entry text {{ color: {p['fg']}; caret-color: {p['acc']}; }}
     selection {{ background: {p['acc']}; color: {p['bg']}; }}
+    .panel2 .editor {{ border: 1px solid {line}; }} .panel2 .editor, .panel2 .editor text {{ background: {p['bg']}; }}
     .editor {{ border-radius: 10px; font-family: "{p['font']}"; font-size: 15px; }}
     progressbar trough, progressbar progress {{ border: none; box-shadow: none; margin: 0; }}
     .tile progressbar trough {{ min-width: 40px; }}
@@ -262,7 +270,7 @@ def load_app_css():
 
 
 # ------------------------------------------------------------------ window --
-class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, HomeworkPage, EduPage, DraftPage, StatsPage, Gtk.ApplicationWindow):
+class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, HomeworkPage, EduPage, AbaPage, MaturaPage, DraftPage, StatsPage, Gtk.ApplicationWindow):
     def __init__(self, app, page="today"):
         super().__init__(application=app, title="Learn", default_width=1240, default_height=820)
         self.topics = {}
@@ -341,7 +349,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         builders = {"today": self.page_today, "review": self.page_review, "practice": self.page_practice, "write": self.page_write, "tutor": self.page_tutor,
                     "images": self.page_images, "topics": self.page_topics, "cards": self.page_cards,
                     "planner": self.page_planner, "draft": self.page_draft, "grades": self.page_grades, "library": self.page_library, "stats": self.page_stats,
-                    "books": self.page_books, "homework": self.page_homework, "courses": self.page_courses}
+                    "books": self.page_books, "homework": self.page_homework, "courses": self.page_courses, "aba": self.page_aba, "matura": self.page_matura}
         for pid, build in builders.items():
             self.stack.add_named(build(), pid)
 
@@ -431,6 +439,8 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             return picked(self.w_subject)
         if page == "tutor":
             return picked(self.c_subject)
+        if page == "aba":
+            return "aba"
         if page == "books":
             return self.bk["data"] and ((self.bk["data"] or {}).get("subject") or "other")
         return None
@@ -440,7 +450,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         gone, self.tr_last = min(now - self.tr_last, 10), now
         page = self.stack.get_visible_child_name()
         sub = self.working_on()
-        if sub and self.is_active() and now - self.tr_moved < (300 if page in ("books", "tutor") else 120):
+        if sub and self.is_active() and now - self.tr_moved < (300 if page in ("books", "tutor", "aba") else 120):
             self.tr[(sub, page)] = self.tr.get((sub, page), 0) + gone
         if now - self.tr_saved > 300:
             self.track_save()
@@ -521,14 +531,14 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         {"today": self.load_today, "review": self.open_review, "write": self.load_pickers, "tutor": self.load_pickers,
          "images": self.load_images, "topics": self.load_topics, "cards": self.load_cards, "grades": self.load_grades,
          "library": self.load_library, "stats": self.load_stats, "books": self.load_books, "practice": self.load_practice,
-         "planner": self.load_planner, "draft": self.load_draft, "homework": self.load_homework, "courses": self.load_courses}[pid]()
+         "planner": self.load_planner, "draft": self.load_draft, "homework": self.load_homework, "courses": self.load_courses, "aba": self.load_aba, "matura": self.load_matura}[pid]()
 
     def on_active(self, *_):
         """Back from the editor: read the page's data again."""
         if self.is_active() and edited[0]:
             edited[0] = False
             page = self.stack.get_visible_child_name()
-            if page in ("today", "topics", "cards", "library", "stats") or (page == "review" and not self.rv_back.get_text()):
+            if page in ("today", "aba", "topics", "cards", "library", "stats") or (page == "review" and not self.rv_back.get_text()):
                 self.show_page(page)
 
     def tick(self):
@@ -595,8 +605,8 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             return self.practice_key(kv, state)
         if page == "review":
             return self.review_key(kv, state)
-        if kv == Gdk.KEY_Return and ctrl and page in ("tutor", "write"):
-            (self.send_chat if page == "tutor" else self.check_write)()
+        if kv == Gdk.KEY_Return and ctrl and page in ("tutor", "write", "aba"):
+            {"tutor": self.send_chat, "write": self.check_write, "aba": self.ab_send}[page]()
             return True
         return False
 
@@ -908,6 +918,15 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             if t["ready"] is not None:
                 r.append(label(f"{t['ready']}% ready", "up" if t["ready"] >= 75 else "warn" if t["ready"] >= 45 else "down"))
             self.t_tests.append(r)
+        for x in d.get("dates") or []:  # deadlines of the ABA and the Matura
+            r = hbox(8)
+            r.append(pill(f"{x['days']}d", "down" if x["days"] <= 3 else "warn" if x["days"] <= 14 else ""))
+            b_ = button(x["title"], lambda x=x: self.go(x["of"]), f"{x['date'][8:10]}.{x['date'][5:7]}.: {x['what']}", "tcell")
+            b_.get_child().set_ellipsize(Pango.EllipsizeMode.END)
+            b_.get_child().set_max_width_chars(24)
+            b_.get_child().set_xalign(0)
+            r.append(b_)
+            self.t_tests.append(r)
         if not d.get("tests"):
             self.t_tests.append(label("no tests in the next 3 weeks", "dim"))
         clear(self.t_weak)
@@ -972,6 +991,9 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             self.go("homework")
             return self.say("tick it off when it is done: that finishes the block too")
         subprocess.Popen(["focus", str(b["min"]), s_ or "cards"], start_new_session=True)
+        if k == "aba":
+            self.go("aba")
+            return self.say("when you stop: a line in the Protocol, and ✓ on Today")
         block = (k, s_, t_)
         if k in ("review", "cram"):
             return self.start_review(where, k == "cram", block)

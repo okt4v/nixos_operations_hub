@@ -18,6 +18,8 @@ School:
   learn homework [done|todo <n>]     what is to do (WebUntis and eduvidual); done also ticks it in today's plan
   learn edu [find|get|text <words>|sync|login|logout]   eduvidual: your courses, their material, assignments.
                              get: fetches a file and prints its path (learn cards "$(learn edu get integral skript)" mathe/integralrechnung)
+  learn matura               the subjects you plan to take, whether the rules allow it, the days that count (the window: Matura)
+  learn aba [log|ai|check|protocol]  your abschließende Arbeit: what is next, the Begleitprotokoll, every use of AI, what the paper lacks
   learn class [<subject>/<topic> [now|done|off]]   what class is doing (topics.md: - [>] now, - [x] taught);
                              the plan reviews today's class topic the same day and studies taught topics first
   learn lesson <subject> [photos|file|url|-|clip]   today's lesson: notes into the right topic, cards, marked 'now'
@@ -63,7 +65,7 @@ School: learn marks [add <subject> <1-5> [what] [weight] | need <subject> <targe
   learn serve [port]         the phone page here;   learn deploy <user@host> [port]   on your server
 Other: learn init (folders and topic lists), learn conf (settings), learn due [--bar], learn json <what>,
   learn rate <id> <1-4> [seconds], learn unrate <id> (takes the last grade back),
-  learn app [today|planner|homework|timetable|review|practice|write|tutor|books|courses|topics|cards|images|library|grades|stats] (the window, Super+Ctrl+L)
+  learn app [today|planner|homework|timetable|review|practice|write|tutor|books|courses|aba|matura|topics|cards|images|library|grades|stats] (the window, Super+Ctrl+L)
 Files: ~/doc/learn (LEARN_DIR): <subject>/<topic>.md, <subject>/topics.md, learn.conf, .log/.
 """
 
@@ -87,6 +89,8 @@ import stats as T  # noqa: E402
 import school as S  # noqa: E402
 import books as B  # noqa: E402
 import classroom as C  # noqa: E402
+import aba  # noqa: E402
+import matura  # noqa: E402
 from ui import TTY, acc, bad, bold, busy, dim, die, editor, key, known, need_root, ok, wrap, where_arg  # noqa: E402
 
 
@@ -232,6 +236,9 @@ def go(args):
             review("coding")
     elif k == "quant":
         drill([random.choice(["prob", "math", "mm", "ev"])])
+    elif k == "aba":
+        aba.show([])
+        input("Enter when you are done with it ")
     elif k in ("blurt", "feynman", "sheet"):
         {"blurt": blurt, "feynman": feynman, "sheet": lambda w: sheet([w])}[k](where)
     b["state"] = "done"
@@ -987,6 +994,10 @@ def json_cmd(args, space=""):
         jdump(T.dashboard(space))
     elif what == "homework":
         jdump(planner.homework_page())
+    elif what == "aba":
+        jdump(aba.overview())
+    elif what == "matura":
+        jdump(matura.overview())
     elif what == "courses":
         jdump(planner.courses())
     elif what == "planner":
@@ -1020,7 +1031,7 @@ def json_cmd(args, space=""):
     elif what == "widget":
         widget(args[1] if len(args) > 1 else "due streak plan tests")
     else:
-        die("learn json planner|homework|courses|overview [days]|today|next [where [cram]]|stats|topics|errors|grade <id>|lint [where]|class|widget [fields]")
+        die("learn json planner|homework|aba|matura|courses|overview [days]|today|next [where [cram]]|stats|topics|errors|grade <id>|lint [where]|class|widget [fields]")
 
 
 def widget(fields):
@@ -1193,6 +1204,12 @@ def main(argv):
         C.prepare(args, as_json)
     elif cmd in ("edu", "eduvidual"):
         S.edu(args, flags, as_json)
+    elif cmd == "aba":
+        need_root()
+        aba.show(args)
+    elif cmd == "matura":
+        need_root()
+        matura.show(args)
     elif cmd in ("homework", "hw"):
         S.homework_cmd(args)
     elif cmd == "seed":

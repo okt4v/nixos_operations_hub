@@ -105,6 +105,9 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | get ready for a Schularbeit | *Planner* › `+ test`, *choose* its topics; Today's plan then has each day's step |
 | get cards from a school book | *Books* › Claude's panel › ⋯ › *Cards from this page or chapter*: Claude drafts them and finds the topic, you keep the good ones |
 | set a goal | *Planner* › Goals |
+| plan which subjects to take for the Matura | the learn window › *Matura* (`Ctrl+M`) › *Choose*; `learn matura` shows your plan and the dates. See *Matura and ABA* |
+| work on my ABA | the learn window › *ABA* (`Ctrl+L`); `learn aba` says what is next |
+| note a meeting about my ABA, or that I used AI | *ABA* › *Protocol*, or `learn aba log "Gliederung besprochen" meeting`, `learn aba ai "sources on CACs" ChatGPT` |
 | enter my school marks | the *Grades* page, or `learn marks add mathe 2 "SA 1" 2` (1-5, what, how much it counts); `learn marks need mathe 2` says what the next one needs |
 | look at a page of my school book with Claude | *Books*, the page (or two), Ctrl+K, write the question, *Ask* (tick *mark it on the page* to have it marked); A selects one part to ask about; `learn book ask mathematik 43 "Hinweis zu 2.91"` |
 | draw in my book | *Books*, *Edit* (Ctrl+E): pen, highlighter, box, text, note; it shows in digi4school too |
@@ -478,12 +481,12 @@ most commands (carapace) in a fuzzy menu. `ls` is plain lsd; `ll`/`la` the long 
 `learn` is the study system: school subjects, coding, quant and finance. **The window** is
 `Super+Ctrl+L` (`learn app [page]`, or *Learn* in the launcher, `Super+Space`); everything also works in the terminal.
 
-The window has a sidebar of pages, `Ctrl+1` … `Ctrl+0` (all but Library; `Ctrl+P` is the Planner, `Ctrl+H` Homework, `Ctrl+U` eduvidual), in three groups: **study** (Today, Planner, Homework, Review,
-Practice, Write, Tutor, Books, eduvidual), **material** (Topics, Cards, Library) and **progress** (Grades, Stats). The number on *Review* is the cards waiting, the one on *Homework* what is to do.
+The window has a sidebar of pages, `Ctrl+1` … `Ctrl+0` (all but Library; `Ctrl+P` is the Planner, `Ctrl+H` Homework, `Ctrl+U` eduvidual, `Ctrl+L` ABA, `Ctrl+M` Matura), in four groups: **study** (Today, Planner, Homework, Review,
+Practice, Write, Tutor, Books, eduvidual), **matura** (ABA, Matura), **material** (Topics, Cards, Library) and **progress** (Grades, Stats). The number on *Review* is the cards waiting, the one on *Homework* what is to do.
 
 **All, School, Quant.** The switch at the top of the sidebar (`Ctrl+Tab` goes round) decides what the whole window shows:
 *School* has only the school subjects, with books, marks, languages and essays; *Quant* only quant and coding, with interview
-questions, mental maths, market making and the Blind 75 (Homework, Books, eduvidual and Grades are hidden). Today's plan, its tiles and streak, the
+questions, mental maths, market making and the Blind 75 (Homework, Books, eduvidual, ABA, Matura and Grades are hidden). Today's plan, its tiles and streak, the
 cards, topics, library and stats follow it, and the choice is kept. Opening something of the other half goes back to *All*.
 
 | Page | What is on it |
@@ -492,6 +495,8 @@ cards, topics, library and stats follow it, and the choice is kept. Opening some
 | Planner | *Tests*: every test in the calendar with its topics (*choose*), how ready you are (the mean mastery of its topics), and the steps up to the day: learn, write down what you know, practice tasks, check again, every card once more. It is worked out anew from your mastery every day, and the day's step is in Today's plan. The *Timetable* comes from WebUntis (below); without it you click your subjects per day together. After school Today asks what you did in each, and the plan goes over what you had and what comes next. *Goals*: study time, cards, exercises or interview questions a week; Matura topics begun, mastery or Blind 75 problems by a day; with where you should be now, also on Today |
 | Homework | everything to do from WebUntis and eduvidual, by when it is due (the buttons at the top show one of them). Tick it off here; *open* leads to the assignment on eduvidual, where you hand it in, and what you handed in is ticked by itself. An assignment that is announced in WebUntis too (the same subject and day, and the text fits) is one entry. An assignment's files are there to open, for cards or to ask about; *ask the tutor* gives a hint. What is more than three days late is folded away under *earlier* (*tick them all*) |
 | eduvidual | your courses and their material (below) |
+| ABA | your abschließende Arbeit (below): what is next, the topic for the portal, the Begleitprotokoll, the paper, Claude as a critical supervisor |
+| Matura | which subjects to take, as plans side by side with what the rules say; the days that count; what your marks would give (below) |
 | Review | the card; `j k l` say how sure you are, Space shows the answer; each grade button shows the pause it would give (again 5m, good 9d…); `u` or *undo* takes the last grade back; a session bar; say, edit, suspend. The list at the top has the subjects, and the topic you came from |
 | Practice | every drill as a tile with your record, done in the page itself. *Interview questions* (Fermi, probability, expected value, brainteasers): write your answer with its working, ask for a hint, Ctrl+Enter has Claude mark it; then the solution in steps, *keep as a card*, *ask the tutor*. A Fermi estimate is marked by its order of magnitude. Each kind has a level from 1 to 5 that follows your answers (up with a right one without a hint, down with a wrong one), and the questions with it; *What you need most* asks your weakest kind. The *mock interview* is 30 minutes with an interviewer who pushes back, then a written debrief that counts for the levels. *Weak spots* drills the sums you are slowest at (7×, ÷8, 15%…). The *mock Matura*: Claude writes it, the clock runs (also while the window is closed), you hand in photos or typed answers, it is marked per task. *Mental maths* against the clock, *market making* on hidden cards (with a debrief), *today's move*, French, Latin and English forms, translations with your version next to the text, the *Blind 75*. Enter goes on, Esc goes back |
 | Write | blurt, Feynman or an essay (with its task), with a timer and word count, and the feedback next to it; Ctrl+Enter checks it |
@@ -502,6 +507,38 @@ cards, topics, library and stats follow it, and the choice is kept. Opening some
 | Library | every sheet, mock exam, essay, blurt, resource list and coach note, to open; by kind and subject |
 | Grades | your school marks: the average per subject (weighted: a Schularbeit counts 2×), and what the next one needs for the grade you want; a click on a mark can remove it |
 | Stats | for 7, 30, 90 days or a year, against the period before, in tabs. *Overview*: time studied, days, reviews, remembered %, exercises, score; time per day (school and quant, with your goal), both halves side by side, a heatmap. *Subjects*: a table (time and its change, reviews, due, mastery, topics and Matura topics begun, mark, next test, when last) and how mastery moves. *School work*: the scores of blurts, essays, sheets, translations and mock exams, the Matura pool, marks. *Quant*: interview questions by kind (level, score, time, hints), mental maths runs, the sums that take you longest, mock interviews, market-making P&L, Blind 75 by category. *Memory*: remembered %, where your cards stand, calibration, time of day, reviews ahead, badly written cards, the Anki export. *Errors*: why and where, the log (add your own). *Activity*: everything you did, and the achievements. *Report*: the weekly report, what went well, what slipped, three things for the next week (the one after checks them) and settings to accept; Today says when it is due. Point at a chart for its numbers |
+
+### Matura and ABA
+
+The Matura at an AHS has three parts: the **ABA** (abschließende Arbeit, the paper that replaced the VWA, with a presentation), the
+written exams and the oral exams. With an ABA it is 3 written and 3 oral, or 4 and 2; without one 3 + 4, 4 + 3 or 5 + 2. The rules are
+in *Matura* › *How it works*, as the law stood in December 2026; your school's information counts.
+
+**Matura** (`Ctrl+M`):
+
+- *Choose*: click your written and oral subjects together. On the right it says whether the rules allow it (number of exams, the
+  compulsory ones, the weekly hours of the oral subjects) and what it means: how many oral topics, which days. `+ plan` copies a plan to
+  compare; ★ marks the one that counts. *compare them for me* has Claude propose plans from your marks, what you like and what you want to do after school.
+- *Subjects*: the weekly hours (5th to 8th year added up, from your school's Stundentafel: check them), topics, how much you like each, notes.
+- *Dates*: from the last day to decide against the ABA to the oral exams. "Not certain" is the ministry's draft or an estimate: *change* puts in the real day.
+- *Marks*: what comes out with which mark in the 8th year and in the exam, up to *mit ausgezeichnetem Erfolg*; and how likely one of the two topics you draw is one you know.
+
+Deadlines of the next 40 days are on *Today* under *coming up*; the morning notification names them 14, 7, 3 days and one day before.
+
+**ABA** (`Ctrl+L`) works in the folder of your paper (`aba` in `learn conf`, `~/doc/school/ABA` if you say nothing):
+
+- *Overview*: the steps up to the presentation with their days (and your own), the sections *Next steps*, *Open questions* and *Timeline*
+  of the folder's `README.md`, and the open boxes (`- [ ]`) of your notes. At the weekend, and every day in the two weeks before a deadline, the day's plan has a block for it.
+- *Topic*: the fields of the ABA portal with their limits, to copy over. *what is missing?*: Claude points at gaps, it writes nothing.
+- *Protocol*: a line each time you worked or met your supervisor, and every use of AI (the table in `AI_LOG.md`) with what you did
+  yourself; *make the PDF* turns both into the Begleitprotokoll.
+- *Paper*: the chapters of your LaTeX with their length, what it still lacks (abstract, sources that are cited but missing, TODOs, what the
+  portal accepts), *build the PDF*; and your reading list, the PDFs in `literature/`.
+- *Claude*: ask about it, a critical supervisor, feedback on a chapter, or the discussion as practice. It reads the folder, but not
+  `interviews/` or what `.gitignore` names, and does not write the paper. Every conversation is kept in `ai-logs/` (for the appendix) and
+  gets its line in `AI_LOG.md`: using AI is allowed, but it has to be documented.
+
+In the terminal: `learn matura`, `learn aba`, `learn aba check`, `learn aba protocol`.
 
 Your material lives in `~/doc/learn`, as plain Markdown next to your notes:
 

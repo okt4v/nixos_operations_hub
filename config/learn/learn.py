@@ -49,7 +49,8 @@ DAY = 86400
 
 # ---------------------------------------------------------------- settings --
 DEFAULTS = {
-    "matura": "2028-05-04",  # first day of the written Matura (AHS: early May)
+    "matura": "2028-05-03",  # first day of the written Matura: Deutsch, which everyone has (matura.py has the other days)
+    "aba": "~/doc/school/ABA",  # the folder of your abschließende Arbeit (aba.py)
     "goal": "120",  # minutes a day the plan fills
     "block": "25",  # minutes per block
     "new": "20",  # new cards a day
@@ -1025,6 +1026,7 @@ ACTS = {
     "class": "taught in class now: make it stick today",
     "cram": "the test is tomorrow: every card of it once more",
     "homework": "homework due soon (WebUntis, eduvidual)",
+    "aba": "your abschließende Arbeit: the next step",
 }
 
 
@@ -1048,6 +1050,8 @@ def make_plan():
     import planner  # it needs this module
     blocks += planner.homework_blocks()
     blocks += planner.test_blocks(mast, block)
+    import aba
+    blocks += aba.blocks()
     # 2a. what class is doing now: the same day it sticks best (only while it is not known well yet)
     now = [r for s in subjects() for r in topic_table(s, mast) if r.get("cls") == "now" and (r["m"] is None or r["m"] < 80)]
     random.Random(dt.date.today().toordinal() + 2).shuffle(now)
@@ -1193,15 +1197,17 @@ def claude(prompt, tools=(), files=(), timeout=600):
 TEX = re.compile(r"(?<!\\)\\(?=frac|text|times|theta|tau|tfrac|tan|to\b|triangle|beta|bar|binom|big|begin|boxed|rho|right|neq|nabla|forall)")
 
 
-def talk(msg, system, sid="", tools=(), dirs=(), live=None):
+def talk(msg, system, sid="", tools=(), dirs=(), live=None, deny=()):
     """One turn of a conversation with Claude: (reply, session id). The system prompt goes with every turn: a resumed
-    session does not keep it. tools, dirs: what it may use and read. live(text): called with the reply as it grows."""
+    session does not keep it. tools, dirs: what it may use and read; deny: what it may not. live(text): called with the reply as it grows."""
     cmd = ["claude", "-p", msg, "--append-system-prompt", f"{system}\n{GERMAN}", "--output-format"]
     cmd += ["stream-json", "--verbose", "--include-partial-messages"] if live else ["json"]
     if claude_model():
         cmd += ["--model", claude_model()]
     if tools:
         cmd += ["--allowedTools", ",".join(tools)]
+    if deny:
+        cmd += ["--disallowedTools", ",".join(deny)]
     for d in dirs:
         cmd += ["--add-dir", d]
     if sid:

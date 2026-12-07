@@ -7,6 +7,7 @@ import subprocess
 
 import learn as L
 import more as M
+import matura
 import planner
 import practice as P
 
@@ -117,7 +118,7 @@ def dashboard(space=""):
     return {"lessons": pl["lessons"], "day": pl["day"], "homework": pl["homework"],
             "school": {k: pl["school"].get(k) for k in ("on", "at", "tried", "error", "again")}, "edu": pl["edu"], "goals": pl["goals"], "report": bool(M.report_due()), "space": space, "due": len(due), "new": len(new), "streak": pr["streak"], "best": pr["best"], "done": pr["today"],
             "level": pr["level"], "xp": pr["xp"], "this": pr["this"], "next": pr["next"], "matura": L.matura_days(),
-            "tests": [t for t in pl["tests"] if t["days"] <= 21], "plan": plan,
+            "tests": [t for t in pl["tests"] if t["days"] <= 21], "dates": matura.soon(40) if space != "quant" else [], "plan": plan,
             "retention": rs["retention"], "forecast": rs["forecast"], "learned": rs["learned"], "mature": rs["mature"],
             "weak": weak, "names": {f"{s}/{t['slug']}": t["name"] for s in L.subjects(every=True) for t in L.topics(s)}, "cards": len(cards),
             "focus": round(L.focus_left(), 1), "block": int(L.conf()["block"]), "today_reviews": today["n"],
