@@ -13,6 +13,7 @@
   onlyoffice = true; # Word/Excel/PowerPoint compatible office
   libreoffice = false; # office suite
   vscode = true; # VS Code
+  opencode = true; # AI coding agent in the terminal
   gimp = true; # image editor
   inkscape = true; # vector drawing; `fig` needs it
   krita = false; # painting

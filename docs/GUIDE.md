@@ -208,7 +208,7 @@ installed. The same controls as features:
 - `hub apps list`, `hub apps on|off <name>`.
 
 The catalog: firefox, chromium, thunderbird, spotify, mullvad (window), obsidian, anki, zotero, onlyoffice,
-libreoffice, vscode, gimp, inkscape, krita, darktable, audacity, kdenlive, qalculate, openscreen,
+libreoffice, vscode, opencode, gimp, inkscape, krita, darktable, audacity, kdenlive, qalculate, openscreen,
 godot, aseprite, blender, freecad, vlc, calibre, signal, element, telegram, discord. Always there:
 the browser, KeePassXC, mpv, LocalSend. A new app is a line in `home/apps.nix` (which package) and
 one in each host's `apps.nix`; a name there that the catalog does not know stops the build with

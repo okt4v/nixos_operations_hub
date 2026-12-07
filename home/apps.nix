@@ -51,6 +51,7 @@ let
     onlyoffice = onlyoffice-desktopeditors;
     libreoffice = libreoffice;
     vscode = unstable.vscode; # ponytail: fails to build on 26.05 (patchPhase); back to stable once fixed
+    opencode = unstable.opencode; # moves fast, like claude-code
     gimp = gimp;
     inkscape = inkscape; # also `fig`
     krita = krita;
