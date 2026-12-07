@@ -73,6 +73,7 @@ SUBJECTS = {  # folder: (language, names used in calendar entries)
     "psychologie": ("de", "psychologie philosophie psychol philos pup psy"),
     "religion": ("de", "religion rk rel"),
     "musik": ("de", "musik mu mus"),
+    "epwa": ("de", "epwa vwa wissenschaftliche wissenschaftliches"),
     "coding": ("en", "coding programming informatik inf"),
     "quant": ("en", "quant finance"),
 }
@@ -1463,6 +1464,13 @@ Mit [matura] markiert: Grundkompetenzen der SRP (Teil 1) und typische Teil-2-Ber
 - Musik des 20. und 21. Jahrhunderts
 - Oper, Operette und Musical
 - Jazz, Rock und Pop
+""",
+    "epwa": """# Einführung ins wissenschaftliche Arbeiten — Themen
+- Themenwahl und Forschungsfrage
+- Recherche und Bibliotheken
+- Quellen auswählen und beurteilen
+- Zitieren und Literaturverzeichnis
+- Aufbau einer abschließenden Arbeit
 """,
     "coding": """# Coding — topics
 - Python: data model, iterators, generators, decorators

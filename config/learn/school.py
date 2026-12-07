@@ -9,6 +9,7 @@ import os
 import re
 import subprocess
 import sys
+import textwrap
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import edu as E  # noqa: E402
@@ -648,4 +649,4 @@ def homework_cmd(args, short=False):
         if h["done"] and short:
             continue
         due = (U.day_word(h["due"]) + (f" {h['time']}" if h["time"] else "")) if h["due"] else "no date"
-        print(f"  {ok('✓') if h['done'] else acc(str(i))}  {(bad if not h['done'] and h['days'] <= 1 else dim)(due)}  {h['show']}: {planner.what(h) if short else ': '.join(x for x in (h['title'], h['text']) if x)}  {dim(h['remark'])}")
+        print(f"  {ok('✓') if h['done'] else acc(str(i))}  {(bad if not h['done'] and h['days'] <= 1 else dim)(due)}  {h['show']}: {textwrap.shorten(planner.what(h), 160 if short else 400, placeholder=' …')}" + dim(f"  {' '.join(h['remark'].split())[:160]}" if h["remark"] else ""))

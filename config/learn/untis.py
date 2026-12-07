@@ -168,6 +168,29 @@ def period(p, names):
             "was": {k: v for k, v in was.items() if v and v != now[k]}, "note": " · ".join(dict.fromkeys(n.strip() for n in notes if n and n.strip()))}
 
 
+def exams_of(ps, raw, have):
+    """Tests that are only in the timetable: lessons marked as one, or an entry named "L4-Schularbeit". Many schools use WebUntis' list of
+    exams for nothing else than to write "test" on a lesson, and the list itself stays empty."""
+    subjects = {p["name"]: p["long"] for p in ps if p["name"]}
+    known, out = {e["id"] for e in have} | {(e["date"], e["name"]) for e in have}, {}
+    for p in ps:
+        ex = raw[p["id"]].get("exam") or {}
+        word = p["note"].split("-")[0].split()[0] if p["note"].strip("- ") else ""
+        if p["state"] == "cancelled" or not (p["state"] == "exam" or not p["name"] and L.TESTWORDS.search(p["note"])):
+            continue
+        i = str(ex["id"]) if ex.get("id") else f"{p['date']}-{p['name'] or p['note']}"
+        name = p["name"] or (word if word in subjects else "")
+        if i in known or (p["date"], name) in known:
+            continue
+        title = re.sub(r"^\w{1,4}-(?=\w)", "", ((ex.get("text") or ex.get("name") or "") if ex else p["note"]).strip())  # E-Schularbeit: the subject is said already
+        if i in out:
+            out[i]["end"] = max(out[i]["end"], p["end"])
+        else:
+            out[i] = {"id": i, "date": p["date"], "start": p["start"], "end": p["end"], "name": name, "long": subjects.get(name, ""),
+                      "kind": "", "title": title or "Test", "text": "", "room": p["room"]}
+    return list(out.values())
+
+
 def task(h, name, long_):
     return {"id": str(h["id"]), "name": name, "long": long_, "given": h["startDate"][:10], "due": h["endDate"][:10], "text": (h.get("text") or "").strip(),
             "remark": (h.get("remark") or "").strip(), "done": bool(h.get("completed")), "files": [a.get("name") for a in h.get("attachments") or [] if a.get("name")]}
@@ -199,10 +222,10 @@ def fetch(srv, old):
             out["hidden"].append(what)
             return {}
 
-    # the timetable, week by week as the app asks for it: last week to three weeks ahead
+    # the timetable, week by week as the app asks for it: last week to five weeks ahead, as far as the school shows it
     monday = today - dt.timedelta(days=today.weekday())
     raw, out["from"], out["to"] = {}, (monday - dt.timedelta(days=7)).isoformat(), ""
-    for w in range(-1, 4):
+    for w in range(-1, 6):
         a = monday + dt.timedelta(days=7 * w)
         b = a + dt.timedelta(days=6)
         for t, i in ((typ, eid), ("CLASS", klasse)):  # your own; a school may show only the class's
@@ -245,6 +268,7 @@ def fetch(srv, old):
         out["exams"].append({"id": str(e["id"]), "date": e["startDateTime"][:10], "start": e["startDateTime"][11:16], "end": e["endDateTime"][11:16], "name": n[0], "long": n[1],
                              "kind": (e.get("examType") or "").strip(), "title": (e.get("name") or "").strip(), "text": (e.get("text") or "").strip(),
                              "room": ", ".join(names["rooms"].get(str(i), [""])[0] for i in e.get("roomIds") or [])})
+    out["exams"] += exams_of(ps, raw, out["exams"])
 
     r = part("absences", "getStudentAbsences2017", startDate=first, endDate=min(last, today.isoformat()), includeExcused=True, includeUnExcused=True)
     out["absences"] = sorted(({"from": a["startDateTime"][:16], "to": a["endDateTime"][:16], "excused": bool(a.get("excused")),

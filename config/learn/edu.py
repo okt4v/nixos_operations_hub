@@ -18,6 +18,7 @@ import os
 import re
 import secrets
 import shutil
+import struct
 import subprocess
 import time
 import urllib.error
@@ -394,12 +395,19 @@ def get(url):
 
 
 def readable(path):
-    """The file as Claude can read it: Word, PowerPoint, OpenDocument and web pages as text next to it, the rest as it is."""
+    """The file as Claude can read it: Word, PowerPoint (old ones too), OpenDocument and web pages as text next to it, the rest as it is."""
     ext = path.lower().rsplit(".", 1)[-1]
     parts = {"docx": r"word/document\.xml", "pptx": r"ppt/slides/slide\d+\.xml", "odt": r"content\.xml", "odp": r"content\.xml"}
     if ext in ("html", "htm"):
         with open(path, encoding="utf-8", errors="replace") as f:
             text = plain(f.read())
+    elif ext in ("doc", "ppt"):
+        import oldoffice
+        try:
+            with open(path, "rb") as f:
+                text = getattr(oldoffice, ext)(f.read())
+        except (ValueError, KeyError, IndexError, struct.error, RecursionError):
+            raise Refused("", "the file cannot be read") from None
     elif ext in parts:
         try:
             with zipfile.ZipFile(path) as z:

@@ -8,6 +8,7 @@ import datetime as dt
 import fcntl
 import json
 import os
+import re
 
 import edu as E
 import learn as L
@@ -165,9 +166,14 @@ def subject_names(un=None):
     return {n: said[n] if n in said else U.guess(n, long_) for n, long_ in every.items()}
 
 
+def title(s):
+    """A subject as a heading."""
+    return s.upper() if s == "epwa" else s.capitalize()
+
+
 def nice_name(x, mine=None):
     """A subject as it is shown: WebUntis' long name, shortened where it is a whole sentence."""
-    return x["long"] if x["long"] and len(x["long"]) <= 22 else (mine or {}).get(x["name"], "").capitalize() or x["name"] or x["long"] or x.get("note") or "lesson"  # a trip has only its note
+    return x["long"] if x["long"] and len(x["long"]) <= 22 else title((mine or {}).get(x["name"], "")) or x["name"] or x["long"] or x.get("note") or "lesson"  # a trip has only its note
 
 
 def say(p):
@@ -187,7 +193,27 @@ def what(h):
     return " ".join((": ".join(x for x in (h["title"], h["text"]) if x) or h["remark"] or f"see {h['src']}").split())
 
 
-def homework(un=None):
+def one_each(rows):
+    """Teachers announce an eduvidual assignment in WebUntis too: one row then, the assignment, with what WebUntis says. It has to be the same
+    subject and day, and WebUntis' text has to speak of eduvidual or handing in, or share a word with the assignment; in doubt both stay."""
+    words = lambda t: {w[:7] for w in re.findall(r"[^\W\d_]{6,}", t.lower())}  # noqa: E731
+    gone, uses = set(), {}
+    for u in rows:
+        if u["src"] != "WebUntis" or not u["subject"]:
+            continue
+        fits = [e for e in rows if e["src"] == "eduvidual" and (e["subject"], e["due"]) == (u["subject"], u["due"])
+                and (words(u["text"]) & words(e["title"]) or re.search(r"eduvidual|moodle|hochladen|upload|abgabe|abgeben", u["text"], re.I))]
+        if len(fits) > 1:
+            fits = [e for e in fits if words(u["text"]) & words(e["title"])]
+        if len(fits) == 1:
+            uses.setdefault(fits[0]["id"], []).append(u)
+            gone.add(u["id"])
+    return [{**h, "done": h["done"] or any(u["done"] for u in uses[h["id"]]), "with": [u["id"] for u in uses[h["id"]]],
+             "remark": "\n".join(x for x in (h["remark"], *(f"WebUntis: {u['text']}" for u in uses[h["id"]])) if x)} if h["id"] in uses else {**h, "with": []}
+            for h in rows if h["id"] not in gone]
+
+
+def homework(un=None, both=True):
     """Homework from WebUntis and eduvidual, what is still to do first: each with its subject, the days left and whether it is done."""
     un = un if un is not None else U.cached()
     mine, kept, out = subject_names(un), load(), []
@@ -196,14 +222,15 @@ def homework(un=None):
         d = (dt.date.fromisoformat(h["due"]) - today()).days
         out.append({**h, "subject": mine.get(h["name"], ""), "show": nice_name(h, mine), "days": d, "done": bool(ticked[h["id"]]) if h["id"] in ticked else h["done"],
                     "src": "WebUntis", "title": "", "url": "", "time": "", "attached": []})
-    ed = E.cached()
+    ed = E.cached() if both else {}
     subs, names = E.course_subjects(kept["names"], ed), {c["id"]: c["name"] for c in ed.get("courses") or []}
     for t in ed.get("tasks") or []:
         s = subs.get(t["course"], "")
         out.append({"id": t["id"], "name": "", "long": names.get(t["course"], ""), "given": t["given"], "due": t["due"], "time": t["time"], "title": t["title"], "text": t["text"], "files": [],
                     "attached": t["files"], "remark": "  ·  ".join(x for x in (t["grade"], t["said"]) if x), "url": t["url"], "src": "eduvidual", "subject": s,
-                    "show": s.capitalize() or names.get(t["course"], "eduvidual"), "days": (dt.date.fromisoformat(t["due"]) - today()).days if t["due"] else NO_DATE,
+                    "show": title(s) or names.get(t["course"], "eduvidual"), "days": (dt.date.fromisoformat(t["due"]) - today()).days if t["due"] else NO_DATE,
                     "done": bool(ticked[t["id"]]) if t["id"] in ticked else t["done"]})
+    out = one_each(out)
     return sorted(out, key=lambda h: (h["done"], abs(h["days"]) if h["done"] or h["days"] < 0 else h["days"]))
 
 
@@ -213,7 +240,8 @@ def open_homework():
 
 
 def tick(which, done):
-    """Homework ticked off or not, by their ids."""
+    """Homework ticked off or not, by their ids (one that is in both places counts in both)."""
+    which = list(which) + [w for h in homework() if h["id"] in which for w in h["with"]]
     with change() as d:
         d["homework"].update({i: today().isoformat() if done else "" for i in which})
         un, ed = [{h["id"] for h in x} for x in (U.cached().get("homework") or [], E.cached().get("tasks") or [])]
@@ -254,7 +282,9 @@ def plan_homework():
     if os.path.exists(L.plan_path()):
         blocks = L.plan()
         have = {b.get("hw") for b in blocks}
-        sent = {h["id"] for h in homework() if h["done"]}
+        rows = homework()
+        sent = {i for h in rows if h["done"] for i in (h["id"], *h["with"])}
+        have |= {h["id"] for h in rows if have & set(h["with"])}  # planned before its assignment appeared
         done = [b for b in blocks if b.get("hw") in sent and b["state"] == "todo"]
         for b in done:
             b["state"] = "done"
@@ -267,11 +297,11 @@ def plan_homework():
 def exam_row(e, mine):
     """An exam as a test: "Mathe SA: 1. Schularbeit", nothing twice."""
     s = mine.get(e["name"], "")
-    title = s.capitalize() or e["long"] or e["name"]
+    name = title(s) or e["long"] or e["name"]
     for x in (e["kind"], e["title"]):
-        if x and x.lower() not in title.lower():
-            title += f" {x}"
-    return {"date": e["date"], "title": title.strip() or "Test", "subject": s}
+        if x and x.lower() not in name.lower():
+            name += f" {x}"
+    return {"date": e["date"], "title": name.strip() or "Test", "subject": s}
 
 
 def school_tests(days):
@@ -298,7 +328,7 @@ def school():
     longs = {x["name"]: x["long"] for k in ("periods", "homework", "exams") for x in un.get(k) or []}
     return {"on": True, "at": un.get("at") or 0, "tried": un.get("tried") or 0, "error": un.get("error") or "", "again": bool(un.get("again")), "user": un.get("user") or "",
             "school": un.get("school") or "", "from": un.get("from") or "", "to": un.get("to") or "", "hidden": un.get("hidden") or [],
-            "periods": ps, "homework": [h for h in homework(un) if h["src"] == "WebUntis"], "absences": un.get("absences") or [], "messages": un.get("messages") or [], "holidays": un.get("holidays") or [],
+            "periods": ps, "homework": homework(un, False), "absences": un.get("absences") or [], "messages": un.get("messages") or [], "holidays": un.get("holidays") or [],
             "names": [{"name": n, "long": longs.get(n, ""), "subject": s} for n, s in sorted(mine.items())]}
 
 

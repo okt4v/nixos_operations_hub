@@ -15,7 +15,7 @@ from learnkit import ell, json_async, learn_async, learn_json, pick, picked, pil
 
 GLYPH = {"resource": "▤", "folder": "▣", "url": "↗", "page": "¶", "book": "▥", "assign": "✎", "quiz": "?", "forum": "☰", "h5pactivity": "▶", "hvp": "▶"}
 CRED = os.path.expanduser("~/.config/learn/edu.age")
-ASKABLE = ("pdf", "docx", "pptx", "odt", "odp", "html", "htm", "png", "jpg", "jpeg", "webp", "gif", "txt", "md", "csv", "py", "tex")
+ASKABLE = ("pdf", "doc", "ppt", "docx", "pptx", "odt", "odp", "html", "htm", "png", "jpg", "jpeg", "webp", "gif", "txt", "md", "csv", "py", "tex")
 
 
 def failed(out, err):
