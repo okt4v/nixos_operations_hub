@@ -159,6 +159,8 @@ in
   services.pipewire = {
     enable = true;
     pulse.enable = true;
+    # The X11 bell module segfaults PipeWire when Xwayland goes away.
+    extraConfig.pipewire."99-no-x11-bell"."context.properties"."module.x11.bell" = false;
     # Bluetooth headphones win over every other output when connected.
     wireplumber.extraConfig."51-bluetooth-priority"."monitor.bluez.rules" = [
       {
