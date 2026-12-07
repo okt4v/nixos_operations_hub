@@ -536,7 +536,7 @@ Deadlines of the next 40 days are on *Today* under *coming up*; the morning noti
   yourself; *make the PDF* turns both into the Begleitprotokoll. *prepare the next meeting* puts together what you did since the last one, your open questions and what is next.
 - *Paper*: the chapters of your LaTeX with their length, what it still lacks (abstract, sources that are cited but missing, TODOs, what the
   portal accepts), *build the PDF*, how it grows from day to day and what the length you agreed on asks of a week; and your reading list, the PDFs in `literature/`.
-- *Read*: every PDF, picture and note of the folder, at the page where you stopped. Drag over text: highlight it as a *quote*, *for my
+- *Read*: every PDF, picture and note of the folder, at the page where you stopped. Notes (`.md`) are rendered, with tables, code and boxes; a link or a file name in backticks opens that file here (a table in *Data*), *edit* opens the note in the editor. Drag over text: highlight it as a *quote*, *for my
   argument*, *method* or *unclear* (keys `1` to `4`), each with a note; *quote for LaTeX* copies it with its `\footcite`, or ask Claude about it.
   The page numbers are the printed ones (read from the pages; *Source* corrects them), because a citation needs those. *Source* also links
   the document to its entry in your `.bib`, or drafts one for you to check. The search goes over all documents (`Ctrl+F`; `"exit yield"` in quotes: exactly that).

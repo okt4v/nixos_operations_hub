@@ -11,6 +11,7 @@ from learnbooks import fixed
 from learncharts import bars, chart, columns, curve, points
 from learnkit import edit_file, ell, pill, rich, scrolled, section, set_strings
 from learnmatura import tabbar
+from learnmd import Doc
 from learnview import TableView, work
 
 import tables  # learnkit has put config/learn on the path
@@ -349,7 +350,7 @@ class DataPage:
         text = self.ab["about"].get(os.path.basename(self.tb["id"]))
         self.tb_right.append(label(self.tb["id"], "dim", wrap=True))
         if text:
-            self.tb_right.append(self.panel("from data/README.md", rich(text)))
+            self.tb_right.append(self.panel("from data/README.md", Doc(lambda to: self.rd_link(to, "data"), lambda n: bool(self.rd_file(n, "data")), small=True).render(text)))
         above = [x for x in t.above if x.strip()]
         if above:
             self.tb_right.append(self.panel("above the table", rich("\n".join(above)[:3000])))

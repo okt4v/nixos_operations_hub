@@ -8,8 +8,10 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 
 from hubgtk import button, clear, hbox, label, vbox
 from learnbooks import fixed
-from learnkit import ell, padded, rich, scrolled, section, set_rich, set_strings, step_async, text_view, tv_text
+from learnhomework import open_url
+from learnkit import edit_file, ell, padded, scrolled, section, set_rich, set_strings, step_async, text_view, tv_text
 from learnmatura import tabbar
+from learnmd import Doc
 from learnview import PdfView, work
 
 import pdfs  # learnkit has put config/learn on the path
@@ -35,20 +37,24 @@ class ReadPage:
         bar.append(self.rd_title)
         self.rd_toc = Gtk.MenuButton(label="contents", visible=False)
         bar.append(self.rd_toc)
-        bar.append(button("‹", lambda: self.rd_view.goto(self.rd_view.now - 1), "the page before (Page up)"))
+        pages = hbox(6)  # a note has none
+        self.rd_pages = pages
+        pages.append(button("‹", lambda: self.rd_view.goto(self.rd_view.now - 1), "the page before (Page up)"))
         self.rd_page = Gtk.Entry(width_chars=5, max_width_chars=5, xalign=0.5, tooltip_text="the page as it is printed; Enter goes there")
         self.rd_page.connect("activate", lambda e: self.rd_to(e.get_text()))
-        bar.append(self.rd_page)
+        pages.append(self.rd_page)
         self.rd_of = label("", "dim")
-        bar.append(self.rd_of)
-        bar.append(button("›", lambda: self.rd_view.goto(self.rd_view.now + 1), "the next page (Page down)"))
-        bar.append(button("−", lambda: self.rd_view.zoom_by(1 / 1.15), "smaller (Ctrl+wheel)"))
-        bar.append(button("fit", lambda: self.rd_view.zoom_by(0), "as wide as the place"))
-        bar.append(button("+", lambda: self.rd_view.zoom_by(1.15), "bigger"))
+        pages.append(self.rd_of)
+        pages.append(button("›", lambda: self.rd_view.goto(self.rd_view.now + 1), "the next page (Page down)"))
+        pages.append(button("−", lambda: self.rd_view.zoom_by(1 / 1.15), "smaller (Ctrl+wheel)"))
+        pages.append(button("fit", lambda: self.rd_view.zoom_by(0), "as wide as the place"))
+        pages.append(button("+", lambda: self.rd_view.zoom_by(1.15), "bigger"))
         night = Gtk.ToggleButton(label="☾", tooltip_text="dark pages")
         night.connect("toggled", lambda b: (setattr(self.rd_view, "night", b.get_active()), self.rd_view.area.queue_draw()))
-        bar.append(night)
-        bar.append(button("open", lambda: self.rd and self.ab_show(self.rd["path"]), "in the PDF reader"))
+        pages.append(night)
+        bar.append(pages)
+        self.rd_out = button("open", lambda: self.rd and (edit_file(self.rd["path"]) if self.rd["kind"] == "text" else self.ab_show(self.rd["path"])))
+        bar.append(self.rd_out)
         self.rd_more = Gtk.ToggleButton(label="▤", active=True, tooltip_text="highlights, Claude, the source")
         bar.append(self.rd_more)
         box.append(bar)
@@ -67,11 +73,12 @@ class ReadPage:
         self.rd_view = PdfView()
         self.rd_view.colours = COLOURS
         self.rd_view.on_page, self.rd_view.on_select, self.rd_view.on_mark = self.rd_at, self.rd_selected, self.rd_marked
-        self.rd_text = rich("")
-        self.rd_text.set_valign(Gtk.Align.START)
+        self.rd_text = vbox(0, valign=Gtk.Align.START)
+        self.rd_notes = scrolled(padded(self.rd_text, 22))
+        self.rd_notes.add_css_class("panel2")
         self.rd_stack = Gtk.Stack(hexpand=True, vexpand=True)
         self.rd_stack.add_named(self.rd_view, "pages")
-        self.rd_stack.add_named(scrolled(padded(self.rd_text, 14)), "text")
+        self.rd_stack.add_named(self.rd_notes, "text")
         self.rd_stack.add_named(label("Choose a document on the left. Drag over text to highlight it, to copy it with its citation, or to ask about it.", "dim", xalign=0.5, wrap=True), "none")
         self.rd_stack.set_visible_child_name("none")
         row.append(self.rd_stack)
@@ -112,6 +119,8 @@ class ReadPage:
         if self.rd:
             now = next((f for f in self.ab["files"] if f["id"] == self.rd["id"]), None)
             self.rd = now or self.rd
+            if self.rd["kind"] == "text" and os.path.exists(self.rd["path"]) and os.path.getmtime(self.rd["path"]) != self.rd_time:
+                self.rd_note(self.rd, True)  # it was edited
             self.rd_view.marks = self.ab["marks"].get(self.rd["id"]) or []
             self.rd_view.area.queue_draw()
         self.rd_panel()
@@ -143,7 +152,7 @@ class ReadPage:
         find = self.rd_find.get_text().strip()
         if len(find) < 2:
             return
-        docs = [f for f in self.rd_docs() if f["kind"] == "pdf"]
+        docs = [f for f in self.rd_docs() if f["kind"] in ("pdf", "text")]
         clear(self.rd_list)
         self.rd_list.append(label("searching…", "acc"))
 
@@ -160,7 +169,8 @@ class ReadPage:
                     self.rd_list.append(nm)
                 b = Gtk.Button(css_classes=["bkbook"])
                 v = vbox(0)
-                v.append(label(f"page {self.rd_printed(n, ids[path]['id'])}", "acc"))
+                if ids[path]["kind"] == "pdf":
+                    v.append(label(f"page {self.rd_printed(n, ids[path]['id'])}", "acc"))
                 v.append(label(around, "dim", wrap=True))
                 b.set_child(v)
                 b.connect("clicked", lambda _b, i=ids[path]["id"], n=n: self.rd_open(i, n, find))
@@ -199,11 +209,11 @@ class ReadPage:
             clear(self.rd_bubbles)
         if not find:
             self.rd_files()
+        self.rd_pages.set_visible(f["kind"] != "text")
+        self.rd_out.set_label("edit" if f["kind"] == "text" else "open")
+        self.rd_out.set_tooltip_text("in the editor; it is read again when you come back" if f["kind"] == "text" else "in another program")
         if f["kind"] == "text":
-            with open(f["path"], encoding="utf-8", errors="replace") as fh:
-                set_rich(self.rd_text, fh.read()[:200000])
-            self.rd_stack.set_visible_child_name("text")
-            self.rd_of.set_text("")
+            self.rd_note(f)
             return self.rd_panel()
         if f["kind"] == "image":
             try:
@@ -236,11 +246,66 @@ class ReadPage:
         work(lambda: (pdfs.sizes(f["path"]), pdfs.offset(f["path"]), pdfs.contents(f["path"])), done)
         return None
 
+    def rd_note(self, f, stay=False):
+        """A note, rendered; stay: where it was scrolled to."""
+        self.rd_time = os.path.getmtime(f["path"])
+        with open(f["path"], encoding="utf-8", errors="replace") as fh:
+            text = fh.read()[:400000]
+        clear(self.rd_text)
+        heads = []
+        if f["path"].lower().endswith(".md"):
+            here = os.path.dirname(f["id"])
+            d = Doc(lambda to: self.rd_link(to, here), lambda n: bool(self.rd_file(n, here)), os.path.dirname(f["path"]))
+            self.rd_text.append(d.render(text))
+            heads = d.heads
+        else:
+            lb = label(text, "mono", wrap=True)
+            lb.set_selectable(True)
+            self.rd_text.append(lb)
+        self.rd_heads = heads
+        self.rd_stack.set_visible_child_name("text")
+        adj = self.rd_notes.get_vadjustment()
+        at = adj.get_value() if stay else 0
+        GLib.timeout_add(60, lambda: (adj.set_value(at), False)[1])
+        self.rd_contents([(lv - 1, title, w) for lv, title, w, _i in heads] if len(heads) > 2 else [])
+
+    def rd_file(self, name, here):
+        """The file of the folder a note means by a name: beside the note, from the folder's top, or the only one with that name."""
+        name = name.split("#")[0].strip()
+        if not name or len(name) > 200 or "\n" in name:
+            return None
+        ids = {f["id"]: f for f in self.ab["files"]}
+        for x in (os.path.normpath(os.path.join(here, name)), os.path.normpath(name)):
+            if x in ids:
+                return ids[x]
+        same = [f for i, f in ids.items() if "." in name and ("/" + i).endswith("/" + name.removeprefix("./"))]
+        return same[0] if len(same) == 1 else None
+
+    def rd_link(self, to, here):
+        """A link in a note: a page of the web, a heading, or a file of the folder."""
+        if to.startswith(("http://", "https://", "mailto:")):
+            return open_url(to)
+        if to.startswith("#"):
+            w = next((w for _l, _t, w, i in self.rd_heads if i == to[1:]), None)
+            return self.rd_jump(w) if w else None
+        f = self.rd_file(GLib.uri_unescape_string(to) or to, here)
+        if not f:
+            return self.say(f"not in the folder: {to}")
+        if f["kind"] == "table":
+            self.ab_tabs["data"].set_active(True)
+            return self.tb_open(f)
+        return self.rd_open(f["id"])
+
+    def rd_jump(self, w):
+        ok, r = w.compute_bounds(self.rd_text)
+        if ok:
+            self.rd_notes.get_vadjustment().set_value(r.get_y() + 8)
+
     def rd_contents(self, toc):
         self.rd_toc.set_visible(bool(toc))
         pop, v = Gtk.Popover(), vbox(0)
         for depth, title, n in toc:
-            b = button(title, lambda n=n: (pop.popdown(), self.rd_view.goto(n)), f"page {self.rd_printed(n)}", "tcell")
+            b = button(title, lambda n=n: (pop.popdown(), self.rd_view.goto(n) if isinstance(n, int) else self.rd_jump(n)), f"page {self.rd_printed(n)}" if isinstance(n, int) else None, "tcell")
             ell(b.get_child(), 60).set_xalign(0)
             b.set_margin_start(14 * max(depth, 0))
             v.append(b)
@@ -372,7 +437,7 @@ class ReadPage:
                     w.add_css_class("next")
                     GLib.timeout_add(80, lambda w=w: (self.rd_scroll_to(w), False)[1])
         if not docs:
-            self.rd_right.append(label("Nothing yet. Drag over text on the page: a highlight is a quote, something for your argument, a method, or unclear. Each can have a note.", "dim", wrap=True))
+            self.rd_right.append(label("Highlights are for PDFs. A note you change with edit." if self.rd and self.rd["kind"] != "pdf" else "Nothing yet. Drag over text on the page: a highlight is a quote, something for your argument, a method, or unclear. Each can have a note.", "dim", wrap=True))
 
     def rd_scroll_to(self, w):
         ok, r = w.compute_bounds(self.rd_right)
@@ -490,7 +555,7 @@ class ReadPage:
             self.rd_entry.get_buffer().set_text("")
         page = max(self.rd_sel[1] if self.rd_sel else self.rd_view.now if self.rd["kind"] == "pdf" else 1, 1)
         box = self.rd_bubbles
-        about = f"“{self.rd_sel[0][:70]}…”" if self.rd_sel else f"page {self.rd_printed(page)}"
+        about = f"“{self.rd_sel[0][:70]}…”" if self.rd_sel else f"page {self.rd_printed(page)}" if self.rd["kind"] == "pdf" else "this file"
         for who, text in (("me", f"{q}\n({about})"), ("ai", "…")):
             b = vbox(0, css_classes=["bubble", who], halign=Gtk.Align.END if who == "me" else Gtk.Align.START)
             lb = label(text, wrap=True)
@@ -524,6 +589,12 @@ class ReadPage:
             return False
         elif ctrl and kv == Gdk.KEY_c and self.rd_sel:
             self.rd_copy(self.rd_sel[0])
+        elif self.rd and self.rd["kind"] == "text":
+            a = self.rd_notes.get_vadjustment()
+            by = {Gdk.KEY_space: 0.85, Gdk.KEY_Page_Down: 0.85, Gdk.KEY_Page_Up: -0.85, Gdk.KEY_Down: 0.1, Gdk.KEY_j: 0.1, Gdk.KEY_Up: -0.1, Gdk.KEY_k: -0.1}.get(kv)
+            if by is None or ctrl:
+                return False
+            a.set_value(a.get_value() + by * a.get_page_size())
         elif kv in (Gdk.KEY_Page_Down, Gdk.KEY_n):
             v.goto(v.now + 1)
         elif kv in (Gdk.KEY_Page_Up, Gdk.KEY_p):

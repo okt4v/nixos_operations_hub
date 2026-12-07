@@ -184,6 +184,13 @@ def app_css(p):
     .editor, .editor text {{ background: {tile_bg}; color: {p['fg']}; caret-color: {p['acc']}; }}
     entry text {{ color: {p['fg']}; caret-color: {p['acc']}; }}
     selection {{ background: {p['acc']}; color: {p['bg']}; }}
+    .md .h1 {{ font-size: 24px; font-weight: 800; margin-top: 8px; }} .md .h2 {{ font-size: 19px; font-weight: 800; margin-top: 14px; }}
+    .md .h3 {{ font-size: 16px; font-weight: 700; margin-top: 8px; color: {p['acc']}; }} .md .h4 {{ font-weight: 700; margin-top: 4px; }}
+    .md link, .md label link {{ color: {p['acc']}; }}
+    .md .code {{ background: {p['bg']}; border: 1px solid {line}; border-radius: 10px; }} .md .code label {{ padding: 10px 12px; }}
+    .md .quoted {{ border-left: 3px solid {p['acc']}; padding-left: 12px; }} .md separator {{ background: {line}; min-height: 1px; }}
+    .mdtable {{ border: 1px solid {line}; }} .mdtable .th, .mdtable .td {{ padding: 6px 10px; border-right: 1px solid {line}; border-bottom: 1px solid {line}; }}
+    .mdtable .th {{ background: {line}; }} .mdtable .th label {{ font-weight: 700; }} .mdtable .odd {{ background: {side}; }}
     .canvas scrollbar {{ background: transparent; border: none; }} .canvas scrollbar slider {{ background: {p['mute']}; }}
     .panel2 .editor {{ border: 1px solid {line}; }} .panel2 .editor, .panel2 .editor text {{ background: {p['bg']}; }}
     .editor {{ border-radius: 10px; font-family: "{p['font']}"; font-size: 15px; }}

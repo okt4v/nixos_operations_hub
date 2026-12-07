@@ -73,7 +73,10 @@ def lines(ws):
 
 
 def text(path):
-    """The text of every page: [str]. Kept, so that a search over all papers is quick."""
+    """The text of every page: [str]. Kept, so that a search over all papers is quick. A note is one page."""
+    if not path.lower().endswith(".pdf"):
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            return [fh.read()]
     os.makedirs(CACHE, mode=0o700, exist_ok=True)
     f = os.path.join(CACHE, key(path) + ".txt")
     if not os.path.exists(f):
