@@ -168,7 +168,29 @@ class MaturaPage:
             right.append(self.panel("what it means", *facts))
         cols.append(right)
         self.mt_body.append(cols)
+        if len(self.mt["plans"]) > 1:
+            self.mt_body.append(self.mt_compare())
         self.mt_body.append(self.mt_advice())
+
+    def mt_compare(self):
+        """The plans side by side."""
+        g = Gtk.Grid(column_spacing=24, row_spacing=6)
+        subs = self.mt["subjects"]
+        rng = lambda a, b: str(a) if a == b else f"{a}–{b}"  # noqa: E731
+        loved = lambda p: [subs[s]["like"] for s in p["written"] + p["oral"] if subs[s]["like"]]  # noqa: E731
+        rows = [("", lambda p: ("★ " if p["id"] == self.mt["pick"] else "") + p["name"]), ("allowed", lambda p: "yes" if p["valid"] else "not yet"),
+                ("ABA", lambda p: "yes" if p["aba"] else "no"), ("written", lambda p: "\n".join(subs[s]["name"] for s in p["written"])), ("oral", lambda p: "\n".join(subs[s]["name"] for s in p["oral"]) or "–"),
+                ("oral topics to learn", lambda p: rng(*p["topics"]) if p["oral"] else "–"), ("weekly hours of the orals", lambda p: str(p["hours"])),
+                ("how much you like them", lambda p: f"{sum(loved(p)) / len(loved(p)):.1f} of 5" if loved(p) else "–"), ("result you expect", lambda p: p["result"] or "–")]
+        for i, (name, get) in enumerate(rows):
+            lb = label(name, "dim")
+            lb.set_valign(Gtk.Align.START)
+            g.attach(lb, 0, i, 1, 1)
+            for k, p in enumerate(self.mt["plans"][:5], 1):
+                c = label(get(p), *(["b"] if not i else ["up" if p["valid"] else "warn"] if i == 1 else []))
+                c.set_valign(Gtk.Align.START)
+                g.attach(c, k, i, 1, 1)
+        return self.panel("side by side", g)
 
     def mt_toggles(self, p, part, subs):
         fb = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=4, min_children_per_line=2, column_spacing=8, row_spacing=8, homogeneous=True)

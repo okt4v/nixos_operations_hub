@@ -10,7 +10,7 @@ Study
 - Tutor: a chat (Socratic, explain, or quiz).
 - Books: the school books (learnbooks.py).
 Matura
-- ABA: the abschließende Arbeit (learnaba.py).
+- ABA: the abschließende Arbeit (learnaba.py), with a reader for its papers (learnread.py) and its tables (learndata.py).
 - Matura: which subjects to take, dates, marks (learnmatura.py).
 Material
 - Topics: mastery per subject and topic, the tools a click away.
@@ -184,6 +184,7 @@ def app_css(p):
     .editor, .editor text {{ background: {tile_bg}; color: {p['fg']}; caret-color: {p['acc']}; }}
     entry text {{ color: {p['fg']}; caret-color: {p['acc']}; }}
     selection {{ background: {p['acc']}; color: {p['bg']}; }}
+    .canvas scrollbar {{ background: transparent; border: none; }} .canvas scrollbar slider {{ background: {p['mute']}; }}
     .panel2 .editor {{ border: 1px solid {line}; }} .panel2 .editor, .panel2 .editor text {{ background: {p['bg']}; }}
     .editor {{ border-radius: 10px; font-family: "{p['font']}"; font-size: 15px; }}
     progressbar trough, progressbar progress {{ border: none; box-shadow: none; margin: 0; }}
@@ -578,6 +579,8 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             return True
         if ctrl and Gdk.KEY_0 <= kv <= Gdk.KEY_9:
             self.go(KEYS[(kv - Gdk.KEY_0 - 1) % 10])
+            return True
+        if self.stack.get_visible_child_name() == "aba" and self.ab_key(kv, ctrl):
             return True
         if kv == Gdk.KEY_Escape and self.stack.get_visible_child_name() == "books" and not self.typing() and self.book_escape():
             return True

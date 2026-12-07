@@ -107,6 +107,8 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | set a goal | *Planner* › Goals |
 | plan which subjects to take for the Matura | the learn window › *Matura* (`Ctrl+M`) › *Choose*; `learn matura` shows your plan and the dates. See *Matura and ABA* |
 | work on my ABA | the learn window › *ABA* (`Ctrl+L`); `learn aba` says what is next |
+| read a paper for my ABA and keep quotes with their page | *ABA* › *Read*: drag over the text, *quote for LaTeX* |
+| look into a data file (CSV, Excel, a zip of CSVs) | *ABA* › *Data*; the file has to be in the folder of your paper |
 | note a meeting about my ABA, or that I used AI | *ABA* › *Protocol*, or `learn aba log "Gliederung besprochen" meeting`, `learn aba ai "sources on CACs" ChatGPT` |
 | enter my school marks | the *Grades* page, or `learn marks add mathe 2 "SA 1" 2` (1-5, what, how much it counts); `learn marks need mathe 2` says what the next one needs |
 | look at a page of my school book with Claude | *Books*, the page (or two), Ctrl+K, write the question, *Ask* (tick *mark it on the page* to have it marked); A selects one part to ask about; `learn book ask mathematik 43 "Hinweis zu 2.91"` |
@@ -518,7 +520,7 @@ in *Matura* › *How it works*, as the law stood in December 2026; your school's
 
 - *Choose*: click your written and oral subjects together. On the right it says whether the rules allow it (number of exams, the
   compulsory ones, the weekly hours of the oral subjects) and what it means: how many oral topics, which days. `+ plan` copies a plan to
-  compare; ★ marks the one that counts. *compare them for me* has Claude propose plans from your marks, what you like and what you want to do after school.
+  compare (they are shown side by side); ★ marks the one that counts. *compare them for me* has Claude propose plans from your marks, what you like and what you want to do after school.
 - *Subjects*: the weekly hours (5th to 8th year added up, from your school's Stundentafel: check them), topics, how much you like each, notes.
 - *Dates*: from the last day to decide against the ABA to the oral exams. "Not certain" is the ministry's draft or an estimate: *change* puts in the real day.
 - *Marks*: what comes out with which mark in the 8th year and in the exam, up to *mit ausgezeichnetem Erfolg*; and how likely one of the two topics you draw is one you know.
@@ -528,12 +530,20 @@ Deadlines of the next 40 days are on *Today* under *coming up*; the morning noti
 **ABA** (`Ctrl+L`) works in the folder of your paper (`aba` in `learn conf`, `~/doc/school/ABA` if you say nothing):
 
 - *Overview*: the steps up to the presentation with their days (and your own), the sections *Next steps*, *Open questions* and *Timeline*
-  of the folder's `README.md`, and the open boxes (`- [ ]`) of your notes. At the weekend, and every day in the two weeks before a deadline, the day's plan has a block for it.
+  of the folder's `README.md`, and the open boxes (`- [ ]`) of your notes. *save a version* commits the folder in git, on this computer only. At the weekend, and every day in the two weeks before a deadline, the day's plan has a block for it.
 - *Topic*: the fields of the ABA portal with their limits, to copy over. *what is missing?*: Claude points at gaps, it writes nothing.
 - *Protocol*: a line each time you worked or met your supervisor, and every use of AI (the table in `AI_LOG.md`) with what you did
-  yourself; *make the PDF* turns both into the Begleitprotokoll.
+  yourself; *make the PDF* turns both into the Begleitprotokoll. *prepare the next meeting* puts together what you did since the last one, your open questions and what is next.
 - *Paper*: the chapters of your LaTeX with their length, what it still lacks (abstract, sources that are cited but missing, TODOs, what the
-  portal accepts), *build the PDF*; and your reading list, the PDFs in `literature/`.
+  portal accepts), *build the PDF*, how it grows from day to day and what the length you agreed on asks of a week; and your reading list, the PDFs in `literature/`.
+- *Read*: every PDF, picture and note of the folder, at the page where you stopped. Drag over text: highlight it as a *quote*, *for my
+  argument*, *method* or *unclear* (keys `1` to `4`), each with a note; *quote for LaTeX* copies it with its `\footcite`, or ask Claude about it.
+  The page numbers are the printed ones (read from the pages; *Source* corrects them), because a citation needs those. *Source* also links
+  the document to its entry in your `.bib`, or drafts one for you to check. The search goes over all documents (`Ctrl+F`; `"exit yield"` in quotes: exactly that).
+  `PgUp`/`PgDn` turn pages, `Ctrl`+wheel zooms, ☾ makes the pages dark, ☰ and ▤ hide the sides.
+- *Data*: every table of the folder (`.csv`, `.tsv`, `.xlsx`, the CSVs inside a `.zip`), also very big ones. Search the rows, click a name to sort, a cell for
+  its whole row (a row of years is drawn as a line). *Column*: what it holds, how it is spread. *Chart*: two columns against each other, or
+  the mean per group. *only* keeps the rows with one value; *to verify* those that say `VERIFY`. *About* is what `data/README.md` says about the file. Nothing is changed here: *edit* opens the line in the editor.
 - *Claude*: ask about it, a critical supervisor, feedback on a chapter, or the discussion as practice. It reads the folder, but not
   `interviews/` or what `.gitignore` names, and does not write the paper. Every conversation is kept in `ai-logs/` (for the appendix) and
   gets its line in `AI_LOG.md`: using AI is allowed, but it has to be documented.

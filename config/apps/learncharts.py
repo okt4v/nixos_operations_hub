@@ -273,16 +273,96 @@ def bars(cr, w, h, hits, rows, top=None, colour="acc"):
     room = w - lw - 74
     for i, (name, v, said, tip) in enumerate(rows):
         y = i * row
-        text_at(cr, 0, y + row * 0.65, name if len(name) < 21 else name[:19] + "…", 11, "fg")
+        text_at(cr, 0, y + row * 0.65, name if len(name) * 6.7 < lw else name[:int(lw / 6.7) - 2] + "…", 11, "fg")
         rgb(cr, mix(P["bg"], P["fg"], 0.1))
         rounded(cr, lw, y + row * 0.32, room, row * 0.36, 4)
         cr.fill()
-        if v:
+        if v > 0:
             rgb(cr, colour)
             rounded(cr, lw, y + row * 0.32, max(room * min(v / top, 1), 4), row * 0.36, 4)
             cr.fill()
         text_at(cr, w - 4, y + row * 0.65, said, 11, "fg", False, "right")
         hits.append((0, y, w, y + row, tip or f"{name}: {said}"))
+
+
+def round_marks(lo, hi, n=4):
+    """A few round numbers between two values, also below 1 and below 0."""
+    if hi <= lo:
+        return [lo]
+    raw = (hi - lo) / n
+    mag = 10 ** math.floor(math.log10(raw))
+    step = next(m * mag for m in (1, 2, 2.5, 5, 10) if m * mag >= raw * 0.999)
+    return [round(step * i, 12) for i in range(math.ceil(lo / step - 1e-9), math.floor(hi / step + 1e-9) + 1)]
+
+
+def points(cr, w, h, hits, rows, names_, fmt, fit=None):
+    """Two measures of the same things: rows = [(x, y, tooltip)], names_ = (x, y); fit: (slope, intercept), a line through them."""
+    xs, ys = [r[0] for r in rows], [r[1] for r in rows]
+    pad = lambda a, b: ((b - a) or abs(a) or 1) * 0.04  # noqa: E731
+    xa, xb, ya, yb = min(xs) - pad(min(xs), max(xs)), max(xs) + pad(min(xs), max(xs)), min(ys) - pad(min(ys), max(ys)), max(ys) + pad(min(ys), max(ys))
+    x0, y0, x1, y1 = 52, 20, w - 10, h - 34
+    px, py = lambda v: x0 + (x1 - x0) * (v - xa) / (xb - xa), lambda v: y1 - (y1 - y0) * (v - ya) / (yb - ya)
+    cr.set_line_width(1)
+    for v in round_marks(ya, yb):
+        rgb(cr, mix(P["bg"], P["fg"], 0.16))
+        cr.move_to(x0, round(py(v)) + 0.5)
+        cr.line_to(x1, round(py(v)) + 0.5)
+        cr.stroke()
+        text_at(cr, x0 - 6, py(v) + 3, fmt(v), 9, "mute", False, "right")
+    for v in round_marks(xa, xb):
+        text_at(cr, px(v), y1 + 14, fmt(v), 9, "mute", False, "center")
+    text_at(cr, 0, 10, names_[1][:60], 10, "fg")
+    text_at(cr, x1, h - 4, names_[0][:60], 10, "fg", False, "right")
+    if fit:
+        cr.save()
+        cr.rectangle(x0, y0, x1 - x0, y1 - y0)
+        cr.clip()
+        rgb(cr, "fg", 0.6)
+        cr.set_line_width(1.5)
+        cr.move_to(px(xa), py(fit[0] * xa + fit[1]))
+        cr.line_to(px(xb), py(fit[0] * xb + fit[1]))
+        cr.stroke()
+        cr.restore()
+    r = 4 if len(rows) < 400 else 2.5
+    for x, y, tip in rows:
+        rgb(cr, mix(P["bg"], P["fg"], 0.06))
+        cr.arc(px(x), py(y), r + 1.5, 0, 2 * math.pi)
+        cr.fill()
+        rgb(cr, "acc", 0.85)
+        cr.arc(px(x), py(y), r, 0, 2 * math.pi)
+        cr.fill()
+        hits.append((px(x) - 7, py(y) - 7, px(x) + 7, py(y) + 7, tip))
+
+
+def curve(cr, w, h, hits, rows, fmt):
+    """One measure over years, also below 0: rows = [(year, value)]."""
+    ys = [v for _x, v in rows]
+    lo, hi = min(min(ys), 0) if min(ys) < 0.3 * max(ys) else min(ys), max(ys)
+    if hi == lo:
+        hi = lo + (abs(lo) or 1)
+    x0, y0, x1, y1 = 52, 10, w - 10, h - 18
+    px, py = lambda v: x0 + (x1 - x0) * (v - rows[0][0]) / max(rows[-1][0] - rows[0][0], 1), lambda v: y1 - (y1 - y0) * (v - lo) / (hi - lo)
+    cr.set_line_width(1)
+    for v in round_marks(lo, hi, 3):
+        rgb(cr, mix(P["bg"], P["fg"], 0.16))
+        cr.move_to(x0, round(py(v)) + 0.5)
+        cr.line_to(x1, round(py(v)) + 0.5)
+        cr.stroke()
+        text_at(cr, x0 - 6, py(v) + 3, fmt(v), 9, "mute", False, "right")
+    for v in (rows[0][0], rows[len(rows) // 2][0], rows[-1][0]):
+        text_at(cr, min(max(px(v), x0 + 12), x1 - 12), h - 3, str(v), 9, "mute", False, "center")
+    rgb(cr, "acc")
+    cr.set_line_width(2)
+    cr.set_line_join(1)
+    for i, (x, v) in enumerate(rows):
+        (cr.move_to if not i or rows[i - 1][0] < x - 1 else cr.line_to)(px(x), py(v))  # a missing year is a gap
+    cr.stroke()
+    half = (x1 - x0) / max(rows[-1][0] - rows[0][0], 1) / 2
+    for x, v in rows:
+        if len(rows) < 25 or x == rows[-1][0]:
+            cr.arc(px(x), py(v), 3, 0, 2 * math.pi)
+            cr.fill()
+        hits.append((px(x) - half, 0, px(x) + half, h, f"{x}: {fmt(v)}"))
 
 
 def legend(*items):

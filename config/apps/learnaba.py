@@ -11,10 +11,13 @@ from gi.repository import Gdk, GLib, Gtk
 
 from hubgtk import button, clear, hbox, label, vbox
 from learnhomework import open_url
+from learncharts import chart, line
+from learndata import DataPage
 from learnkit import LEARN, edit_file, ell, json_async, pill, rich, scrolled, section, set_rich, step_async, text_view, tile, tv_text
 from learnmatura import away, refill, tabbar, verdict
+from learnread import ReadPage
 
-TABS = [("over", "Overview"), ("topic", "Topic"), ("log", "Protocol"), ("paper", "Paper"), ("claude", "Claude")]
+TABS = [("over", "Overview"), ("topic", "Topic"), ("log", "Protocol"), ("paper", "Paper"), ("read", "Read"), ("data", "Data"), ("claude", "Claude")]
 MODES = [("ask", "ask about it", "the method, the rules, what to do next"), ("challenge", "a critical supervisor", "one hard question at a time about the weakest point of your plan or paper"),
          ("chapter", "feedback on a chapter", "name a chapter or file: what is unclear, unproved, too much"),
          ("defend", "practise the discussion", "the commission's questions after your presentation, then what to prepare better")]
@@ -30,7 +33,7 @@ def show_file(path):
     subprocess.Popen(["xdg-open", path], start_new_session=True)
 
 
-class AbaPage:
+class AbaPage(ReadPage, DataPage):
     ab = None
     ab_tab = "over"
     ab_busy = ""  # what Claude or LaTeX is doing
@@ -53,8 +56,9 @@ class AbaPage:
         self.ab_body = vbox(12)
         self.ab_scroll = scrolled(self.ab_body)
         outer.append(self.ab_scroll)
-        self.ab_chatbox = self.ab_chat_page()
-        outer.append(self.ab_chatbox)
+        self.ab_own = {"read": self.rd_box(), "data": self.tb_box(), "claude": self.ab_chat_page()}  # tabs that fill the page themselves
+        for b in self.ab_own.values():
+            outer.append(b)
         self.connect("close-request", lambda *_: (self.ab_flush(True), False)[1])
         return outer
 
@@ -65,12 +69,27 @@ class AbaPage:
             if d["on"]:
                 d["form"].update(self.ab_typed)  # what is being saved just now is newer
             same, self.ab, self.ab_again = d == self.ab and not self.ab_again, d, False
-            if not same or not self.ab_body.get_first_child():
+            if not same or not (self.ab_body.get_first_child() or self.ab_tab in self.ab_own):
                 if self.ab_tab == "topic" and self.ab_body.get_first_child() and self.typing():
                     return  # never take the field away somebody writes in
                 refill(self.ab_scroll, self.fill_aba)
 
         json_async(["aba"], done)
+
+    def ab_show(self, path):
+        show_file(path)
+
+    def ab_read_it(self, path):
+        """A PDF of the folder, in the reader."""
+        i = os.path.relpath(path, self.ab["folder"])
+        if not any(f["id"] == i for f in self.ab["files"]):
+            return show_file(path)
+        self.ab_tabs["read"].set_active(True)
+        self.rd_open(i)
+        return None
+
+    def ab_key(self, kv, ctrl):
+        return {"read": self.rd_key, "data": self.tb_key}.get(self.ab_tab, lambda *_: False)(kv, ctrl) if self.ab and self.ab["on"] else False
 
     def ab_do(self, what, then=None, **given):
         step_async(["aba"], {"do": what, **given}, lambda r: (then and then(r), self.load_aba()), lambda e: (self.say(e), self.load_aba()))
@@ -79,14 +98,17 @@ class AbaPage:
         if not self.ab:
             return
         clear(self.ab_body)
-        talk = self.ab["on"] and self.ab_tab == "claude"
-        self.ab_chatbox.set_visible(talk)
-        self.ab_scroll.set_visible(not talk)
+        own = self.ab_tab if self.ab["on"] and self.ab_tab in self.ab_own else ""
+        for i, b in self.ab_own.items():
+            b.set_visible(i == own)
+        self.ab_scroll.set_visible(not own)
+        if own:
+            {"read": self.rd_fill, "data": self.tb_fill, "claude": lambda: None}[own]()
         if not self.ab["on"]:
             self.ab_body.append(self.panel("", label("Where is your paper?", "b"), label(
                 f"There is no folder {self.ab['folder']}. Choose the one your abschließende Arbeit is in (an empty one will do): notes, LaTeX, sources. What this page keeps goes into it too.", "dim", wrap=True),
                 button("choose the folder…", self.ab_folder, None, "go")))
-        elif not talk:
+        elif not own:
             getattr(self, f"ab_{self.ab_tab}")()
 
     def ab_folder(self):
@@ -101,12 +123,12 @@ class AbaPage:
 
         dlg.select_folder(self, None, done)
 
-    def ab_work(self, msg, what, then, **given):
+    def ab_work(self, doing, what, then, **given):
         """Something that takes a while."""
         if self.ab_busy:
             return self.say(self.ab_busy)
         self.ab_flush()
-        self.ab_busy = msg
+        self.ab_busy = doing
         self.fill_aba()
 
         def end(r, err=""):
@@ -140,6 +162,19 @@ class AbaPage:
         tiles.append(tile("last meeting", "–" if met is None else "today" if not met else f"{met} d ago", "with your supervisor (Protocol)", "warn" if met is not None and met > 21 else ""))
         tiles.append(tile("AI log", str(o["ai_open"]), "uses do not say what you did yourself", "warn" if o["ai_open"] else "up"))
         self.ab_body.append(tiles)
+        v = o["version"]
+        if v["on"] and v["changes"]:
+            row = hbox(8)
+            old = v["days"] is None or v["days"] > 7
+            row.append(label(f"{v['changes']} files changed since the last saved version" + (f" ({'today' if not v['days'] else str(v['days']) + ' days ago'})" if v["days"] is not None else ""), "warn" if old else "dim"))
+            msg = Gtk.Entry(placeholder_text="what is new in it (optional)", hexpand=True)
+            save = lambda *_: self.ab_work("saving a version…", "version", lambda _r: self.say("saved in git, on this computer"), msg=msg.get_text())  # noqa: E731
+            msg.connect("activate", save)
+            row.append(msg)
+            b = button("save a version", save, "git commit of the whole folder (not what .gitignore names); nothing is uploaded")
+            b.set_sensitive(not self.ab_busy)
+            row.append(b)
+            self.ab_body.append(row)
         cols = Gtk.Box(spacing=12, homogeneous=True)
         left, right = vbox(12), vbox(12)
         todo, done = [s for s in o["steps"] if not s["done"]], [s for s in o["steps"] if s["done"]]
@@ -316,8 +351,15 @@ class AbaPage:
             r.append(button("×", lambda e=e: self.ab_do("droplog", id=e["id"]), "remove this line"))
             rows.append(r)
         pdf = button("make the PDF", lambda: self.ab_work("making the PDF…", "protocol", lambda r: show_file(r["file"])), "begleitprotokoll.pdf in the folder of your paper: these lines and the AI log")
-        pdf.set_halign(Gtk.Align.START)
-        self.ab_body.append(self.panel("how you worked", form, *(rows or [label("Nothing yet.", "dim")]), pdf))
+        bar = hbox(8)
+        bar.append(pdf)
+        bar.append(button("prepare the next meeting", lambda: (setattr(self, "ab_agenda", not self.ab_agenda), self.fill_aba()), "what you did since the last one, your open questions, what is next: to send or to take along"))
+        self.ab_body.append(self.panel("how you worked", form, *(rows or [label("Nothing yet.", "dim")]), bar))
+        if self.ab_agenda:
+            text = self.ab_meeting()
+            lb = label(text, wrap=True)
+            lb.set_selectable(True)
+            self.ab_body.append(self.panel("the next meeting", lb, button("copy", lambda: self.rd_copy(text), None, "go")))
         what, tool = Gtk.Entry(hexpand=True, placeholder_text="what for: finding sources, checking grammar…"), Gtk.Entry(placeholder_text="tool: ChatGPT, DeepL…", width_chars=18)
         put = lambda *_: self.ab_do("ai", lambda _r: self.say("in AI_LOG.md"), what=what.get_text(), tool=tool.get_text().strip() or "not said")  # noqa: E731
         what.connect("activate", put)
@@ -344,6 +386,21 @@ class AbaPage:
         self.ab_body.append(self.panel(f"use of AI · {len(o['ai'])}", label("Compulsory: every tool, and what is your own work. It is the table in AI_LOG.md; what Claude does on this page writes itself down, the conversations are kept in ai-logs/ for the appendix.",
                                                                        "dim", wrap=True), af, *rows))
 
+    ab_agenda = False
+
+    def ab_meeting(self):
+        """What to talk about, from what is written down already: no AI."""
+        o, plain = self.ab, lambda s_: s_.split("\n")[0].replace("**", "").replace("`", "")
+        since = [e for e in o["log"] if e["kind"] != "meeting" and e["day"] >= o["met"]][::-1]
+        part = lambda k: [plain(x) for n in o["notes"] if n["kind"] == k for x in n["items"]]  # noqa: E731
+        due = [f"{s_['say']} (by {day_of(s_['by'])})" for s_ in o["steps"] if not s_["done"] and s_["by"] and s_["days"] < 90]
+        unclear = [f"{m['text'][:120]} ({i.rsplit('/', 1)[-1]}, p. {self.rd_printed(m['page'], i)})" + (f": {m['note']}" if m["note"] else "") for i, ms in o["marks"].items() for m in ms if m["kind"] == "ask"]
+        out = [f"Meeting {dt.date.today():%d.%m.%Y}" + (f" with {o['form']['supervisor']}" if o["form"].get("supervisor") else "") + (f", the last was on {day_of(o['met'])}" if o["met"] else "")]
+        for head, items in (("Done since then", [f"{day_of(e['day'])}: {e['text']}" for e in since]), ("Questions", part("ask")), ("Unclear in what I read", unclear), ("Next", part("next") or due), ("Deadlines", due if part("next") else [])):
+            if items:
+                out += ["", head] + [f"- {x}" for x in items[:12]]
+        return "\n".join(out)
+
     # --------------------------------------------------------------- paper --
     def ab_paper(self):
         o, p = self.ab, self.ab["paper"]
@@ -352,11 +409,11 @@ class AbaPage:
         else:
             bar = hbox(8)
             bar.append(button("write", lambda: edit_file(p["path"]), os.path.relpath(p["path"], o["folder"]), "go"))
-            b = button("build the PDF", lambda: self.ab_work("LaTeX is running…", "build", lambda r: (self.say("built"), show_file(r["file"]))), "latexmk")
+            b = button("build the PDF", lambda: self.ab_work("LaTeX is running…", "build", lambda r: (self.say("built"), self.ab_read_it(r["file"]))), "latexmk")
             b.set_sensitive(not self.ab_busy)
             bar.append(b)
             if p["pdf"]:
-                bar.append(button("open the PDF", lambda: show_file(p["pdf"])))
+                bar.append(button("read the PDF", lambda: self.ab_read_it(p["pdf"])))
             bar.append(label(self.ab_busy or f"{os.path.relpath(p['path'], o['folder'])}, changed {dt.datetime.fromtimestamp(p['edited']):%d.%m.%Y %H:%M}", "acc" if self.ab_busy else "dim"))
             self.ab_body.append(bar)
             cols = Gtk.Box(spacing=12, homogeneous=True)
@@ -373,14 +430,37 @@ class AbaPage:
             cols.append(self.panel("chapters", *rows))
             cols.append(self.panel("ready to hand in?", *[verdict(c) for c in p["checks"]]))
             self.ab_body.append(cols)
+            self.ab_body.append(self.ab_growth())
         if o["literature"]:
             n = sum(x["state"] == "read" for x in o["literature"])
             self.ab_body.append(self.panel(f"reading · {n} of {len(o['literature'])}", *[self.ab_read(x) for x in o["literature"]]))
         if o["guides"]:
             row = hbox(8)
             for g in o["guides"]:
-                row.append(button(ell_name(g), lambda g=g: show_file(g), os.path.basename(g)))
+                row.append(button(ell_name(g), lambda g=g: self.ab_read_it(g), os.path.basename(g)))
             self.ab_body.append(self.panel("your school's rules", row))
+
+    def ab_growth(self):
+        """How the paper grows, and what a length by the day you want to have it written would ask of a week."""
+        o = self.ab
+        days = sorted(o["written"].items())[-60:]
+        kids = []
+        if len(days) > 1:
+            rows = [(f"{dt.date.fromisoformat(d):%d.%m.}", n, f"{day_of(d)}: {n:,} characters") for d, n in days]
+            kids.append(chart(600, 150, lambda cr, w, h, hits: line(cr, w, h, hits, rows, fmt=lambda v: f"{v / 1000:g}k" if v >= 1000 else f"{v:g}")))
+        else:
+            kids.append(label("From today on the length is kept once a day: here you will see it grow.", "dim"))
+        row = hbox(8)
+        row.append(label("length you agreed on"))
+        e = Gtk.Entry(text=str(o["target"] or ""), placeholder_text="characters, e.g. 50000", width_chars=20)
+        e.connect("activate", lambda e: self.ab_do("target", chars="".join(c for c in e.get_text() if c.isdigit()) or 0))
+        row.append(e)
+        due = next((r for r in o["days"] if r["id"] == "aba-in"), None)
+        if o["target"] and due and due["days"] > 28:
+            left, weeks = max(o["target"] - o["paper"]["chars"], 0), (due["days"] - 21) / 7
+            row.append(label(f"{left:,} to go: {round(left / weeks):,} a week from now, with the last three weeks free for corrections" if left else "you are there", "dim", wrap=True))
+        kids.append(row)
+        return self.panel("how it grows", *kids)
 
     def ab_read(self, x):
         r = hbox(8)
@@ -395,7 +475,7 @@ class AbaPage:
         nm.set_tooltip_text(x["name"])
         r.append(nm)
         r.append(note)
-        r.append(button("open", lambda: show_file(x["path"])))
+        r.append(button("read", lambda: self.ab_read_it(x["path"])))
         return r
 
     # -------------------------------------------------------------- Claude --
