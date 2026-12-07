@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# day — start the day, close it, and see where its hours went.
+#   day                   the window (Super+Ctrl+T): the page that fits the hour
+#   day morning           what today holds; pick three things, they go to the top of the tasks widget
+#   day close             the evening: what got done, what moves to tomorrow, the inbox, one line
+#                         (also hub shutdown); written into ~/doc/notes/daily/<day>.md
+#   day show              today in the terminal
+#   day time [today|yesterday|week|<date>]   study, code, talk, distraction, other
+#   day now               what a window counts as; the rules are config/day/rules (day rules checks them)
+#   day wind              when the wind-down starts: warm screen, focus sites blocked, the evening page
+#   day wind at 22:30 [23:30]   set it (the second: Friday and Saturday); it ends at 05:00
+#   day wind later [30]   some more minutes tonight       day wind skip   not tonight
+#   day watch             (started by sway) counts the focused window, opens the pages, winds down
+# The morning page opens by itself at the first use of a day, the evening one with the
+# wind-down; `look day|wind|track off` stops each. A day runs from 05:00 to 05:00. The
+# counting stays on this machine and keeps no window titles. The program:
+# config/day/day.py; `day test` checks it without touching anything of yours.
+set -eu
+hub=$(dirname "$(dirname "$(readlink -f "$0")")")
+py=$(command -v learn-python || command -v python3) || { echo "day: python3 is missing (hub switch installs it)" >&2; exit 1; }
+[ "${1:-}" != watch ] || exec "$py" "$hub/config/day/day.py" watch
+rc=0
+"$py" "$hub/config/day/day.py" "$@" || rc=$?
+[ "$rc" != 2 ] || sed -n '2,17p' "$0" | sed 's/^# \?//' >&2
+exit "$rc"

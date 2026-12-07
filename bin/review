@@ -11,6 +11,8 @@ if [ ! -f "$file" ]; then
     echo "# Week $(date +%V), $(date +%G)"
     printf '\n## Time\n\n```\n'
     timew summary :week 2>/dev/null || echo "nothing tracked"
+    printf '```\n\n### On the screen\n\n```\n'
+    day time week 2>/dev/null || true
     printf '```\n\n## Done\n\n'
     task rc.verbose=nothing end.after:today-7d completed 2>/dev/null | sed 's/^/    /' || true
     printf '\n## Commits\n\n'

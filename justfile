@@ -144,6 +144,14 @@ passwd:
     dir=/etc; [ ! -d /persist/etc ] || dir=/persist/etc
     sudo sh -c "umask 077; getent shadow $USER | cut -d: -f2 > $dir/hub-password"
 
+# start the day (three things), close it, where the hours went, the wind-down: hub day morning|close|time|wind ...
+day *args:
+    @bin/day {{ args }}
+
+# close the day (not the machine): what got done, what moves to tomorrow, the inbox, one line
+shutdown:
+    @bin/day close
+
 # weekly review note: time, done tasks, commits, open projects
 review:
     @bin/review

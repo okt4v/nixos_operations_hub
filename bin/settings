@@ -64,6 +64,7 @@ json() {
     jq -Rnc --arg dir "$walls" --arg cur "$(readlink "$walls/current" 2>/dev/null)" \
       '[inputs | split("\t") | {name: .[0], thumb: .[1], current: ($dir + "/" + .[0] == $cur)}]')"
   printf ',"look":%s' "$(look json)"
+  printf ',"wind":%s' "$(day wind json 2>/dev/null || echo '{}')"
   printf ',"muted":%s' "$(notifs muted 2>/dev/null | jq -c 'to_entries | map({name: .value, i: .key})' || echo '[]')"
   printf ',"charge":%s' "$(cat "${HUB_CHARGE_CAP:-/sys/class/power_supply/BAT0/charge_control_end_threshold}" 2>/dev/null || echo -1)" # as quick
   printf ',"snaps":%s' "$([ -r /home/.snapshots ] && echo true || echo false)"
@@ -96,7 +97,7 @@ case ${1:-} in
     shift
     case ${1:-} in
       widgets) [ "$2" != edit ] || { (widgets edit >/dev/null 2>&1 &); exit 0; }; "$@" >/dev/null ;; # the editor outlives a click
-      theme | font | look | defaults | energy | night) "$@" >/dev/null ;;
+      theme | font | look | defaults | energy | night | day) "$@" >/dev/null ;;
       lock) (lock &) >/dev/null 2>&1 ;;
       upd) if [ "$2" = run ]; then (upd run &) >/dev/null 2>&1; else upd fetch; fi ;;
       unmute) notifs unmute "$2" >/dev/null ;;
@@ -111,7 +112,7 @@ case ${1:-} in
       term) # a command in a terminal that stays open
         shift; (kitty --app-id settings-term --hold sh -c "$*"; "$0" doctor) >/dev/null 2>&1 &
         exit 0 ;;
-      *) echo "settings: do theme|font|look|defaults|widgets|mode|energy|night|dnd|lock|apps|feature|fix|term ..." >&2; exit 1 ;;
+      *) echo "settings: do theme|font|look|defaults|widgets|mode|energy|night|day|dnd|lock|apps|feature|fix|term ..." >&2; exit 1 ;;
     esac
     ;;
   search) # the first tab with a word that starts with what was typed
@@ -120,7 +121,7 @@ case ${1:-} in
     tab=$(grep -m1 -E "^[a-z]+ .*\b$(sed 's/[^a-z0-9 ]//g' <<<"$q")" <<'EOT' | cut -d' ' -f1
 look palette theme colours colors dark light wallpaper background picture blur shadows dim corners rounded effects lock screen gtk qt toolkit fonts typeface
 apps default browser firefox chromium zen mail pdf images video audio music text files install apps programs
-system dnd disturb quiet nudges reminders study night light power profile saver performance battery energy mode features splash boot login update upgrade repo firmware health machine charge restore snapshot backup undo
+system dnd disturb quiet day morning evening wind bedtime sleep hours time tracking nudges reminders study night light power profile saver performance battery energy mode features splash boot login update upgrade repo firmware health machine charge restore snapshot backup undo
 desktop bar compact tidy panel calendar overview windows media music player quick wifi bluetooth osd volume brightness notifications notif icons workspaces clipboard emoji pickers search widgets dashboard welcome position place layout markets columns fields mute muted
 help docs reference keys bindings commands guide setup doctor fix help
 EOT

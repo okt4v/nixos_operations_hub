@@ -32,11 +32,14 @@
 #   vault    "vlt" in the bar while the vault ~/vlt is open (vault)
 #   quiet    do not disturb from 22:00 to 07:00
 #   nudges   study reminders: today's plan at 08:00, the streak at 19:30 if not studied yet (learn nudge)
+#   day      the morning page at the first use of a day: three things for today (day)
+#   wind     the wind-down at a time you set: warm screen, focus sites blocked, the evening page (day wind)
+#   track    count where the hours go: study, code, talk, distraction (day time)
 # Stored in ~/.config/pal/look; written into the app files by `theme`.
 set -eu
 
 f=${XDG_CONFIG_HOME:-$HOME/.config}/pal/look
-names="lock blur shadows dim corners osd notifs quick pickers search wsicons toolkit wallpal daily compact calendar media overview updates vault quiet nudges"
+names="lock blur shadows dim corners osd notifs quick pickers search wsicons toolkit wallpal daily compact calendar media overview updates vault quiet nudges day wind track"
 default() { case $1 in corners) echo 8 ;; wallpal | daily | quiet) echo off ;; *) echo on ;; esac; }
 get() { sed -n "s/^$1=//p" "$f" 2>/dev/null | grep . || default "$1"; }
 
@@ -54,10 +57,11 @@ set_one() { # set_one <name> <value>
   case $1 in
     daily) [ "$v" = off ] || { rm -f "${XDG_STATE_HOME:-$HOME/.local/state}/hub/wall-day"; "$0" daily; } ;;
     wallpal) [ "$v" = off ] || theme wall-palette >/dev/null ;;
+    wind) day wind tick ;; # at once, not at the next look at the clock
     quiet) [ "$v" = off ] || notifs quiet ;;
     updates) pkill -RTMIN+12 waybar 2>/dev/null; [ "$v" = off ] || (upd fetch >/dev/null 2>&1 &) ;;
     vault) pkill -RTMIN+14 waybar 2>/dev/null || true ;;
-    pickers | search | calendar | overview) ;; # read when used
+    pickers | search | calendar | overview | day | track) ;; # read when used
     *) theme apply >/dev/null ;;
   esac
   echo "$1 $v"

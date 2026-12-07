@@ -76,6 +76,10 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | add a task | `Super+N`, then `t buy milk` (a line starting with `t ` becomes a task); or `task add buy milk due:friday project:home`. Done: `task <id> done`. The *tasks* widget shows the most urgent, due ones in red/amber |
 | note a thought for later | `Super+N` and type it: it lands in `~/doc/notes/inbox.md` (the *inbox* widget); `hub triage` sorts it later |
 | focus for a while | `focus 25 math` (25 minutes, subject math; `focus` alone: 25 minutes): notifications held, distracting sites blocked, time logged. `focus stop` ends it. The *focus* widget shows it and today's tracked time |
+| start the day | it opens by itself at the first use of a day; `Super+Ctrl+T` or `day morning`. Pick up to three things: they are at the top of the *tasks* widget |
+| close the day | it opens with the wind-down; `hub shutdown` or `day close`: done, tomorrow or later, the inbox, one line into today's note |
+| see where my hours went | `Super+Ctrl+T` › *Time*, `day time`, `day time week`, the *time* widget. Something counted wrong: `day now`, then a line in `config/day/rules` |
+| go to bed earlier | `day wind at 22:30 23:30` (the second: Friday and Saturday), or the settings window, *system*. Not yet: `day wind later`; not tonight: `day wind skip` |
 | add a calendar event | in your calendar app (phone, Thunderbird): with the feature `calendar`, iCloud calendars sync here (`vdirsyncer sync`); or `khal new 2026-12-10 14:00 15:00 Dentist`. The *agenda* widget and the bar show what is next |
 | switch to a mode (work, school, game…) | `Super+O`, or the settings window, *system* (each mode's tooltip says what it does) |
 | arrange the wallpaper widgets | the widgets app (`Super+Ctrl+W`): on/off, place, order, what each shows |
@@ -149,6 +153,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | hosts | your machines (`hub ssh`) |
 | study | `learn`: cards due, streak, today's plan, tests from the calendar and WebUntis, lessons and homework (WebUntis, eduvidual) |
 | quote | `config/quotes/quotes`: one per line, `the words \| who said it` |
+| time | `day watch`, counted by `config/day/rules` |
 | welcome | the open setup steps (`hub doctor`) |
 
 ## Changing the system
@@ -325,6 +330,7 @@ Mono, unscii; more are a line in `fonts.packages` (`modules/desktop.nix`).
 | `Super+Shift+Q` | The side panel: quick settings, media, update, notifications, power (also the bar's status button) |
 | `Super+T` | Toggle the dark and light palette, everywhere, instantly |
 | `Super+Ctrl+W` | The widgets app (a window): where each wallpaper widget sits and what it shows |
+| `Super+Ctrl+T` | The day: three things for today, the evening close, where the hours went |
 | `Super+Ctrl+L` | The learn window: today's plan, card review, writing, tutor, school books, the ABA and the Matura, topics, grades, stats |
 | `Super+Ctrl+B` | bkmarker, your link library: search, videos, read later, ask Claude, discover, sort |
 | `Super+Shift+B` | Save the link in the clipboard to bkmarker |
@@ -367,7 +373,7 @@ reloads sway). Profiles name monitors by make, model and serial, not by port, be
 
 **Wallpaper widgets**: welcome (the setup steps still open, with a guided setup button; it goes
 away when everything is set up), agenda, tasks, focus, projects, system, net, markets, weather, music,
-inbox, month, services, hosts (your machines, up or down), study (`learn`: cards due, streak, today's plan, tests), quote (hard words; a click shows the next). They show only on empty workspaces, each as small as its contents, with
+inbox, month, services, hosts (your machines, up or down), study (`learn`: cards due, streak, today's plan, tests), quote (hard words; a click shows the next), time (where today's hours went). They show only on empty workspaces, each as small as its contents, with
 colours from the palette (gains green, losses red, due tasks amber or red, a busy cpu amber).
 
 **The widgets app** (`Super+Ctrl+W`, `widgets app`, also in the settings window) arranges them, in
@@ -396,6 +402,7 @@ follows the two files below, so an edit by hand or by command shows there at onc
 | hosts | dot, name, state, system, address |
 | study | due, streak, plan, tests, lessons (WebUntis), homework (WebUntis and eduvidual), matura, weak |
 | quote | text, author (every: minutes until the next one, 0 = only on a click) |
+| time | study, code, talk, distraction (red: more than study and code), other, total, top |
 
 The same from the command line: `widgets fields <name>` (what it can show), `widgets fields <name>
 on|off|up|down <field>`, `widgets fields <name> swap <shown> <other>`, `widgets opt <name> <key>
@@ -477,6 +484,31 @@ most commands (carapace) in a fuzzy menu. `ls` is plain lsd; `ll`/`la` the long 
   top when the feature `ai` is on. The first run downloads the speech model (about 470 MB).
 - **Phone** (feature `phone`): pair from the tray icon. Notifications, clipboard and files then
   move between phone and laptop. It is stopped on untrusted wifi.
+
+### The day
+
+`day` (`Super+Ctrl+T`) is one window with three pages. A day runs from 05:00 to 05:00, so a late
+night still belongs to the day before.
+
+- **Morning** opens at the first use of a day (until 18:00): tests, lessons, calendar, homework, the study
+  plan and your open tasks. Pick up to three things, typed or with `+`. They become tasks with the tag
+  `next`, which puts them at the top of the *tasks* widget. What was not done yesterday is filled in already.
+- **Evening** (`day close`, `hub shutdown`) opens with the wind-down, unless you closed the day before.
+  Each of the three is *done*, *tomorrow* or *later* (it stays a task, off the list); the inbox line by line
+  (task, note, delete, keep); one line about the day. It is written into `~/doc/notes/daily/<day>.md`.
+- **Time** is the focused window, looked at every 10 seconds, as study, code, talk, distraction or other.
+  It stops after 3 minutes without a key or the pointer and while the screen is locked. The rules are
+  `config/day/rules` (`day now` says what a window counts as, `day rules` checks the file). Kept are the app,
+  the category and the project or site, in `~/.local/share/hub/time`, on this machine only; never a
+  window's title. `hub review` has the week.
+
+**The wind-down** starts at 22:30 (Friday and Saturday 23:30) and ends at 05:00: a reminder 15 minutes
+before, then a warm screen (feature `nightlight`), the sites of `hub.focus.sites` blocked as in a focus
+block, and the evening page. `day wind at 22:00 00:30` sets the times, `day wind later` gives 30 more
+minutes, `day wind skip` leaves tonight out.
+
+Each can be switched off: `look day off`, `look track off`, `look wind off`, or the settings window,
+*system*. In the modes present, meet and game no page opens. `day watch`, started by sway, does all this.
 
 ## Learning
 

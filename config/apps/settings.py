@@ -328,8 +328,25 @@ class Window(Gtk.ApplicationWindow):
             p.append(self.switch_row(sysd["night"], "night light", lambda v: self.act("night", "on" if v else "off"), "warmer screen now (after sunset it comes on by itself)"))
         p.append(self.look_switch("quiet", "do not disturb from 22:00 to 07:00", "switches do not disturb on at 22:00 and off at 07:00 by itself"))
         p.append(self.look_switch("nudges", "study reminders", "learn: today's plan at 08:00; at 19:30 your streak, only if you have not studied yet; Sundays the weekly coach"))
+        p.append(label("DAY", "head"))
+        p.append(self.look_switch("day", "the morning page at the first use of a day", "what today holds, and three things to choose (day, Super+Ctrl+T)"))
+        p.append(self.look_switch("track", "count where the hours go", "the focused window, as study, code, talk, distraction (config/day/rules); only on this machine, no window titles"))
+        p.append(self.look_switch("wind", "wind-down at night", "from then until 05:00 the screen is warm and the focus sites are blocked; the evening page opens"))
+        wd = s.get("wind") or {}
+        if wd.get("enabled"):
+            for text, key, word, hours in (("from", "school", "at", ("21:30", "22:00", "22:30", "23:00", "23:30")),
+                                           ("Fri, Sat", "free", "free", ("22:30", "23:00", "23:30", "00:00", "01:00"))):
+                row = hbox(8)
+                lb = label(text)
+                lb.set_width_chars(8)
+                row.append(lb)
+                # a time set on the command line shows too
+                row.append(self.choice([(h, h) for h in (hours if wd[key] in hours else (*hours, wd[key]))], wd[key],
+                                       lambda h, w=word: self.act("day", "wind", w, h)))
+                p.append(row)
+
+        p.append(label("POWER", "head"))
         row = hbox(8)
-        row.append(label("power"))
         row.append(self.choice([(x, x) for x in ("power-saver", "balanced", "performance")], sysd.get("profile"),
                                lambda x: self.act("energy", "saver" if x == "power-saver" else x),
                                tips={"power-saver": "slower, quieter, the battery lasts longest; screen dimmer, idle services off",

@@ -1,0 +1,26 @@
+# What the time on the screen counts as (`day time`). One rule per line, the first
+# that fits wins:   <category> <app> [<words in the window's title>]
+# <app> is a pattern for the window's app id (`day now` shows it), or
+#   web   any browser      term   any terminal      any   everything
+# Both patterns are regular expressions; big and small letters are the same.
+# Categories: study code talk distraction other. Nothing fits: other.
+# A change counts from the next minute on; the past stays as it was counted.
+
+# studying
+study        hub\.learn|anki|zotero|obsidian|onlyoffice
+study        term          \blearn\b
+study        web           digi4school|eduvidual|webuntis|moodle|geogebra|wikipedia|khan academy|duden|leo\.org|deepl|jstor|google scholar|arxiv|leetcode|neetcode
+
+# the sites and programs that eat evenings
+distraction  web           youtube|reddit|instagram|tiktok|twitch|netflix|disney\+|prime video|9gag| / x\b
+distraction  steam|sober|lutris|heroic|minecraft|gamescope
+
+# people
+talk         thunderbird|signal|element|telegram|vesktop|discord|aerc
+talk         web           gmail|icloud mail|outlook|whatsapp|discord|telegram|google meet|zoom|microsoft teams
+talk         term          aerc
+
+# building things
+code         web           github|gitlab|stack overflow|localhost|nixos|docs\.rs|mdn
+code         code|codium|godot|jetbrains
+code         term

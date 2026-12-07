@@ -68,6 +68,7 @@ def css(p):
     button.on, button:checked {{ background: {p['sel']}; border-color: {p['acc']}; }}
     button.go {{ background: {p['acc']}; color: {p['bg']}; border-color: {p['acc']}; }}
     button.go label {{ color: {p['bg']}; }}
+    button.small {{ min-height: 18px; min-width: 18px; padding: 0 6px; }}
     entry:focus-within {{ border-color: {p['acc']}; }}
     row {{ padding: 2px 4px; }}
     row:selected {{ background: {p['sel']}; }}

@@ -47,6 +47,8 @@ A NixOS distribution as a flake. **First check which machine you are on:**
   behind `bin/learn` (newer commands in `more.py`, the Practice page's steps in `practice.py`, formulas in `formulas.py`, the numbers in `stats.py`, tests, timetable and goals in `planner.py`, WebUntis (timetable, homework, exams; read only) in `untis.py`, eduvidual (courses, files, assignments; read only) in `edu.py`, topic lists and test preparation from all of it in `classroom.py`, choosing the Matura subjects in `matura.py`, the abschließende Arbeit (in its own folder; Claude asks there, never writes) in `aba.py`, its reader and data viewer over `pdfs.py` and `tables.py`, school ones in `school.py`, digi4school books and the conversation about them in `books.py`); data in `~/doc/learn`, append-only logs per device; its window is `learnapp.py`.
   `bkmarker` (the link library: search by words and meaning, its window `bkmarkerapp.py`) is Python in `config/bkmarker/` behind
   `bin/bkmarker`; data in `~/.local/share/bkmarker`; `bkmarker test` checks it, `BKMARKER_DIR` points it at a trial copy.
+  `day` (three things in the morning, evening close, hours, wind-down) is Python in `config/day/` behind `bin/day`; `day test`
+  checks it; after a change restart its watcher: `swaymsg exec day watch`.
   The settings and widgets windows are GTK 4 apps in Python (`config/apps/`, shared bits in
   `hubgtk.py`; they only run the hub commands and read their JSON), not eww.
   eww windows get no keyboard: a popup that should close on Escape/q opens and closes through

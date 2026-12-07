@@ -265,6 +265,7 @@ in
     (hubApp "widgets-app" "widgets.py") # the widgets app (widgets app, Super+Ctrl+W)
     (hubApp "learn-app" "learnapp.py") # the study window (learn app, Super+Ctrl+L)
     (hubApp "bkmarker-app" "bkmarkerapp.py") # the link library (bkmarker app, Super+Ctrl+B)
+    (hubApp "day-app" "dayapp.py") # the morning, the evening, the hours (day, Super+Ctrl+T)
     llama-cpp # `bkmarker`: search by meaning, here on the machine
     yt-dlp # `bkmarker`: a saved video's length and transcript
     poppler-utils # `bkmarker`: the text of a saved PDF

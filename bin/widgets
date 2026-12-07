@@ -43,7 +43,7 @@ declare -A about=(
   [weather]="weather where you are (weather)" [music]="what plays (playerctl)"
   [inbox]="the end of ~/doc/notes/inbox.md" [month]="this month, today marked" [services]="homelab services up or down (probe)"
   [hosts]="your machines (hub ssh): up or down" [study]="learning (learn): cards due, streak, today's plan, tests"
-  [quote]="hard words from config/quotes/quotes; a click shows the next")
+  [quote]="hard words from config/quotes/quotes; a click shows the next" [time]="where today's hours went (day time)")
 declare -A fields=(
   [agenda]="time title end location calendar" [tasks]="title project due urgency tags id"
   [focus]="mode block tracked" [projects]="status name" [net]="wifi address vpn tailnet"
@@ -51,12 +51,14 @@ declare -A fields=(
   [markets]="name price 1d 1w ytd 52w spark 1m 3m 6m 1y day high"
   [weather]="now forecast" [music]="title artist album time controls player" [inbox]="text"
   [month]="weekdays weeknums" [services]="dot name state" [hosts]="dot name state system address"
-  [study]="due streak plan tests lessons homework matura weak" [quote]="text author")
+  [study]="due streak plan tests lessons homework matura weak" [quote]="text author"
+  [time]="study code talk distraction other total top")
 declare -A defaults=(
   [agenda]="time title" [tasks]="title project due" [focus]="mode block tracked" [projects]="status name"
   [net]="wifi address vpn tailnet" [system]="cpu ram disk health hosts" [markets]="name price 1d 1w ytd 52w spark"
   [weather]="now forecast" [music]="title artist album time controls" [inbox]="text" [month]="weekdays"
-  [services]="dot name" [hosts]="dot name state" [study]="due streak plan tests" [quote]="text author")
+  [services]="dot name" [hosts]="dot name state" [study]="due streak plan tests" [quote]="text author"
+  [time]="study code distraction total")
 declare -A options=([agenda]="days=2:1:14 max=8:1:30" [tasks]="max=7:1:30" [projects]="max=8:1:30"
   [weather]="days=3:1:7" [inbox]="max=7:1:30" [quote]="every=30:0:1440")
 declare -A label=(
@@ -79,6 +81,8 @@ declare -A label=(
   [study.lessons]="lessons today or on the next school day (WebUntis)" [study.homework]="homework to do (WebUntis)"
   [study.matura]="days to the Matura" [study.weak]="the three weakest topics"
   [quote.text]="the words" [quote.author]="who said it"
+  [time.study]="studying" [time.code]="code and terminals" [time.talk]="mail, chats, calls" [time.distraction]="distraction (red: more than study and code)"
+  [time.other]="everything else" [time.total]="all together" [time.top]="the three biggest things"
   [opt.days]="days ahead" [opt.max]="at most" [opt.every]="a new one every … minutes (0: only on a click)")
 
 names() { sed -nE 's/^(#!)?([a-z]+)$/\2/p' "$conf"; }
@@ -345,6 +349,7 @@ data() {
              | map({f: true, c: [{t: ., c: "b"}]})),
            author: (if ($q[1] // "") == "" then [] else [{f: true, c: [{t: ("— " + $q[1]), c: "acc"}]}] end)} as $e
         | {rows: [$f[] | $e[.][]], empty: "no quotes in config/quotes/quotes"}' ;;
+    time) day json widget "$F" 2>/dev/null || echo '{"rows":[]}' ;;
     inbox)
       tail -n "$(opt inbox max)" ~/doc/notes/inbox.md 2>/dev/null | cut -c3- |
         jq -Rn '{rows: [inputs | select(. != "") | {f: true, c: [{t: (if length > 60 then .[:59] + "…" else . end)}]}], empty: "inbox is empty"}' ;;
