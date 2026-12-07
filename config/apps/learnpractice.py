@@ -33,16 +33,16 @@ DRILLS = {
     "mm": ("markets", "Market making", "quote on hidden cards, with an informed trader against you", "mm", "market-making"),
     "move": ("", "Today's move", "why did it move? Claude checks the news", "text", "move"),
     "exam": ("Matura", "Mock Matura", "a full exam, timed and marked per task", "exam", "exam"),
-    "fr": ("languages", "French forms", "conjugations to type", "forms", "franzoesisch"),
+    "fr": ("languages", "French forms", "conjugations to type", "forms", "französisch"),
     "la": ("", "Latin forms", "conjugation and declension", "forms", "latein"),
     "en": ("", "English forms", "irregular verbs", "forms", "englisch"),
     "latein": ("", "Translate Latin", "a Matura-style passage into German", "text", "translate-latein"),
-    "franzoesisch": ("", "Into French", "six sentences, each a grammar trap", "text", "translate-franzoesisch"),
+    "französisch": ("", "Into French", "six sentences, each a grammar trap", "text", "translate-französisch"),
     "englisch": ("", "Into English", "six sentences, each a grammar trap", "text", "translate-englisch"),
     "dsa": ("code", "Blind 75", "the classic interview problems", "dsa", "dsa"),
 }
-LANGUAGE = ("exam", "fr", "la", "en", "latein", "franzoesisch", "englisch")  # the school drills; the others are quant
-SUBJECT = {"fr": "franzoesisch", "la": "latein", "en": "englisch"}
+LANGUAGE = ("exam", "fr", "la", "en", "latein", "französisch", "englisch")  # the school drills; the others are quant
+SUBJECT = {"fr": "französisch", "la": "latein", "en": "englisch"}
 
 
 def clock(secs):
@@ -687,7 +687,7 @@ class PracticePage:
             self.pr_enter = self.text_new
         if r.get("cards"):
             n = len(r["cards"])
-            bar.append(self.keep_button(r["cards"], "quant" if move else self.pr_id, "markets" if move else "uebersetzung",
+            bar.append(self.keep_button(r["cards"], "quant" if move else self.pr_id, "markets" if move else "übersetzung",
                                         "Markets" if move else "Aus der Übersetzung" if self.pr_id != "englisch" else "From a translation",
                                         "keep the concept as a card" if move else f"keep {n} card{'s' if n != 1 else ''} for the mistakes"))
         self.pr_room.append(bar)

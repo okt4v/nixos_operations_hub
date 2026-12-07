@@ -22,7 +22,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import learn as L  # noqa: E402
-from ui import TTY, acc, bad, bold, busy, dim, die, editor, ok, wrap, where_arg  # noqa: E402
+from ui import TTY, acc, bad, bold, busy, dim, die, editor, known, ok, wrap, where_arg  # noqa: E402
 
 CACHE = os.path.expanduser("~/.cache/learn")
 
@@ -157,7 +157,7 @@ VOICES = {  # piper voices (rhasspy/piper-voices), else espeak-ng
     "en": "en/en_GB/alba/medium/en_GB-alba-medium",
     "de": "de/de_DE/thorsten/medium/de_DE-thorsten-medium",
 }
-SPEAK = {"franzoesisch": "fr", "englisch": "en", "deutsch": "de", "latein": "la"}
+SPEAK = {"französisch": "fr", "englisch": "en", "deutsch": "de", "latein": "la"}
 VDIR = os.path.expanduser("~/.local/share/piper")
 
 
@@ -195,7 +195,7 @@ def voices():
     print(f"voices in {VDIR}; `a` in a review reads a card aloud (Latin falls back to espeak-ng)")
 
 
-FORM_SUBJECT = {"fr": "franzoesisch", "la": "latein", "en": "englisch", "de": "deutsch"}
+FORM_SUBJECT = {"fr": "französisch", "la": "latein", "en": "englisch", "de": "deutsch"}
 
 
 def forms(lang, focus=""):
@@ -333,7 +333,7 @@ def reflect(block):
 
 # ---------------------------------------------------- mixed sheets, exams --
 def sheet_mixed(args):
-    subj = args[0] if args else ""
+    subj = known(args[0]) if args else ""
     since = L.NOW - 28 * L.DAY
     touched = {}
     for ev in L.read_log("events"):
@@ -376,7 +376,7 @@ EXAM = {
                      "Kommentar, Leserbrief, Textinterpretation, Meinungsrede), with the source texts, operators and word counts"),
     "englisch": (270, "the writing part of the Austrian English Matura (B2): two tasks (e.g. article, essay, report, email) "
                       "with prompts, bullet points and word counts, plus a language-in-use section"),
-    "franzoesisch": (240, "the writing part of the Austrian French Matura (B1): two writing tasks and a language section"),
+    "französisch": (240, "the writing part of the Austrian French Matura (B1): two writing tasks and a language section"),
     "latein": (240, "the Austrian Latin Matura: a Übersetzungstext (about 120 words) and an Interpretationstext with "
                     "Arbeitsaufgaben"),
 }
@@ -482,18 +482,18 @@ RUBRIC = {
                       "Normative Sprachrichtigkeit"),
     "englisch": ("en", "the Austrian English Matura (B2) writing scale: Task Achievement, Organisation and Layout, "
                        "Lexical Range and Accuracy, Grammatical Range and Accuracy"),
-    "franzoesisch": ("fr", "the Austrian Matura writing scale for French (B1): Erfüllung der Aufgabenstellung, "
+    "französisch": ("fr", "the Austrian Matura writing scale for French (B1): Erfüllung der Aufgabenstellung, "
                            "Aufbau und Layout, Spektrum und Richtigkeit des Wortschatzes, Spektrum und Richtigkeit der Strukturen"),
 }
 
 
 def essay(args, text_file=None, as_json=False, yes_=False):
-    """learn essay <deutsch|englisch|franzoesisch> [file] [--task="the task"]: marked like the Matura."""
+    """learn essay <deutsch|englisch|französisch> [file] [--task="the task"]: marked like the Matura."""
     if not args:
-        die('learn essay <deutsch|englisch|franzoesisch> [file]   (the task: --task="…")')
-    s = args[0]
+        die('learn essay <deutsch|englisch|französisch> [file]   (the task: --task="…")')
+    s = known(args[0])
     if s not in RUBRIC:
-        die("essays: deutsch, englisch or franzoesisch")
+        die("essays: deutsch, englisch or französisch")
     task = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--task=")), "")
     src = text_file or (args[1] if len(args) > 1 else None)
     if src:
@@ -507,7 +507,7 @@ def essay(args, text_file=None, as_json=False, yes_=False):
     if len(text.split()) < 40:
         die("that is too short to mark (40 words at least)")
     lang_, rubric = RUBRIC[s]
-    feedback_lang = "Deutsch" if s in ("deutsch", "franzoesisch") else "English"
+    feedback_lang = "Deutsch" if s in ("deutsch", "französisch") else "English"
     busy("Claude is marking the essay…")
     res = L.json_from(L.claude(f"""{L.TUTOR}
 Mark this {'Matura writing task' if task else 'text'} as an Austrian Matura examiner would, with {rubric}.

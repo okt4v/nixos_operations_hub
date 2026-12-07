@@ -35,6 +35,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from formulas import pretty  # noqa: E402, F401  (L.pretty everywhere)
@@ -62,12 +63,16 @@ SUBJECTS = {  # folder: (language, names used in calendar entries)
     "deutsch": ("de", "deutsch d"),
     "englisch": ("en", "englisch english e"),
     "latein": ("de", "latein l lat"),
-    "franzoesisch": ("de", "französisch franzoesisch franz f fr"),
+    "französisch": ("de", "französisch franzoesisch franz f fr"),
     "physik": ("de", "physik ph"),
     "chemie": ("de", "chemie ch"),
     "biologie": ("de", "biologie bio bu bub biuk buk"),
     "geschichte": ("de", "geschichte gsp gs gsk gpb gspb"),
     "geografie": ("de", "geografie geographie gw geo gwk gwb"),
+    "wirtschaft": ("de", "wirtschaft wi wige vwl bwl"),  # after geografie, which is "Geographie und Wirtschaft" in some schools
+    "psychologie": ("de", "psychologie philosophie psychol philos pup psy"),
+    "religion": ("de", "religion rk rel"),
+    "musik": ("de", "musik mu mus"),
     "coding": ("en", "coding programming informatik inf"),
     "quant": ("en", "quant finance"),
 }
@@ -111,10 +116,16 @@ def lang(subject):
 
 
 def slug(s):
-    s = s.lower()
+    """A name as a file or folder: säuren-und-basen. Letters stay as they are written (ä ö ü ß é)."""
+    return re.sub(r"[\W_]+", "-", unicodedata.normalize("NFC", s).lower()).strip("-")
+
+
+def plain(s):
+    """Only to compare what was typed: "franzoesisch" finds französisch."""
+    s = slug(s)
     for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
         s = s.replace(a, b)
-    return re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+    return s
 
 
 # ------------------------------------------------------------------- cards --
@@ -197,16 +208,19 @@ def parse_file(path, subject, topic):
 NOT_SUBJECTS = {"coach", "books"}  # folders in ~/doc/learn that hold something else
 
 
-def subjects():
+def subjects(every=False):
+    """Your subjects. One you do not have yet (learn.conf: later.biologie = 2027-09-06, the day it starts) is in no list and
+    no plan until then; every: with those, for what you already have of it (cards, books, files)."""
     if not os.path.isdir(ROOT):
         return []
+    c, today = conf(), dt.date.today().isoformat()
     return sorted(d for d in os.listdir(ROOT) if os.path.isdir(os.path.join(ROOT, d)) and not d.startswith(".")
-                  and d not in NOT_SUBJECTS)
+                  and d not in NOT_SUBJECTS and (every or c.get("later." + d, "") <= today))
 
 
 def all_cards():
     out = []
-    for s in subjects():
+    for s in subjects(every=True):
         for dirpath, dirs, files in os.walk(os.path.join(ROOT, s)):
             dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("sheets", "blurts")]
             for f in sorted(files):
@@ -699,7 +713,7 @@ def need_for(subject, target, weight=1):
 def library():
     """What you made: sheets, mock exams, essays, blurts, resources, coach notes, topic files."""
     out = []
-    for sub in subjects():
+    for sub in subjects(every=True):
         d = os.path.join(ROOT, sub)
         for kind in ("sheets", "exams", "essays", "blurts"):
             k = os.path.join(d, kind)
@@ -1149,11 +1163,14 @@ def claude_model():
     return os.environ.get("LEARN_MODEL") or conf()["model"]
 
 
+GERMAN = "Whenever you write German, write ä, ö, ü and ß, never ae, oe, ue or ss in their place, also in headings, topic names and JSON."
+
+
 def claude(prompt, tools=(), files=(), timeout=600):
     """One answer from `claude -p`. tools: claude's tools it may use (Read, WebSearch, WebFetch)."""
     if not shutil.which("claude"):
         sys.exit("learn: claude is not installed (it comes with the dev feature)")
-    args = ["claude", "-p", prompt, "--output-format", "text"]
+    args = ["claude", "-p", prompt, "--append-system-prompt", GERMAN, "--output-format", "text"]
     model = claude_model()
     if model:
         args += ["--model", model]
@@ -1178,7 +1195,7 @@ TEX = re.compile(r"(?<!\\)\\(?=frac|text|times|theta|tau|tfrac|tan|to\b|triangle
 def talk(msg, system, sid="", tools=(), dirs=(), live=None):
     """One turn of a conversation with Claude: (reply, session id). The system prompt goes with every turn: a resumed
     session does not keep it. tools, dirs: what it may use and read. live(text): called with the reply as it grows."""
-    cmd = ["claude", "-p", msg, "--append-system-prompt", system, "--output-format"]
+    cmd = ["claude", "-p", msg, "--append-system-prompt", f"{system}\n{GERMAN}", "--output-format"]
     cmd += ["stream-json", "--verbose", "--include-partial-messages"] if live else ["json"]
     if claude_model():
         cmd += ["--model", claude_model()]
@@ -1343,7 +1360,7 @@ Mit [matura] markiert: Grundkompetenzen der SRP (Teil 1) und typische Teil-2-Ber
 - Wortschatz (Grundwortschatz) [matura]
 - Module der Lektüre (Autoren, Stilmittel, Interpretation) [matura]
 """,
-    "franzoesisch": """# Französisch — Themen
+    "französisch": """# Französisch — Themen
 - Temps: présent, passé composé, imparfait, futur, conditionnel, subjonctif [matura]
 - Pronoms (COD, COI, y, en, relatifs) [matura]
 - Vocabulaire: thèmes (famille, école, environnement, médias, voyage) [matura]
@@ -1392,6 +1409,60 @@ Mit [matura] markiert: Grundkompetenzen der SRP (Teil 1) und typische Teil-2-Ber
 - Klima und Umwelt
 - Österreich und die EU
 - Geld, Banken und Finanzmärkte
+""",
+    "wirtschaft": """# Wirtschaft und Gesellschaft — Themen
+- Bedürfnisse, Güter und Knappheit
+- Markt und Preisbildung
+- Marktformen und Wettbewerb
+- Wirtschaftskreislauf
+- BIP, Wachstum und Konjunktur
+- Inflation und Geldpolitik
+- Budget, Steuern und Staatsverschuldung
+- Arbeitsmarkt und Sozialpolitik
+- Wirtschaftssysteme und wirtschaftspolitische Konzepte
+- Unternehmen: Rechtsformen, Gründung, Businessplan
+- Kosten, Gewinn und Bilanz
+- Marketing und Konsumverhalten
+- Globalisierung und Welthandel
+""",
+    "psychologie": """# Psychologie und Philosophie — Themen
+- Einführung: Alltagspsychologie und wissenschaftliche Psychologie
+- Biologische Psychologie
+- Wahrnehmung
+- Gedächtnis und Lernen
+- Verhaltenslernen
+- Denken und Sprache
+- Problemlösen und Kreativität
+- Intelligenz
+- Entwicklung
+- Persönlichkeit
+- Sozialpsychologie
+- Motivation
+- Emotionen
+- Seelische Gesundheit und Krankheit
+""",
+    "religion": """# Religion — Themen
+- Gottesbilder und Gottesfrage
+- Glaube und Naturwissenschaft
+- Atheismus und Religionskritik
+- Bibel: Entstehung und Auslegung
+- Jesus Christus
+- Kirche in Geschichte und Gegenwart
+- Weltreligionen
+- Ethik: Gewissen, Freiheit und Verantwortung
+- Katholische Soziallehre
+""",
+    "musik": """# Musik — Themen
+- Grundlagen: Notation, Intervalle, Akkorde
+- Formenlehre: Lied, Sonate, Rondo, Fuge
+- Instrumente und Stimmen
+- Mittelalter und Renaissance
+- Barock
+- Wiener Klassik
+- Romantik
+- Musik des 20. und 21. Jahrhunderts
+- Oper, Operette und Musical
+- Jazz, Rock und Pop
 """,
     "coding": """# Coding — topics
 - Python: data model, iterators, generators, decorators
@@ -1443,6 +1514,7 @@ def init():
             for k, v in DEFAULTS.items():
                 f.write(f"# {k} = {v}\n")
             f.write("# lang.<subject> = de|en   the language of cards and feedback for a subject\n")
+            f.write("# later.<subject> = 2027-09-06   a subject you only have from that day on: hidden until then\n")
     inbox = os.path.join(ROOT, "inbox.md")
     if not os.path.exists(inbox):
         with open(inbox, "w") as f:

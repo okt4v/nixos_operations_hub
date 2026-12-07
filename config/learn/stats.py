@@ -33,7 +33,7 @@ def focus_blocks(base):
         data = json.loads(out or "[]")
     except (OSError, ValueError, subprocess.SubprocessError):
         return []
-    res, known = [], set(L.subjects())
+    res, known = [], set(L.subjects(every=True))
     for iv in data:
         sub = next((t for t in iv.get("tags", []) if t in known), None)
         if sub:
@@ -119,7 +119,7 @@ def dashboard(space=""):
             "level": pr["level"], "xp": pr["xp"], "this": pr["this"], "next": pr["next"], "matura": L.matura_days(),
             "tests": [t for t in pl["tests"] if t["days"] <= 21], "plan": plan,
             "retention": rs["retention"], "forecast": rs["forecast"], "learned": rs["learned"], "mature": rs["mature"],
-            "weak": weak, "names": {f"{s}/{t['slug']}": t["name"] for s in L.subjects() for t in L.topics(s)}, "cards": len(cards),
+            "weak": weak, "names": {f"{s}/{t['slug']}": t["name"] for s in L.subjects(every=True) for t in L.topics(s)}, "cards": len(cards),
             "focus": round(L.focus_left(), 1), "block": int(L.conf()["block"]), "today_reviews": today["n"],
             "minutes": minutes(day, space), "goal": int(L.conf()["goal"]),
             "mark": round(sum(marks) / len(marks), 2) if marks else None, "asked": mean(asked[-10:]), "asked_n": len(asked),

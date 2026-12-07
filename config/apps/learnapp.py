@@ -53,7 +53,7 @@ from learnstats import StatsPage  # noqa: E402
 warnings.filterwarnings("ignore", category=DeprecationWarning)  # Gdk.cairo_set_source_pixbuf: still the way to paint a pixbuf
 OCC_NEXT = os.path.expanduser("~/.cache/learn/occlude-next.json")  # learn occlude <image> hands it over
 ROOT = os.path.expanduser(os.environ.get("LEARN_DIR", "~/doc/learn"))
-ESSAYS = ["deutsch", "englisch", "franzoesisch"]  # subjects whose essays Claude marks
+ESSAYS = ["deutsch", "englisch", "französisch"]  # subjects whose essays Claude marks
 # id, glyph, name, the group it starts, what it is for
 PAGES = [("today", "⌂", "Today", "study", ""), ("planner", "◷", "Planner", "", "tests, homework, your timetable, goals"),
          ("review", "◆", "Review", "", "Space shows the answer · j k l first: how sure · u takes a grade back"),
@@ -68,7 +68,7 @@ SUB = {"images": ("Image cards", "cards", "boxes over labels become cards"), "dr
 ALIAS = {"tests": "planner", "goals": "planner", "homework": "planner", "timetable": "planner", "blurt": "write", "chat": "tutor", "home": "today"}
 KINDS = {"review": "acc", "test": "down", "recheck": "warn", "weak": "warn", "unclear": "warn", "matura": "acc",
          "new": "", "mixed": "acc", "code": "", "quant": "", "class": "up", "cram": "down", "homework": "warn"}
-LANGS = ("latein", "franzoesisch", "englisch")  # translate and vocab
+LANGS = ("latein", "französisch", "englisch")  # translate and vocab
 CLS_NEXT = {"": ("now", "not yet", "not taught yet: click when class starts it"), "now": ("done", "in class", "in class now: click when class moves on"),
             "done": ("off", "taught ✓", "taught in class: click to unmark")}
 
@@ -1472,7 +1472,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, DraftPag
         if kind == "essay":
             where = where.split("/")[0]
             if where not in ESSAYS:
-                return self.say("essays: deutsch, englisch or franzoesisch")
+                return self.say("essays: deutsch, englisch or französisch")
         elif "/" not in where:
             return self.say("pick a topic")
         if len(text) < 20:

@@ -231,9 +231,11 @@ def viewer_info(url, page):
 # ---------------------------------------------------------------- books --
 SUBJECT_WORDS = [("mathematik", "mathe"), ("big bang", "physik"), ("physik", "physik"), ("el-mo", "chemie"),
                  ("chemie", "chemie"), ("biologie", "biologie"), ("best shots", "englisch"), ("english", "englisch"),
-                 ("nouvelles", "franzoesisch"), ("français", "franzoesisch"), ("zeilenrand", "deutsch"),
+                 ("nouvelles", "französisch"), ("français", "französisch"), ("zeilenrand", "deutsch"),
                  ("deutsch", "deutsch"), ("durchblick", "geografie"), ("geografie", "geografie"),
-                 ("zeitgemäß", "geschichte"), ("geschichte", "geschichte"), ("latein", "latein"), ("lingua", "latein")]
+                 ("zeitgemäß", "geschichte"), ("geschichte", "geschichte"), ("latein", "latein"), ("lingua", "latein"),
+                 ("psychologie", "psychologie"), ("philosophie", "psychologie"), ("leben - glauben", "religion"), ("religion", "religion"),
+                 ("musik", "musik"), ("wirtschaft", "wirtschaft")]
 
 
 def short_key(title):
@@ -290,7 +292,7 @@ def find_book(name):
     reg = registry() or refresh()
     if name in reg:
         return name, reg[name]
-    hits = [k for k, b in reg.items() if L.slug(name) in k or L.slug(name) in L.slug(b.get("title", ""))]
+    hits = [k for k, b in reg.items() if L.plain(name) in L.plain(k) or L.plain(name) in L.plain(b.get("title", ""))]
     if len(hits) > 1:  # the newest school year wins a tie (mathematik verstehen 7 over 6)
         newest = max(reg[k].get("year", "") for k in hits)
         hits = [k for k in hits if reg[k].get("year", "") == newest] if len({reg[k].get("year") for k in hits}) > 1 else hits
@@ -1100,7 +1102,7 @@ def cards(key, labels, where, n=0, draft=False):
     """Cards from book pages into a topic (draft: as JSON, to be looked at first; then the topic may be missing)."""
     b = ensure_open(key)
     s, _, t = where.partition("/")
-    if s not in L.subjects() or (not t and not draft):
+    if s not in L.subjects(every=True) or (not t and not draft):
         die("learn book cards <book> <pages> <subject>/<topic>")
     t = L.slug(t) if t else ""
     pages = []
@@ -1230,7 +1232,7 @@ def add_web(args):
     if not args or not re.match(r"https?://", args[0]):
         die("learn book add <url> [subject] [title]")
     url = args[0]
-    subj = args[1] if len(args) > 1 and args[1] in L.subjects() else ""
+    subj = args[1] if len(args) > 1 and args[1] in L.subjects(every=True) else ""
     title = " ".join(args[2:] if subj else args[1:]) or urllib.parse.urlparse(url).netloc
     reg = registry()
     key = L.slug(title)[:40] or "web"

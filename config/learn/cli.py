@@ -18,8 +18,8 @@ School:
                              the plan reviews today's class topic the same day and studies taught topics first
   learn lesson <subject> [photos|file|url|-|clip]   today's lesson: notes into the right topic, cards, marked 'now'
   learn seed <subject>/<topic> [n]   starter cards from the curriculum (learn seed <subject>: every taught topic without cards)
-  learn vocab <englisch|franzoesisch|latein>[/topic] <file|photo|url|-|clip> [n]   vocabulary from a text, none twice
-  learn translate <latein|franzoesisch|englisch> [focus]   a passage to translate, marked per sense unit
+  learn vocab <englisch|französisch|latein>[/topic] <file|photo|url|-|clip> [n]   vocabulary from a text, none twice
+  learn translate <latein|französisch|englisch> [focus]   a passage to translate, marked per sense unit
   learn lint [subject[/topic]] [fix]   cards that are hard to learn for how they are written; fix: Claude rewrites
 Books (digi4school; learn book login once):
   learn book list | open <book> [page] | ask <book> <page> "question" [--draw] | cards <book> <pages> <subject>/<topic>
@@ -36,7 +36,7 @@ AI (claude -p; school subjects in German):
   learn ocr <photo> <subject>/<topic>   handwritten notes into the topic file
   learn pretest <subject>/<topic>  guess 5 questions before you read up (it makes the reading stick)
   learn sheet mixed [subject]      a mixed sheet over the last 4 weeks, no headings (which method fits?)
-  learn essay <deutsch|englisch|franzoesisch> [file]   marked by the Matura criteria, with a revised text
+  learn essay <deutsch|englisch|französisch> [file]   marked by the Matura criteria, with a revised text
   learn exam <subject> [minutes]   a full mock Matura (PDF);  learn exam check <subject> <photos...>
   learn codecards <file|folder>    cards that train reading your own code
   learn move [symbol]        explain the watchlist's biggest move today; Claude checks the news
@@ -82,7 +82,7 @@ import planner  # noqa: E402
 import stats as T  # noqa: E402
 import school as S  # noqa: E402
 import books as B  # noqa: E402
-from ui import TTY, acc, bad, bold, busy, dim, die, editor, key, need_root, ok, wrap, where_arg  # noqa: E402
+from ui import TTY, acc, bad, bold, busy, dim, die, editor, key, known, need_root, ok, wrap, where_arg  # noqa: E402
 
 
 # ------------------------------------------------------------------ today --
@@ -242,7 +242,9 @@ def go(args):
 # ----------------------------------------------------------------- review --
 def review(where="", cram=False):
     need_root()
-    if where and "/" not in where and where not in L.subjects():
+    if where:
+        where = "/".join(where_arg(where, need_topic=False)).strip("/") if known(where.split("/")[0]) in L.subjects(every=True) else where
+    if where and "/" not in where and where not in L.subjects(every=True):
         die(f"no subject '{where}'")
     cards = L.all_cards()
     st = L.states()
@@ -447,7 +449,7 @@ def err(args):
     for a in args[1:]:
         if a in L.WHY:
             why = a
-        elif "/" in a or a in L.subjects():
+        elif "/" in a or known(a) in L.subjects(every=True):
             s, t = where_arg(a, need_topic=False)
     if not why and TTY:
         print(dim("why? c concept (did not understand)  m memory (forgot)  k careless  t method  z time  Enter: skip"))
@@ -654,7 +656,7 @@ def sheet(args):
              "deutsch": "like the SRP Deutsch: a task with a text type (Textsorte), its operators and word count",
              "englisch": "like the Austrian English Matura: language-in-use and a writing task with word count",
              "latein": "translation and grammar tasks like the Latin Matura",
-             "franzoesisch": "tasks like the French Matura (B1): grammar, vocabulary, a short writing task",
+             "französisch": "tasks like the French Matura (B1): grammar, vocabulary, a short writing task",
              "coding": "programming tasks: small functions to write, predict-the-output, complexity questions",
              "quant": "quant problems: calculations, probability, short derivations, interview-style questions"
              }.get(s, "exam-style tasks, from easy to hard")
@@ -746,7 +748,7 @@ Their material:
 {L.material(s, t)[:20000] or '(none yet)'}"""
     first = ("Hallo! Frag mich ab — beginne mit einer Frage, was ich schon weiß." if L.lang(s) == "de"
              else "Hi! Quiz me, start by finding out what I already know.")
-    args2 = ["claude", "--append-system-prompt", sysprompt, "--add-dir", os.path.join(L.ROOT, s)]
+    args2 = ["claude", "--append-system-prompt", f"{sysprompt}\n{L.GERMAN}", "--add-dir", os.path.join(L.ROOT, s)]
     if L.claude_model():
         args2 += ["--model", L.claude_model()]
     os.execvp("claude", args2 + [first])
@@ -1092,6 +1094,8 @@ def marks_cmd(args):
         L.log("marks", {"subject": s_, "grade": int(args[2]), "what": args[3] if len(args) > 3 else "", "weight": w})
         m = L.marks()[s_]
         return print(f"{s_}: now {m['avg']:.2f}")
+    if len(args) > 1:
+        args[1] = known(args[1])
     if args[0] == "rm" and len(args) == 3 and args[2].isdigit():
         es = L.marks().get(args[1], {}).get("entries", [])
         i = int(args[2]) - 1

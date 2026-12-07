@@ -67,19 +67,26 @@ def need_root():
             print(dim(f"made {L.ROOT}: " + ", ".join(made)))
 
 
+def known(s):
+    """A subject as its folder is called, however it was typed (franzoesisch, Französisch)."""
+    return s if s.startswith("@") else next((x for x in L.subjects(every=True) if L.plain(x) == L.plain(s)), s)  # @quant is a space
+
+
 def where_arg(a, need_topic=True):
     if not a:
         die("which topic? <subject>/<topic>, e.g. mathe/integralrechnung (learn topics lists them)")
     s, _, t = a.partition("/")
-    if s not in L.subjects():
+    s = known(s)
+    if s not in L.subjects(every=True):
         close = [x for x in L.subjects() if x.startswith(s[:3])]
         die(f"no subject '{s}'" + (f" (did you mean {close[0]}?)" if close else f" ({' '.join(L.subjects())})"))
     if need_topic and not t:
         die(f"which topic of {s}? learn topics {s}")
     if t:
         names = {r["slug"]: r for r in L.topic_table(s)}
+        t = next((k for k in names if L.plain(k) == L.plain(t)), t)  # saeuren-und-basen is säuren-und-basen
         if L.slug(t) not in names:
-            hits = [k for k in names if L.slug(t) in k]
+            hits = [k for k in names if L.plain(t) in L.plain(k)]
             if len(hits) == 1:
                 t = hits[0]
             elif hits:

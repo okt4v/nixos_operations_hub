@@ -110,7 +110,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | put today's lesson in | *Today* › `+ lesson` (keywords or photos of the board), or `learn lesson mathe foto.jpg`: notes and cards in the right topic, reviewed today |
 | tell it what class is doing | `learn class mathe/integralrechnung` (or the *not yet* / *in class* / *taught ✓* button of each topic on *Topics*): the plan follows school |
 | get cards for a topic I have nothing on | `learn seed mathe/integralrechnung` (starter cards from the curriculum), or *seed* on the topic |
-| learn the words in a text | `learn vocab franzoesisch text.pdf` (a photo works), or *Topics* › `vocab from…` |
+| learn the words in a text | `learn vocab französisch text.pdf` (a photo works), or *Topics* › `vocab from…` |
 | go over everything before a test | `learn cram mathe/integralrechnung`: every card once, due or not |
 | get my timetable and homework from WebUntis | the learn window › *Planner* › *Timetable*: find your school, sign in once (or `learn untis login`). See *WebUntis* |
 | see tomorrow's lessons or my homework | *Today* in the learn window, `learn untis`, `learn untis week 1`, `learn homework`; on the wallpaper: `widgets fields study due plan lessons homework` |
@@ -495,8 +495,11 @@ cards, topics, library and stats follow it, and the choice is kept. Opening some
 
 Your material lives in `~/doc/learn`, as plain Markdown next to your notes:
 
-- one folder per subject (`mathe deutsch englisch latein franzoesisch physik chemie biologie
-  geschichte geografie coding quant`), made by `learn init`;
+- one folder per subject (`mathe deutsch englisch latein französisch physik chemie biologie
+  geschichte geografie wirtschaft psychologie religion musik coding quant`), made by `learn init`.
+  Names keep their ä ö ü ß; typing `franzoesisch` finds `französisch` too. A subject you only have
+  later is hidden until its first day with a line in `learn.conf` (`later.biologie = 2027-09-06`):
+  no topics, no plan, no marks, while cards and books you have of it still work;
 - `<subject>/topics.md` lists the subject's topics, one `- name` per line. `[matura]` marks a
   topic from the Matura pool. The starter lists are general (the SRP competences for maths), so
   change them to match your school. `- [>] name` is what class is doing now, `- [x] name` what
@@ -575,7 +578,7 @@ subject, so the time is tracked, plus the block's activity. Change the plan with
 | `learn grade "<question>"` | marks any worded answer |
 | `learn pretest <subject>/<topic>` | 5 questions to guess before you study a topic; they become cards |
 | `learn sheet mixed [subject]` | a mixed sheet over everything from the last 4 weeks, with no headings telling you which method fits (the hard part in an exam) |
-| `learn essay deutsch\|englisch\|franzoesisch [file] --task="…"` | marks a writing task by the Matura criteria (Deutsch: Inhalt, Textstruktur, Stil und Ausdruck, normative Sprachrichtigkeit; English B2: Task Achievement, Organisation, Lexical and Grammatical Range and Accuracy), with a grade, every mistake and its rule, and a revised version → `<subject>/essays/` |
+| `learn essay deutsch\|englisch\|französisch [file] --task="…"` | marks a writing task by the Matura criteria (Deutsch: Inhalt, Textstruktur, Stil und Ausdruck, normative Sprachrichtigkeit; English B2: Task Achievement, Organisation, Lexical and Grammatical Range and Accuracy), with a grade, every mistake and its rule, and a revised version → `<subject>/essays/` |
 | `learn exam <subject> [minutes]` | a full mock Matura as a PDF, modelled on the SRP format (maths: Teil 1 and Teil 2), with the marking key; offers to start a focus block for the whole time |
 | `learn exam check <subject> <photos…>` | marks it like an examiner: points per task, a grade, a score per topic (into mastery), the mistakes into the error log |
 | `learn codecards <file\|folder>` | cards that train reading your own code: what does it print, its complexity, what breaks |
@@ -632,8 +635,8 @@ hides for its students is not there (the page says so); marks are not read. *sig
 | `learn class [<subject>/<topic> [now\|done\|off]]` | what class is doing now (alone: the list). Marking a topic *now* marks the subject's earlier *now* topic done |
 | `learn lesson <subject> [photos\|file\|url\|-]` | after school: today's lesson, typed as keywords or as photos of the board and the book. Claude picks its topic, writes clean notes into the topic file (saying what it corrected), adds cards and marks the topic *now*. *Today* › `+ lesson` |
 | `learn seed <subject>/<topic> [n]` | starter cards from the curriculum, for a topic you have no notes on yet (check them against class). `learn seed <subject>`: every taught topic without cards. The *seed* button on an empty topic |
-| `learn vocab <englisch\|franzoesisch\|latein>[/topic] <text\|photo\|url\|->` | vocabulary cards from a text: only words worth learning at your level, none you have already; Latin with Stammformen and genitive. *Topics* › `vocab from…` |
-| `learn translate <latein\|franzoesisch\|englisch> [focus]` | Latin: a Matura-style passage into German; French and English: six German sentences, each a grammar trap. Marked per sense unit, the errors into the error log, cards for them. *Practice* |
+| `learn vocab <englisch\|französisch\|latein>[/topic] <text\|photo\|url\|->` | vocabulary cards from a text: only words worth learning at your level, none you have already; Latin with Stammformen and genitive. *Topics* › `vocab from…` |
+| `learn translate <latein\|französisch\|englisch> [focus]` | Latin: a Matura-style passage into German; French and English: six German sentences, each a grammar trap. Marked per sense unit, the errors into the error log, cards for them. *Practice* |
 | `learn cram <subject>[/topic]` | the night before a test: every card of it, the least sure first, due or not (also *⋯* on a topic) |
 | `learn lint [subject[/topic]] [fix]` | cards that are hard to learn for how they are written: long answers, lists, the same question twice. `fix`: Claude rewrites them (you confirm). *Stats* › card check |
 

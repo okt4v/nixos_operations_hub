@@ -13,7 +13,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import learn as L  # noqa: E402
 import untis as U  # noqa: E402
-from ui import acc, bad, bold, busy, dim, die, editor, ok, wrap, where_arg  # noqa: E402
+from ui import acc, bad, bold, busy, dim, die, editor, known, ok, wrap, where_arg  # noqa: E402
 
 FORMS = """Write ONLY the cards, one per line, each in one of these forms:
 front :: back
@@ -62,7 +62,7 @@ def source(args):
 def class_cmd(args):
     """learn class: what class is doing now. learn class <subject>/<topic> [now|done|off]: set it."""
     if not args or "/" not in args[0]:
-        subs = [args[0]] if args else L.subjects()
+        subs = [known(args[0])] if args else L.subjects()
         any_ = False
         for s in subs:
             rows = L.topics(s)
@@ -209,16 +209,16 @@ VOCAB = {
           "and gender (servus, -i m.), verbs with their Stammformen (capio, cepi, captum 3), adjectives with all "
           "endings",
 }
-VOCAB_SUBJ = {"englisch": "en", "franzoesisch": "fr", "latein": "la"}
+VOCAB_SUBJ = {"englisch": "en", "französisch": "fr", "latein": "la"}
 
 
 def vocab(args, as_json=False):
     """Vocabulary cards from a text: only words worth learning, none you have already."""
     if len(args) < 2:
-        die("learn vocab <englisch|franzoesisch|latein>[/topic] <file|photo|url|-|clip> [n]")
+        die("learn vocab <englisch|französisch|latein>[/topic] <file|photo|url|-|clip> [n]")
     s, t = where_arg(args[0], False)
     if s not in VOCAB_SUBJ:
-        die("vocabulary for englisch, franzoesisch, latein")
+        die("vocabulary for englisch, französisch, latein")
     t = t or "vokabeln"
     n, srcs = (int(args[-1]), args[1:-1]) if len(args) > 2 and args[-1].isdigit() else (25, args[1:])
     tools, files, body = source(srcs)
@@ -254,7 +254,7 @@ TRANSLATE = {
     "latein": ("la→de", "a Latin passage of about 40–60 words in the style of the Austrian Latin Matura (adapted from "
                "an author the Oberstufe reads: Caesar, Cicero, Ovid, Seneca, Plinius, the Vulgata, medieval texts), "
                "with Angaben for rare words; the student translates it into German"),
-    "franzoesisch": ("de→fr", "six German sentences for the student to translate into French (B1), each built "
+    "französisch": ("de→fr", "six German sentences for the student to translate into French (B1), each built "
                      "around a grammar point that Austrian students get wrong (subjonctif, passé composé vs imparfait, "
                      "pronouns y/en, accord du participe, si-clauses)"),
     "englisch": ("de→en", "six German sentences for the student to translate into English (B2), each built around "
@@ -265,8 +265,9 @@ TRANSLATE = {
 
 def translate_task(s, focus=""):
     """A text to translate: {title, text, notes, points, way}."""
+    s = known(s)
     if s not in TRANSLATE:
-        die("learn translate <latein|franzoesisch|englisch> [focus, e.g. 'Ovid' or 'subjonctif']")
+        die("learn translate <latein|französisch|englisch> [focus, e.g. 'Ovid' or 'subjonctif']")
     way, what = TRANSLATE[s]
     task = L.json_from(L.claude(f"""{L.TUTOR}
 Write {what}.{f' Focus: {focus}.' if focus else ''} Not a famous passage they can look up word for word.
@@ -306,10 +307,10 @@ must produce as  front ::= answer ); at most 8"]}}
                 f"## {res['score']}/100\n\n{res.get('feedback', '')}\n\n"
                 + "".join(f"- {e.get('said')} → {e.get('correct')} ({e.get('why')})\n" for e in res.get("errors") or [])
                 + f"\n## Model\n\n{res.get('model', '')}\n")
-    L.log("events", {"kind": "translate", "subject": s, "topic": "uebersetzung", "score": res["score"], "file": path})
+    L.log("events", {"kind": "translate", "subject": s, "topic": "übersetzung", "score": res["score"], "file": path})
     for e in res.get("errors") or []:
         L.add_error(f"{e.get('said')} → {e.get('correct')} ({e.get('why')})",
-                    "memory" if e.get("kind") == "vocabulary" else "concept", s, "uebersetzung", "translate")
+                    "memory" if e.get("kind") == "vocabulary" else "concept", s, "übersetzung", "translate")
     return {**res, "file": path, "cards": cards_in("\n".join(res.get("cards") or []))}
 
 
@@ -345,7 +346,7 @@ def translate(args):
         except EOFError:
             add = False
         if add:
-            print(dim("-> " + L.append_cards(s, "uebersetzung", cards, heading(s, "Aus der Übersetzung", "From a translation"))))
+            print(dim("-> " + L.append_cards(s, "übersetzung", cards, heading(s, "Aus der Übersetzung", "From a translation"))))
 
 
 # -------------------------------------------------------------- lint --

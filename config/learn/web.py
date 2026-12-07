@@ -190,7 +190,7 @@ class H(http.server.BaseHTTPRequestHandler):
             L.NOW = time.time()
             cards, st = L.all_cards(), L.states()
             out = []
-            for s in L.subjects() + ["inbox"]:
+            for s in L.subjects(every=True) + ["inbox"]:
                 due, new = L.queue(s, cards, st)
                 if due or new:
                     out.append({"name": s, "due": len(due) + len(new)})
