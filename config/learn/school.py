@@ -11,6 +11,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import edu as E  # noqa: E402
 import learn as L  # noqa: E402
 import untis as U  # noqa: E402
 from ui import acc, bad, bold, busy, dim, die, editor, known, ok, wrap, where_arg  # noqa: E402
@@ -490,13 +491,7 @@ def untis(args, flags=(), as_json=False):
                 return  # the timer, and nobody signed in
             older = next((int(f.split("=")[1]) for f in flags if re.fullmatch(r"--older=\d+", f)), 0)
             new = U.sync(older)
-            if "--notify" in flags and new and subprocess.run(["look", "on", "nudges"], capture_output=True).returncode == 0:
-                from more import notify
-                for title, body in new[:5] if len(new) <= 5 else new[:4] + [("WebUntis", f"and {len(new) - 4} more changes: Super+Ctrl+L, Planner")]:
-                    notify(title, body)
-            if "--quiet" not in flags:
-                print("\n".join(f"{bold(t)}  {b}" for t, b in new) or "nothing new")
-            return
+            return tell(new, flags, "WebUntis", "Planner")
     except U.Refused as e:
         die(str(e))
     if not os.path.exists(U.CRED):
@@ -536,21 +531,121 @@ def untis_line(p):
           + ("" if p["say"] == p["show"] else bad(p["say"]) if off else acc(p["say"]) if p["state"] else dim(p["say"])))
 
 
+def tell(new, flags, who, page):
+    """What a sync found: notifications from the timer, else a line each."""
+    if "--notify" in flags and new and subprocess.run(["look", "on", "nudges"], capture_output=True).returncode == 0:
+        from more import notify
+        for title, body in new[:5] if len(new) <= 5 else new[:4] + [(who, f"and {len(new) - 4} more changes: Super+Ctrl+L, {page}")]:
+            notify(title, body)
+    if "--quiet" not in flags:
+        print("\n".join(f"{bold(t)}  {b}" for t, b in new) or "nothing new")
+
+
+def edu(args, flags=(), as_json=False):
+    """learn edu [find|get|text <words>|sync|login|logout]; for the window: browser, link, course, file, text with an address"""
+    import planner
+    what, rest = args[0] if args else "", " ".join(args[1:])
+    try:
+        if what == "login":
+            if as_json:
+                d = json.load(sys.stdin)
+                E.login(d.get("user") or "", d.get("password") or "")
+            else:
+                edu_login()
+            E.sync()
+            return print("{}" if as_json else "signed in. learn edu: your courses; learn homework: what is to do")
+        if what == "browser":
+            return print(E.browser())
+        if what == "link":  # the browser hands it over, or it is pasted (then on stdin: it is a login)
+            from more import notify
+            try:
+                name = E.link(rest or sys.stdin.read())
+            except E.Refused as e:
+                if rest:
+                    notify("eduvidual", str(e))
+                raise
+            if rest:
+                notify("eduvidual", f"signed in as {name}" if name else "signed in")
+            E.sync()
+            return print("signed in")
+        if what == "logout":
+            E.logout()
+            return print("signed out; the token and everything fetched are gone")
+        if what == "sync":
+            if "--quiet" in flags and not os.path.exists(E.CRED):
+                return
+            older = next((int(f.split("=")[1]) for f in flags if re.fullmatch(r"--older=\d+", f)), 0)
+            return tell(E.sync(older, full=not older), flags, "eduvidual", "eduvidual")
+        if not os.path.exists(E.CRED):
+            die("not signed in to eduvidual: learn edu login, or the window (eduvidual)")
+        if what == "course":
+            E.course(rest)
+            return print("{}")
+        if what in ("get", "text"):
+            if not rest:
+                die(f"learn edu {what} <words of its name>")
+            url = rest
+            if not rest.startswith("https://") and not E.known_file(rest):
+                fs = list({f["url"]: f for _c, _s, m in E.find(rest) for f in m["files"]}.values())
+                ws = rest.lower().split()
+                fs = [f for f in fs if all(w in f["name"].lower() for w in ws)] or fs
+                if len(fs) != 1:
+                    die("no file with these words" if not fs else "which one?\n  " + "\n  ".join(f["name"] for f in fs[:20]))
+                url = fs[0]["url"]
+            path = E.get(url)
+            return print(E.readable(path) if what == "text" else path)
+        if what == "find":
+            for c, s, m in E.find(rest):
+                print(f"  {bold(m['name'] or m['text'][:60])}  {dim(f'{c} › {s}')}  " + (", ".join(f["name"] for f in m["files"]) or dim(m["link"] or m["url"])))
+            return
+    except (E.Refused, U.Refused) as e:
+        die(str(e))
+    if what:
+        die("learn edu [find|get|text <words>|sync|login|logout]")
+    d = planner.courses()
+    if d["edu"]["error"]:
+        print(bad(d["edu"]["error"]))
+    for c in d["courses"]:
+        if c["live"]:
+            print(f"  {bold(c['name'])}  {dim(c['subject'] or 'no subject')}" + (acc(f"  {c['new']} new") if c["new"] else ""))
+            for m in [m for s in c["sections"] for m in s["mods"] if m["new"] and m["name"]][:6]:
+                print(f"      {m['name']}  {dim(', '.join(f['name'] for f in m['files']))}")
+    homework_cmd([], True)
+
+
+def edu_login():
+    """Sign in from the terminal: in the browser, or with user name and password."""
+    if not sys.stdin.isatty():
+        die("learn edu login asks for your password: run it in a terminal, or use the window (eduvidual)")
+    user = input("user name (Enter: sign in in the browser, with the Bildungsportal for example): ").strip()
+    if user:
+        return E.login(user, getpass.getpass("password (used once, not kept): "))
+    url = E.browser()
+    print(f"sign in there: {url}")
+    subprocess.Popen(["xdg-open", url], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    print(dim("the browser asks to open the link with learn: yes. If it does not, copy the address that begins with moodlemobile:// and paste it here"))
+    pasted = getpass.getpass("Enter when the notification says you are signed in, or the address: ").strip()
+    if pasted:
+        E.link(pasted)
+    elif not os.path.exists(E.CRED):
+        die("not signed in")
+
+
 def homework_cmd(args, short=False):
     """learn homework [done|todo <n>]"""
     import planner
-    if not os.path.exists(U.CRED):
-        die("homework comes from WebUntis: learn untis login")
+    if not os.path.exists(U.CRED) and not os.path.exists(E.CRED):
+        die("homework comes from WebUntis and eduvidual: learn untis login, learn edu login")
     hs = [h for h in planner.homework() if h["days"] >= -3]
     if args:
         if len(args) < 2 or args[0] not in ("done", "todo") or not args[1].isdigit() or not 1 <= int(args[1]) <= len(hs):
             die(f"learn homework done|todo <1-{len(hs)}>")
         h = hs[int(args[1]) - 1]
-        planner.tick(h["id"], args[0] == "done")
+        planner.tick([h["id"]], args[0] == "done")
         return print(f"{h['show']}: {args[0]}")
     print(bold("homework") if any(not h["done"] for h in hs) else dim("no homework"))
     for i, h in enumerate(hs, 1):
         if h["done"] and short:
             continue
-        due = U.day_word(h["due"])
-        print(f"  {ok('✓') if h['done'] else acc(str(i))}  {(bad if not h['done'] and h['days'] <= 1 else dim)(due)}  {h['show']}: {h['text']}  {dim(h['remark'])}")
+        due = (U.day_word(h["due"]) + (f" {h['time']}" if h["time"] else "")) if h["due"] else "no date"
+        print(f"  {ok('✓') if h['done'] else acc(str(i))}  {(bad if not h['done'] and h['days'] <= 1 else dim)(due)}  {h['show']}: {planner.what(h) if short else ': '.join(x for x in (h['title'], h['text']) if x)}  {dim(h['remark'])}")

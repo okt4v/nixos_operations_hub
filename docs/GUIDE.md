@@ -114,6 +114,9 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | learn the words in a text | `learn vocab französisch text.pdf` (a photo works), or *Topics* › `vocab from…` |
 | go over everything before a test | `learn cram mathe/integralrechnung`: every card once, due or not |
 | get my timetable and homework from WebUntis | the learn window › *Planner* › *Timetable*: find your school, sign in once (or `learn untis login`). See *WebUntis* |
+| see my homework | the learn window › *Homework* (`Ctrl+H`), or `learn homework`: WebUntis and eduvidual in one list |
+| get my courses and assignments from eduvidual | the learn window › *eduvidual* (`Ctrl+U`) › *sign in in the browser* (or `learn edu login`). See *eduvidual* |
+| make cards from a file on eduvidual | the learn window › *eduvidual* › the file's `cards`; `ask` talks about it with the tutor |
 | see tomorrow's lessons or my homework | *Today* in the learn window, `learn untis`, `learn untis week 1`, `learn homework`; on the wallpaper: `widgets fields study due plan lessons homework` |
 | put a Schularbeit in the calendar | *Today* › `+ test`, or `learn test add 2027-01-14 mathe "Integrale, Ableitungen"` (`learn tests` lists them) |
 | set a card aside | *suspend* in review or on the *Cards* page (`learn suspend <id>`) |
@@ -137,7 +140,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | month | the date |
 | services | `config/homelab/services` |
 | hosts | your machines (`hub ssh`) |
-| study | `learn`: cards due, streak, today's plan, tests from the calendar and WebUntis, lessons and homework (WebUntis) |
+| study | `learn`: cards due, streak, today's plan, tests from the calendar and WebUntis, lessons and homework (WebUntis, eduvidual) |
 | quote | `config/quotes/quotes`: one per line, `the words \| who said it` |
 | welcome | the open setup steps (`hub doctor`) |
 
@@ -384,7 +387,7 @@ follows the two files below, so an edit by hand or by command shows there at onc
 | month | weekdays, weeknums |
 | services | dot, name, state |
 | hosts | dot, name, state, system, address |
-| study | due, streak, plan, tests, lessons, homework (both from WebUntis), matura, weak |
+| study | due, streak, plan, tests, lessons (WebUntis), homework (WebUntis and eduvidual), matura, weak |
 | quote | text, author (every: minutes until the next one, 0 = only on a click) |
 
 The same from the command line: `widgets fields <name>` (what it can show), `widgets fields <name>
@@ -473,18 +476,20 @@ most commands (carapace) in a fuzzy menu. `ls` is plain lsd; `ll`/`la` the long 
 `learn` is the study system: school subjects, coding, quant and finance. **The window** is
 `Super+Ctrl+L` (`learn app [page]`, or *Learn* in the launcher, `Super+Space`); everything also works in the terminal.
 
-The window has a sidebar of pages, `Ctrl+1` … `Ctrl+0` (all but Library; `Ctrl+P` is the Planner), in three groups: **study** (Today, Planner, Review,
-Practice, Write, Tutor, Books), **material** (Topics, Cards, Library) and **progress** (Grades, Stats). The number on *Review* is the cards waiting.
+The window has a sidebar of pages, `Ctrl+1` … `Ctrl+0` (all but Library; `Ctrl+P` is the Planner, `Ctrl+H` Homework, `Ctrl+U` eduvidual), in three groups: **study** (Today, Planner, Homework, Review,
+Practice, Write, Tutor, Books, eduvidual), **material** (Topics, Cards, Library) and **progress** (Grades, Stats). The number on *Review* is the cards waiting, the one on *Homework* what is to do.
 
 **All, School, Quant.** The switch at the top of the sidebar (`Ctrl+Tab` goes round) decides what the whole window shows:
 *School* has only the school subjects, with books, marks, languages and essays; *Quant* only quant and coding, with interview
-questions, mental maths, market making and the Blind 75 (Books and Grades are hidden). Today's plan, its tiles and streak, the
+questions, mental maths, market making and the Blind 75 (Homework, Books, eduvidual and Grades are hidden). Today's plan, its tiles and streak, the
 cards, topics, library and stats follow it, and the choice is kept. Opening something of the other half goes back to *All*.
 
 | Page | What is on it |
 |---|---|
 | Today | tiles (cards waiting: click to review, today's reviews, streak, days to the Matura, memory, level); *start* begins the plan's next block; `+ lesson`; *practice*; ⋯ (plan again, weekly report, settings); the plan, what is left first (▶ start, ↑ earlier, ✓ done, skip; a skipped block can be brought back). Every block opens on the page it belongs to (cards in Review, interview questions and pretests in Practice, blurts in Write) and counts as done when the work there is, so you can stop and go on later; then Today asks for one line learned and one still unclear. On the right the tests coming up (`+ test` puts one into the calendar), 25/50-minute focus blocks, the weakest topics, the reviews of the week ahead |
-| Planner | *Tests*: every test in the calendar with its topics (*choose*), how ready you are (the mean mastery of its topics), and the steps up to the day: learn, write down what you know, practice tasks, check again, every card once more. It is worked out anew from your mastery every day, and the day's step is in Today's plan. *Homework* and *Timetable* come from WebUntis (below); without it you click your subjects per day together. After school Today asks what you did in each, and the plan goes over what you had and what comes next. *Goals*: study time, cards, exercises or interview questions a week; Matura topics begun, mastery or Blind 75 problems by a day; with where you should be now, also on Today |
+| Planner | *Tests*: every test in the calendar with its topics (*choose*), how ready you are (the mean mastery of its topics), and the steps up to the day: learn, write down what you know, practice tasks, check again, every card once more. It is worked out anew from your mastery every day, and the day's step is in Today's plan. The *Timetable* comes from WebUntis (below); without it you click your subjects per day together. After school Today asks what you did in each, and the plan goes over what you had and what comes next. *Goals*: study time, cards, exercises or interview questions a week; Matura topics begun, mastery or Blind 75 problems by a day; with where you should be now, also on Today |
+| Homework | everything to do from WebUntis and eduvidual, by when it is due (the buttons at the top show one of them). Tick it off here; *open* leads to the assignment on eduvidual, where you hand it in, and what you handed in is ticked by itself. An assignment's files are there to open, for cards or to ask about; *ask the tutor* gives a hint. What is more than three days late is folded away under *earlier* (*tick them all*) |
+| eduvidual | your courses and their material (below) |
 | Review | the card; `j k l` say how sure you are, Space shows the answer; each grade button shows the pause it would give (again 5m, good 9d…); `u` or *undo* takes the last grade back; a session bar; say, edit, suspend. The list at the top has the subjects, and the topic you came from |
 | Practice | every drill as a tile with your record, done in the page itself. *Interview questions* (Fermi, probability, expected value, brainteasers): write your answer with its working, ask for a hint, Ctrl+Enter has Claude mark it; then the solution in steps, *keep as a card*, *ask the tutor*. A Fermi estimate is marked by its order of magnitude. Each kind has a level from 1 to 5 that follows your answers (up with a right one without a hint, down with a wrong one), and the questions with it; *What you need most* asks your weakest kind. The *mock interview* is 30 minutes with an interviewer who pushes back, then a written debrief that counts for the levels. *Weak spots* drills the sums you are slowest at (7×, ÷8, 15%…). The *mock Matura*: Claude writes it, the clock runs (also while the window is closed), you hand in photos or typed answers, it is marked per task. *Mental maths* against the clock, *market making* on hidden cards (with a debrief), *today's move*, French, Latin and English forms, translations with your version next to the text, the *Blind 75*. Enter goes on, Esc goes back |
 | Write | blurt, Feynman or an essay (with its task), with a timer and word count, and the feedback next to it; Ctrl+Enter checks it |
@@ -542,7 +547,7 @@ card's back keeps its history; changing its front makes it a new card.
 
 **Today's plan** (`learn`, the *Today* tab) is made fresh every morning from:
 - cards due;
-- homework due by the day after tomorrow (WebUntis);
+- homework due by the day after tomorrow (WebUntis and eduvidual);
 - tests in your calendar and in WebUntis in the next 3 weeks: an event whose title has Schularbeit, SA, Test,
   Prüfung… and the subject (Mathe, D, E, L, F, Ph…). Write the topics into the event's
   description, and the plan revises those. The day before, a *cram* block goes through every card
@@ -614,7 +619,7 @@ take it from the WebUntis website (your name › Freigaben › Zugriff über Unt
 - **the timetable**: the week with rooms, teachers, cancelled and changed lessons, holidays, and everything that overlaps side by side (a trip over several lessons at its full length; the lessons under it are grey and not asked for, even if the school did not cancel them); click a lesson for its details and what
   your teacher wrote down for it. Today shows the lessons of the day, or of the next school day. Holidays and cancelled lessons
   count: Today asks only about lessons that took place, as soon as they are over, with the teacher's entry filled in;
-- **homework**: on *Planner* › *Homework* and Today, with a tick. What is due by the day after tomorrow is a block in the day's plan; new
+- **homework**: on the *Homework* page and Today, with a tick. What is due by the day after tomorrow is a block in the day's plan; new
   homework joins today's plan. The tick stays here, WebUntis is never changed;
 - **tests**: exams in WebUntis are tests like those in your calendar (one that is in both shows once). A test that is moved keeps
   the topics you chose;
@@ -629,7 +634,28 @@ hides for its students is not there (the page says so); marks are not read. *sig
 | `learn untis` | the next lessons, homework, tests, today's messages |
 | `learn untis week [n]` | this week, or n weeks on (`1` the next, `-1` the last) |
 | `learn untis sync` / `login` / `logout` | fetch it now / sign in / forget it all |
-| `learn homework [done\|todo <n>]` | homework; tick one off |
+| `learn homework [done\|todo <n>]` | homework (WebUntis and eduvidual); tick one off |
+
+**eduvidual.** Sign in once on the *eduvidual* page (or `learn edu login`). *Sign in in the browser* works with the Bildungsportal and
+everything else the website takes: at the end the browser asks to open a link with learn, say yes (if it does not ask, copy the
+address that begins with `moodlemobile://` into the field that appears). With a password on eduvidual itself you can also sign in right there. Only a token is
+kept, encrypted with your age key in `~/.config/learn/edu.age`. learn only reads; you hand things in on the website. Then, by itself:
+
+- **assignments**, and quizzes and the like that have a date, are on *Homework*, on Today and in the day's plan, with the teacher's text,
+  its files and, once marked, the mark and comment;
+- **courses**: every course of this school year with its sections (*older courses* shows the rest) and a search over all of them. A file can be
+  opened, made into `cards` (you keep the good ones) or talked about (`ask`: the tutor has read it). Claude reads PDF,
+  pictures, Word, PowerPoint, OpenDocument and pages; for those two the course needs a subject: learn guesses it, the list at the top changes it;
+- **what is new** in the last week has a mark, and there is a notification for new assignments, moved dates, marks and new material (`look nudges off` stops them).
+
+Dates are fetched every half hour (6 to 22 h), material every three hours; ↻ fetches all of it now. Files you opened are in `~/.cache/learn/edu`. *sign out* deletes the token and everything fetched.
+
+| | What it does |
+|---|---|
+| `learn edu` | your courses with what is new, and homework |
+| `learn edu find <words>` | material with these words in its name, text or course |
+| `learn edu get <words>` | fetches that file and prints where it is: `learn cards "$(learn edu get skript ableitung)" mathe/ableitungsregeln`. `text` instead of `get`: as text, for Word and PowerPoint |
+| `learn edu sync` / `login` / `logout` | fetch it now / sign in / forget it all |
 
 **Following school:**
 

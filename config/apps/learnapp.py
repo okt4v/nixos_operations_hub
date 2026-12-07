@@ -44,7 +44,9 @@ from learncharts import P, chart, draw_bars, draw_ring, mix, rgb, text_at  # noq
 from learnkit import (LEARN, SPACE, edit_file, edit_term, edited, ell, fold, json_async, learn_async, in_space, learn_json, menu_button, padded,  # noqa: E402
                       pick, picked, pill, rich, scrolled, section, set_rich, set_strings, step_async, term, text_view, tile, topic_dropdown, tv_text)
 from learndraft import DraftPage  # noqa: E402
+from learnedu import EduPage  # noqa: E402
 from learnexam import ExamPage  # noqa: E402
+from learnhomework import HomeworkPage  # noqa: E402
 from learnplanner import PlannerPage  # noqa: E402
 from learnuntis import UntisPage  # noqa: E402
 from learnpractice import PracticePage  # noqa: E402
@@ -55,17 +57,20 @@ OCC_NEXT = os.path.expanduser("~/.cache/learn/occlude-next.json")  # learn occlu
 ROOT = os.path.expanduser(os.environ.get("LEARN_DIR", "~/doc/learn"))
 ESSAYS = ["deutsch", "englisch", "französisch"]  # subjects whose essays Claude marks
 # id, glyph, name, the group it starts, what it is for
-PAGES = [("today", "⌂", "Today", "study", ""), ("planner", "◷", "Planner", "", "tests, homework, your timetable, goals"),
+PAGES = [("today", "⌂", "Today", "study", ""), ("planner", "◷", "Planner", "", "tests, your timetable, goals"),
+         ("homework", "☑", "Homework", "", "from WebUntis and eduvidual: tick it off here, hand it in there"),
          ("review", "◆", "Review", "", "Space shows the answer · j k l first: how sure · u takes a grade back"),
          ("practice", "✦", "Practice", "", "questions, mental maths, market making, languages, code"),
          ("write", "✎", "Write", "", "write from memory, Claude checks"), ("tutor", "◐", "Tutor", "", "ask, be asked"),
          ("books", "▣", "Books", "", "your school books: draw, ask Claude, synced with digi4school"),
+         ("courses", "◫", "eduvidual", "", "your courses: open a file, make cards from it, ask about it"),
          ("topics", "☰", "Topics", "material", "how well you know each topic, and what to do about it"),
          ("cards", "⌕", "Cards", "", "every card, searchable"), ("library", "▤", "Library", "", "everything you made"),
          ("grades", "✓", "Grades", "progress", "your marks and what the next one needs"), ("stats", "▲", "Stats", "", "how it is going")]
-KEYS = [p[0] for p in PAGES if p[0] not in ("library", "planner")]  # Ctrl+1…0: ten pages have a key
+MORE_KEYS = {"planner": "P", "homework": "H", "courses": "U"}  # Ctrl+ these
+KEYS = [p[0] for p in PAGES if p[0] != "library" and p[0] not in MORE_KEYS]  # Ctrl+1…0: ten pages have a key
 SUB = {"images": ("Image cards", "cards", "boxes over labels become cards"), "draft": ("Drafted cards", "cards", "keep the good ones")}  # pages behind another one: title, its parent, what for
-ALIAS = {"tests": "planner", "goals": "planner", "homework": "planner", "timetable": "planner", "blurt": "write", "chat": "tutor", "home": "today"}
+ALIAS = {"tests": "planner", "goals": "planner", "edu": "courses", "eduvidual": "courses", "timetable": "planner", "blurt": "write", "chat": "tutor", "home": "today"}
 KINDS = {"review": "acc", "test": "down", "recheck": "warn", "weak": "warn", "unclear": "warn", "matura": "acc",
          "new": "", "mixed": "acc", "code": "", "quant": "", "class": "up", "cram": "down", "homework": "warn"}
 LANGS = ("latein", "französisch", "englisch")  # translate and vocab
@@ -75,7 +80,7 @@ CLS_NEXT = {"": ("now", "not yet", "not taught yet: click when class starts it")
 
 SPACES = [("", "All", "school and quant together"), ("school", "School", "only school: subjects, books, marks, languages"),
           ("quant", "Quant", "only quant and coding: interview questions, maths, markets, problems")]
-ONLY = {"books": "school", "grades": "school"}  # pages that one space has and the other does not
+ONLY = {"books": "school", "grades": "school", "homework": "school", "courses": "school"}  # pages that one space has and the other does not
 SPACE_FILE = os.path.expanduser("~/.cache/learn/space")
 try:
     with open(SPACE_FILE) as _f:
@@ -257,7 +262,7 @@ def load_app_css():
 
 
 # ------------------------------------------------------------------ window --
-class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, DraftPage, StatsPage, Gtk.ApplicationWindow):
+class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, HomeworkPage, EduPage, DraftPage, StatsPage, Gtk.ApplicationWindow):
     def __init__(self, app, page="today"):
         super().__init__(application=app, title="Learn", default_width=1240, default_height=820)
         self.topics = {}
@@ -272,6 +277,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, DraftPag
         self.session = {"done": 0, "good": 0, "t0": time.time()}
         self.chat_sid = None
         self.chat_about = None  # (where, mode) of the conversation
+        self.chat_file = None  # a file of a course it is about
         self.chat_busy = False
         self.chat_log = []
         self.dash = {}
@@ -298,7 +304,11 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, DraftPag
                 self.nav_due = pill("", "acc")
                 self.nav_due.set_visible(False)
                 b.append(self.nav_due)
-            b.append(label(f"^{(KEYS.index(pid) + 1) % 10}" if pid in KEYS else "^P" if pid == "planner" else "", "navkey"))
+            if pid == "homework":
+                self.nav_hw = pill("", "warn")
+                self.nav_hw.set_visible(False)
+                b.append(self.nav_hw)
+            b.append(label(f"^{(KEYS.index(pid) + 1) % 10}" if pid in KEYS else f"^{MORE_KEYS[pid]}" if pid in MORE_KEYS else "", "navkey"))
             row.set_child(b)
             self.nav.append(row)
         self.nav.set_header_func(lambda row, _before: row.set_header(label(row.group.upper(), "navgroup") if row.group else None))
@@ -331,7 +341,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, DraftPag
         builders = {"today": self.page_today, "review": self.page_review, "practice": self.page_practice, "write": self.page_write, "tutor": self.page_tutor,
                     "images": self.page_images, "topics": self.page_topics, "cards": self.page_cards,
                     "planner": self.page_planner, "draft": self.page_draft, "grades": self.page_grades, "library": self.page_library, "stats": self.page_stats,
-                    "books": self.page_books}
+                    "books": self.page_books, "homework": self.page_homework, "courses": self.page_courses}
         for pid, build in builders.items():
             self.stack.add_named(build(), pid)
 
@@ -511,7 +521,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, DraftPag
         {"today": self.load_today, "review": self.open_review, "write": self.load_pickers, "tutor": self.load_pickers,
          "images": self.load_images, "topics": self.load_topics, "cards": self.load_cards, "grades": self.load_grades,
          "library": self.load_library, "stats": self.load_stats, "books": self.load_books, "practice": self.load_practice,
-         "planner": self.load_planner, "draft": self.load_draft}[pid]()
+         "planner": self.load_planner, "draft": self.load_draft, "homework": self.load_homework, "courses": self.load_courses}[pid]()
 
     def on_active(self, *_):
         """Back from the editor: read the page's data again."""
@@ -552,8 +562,9 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, DraftPag
             ids = [x[0] for x in SPACES]
             self.set_space(ids[(ids.index(SPACE[0]) + (1 if kv == Gdk.KEY_Tab else -1)) % len(ids)])
             return True
-        if ctrl and kv == Gdk.KEY_p:
-            self.go("planner")
+        page = next((p for p, k in MORE_KEYS.items() if ctrl and kv == ord(k.lower())), None)
+        if page:
+            self.go(page)
             return True
         if ctrl and Gdk.KEY_0 <= kv <= Gdk.KEY_9:
             self.go(KEYS[(kv - Gdk.KEY_0 - 1) % 10])
@@ -788,6 +799,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, DraftPag
         for w, on in ((self.t_ring, left > 0), (self.t_focus_stop, left > 0), (self.t_focus_go, left <= 0)):
             w.set_visible(on)
         self.un_renew(d["school"], self.load_today)
+        self.ed_renew(d["edu"], self.load_today)
         if d == self.dash:
             return  # nothing new: the rows stay (and what has the focus)
         self.dash = d
@@ -957,7 +969,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, DraftPag
         where = f"{s_}/{t_}" if t_ else s_
         if k == "homework":
             subprocess.Popen(["focus", str(b["min"]), s_], start_new_session=True)
-            self.open_planner("homework")
+            self.go("homework")
             return self.say("tick it off when it is done: that finishes the block too")
         subprocess.Popen(["focus", str(b["min"]), s_ or "cards"], start_new_session=True)
         block = (k, s_, t_)
@@ -1541,6 +1553,9 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, DraftPag
         top.append(button("new chat", self.new_chat, "forget this conversation"))
         top.append(button("cards from it", self.chat_cards, "Claude turns the conversation into cards for the topic"))
         box.append(top)
+        self.c_about = ell(label("", "acc"), 90)
+        self.c_about.set_visible(False)
+        box.append(self.c_about)
         self.c_list = vbox(8)
         self.c_scroll = scrolled(self.c_list)
         box.append(self.c_scroll)
@@ -1582,6 +1597,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, DraftPag
 
     def new_chat(self):
         self.forget_chat()
+        self.chat_with(None)
         clear(self.c_list)
         self.c_ideas.set_visible(True)
         self.bubble("ai", "New conversation. What shall we look at?")
@@ -1592,6 +1608,12 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, DraftPag
         self.chat_about = None
         self.chat_busy = False
         self.c_send.set_sensitive(True)
+
+    def chat_with(self, path, name=""):
+        """The conversation is about a file (the tutor reads it), or about none."""
+        self.chat_file = path
+        self.c_about.set_text(f"about: {name}" if path else "")
+        self.c_about.set_visible(bool(path))
 
     def send_chat(self, text=None):
         msg = text or tv_text(self.c_entry).strip()
@@ -1614,7 +1636,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, DraftPag
         waiting = self.bubble("ai", "…")
         self.chat_busy = True
         self.c_send.set_sensitive(False)
-        args = ["chat", where, f"--mode={mode}"] + ([f"--session={self.chat_sid}"] if self.chat_sid else [])
+        args = ["chat", where, f"--mode={mode}"] + ([f"--session={self.chat_sid}"] if self.chat_sid else []) + ([f"--file={self.chat_file}"] if self.chat_file else [])
 
         def done(ok, out, err):
             if log is not self.chat_log:

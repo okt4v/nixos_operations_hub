@@ -125,19 +125,19 @@ def logout():
 
 
 # ------------------------------------------------------------------- sync --
-def cached():
+def cached(path=CACHE):
     try:
-        with open(CACHE, encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             return json.load(f)
     except (OSError, ValueError):
         return {}
 
 
-def write(d):
-    os.makedirs(os.path.dirname(CACHE), exist_ok=True)
-    with open(os.open(CACHE + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+def write(d, path=CACHE):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False)
-    os.replace(CACHE + ".new", CACHE)
+    os.replace(path + ".new", path)
 
 
 def names_of(old, md):

@@ -1,5 +1,5 @@
 """WebUntis in the learn window (a mixin of its Window, its methods start with un_): signing in, the week with its changes,
-homework, the school's messages and absences; and what Today shows of them. The data comes with `learn json planner` and
+the school's messages and absences; and what Today shows of them (homework is learnhomework.py). The data comes with `learn json planner` and
 `learn json dashboard`; `learn untis sync` fetches it (config/learn/untis.py)."""
 
 import datetime as dt
@@ -120,7 +120,7 @@ class UntisPage:
                     return say(text)
                 pw.set_text("")
                 self.say("signed in to WebUntis")
-                self.load_planner()
+                self.show_page(self.stack.get_visible_child_name())
 
             learn_async(["untis", "login", "--json"], done, stdin=json.dumps(
                 {"server": x["server"], "school": x["school"], "user": user.get_text().strip(), "code": code.get_text().strip(),
@@ -322,74 +322,9 @@ class UntisPage:
             kids.append(r)
         return self.panel("absences", *kids)
 
-    # ------------------------------------------------------------ homework --
-    def un_homework(self):
-        s_ = self.pl["school"]
-        if not s_["on"]:
-            return self.pl_body.append(self.un_connect())
-        self.un_head()
-        todo = [h for h in s_["homework"] if not h["done"]]
-        done = [h for h in s_["homework"] if h["done"]]
-        if not todo:
-            self.pl_body.append(self.panel("", label("No homework to do" if "homework" not in s_["hidden"] else "Your school does not show homework here", "b"),
-                                           label("What your teachers put into WebUntis shows here by itself.", "dim", wrap=True)))
-        for name, rows in (("to do", todo), ("done", done)):
-            if rows:
-                self.pl_body.append(self.panel(name, *[self.un_task(h, True) for h in rows[:40]]))
-
-    def un_task(self, h, full=False):
-        r = hbox(8)
-        c = Gtk.CheckButton(active=h["done"], valign=Gtk.Align.START, tooltip_text="done (only here: WebUntis is not changed)")
-        c.connect("toggled", lambda c: step_async(["homework"], {"id": h["id"], "done": c.get_active()}, lambda _r: self.load_planner() if full else self.load_today(), self.say))
-        r.append(c)
-        v = vbox(2, hexpand=True)
-        top = hbox(8)
-        top.append(ell(label(h["show"], "b"), 40 if full else 16))
-        if not h["done"]:
-            top.append(pill(when(h["days"], h["due"]), "down" if h["days"] <= 1 else "warn" if h["days"] <= 3 else ""))
-        else:
-            top.append(label("for " + when(max(h["days"], 2), h["due"]), "dim"))
-        v.append(top)
-        text = "\n".join(x for x in (h["text"], h["remark"] if full else "") if x) or "(no text)"
-        lb = label(text, *(["dim"] if h["done"] or not full else []), wrap=True)
-        lb.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
-        if full:
-            lb.set_selectable(True)
-            lb.set_focusable(False)
-        else:
-            lb.set_text(" ".join(text.split()))
-            lb.set_wrap(False)
-            ell(lb, 30)
-            lb.set_tooltip_text(text)
-        v.append(lb)
-        if full and h["files"]:
-            v.append(label("attached on WebUntis: " + ", ".join(h["files"]), "dim", wrap=True))
-        r.append(v)
-        if full and not h["done"] and h["subject"] in (self.topics or learn_json("topics") or {}):
-            b = button("ask the tutor", lambda: self.un_tutor(h), "a hint when you are stuck: it asks, it does not do it for you")
-            b.set_valign(Gtk.Align.START)
-            r.append(b)
-        return r
-
-    def un_tutor(self, h):
-        self.goto_tutor(h["subject"])
-        self.c_entry.get_buffer().set_text(("My homework: " if h["subject"] in ("englisch", "coding") else "Meine Hausübung: ") + h["text"])
-
     # --------------------------------------------------------------- Today --
     def un_today(self, d):
-        clear(self.t_hw)
-        hw = d["homework"]
-        self.t_hw.set_visible(bool(hw))
-        if hw:
-            top = hbox(6)
-            top.append(section("homework"))
-            top.append(Gtk.Box(hexpand=True))
-            top.append(button("all", lambda: self.open_planner("homework"), "Planner › Homework"))
-            self.t_hw.append(top)
-            for h in hw[:4]:
-                self.t_hw.append(self.un_task(h))
-            if len(hw) > 4:
-                self.t_hw.append(label(f"and {len(hw) - 4} more", "dim"))
+        self.hw_today(d)
         clear(self.t_day)
         day = d["day"]
         show = bool(day) and day["in"] <= 3

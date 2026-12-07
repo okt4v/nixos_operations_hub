@@ -1,5 +1,5 @@
 """The Planner page of the learn window (a mixin of its Window), in tabs: tests (topics, how ready you are, the steps up to the
-day), homework and the timetable (from WebUntis: learnuntis.py), goals; and what Today shows of them. The numbers are `learn json planner` (config/learn/planner.py)."""
+day), the timetable (from WebUntis: learnuntis.py), goals; and what Today shows of them. The numbers are `learn json planner` (config/learn/planner.py)."""
 
 import datetime as dt
 
@@ -30,7 +30,7 @@ class PlannerPage:
         bar = hbox(10)
         tabs = Gtk.Box(css_classes=["linked"])
         self.pl_tabs = {}
-        for tid, name in (("tests", "Tests"), ("homework", "Homework"), ("timetable", "Timetable"), ("goals", "Goals")):
+        for tid, name in (("tests", "Tests"), ("timetable", "Timetable"), ("goals", "Goals")):
             t = Gtk.ToggleButton(label=name, active=tid == self.pl_tab)
             if self.pl_tabs:
                 t.set_group(self.pl_tabs["tests"])
@@ -51,7 +51,7 @@ class PlannerPage:
         self.pl_tabs[tab].set_active(True)
 
     def load_planner(self):
-        for tid in ("tests", "homework", "timetable"):
+        for tid in ("tests", "timetable"):
             self.pl_tabs[tid].set_visible(SPACE[0] != "quant")
         if SPACE[0] == "quant":
             self.pl_tabs["goals"].set_active(True)
@@ -71,7 +71,7 @@ class PlannerPage:
             return
         clear(self.pl_body)
         self.pl_add.set_visible(self.pl_tab == "tests" and SPACE[0] != "quant")
-        {"tests": self.pl_tests, "homework": self.un_homework, "timetable": self.pl_timetable, "goals": self.pl_goals}[self.pl_tab]()
+        {"tests": self.pl_tests, "timetable": self.pl_timetable, "goals": self.pl_goals}[self.pl_tab]()
 
     # --------------------------------------------------------------- tests --
     def pl_tests(self):

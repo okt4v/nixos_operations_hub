@@ -322,7 +322,7 @@ def main(args):
         planner.drop_goal(g("id"))
         out = {}
     elif step == "homework":
-        planner.tick(str(g("id")), bool(g("done")))
+        planner.tick([str(i) for i in g("ids") or [g("id")]], bool(g("done")))
         out = {}
     elif step == "untisname":  # which of your subjects a WebUntis one is
         with planner.change() as d:

@@ -209,19 +209,22 @@ in
     Install.WantedBy = [ "timers.target" ];
   };
 
-  # `learn untis sync`: timetable changes, homework and tests from WebUntis, with a notification for new ones
-  # (look nudges). Does nothing until you signed in (learn window, Planner › Timetable)
+  # `learn untis sync`, `learn edu sync`: timetable changes, homework and tests from WebUntis, assignments and material
+  # from eduvidual, with a notification for new ones (look nudges). Each does nothing until you signed in (the learn window)
   systemd.user.services.hub-learn-untis = {
-    Unit.Description = "WebUntis (learn untis sync)";
+    Unit.Description = "WebUntis and eduvidual (learn untis sync, learn edu sync)";
     Service = {
       Type = "oneshot";
       Environment = "PATH=${osConfig.hub.dir}/bin:/run/wrappers/bin:/etc/profiles/per-user/${config.home.username}/bin:/run/current-system/sw/bin";
-      ExecStart = "${osConfig.hub.dir}/bin/learn untis sync --quiet --notify --older=20";
-      SuccessExitStatus = "1"; # offline, or WebUntis is down: the window says so
+      ExecStart = [
+        # "-": offline, or one of them is down: the window says so, and the other one still runs
+        "-${osConfig.hub.dir}/bin/learn untis sync --quiet --notify --older=20"
+        "-${osConfig.hub.dir}/bin/learn edu sync --quiet --notify --older=20"
+      ];
     };
   };
   systemd.user.timers.hub-learn-untis = {
-    Unit.Description = "WebUntis (learn untis sync)";
+    Unit.Description = "WebUntis and eduvidual (learn untis sync, learn edu sync)";
     Timer = {
       OnCalendar = "*-*-* 06..22:00/30:00";
       RandomizedDelaySec = "5min";

@@ -13,7 +13,9 @@
   learn errors [days]        the error log (default 7 days)
 School:
   learn untis [week [n]|sync|login|logout]   WebUntis: your lessons with their changes, homework, tests, messages
-  learn homework [done|todo <n>]     what is to do; done also ticks it in today's plan
+  learn homework [done|todo <n>]     what is to do (WebUntis and eduvidual); done also ticks it in today's plan
+  learn edu [find|get|text <words>|sync|login|logout]   eduvidual: your courses, their material, assignments.
+                             get: fetches a file and prints its path (learn cards "$(learn edu get integral skript)" mathe/integralrechnung)
   learn class [<subject>/<topic> [now|done|off]]   what class is doing (topics.md: - [>] now, - [x] taught);
                              the plan reviews today's class topic the same day and studies taught topics first
   learn lesson <subject> [photos|file|url|-|clip]   today's lesson: notes into the right topic, cards, marked 'now'
@@ -59,7 +61,7 @@ School: learn marks [add <subject> <1-5> [what] [weight] | need <subject> <targe
   learn serve [port]         the phone page here;   learn deploy <user@host> [port]   on your server
 Other: learn init (folders and topic lists), learn conf (settings), learn due [--bar], learn json <what>,
   learn rate <id> <1-4> [seconds], learn unrate <id> (takes the last grade back),
-  learn app [today|planner|homework|timetable|review|practice|write|tutor|books|topics|cards|images|library|grades|stats] (the window, Super+Ctrl+L)
+  learn app [today|planner|homework|timetable|review|practice|write|tutor|books|courses|topics|cards|images|library|grades|stats] (the window, Super+Ctrl+L)
 Files: ~/doc/learn (LEARN_DIR): <subject>/<topic>.md, <subject>/topics.md, learn.conf, .log/.
 """
 
@@ -980,6 +982,10 @@ def json_cmd(args, space=""):
         jdump(P.grade_answer(cd["front"], sys.stdin.read(), cd["back"], cd["subject"], quiet=True))
     elif what == "dashboard":
         jdump(T.dashboard(space))
+    elif what == "homework":
+        jdump(planner.homework_page())
+    elif what == "courses":
+        jdump(planner.courses())
     elif what == "planner":
         jdump(planner.overview(space))
     elif what == "overview":
@@ -1011,7 +1017,7 @@ def json_cmd(args, space=""):
     elif what == "widget":
         widget(args[1] if len(args) > 1 else "due streak plan tests")
     else:
-        die("learn json planner|overview [days]|today|next [where [cram]]|stats|topics|errors|grade <id>|lint [where]|class|widget [fields]")
+        die("learn json planner|homework|courses|overview [days]|today|next [where [cram]]|stats|topics|errors|grade <id>|lint [where]|class|widget [fields]")
 
 
 def widget(fields):
@@ -1043,7 +1049,7 @@ def widget(fields):
                 rows.insert(len(rows) - len(day["lessons"]), {"c": [{"t": f"school {day['when']}", "c": "dim"}]})
         elif f == "homework":
             for h in planner.open_homework()[:4]:
-                rows.append({"c": [{"t": "late" if h["days"] < 0 else f"{h['days']}d", "c": "down" if h["days"] <= 1 else "warn"}, {"t": f"{h['show']}: {' '.join(h['text'].split())}"[:34]}]})
+                rows.append({"c": [{"t": "late" if h["days"] < 0 else f"{h['days']}d", "c": "down" if h["days"] <= 1 else "warn"}, {"t": f"{h['show']}: {planner.what(h)}"[:34]}]})
         elif f == "plan":
             for b in L.plan()[:6]:
                 what = b["topic"] or b["subject"] or "cards"
@@ -1132,20 +1138,21 @@ def test_cmd(args):
 
 
 def chat(args, opt):
-    """learn chat <subject>/<topic> [--session=ID] [--mode=socratic|explain|quiz]: one turn, the message on stdin,
+    """learn chat <subject>/<topic> [--session=ID] [--mode=socratic|explain|quiz] [--file=PATH]: one turn, the message on stdin,
     JSON {reply, session} out (the window's tutor; a session continues with --resume)."""
     s_, t_ = where_arg(args[0] if args else "", need_topic=False)
     msg = sys.stdin.read().strip()
     if not msg:
         die("the message comes on stdin")
     mode = opt.get("--mode", "socratic")
-    sid = opt.get("--session", "")
+    sid, src = opt.get("--session", ""), os.path.abspath(opt["--file"]) if opt.get("--file") else ""
     style = {"socratic": "Never just give the answer: ask one question at a time and lead the student to it with hints.",
              "explain": "Explain clearly and briefly, with one example, then check understanding with one question.",
              "quiz": "Quiz the student: one question at a time, mark each answer (right / partly / wrong, why), then the next, getting harder."}[mode]
     topic = f'"{t_}" ({s_})' if t_ else s_
     reply, new = L.talk(msg, f"{L.TUTOR}\nYou tutor {topic}. {style} {L.speak(s_)} Keep answers short (it is a chat). "
-                        f"Use $...$ for maths.\nTheir material:\n{L.material(s_, t_)[:15000] if t_ else ''}", sid)
+                        f"Use $...$ for maths.\nTheir material:\n{L.material(s_, t_)[:15000] if t_ else ''}" + (
+                        f"\nThe conversation is about this file from their school; read it first: {src}" if src else ""), sid, ("Read",) if src else (), (os.path.dirname(src),) if src else ())
     if not sid:
         L.log("events", {"kind": "tutor", "subject": s_, "topic": t_})
     jdump({"reply": reply, "text": L.pretty(reply), "session": new})
@@ -1175,6 +1182,8 @@ def main(argv):
         S.class_cmd(args)
     elif cmd == "untis":
         S.untis(args, flags, as_json)
+    elif cmd in ("edu", "eduvidual"):
+        S.edu(args, flags, as_json)
     elif cmd in ("homework", "hw"):
         S.homework_cmd(args)
     elif cmd == "seed":

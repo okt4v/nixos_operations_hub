@@ -1023,7 +1023,7 @@ ACTS = {
     "quant": "quant: a drill or a problem",
     "class": "taught in class now: make it stick today",
     "cram": "the test is tomorrow: every card of it once more",
-    "homework": "homework due soon (WebUntis)",
+    "homework": "homework due soon (WebUntis, eduvidual)",
 }
 
 
