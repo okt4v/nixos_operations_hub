@@ -2,8 +2,8 @@
 # night [on|off|auto|status|warm <kelvin>] — warmer screen colours. Needs the feature `nightlight`.
 # `night on` warms the screen now, whatever the time, until `night off`; no argument toggles that
 # (the side panel's button, Super+Shift+N). `night auto` follows the sun instead (warm from dusk to
-# dawn, for the place in ~/.config/hub/weather.conf, users/<name>.nix: weather); sway starts it at
-# login. `night status` prints on, auto or off.
+# dawn, for the place in ~/.config/hub/weather.conf, users/<name>.nix: weather). Neither outlives the
+# session: after a login it is off. `night status` prints on, auto or off.
 # `night warm 3000` sets how warm (2500 very, 5500 barely; default 4000), kept in ~/.config/hub/night.
 set -eu
 command -v wlsunset >/dev/null || { echo "night: the feature is off — hub feature on nightlight, then hub switch" >&2; exit 1; }

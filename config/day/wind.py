@@ -126,6 +126,8 @@ def tick(now=None, fresh=False):
                 d.update(on=True, asked=False, night=was or "off")
                 notify("Wind-down", "the screen is warm, the focus sites are blocked until 05:00. 30 more minutes: day wind later")
             if was and was != "on":
+                if fresh:
+                    d["night"] = was  # after a reboot, not what the last session had
                 hub("night", "on")
         if want:
             block(True)  # every time: `focus stop` opens the sites

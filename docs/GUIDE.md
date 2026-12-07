@@ -245,7 +245,7 @@ Everything optional is a flag in `hosts/<host>/features.nix`, one per line.
 | `firmware` | `hub firmware`: BIOS and device firmware updates |
 | `oom` | A runaway process is stopped before the machine freezes |
 | `batteryAlert` | Notifications for low battery and charger changes |
-| `nightlight` | Warmer screen after sunset; the side panel's button (or `Super+Shift+N`) makes it warm now, at any hour |
+| `nightlight` | Warmer screen: the side panel's button (or `Super+Shift+N`) switches it, `night auto` follows the sun until you log out. Off after every boot (the wind-down still turns it on at its time) |
 | `splash` | Graphical boot (firmware logo, spinner, the passphrase asked there) instead of kernel messages; the login screen in the palette's colours. Old hosts get the line (off) the first time `hub feature` runs |
 | `timezone` | The clock follows your location |
 | `boxes` | distrobox: other Linux distributions as containers sharing your home |

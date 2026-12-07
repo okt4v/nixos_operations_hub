@@ -90,14 +90,14 @@ W.tick(at("2026-12-07T23:01"))
 same("a night light switched off stays off", light[0], "off")
 W.tick(at("2026-12-07T23:02"), fresh=True)
 same("a new login is warm again", light[0], "on")
-same("over in the morning", (W.tick(at("2026-12-08T05:00")), light[0], blocked[0]), (False, "auto", False))
+same("over in the morning, as the login had it", (W.tick(at("2026-12-08T05:00")), light[0], blocked[0]), (False, "off", False))
 with W.state() as d:
     d["later"] = at("2026-12-08T22:30").timestamp()
 same("put off", W.tick(at("2026-12-08T22:10")), False)
 same("and back", W.tick(at("2026-12-08T22:31")), True)
 with open(f"{T}/config/pal/look", "w") as f:
     f.write("wind=off\n")
-same("look wind off ends it", (W.tick(at("2026-12-08T22:40")), blocked[0], light[0]), (False, False, "auto"))
+same("look wind off ends it", (W.tick(at("2026-12-08T22:40")), blocked[0], light[0]), (False, False, "off"))
 
 # the three things
 D.refresh = lambda: None

@@ -29,7 +29,7 @@ in
       time.timeZone = lib.mkForce null;
     })
 
-    # `night`: warmer screen after sunset, for the place in config/eww/weather.conf
+    # `night`: warmer screen; `night auto` follows the sun
     (lib.mkIf (on "nightlight") { environment.systemPackages = [ pkgs.wlsunset ]; })
 
     # `distrobox`: other distributions as containers sharing your home
