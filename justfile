@@ -95,7 +95,7 @@ edit:
 keys:
     @bin/keys
 
-# wallpaper widgets: menu, or hub widgets app|list|on|off|move|row|fields|opt|edit|show|hide
+# wallpaper widgets: menu, or hub widgets app|list|on|off|move|row|fields|opt|quote|edit|show|hide
 widgets *args:
     @bin/widgets {{ args }}
 

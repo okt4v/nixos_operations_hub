@@ -68,7 +68,7 @@ ok "widgets list" widgets list
 ok "widgets layout" sh -c 'widgets layout bottom | grep -q "^(box"'
 ok "media json" sh -c 'media json | jq -e .status >/dev/null'
 ok "mkt cols" mkt cols
-ok "widgets data" sh -c 'for n in agenda tasks focus projects system net weather music inbox month services hosts study; do widgets data $n | jq -e ".rows" >/dev/null || exit 1; done'
+ok "widgets data" sh -c 'for n in agenda tasks focus projects system net weather music inbox month services hosts study quote; do widgets data $n | jq -e ".rows" >/dev/null || exit 1; done'
 ok "widgets app json" sh -c 'widgets app json | jq -e .fields >/dev/null' 
 ok "pj -l" pj -l
 ok "remind list" remind list

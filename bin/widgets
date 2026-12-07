@@ -13,6 +13,7 @@
 #   widgets fields <name> swap <shown> <other>     put another field in its place
 #   widgets fields <name> set <field>...           all at once
 #   widgets opt <name> <key> <value>|+|-           an option (days, max)
+#   widgets quote                the next quote (a click on the quote widget)
 #   widgets edit [fields]        the layout (or fields) file in the editor
 #   widgets show|hide            the whole dashboard
 #   widgets watch                (started by sway) open it on empty workspaces only
@@ -41,7 +42,8 @@ declare -A about=(
   [net]="network: wifi, address, vpn" [markets]="quotes for config/market/watchlist (mkt)"
   [weather]="weather where you are (weather)" [music]="what plays (playerctl)"
   [inbox]="the end of ~/doc/notes/inbox.md" [month]="this month, today marked" [services]="homelab services up or down (probe)"
-  [hosts]="your machines (hub ssh): up or down" [study]="learning (learn): cards due, streak, today's plan, tests")
+  [hosts]="your machines (hub ssh): up or down" [study]="learning (learn): cards due, streak, today's plan, tests"
+  [quote]="hard words from config/quotes/quotes; a click shows the next")
 declare -A fields=(
   [agenda]="time title end location calendar" [tasks]="title project due urgency tags id"
   [focus]="mode block tracked" [projects]="status name" [net]="wifi address vpn tailnet"
@@ -49,14 +51,14 @@ declare -A fields=(
   [markets]="name price 1d 1w ytd 52w spark 1m 3m 6m 1y day high"
   [weather]="now forecast" [music]="title artist album time controls player" [inbox]="text"
   [month]="weekdays weeknums" [services]="dot name state" [hosts]="dot name state system address"
-  [study]="due streak plan tests lessons homework matura weak")
+  [study]="due streak plan tests lessons homework matura weak" [quote]="text author")
 declare -A defaults=(
   [agenda]="time title" [tasks]="title project due" [focus]="mode block tracked" [projects]="status name"
   [net]="wifi address vpn tailnet" [system]="cpu ram disk health hosts" [markets]="name price 1d 1w ytd 52w spark"
   [weather]="now forecast" [music]="title artist album time controls" [inbox]="text" [month]="weekdays"
-  [services]="dot name" [hosts]="dot name state" [study]="due streak plan tests")
+  [services]="dot name" [hosts]="dot name state" [study]="due streak plan tests" [quote]="text author")
 declare -A options=([agenda]="days=2:1:14 max=8:1:30" [tasks]="max=7:1:30" [projects]="max=8:1:30"
-  [weather]="days=3:1:7" [inbox]="max=7:1:30")
+  [weather]="days=3:1:7" [inbox]="max=7:1:30" [quote]="every=30:0:1440")
 declare -A label=(
   [agenda.time]="start time" [agenda.end]="end time" [agenda.title]="title" [agenda.location]="location" [agenda.calendar]="calendar"
   [tasks.title]="description" [tasks.project]="project" [tasks.due]="due date (red: today, amber: 3 days)" [tasks.urgency]="urgency" [tasks.tags]="tags" [tasks.id]="id"
@@ -76,7 +78,8 @@ declare -A label=(
   [study.due]="cards due and new" [study.streak]="streak, level, xp" [study.plan]="today's blocks" [study.tests]="tests in the next 14 days (khal, WebUntis)"
   [study.lessons]="lessons today or on the next school day (WebUntis)" [study.homework]="homework to do (WebUntis)"
   [study.matura]="days to the Matura" [study.weak]="the three weakest topics"
-  [opt.days]="days ahead" [opt.max]="at most")
+  [quote.text]="the words" [quote.author]="who said it"
+  [opt.days]="days ahead" [opt.max]="at most" [opt.every]="a new one every … minutes (0: only on a click)")
 
 names() { sed -nE 's/^(#!)?([a-z]+)$/\2/p' "$conf"; }
 is_on() { grep -qx "$1" "$conf"; }
@@ -238,6 +241,27 @@ cached() { # cached <seconds> <cmd...>: slow commands (health, hp) at most that 
   if [ ! -e "$f" ] || [ $(($(date +%s) - $(stat -c %Y "$f"))) -ge "$1" ]; then "${@:2}" >"$f" 2>/dev/null; fi
   cat "$f"
 }
+# quote [next]: the line of config/quotes/quotes to show now. The state file is the
+# shuffled rest of them, the current one first, so none repeats before all were
+# shown; its time is when the quote last changed. Locked: eww and the app both ask.
+quote() {
+  local deck=$state/widgets-quotes src=$hub/config/quotes/quotes every cur
+  every=$(opt quote every)
+  (
+    flock 9
+    cur=$(head -n 1 "$deck" 2>/dev/null)
+    if [ -z "$cur" ] || [ "${1:-}" = next ] ||
+      { [ "$every" -gt 0 ] && [ $(($(date +%s) - $(stat -c %Y "$deck"))) -ge $((every * 60)) ]; }; then
+      if [ "$(wc -l 2>/dev/null <"$deck")" -gt 1 ] 2>/dev/null && [ ! "$src" -nt "$deck" ]; then tail -n +2 "$deck" >"$deck.new"
+      else # all shown, or the file was edited: shuffle anew, the current one last
+        grep -vE '^[[:space:]]*(#|$)' "$src" | shuf | awk -v c="${cur//\\/\\\\}" '$0 == c { l = $0; next } { print } END { if (l != "") print l }' >"$deck.new"
+      fi
+      mv "$deck.new" "$deck"
+      touch "$deck"
+    fi
+    head -n 1 "$deck"
+  ) 9>"$state/widgets-quotes.lock"
+}
 data() {
   local n=$1 F
   F=$(shown "$n")
@@ -315,6 +339,12 @@ data() {
                 controls: ($f | index("controls") != null)} end' ;;
     study)
       learn json widget "$F" 2>/dev/null || echo '{"rows":[],"empty":"learn: not set up (learn init)"}' ;;
+    quote) # wrapped here, at 44 characters: a cell is one line
+      quote | jq -Rn --arg F "$F" '($F | split(" ")) as $f | [inputs | split("|") | map(gsub("^\\s+|\\s+$"; ""))] | (.[0] // []) as $q
+        | {text: ($q[0] // "" | split(" ") | reduce .[] as $w ([]; if length > 0 and (.[-1] + " " + $w | length) <= 44 then .[-1] += " " + $w else . + [$w] end)
+             | map({f: true, c: [{t: ., c: "b"}]})),
+           author: (if ($q[1] // "") == "" then [] else [{f: true, c: [{t: ("— " + $q[1]), c: "acc"}]}] end)} as $e
+        | {rows: [$f[] | $e[.][]], empty: "no quotes in config/quotes/quotes"}' ;;
     inbox)
       tail -n "$(opt inbox max)" ~/doc/notes/inbox.md 2>/dev/null | cut -c3- |
         jq -Rn '{rows: [inputs | select(. != "") | {f: true, c: [{t: (if length > 60 then .[:59] + "…" else . end)}]}], empty: "inbox is empty"}' ;;
@@ -388,6 +418,7 @@ case ${1:-menu} in
          exec widgets-app ;;
     esac
     ;;
+  quote) quote next >/dev/null; eww update "d_quote=$(data quote)" >/dev/null 2>&1 || true ;;
   edit)
     f=$conf; [ "${2:-}" != fields ] || f=$fconf
     # shellcheck disable=SC2016 # $EDITOR and $1 belong to the inner shell
@@ -446,5 +477,5 @@ case ${1:-menu} in
       while read -r _; do update; done < <(swaymsg -t subscribe -m '["window","workspace","output"]')
     done
     ;;
-  *) sed -n '2,19p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
+  *) sed -n '2,20p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
 esac

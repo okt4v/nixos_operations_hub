@@ -79,6 +79,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | add a calendar event | in your calendar app (phone, Thunderbird): with the feature `calendar`, iCloud calendars sync here (`vdirsyncer sync`); or `khal new 2026-12-10 14:00 15:00 Dentist`. The *agenda* widget and the bar show what is next |
 | switch to a mode (work, school, game…) | `Super+O`, or the settings window, *system* (each mode's tooltip says what it does) |
 | arrange the wallpaper widgets | the widgets app (`Super+Ctrl+W`): on/off, place, order, what each shows |
+| change the quote on the wallpaper | click it (or `widgets quote`). How often it changes by itself: the widgets app, *quote*, or `widgets opt quote every 60` (minutes; 0 = only on a click). Your own quotes: a line in `config/quotes/quotes` |
 | connect to one of my machines | `Super+Ctrl+S` or `hub ssh`; add one with `hub ssh add <name> <user@address>` |
 | watch a homelab service | a line `name url` in `config/homelab/services`: the *services* widget and the bar's health show when it is down |
 | change the weather location | `weather` in your user file (`users/<login>.nix`), then `hub switch` |
@@ -137,6 +138,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | services | `config/homelab/services` |
 | hosts | your machines (`hub ssh`) |
 | study | `learn`: cards due, streak, today's plan, tests from the calendar and WebUntis, lessons and homework (WebUntis) |
+| quote | `config/quotes/quotes`: one per line, `the words \| who said it` |
 | welcome | the open setup steps (`hub doctor`) |
 
 ## Changing the system
@@ -355,7 +357,7 @@ reloads sway). Profiles name monitors by make, model and serial, not by port, be
 
 **Wallpaper widgets**: welcome (the setup steps still open, with a guided setup button; it goes
 away when everything is set up), agenda, tasks, focus, projects, system, net, markets, weather, music,
-inbox, month, services, hosts (your machines, up or down), study (`learn`: cards due, streak, today's plan, tests). They show only on empty workspaces, each as small as its contents, with
+inbox, month, services, hosts (your machines, up or down), study (`learn`: cards due, streak, today's plan, tests), quote (hard words; a click shows the next). They show only on empty workspaces, each as small as its contents, with
 colours from the palette (gains green, losses red, due tasks amber or red, a busy cpu amber).
 
 **The widgets app** (`Super+Ctrl+W`, `widgets app`, also in the settings window) arranges them, in
@@ -383,6 +385,7 @@ follows the two files below, so an edit by hand or by command shows there at onc
 | services | dot, name, state |
 | hosts | dot, name, state, system, address |
 | study | due, streak, plan, tests, lessons, homework (both from WebUntis), matura, weak |
+| quote | text, author (every: minutes until the next one, 0 = only on a click) |
 
 The same from the command line: `widgets fields <name>` (what it can show), `widgets fields <name>
 on|off|up|down <field>`, `widgets fields <name> swap <shown> <other>`, `widgets opt <name> <key>
