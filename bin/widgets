@@ -120,6 +120,11 @@ apply() { # push the file's state into the running eww
   # another set of places: open their windows anew
   if [ "$(used | xargs)" != "$(cat "$state/widgets-places" 2>/dev/null)" ]; then touch "$state/widgets-reopen"; refresh; fi
 }
+close_dash() { # every dashboard window in one call: one at a time, a busy eww takes a minute
+  local ids
+  mapfile -t ids < <(timeout 5 eww active-windows 2>/dev/null | sed -n 's/^\(dash-[^:]*\):.*/\1/p')
+  [ ${#ids[@]} = 0 ] || timeout 10 eww close "${ids[@]}" >/dev/null 2>&1
+}
 set_one() { # set_one <name> on|off
   known "$1"
   if [ "$2" = on ]; then sed -i -E "s/^#!($1)\$/\1/" "$conf"; else sed -i -E "s/^($1)\$/#!\1/" "$conf"; fi
@@ -436,7 +441,7 @@ case ${1:-menu} in
     for n in $(names); do ! is_on "$n" || eww update "d_$n=$(data "$n")" >/dev/null 2>&1; done
     ;;
   show) rm -f "$state/widgets-hidden"; refresh ;;
-  hide) touch "$state/widgets-hidden"; refresh ;;
+  hide) touch "$state/widgets-hidden"; close_dash; refresh ;;
   menu)
     pick=$({
       echo "open the widgets app"
@@ -459,7 +464,7 @@ case ${1:-menu} in
       mode=$(cat "$state/mode" 2>/dev/null || true)
       if [ -e "$state/widgets-reopen" ]; then # other places: close all, reopen below
         rm -f "$state/widgets-reopen"
-        for out in "${!open[@]}"; do for p in ${open[$out]}; do eww close "dash-$p-$out" >/dev/null 2>&1; done; done
+        close_dash
         open=()
       fi
       used | xargs >"$state/widgets-places"
@@ -469,10 +474,14 @@ case ${1:-menu} in
         [ ! -e "$state/widgets-hidden" ] || empty=false
         if [ "$empty" = true ] && [ -z "${open[$out]+x}" ]; then
           open[$out]=$(cat "$state/widgets-places")
-          for p in ${open[$out]}; do eww open "dash-$p" --id "dash-$p-$out" --screen "$out" >/dev/null 2>&1; done
+          for p in ${open[$out]}; do
+            [ ! -e "$state/widgets-hidden" ] || break # switched off while opening
+            timeout 5 eww open "dash-$p" --id "dash-$p-$out" --screen "$out" >/dev/null 2>&1
+          done
           apply
         elif [ "$empty" != true ] && [ -n "${open[$out]+x}" ]; then
-          for p in ${open[$out]}; do eww close "dash-$p-$out" >/dev/null 2>&1; done
+          # shellcheck disable=SC2046 # one id per place
+          timeout 10 eww close $(for p in ${open[$out]}; do echo "dash-$p-$out"; done) >/dev/null 2>&1
           unset "open[$out]"
         fi
       done < <(jq -r '.nodes[] | select(.type == "output" and .name != "__i3") | . as $o
