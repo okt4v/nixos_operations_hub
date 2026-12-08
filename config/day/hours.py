@@ -128,8 +128,8 @@ def terminal_project(pid):
 
 
 # -------------------------------------------------------------------- sway --
-def focused():
-    """The focused window {app, title, pid}, {} on an empty workspace. OSError: sway is gone."""
+def windows():
+    """(the focused window {app, title, pid} or {}, the apps that have a window). OSError: sway is gone."""
     with socket.socket(socket.AF_UNIX) as s:
         s.settimeout(5)
         s.connect(os.environ.get("SWAYSOCK", ""))
@@ -146,14 +146,20 @@ def focused():
 
         size, _kind = struct.unpack("=II", read(14)[6:])
         todo = [json.loads(read(size))]
+    focus, apps = {}, set()
     while todo:
         n = todo.pop()
-        if n.get("focused"):
-            if not n.get("pid"):
-                return {}
-            return {"app": n.get("app_id") or (n.get("window_properties") or {}).get("class") or "?", "title": n.get("name") or "", "pid": n["pid"]}
+        if n.get("pid") and n.get("type") in ("con", "floating_con"):
+            app = n.get("app_id") or (n.get("window_properties") or {}).get("class") or "?"
+            apps.add(app)
+            if n.get("focused"):
+                focus = {"app": app, "title": n.get("name") or "", "pid": n["pid"]}
         todo += n.get("nodes", []) + n.get("floating_nodes", [])
-    return {}
+    return focus, apps
+
+
+def focused():
+    return windows()[0]
 
 
 def look_at(w, rs=None):
@@ -229,6 +235,6 @@ def span(which="today"):
         return [d]
     if which == "yesterday":
         return [d - dt.timedelta(days=1)]
-    if which == "week":
-        return [d - dt.timedelta(days=i) for i in range(6, -1, -1)]
+    if which in ("week", "month"):
+        return [d - dt.timedelta(days=i) for i in range(6 if which == "week" else 29, -1, -1)]
     return [dt.date.fromisoformat(which)]

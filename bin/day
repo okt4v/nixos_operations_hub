@@ -6,6 +6,8 @@
 #                         (also hub shutdown); written into ~/doc/notes/daily/<day>.md
 #   day show              today in the terminal
 #   day time [today|yesterday|week|<date>]   study, code, talk, distraction, other
+#   day screen [today|yesterday|week|month|<date>]   screen time: apps, programs in terminals, websites,
+#                         what played (also in the background) and how long things ran
 #   day now               what a window counts as; the rules are config/day/rules (day rules checks them)
 #   day wind              when the wind-down starts: warm screen, focus sites blocked, the evening page
 #   day wind at 22:30 [23:30]   set it (the second: Friday and Saturday); it ends at 05:00
@@ -13,7 +15,7 @@
 #   day watch             (started by sway) counts the focused window, opens the pages, winds down
 # The morning page opens by itself at the first use of a day, the evening one with the
 # wind-down; `look day|wind|track off` stops each. A day runs from 05:00 to 05:00. The
-# counting stays on this machine and keeps no window titles. The program:
+# counting stays on this machine and keeps no window titles or addresses (websites: the domain). The program:
 # config/day/day.py; `day test` checks it without touching anything of yours.
 set -eu
 hub=$(dirname "$(dirname "$(readlink -f "$0")")")

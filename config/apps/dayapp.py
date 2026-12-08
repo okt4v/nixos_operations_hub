@@ -305,7 +305,7 @@ class Window(Gtk.ApplicationWindow):
     def fill_time(self, box, t):
         self.title.set_text(f"WHERE THE HOURS GO   {human(t['total'])}")
         row = hbox(4)
-        for s in ("today", "yesterday", "week"):
+        for s in ("today", "yesterday", "week", "month"):
             row.append(button(s, lambda s=s: self.show_span(s), None, "on" if s == self.span else None))
         box.append(row)
         self.bars(box, t)
@@ -325,9 +325,53 @@ class Window(Gtk.ApplicationWindow):
                 row.append(label(w["what"], hexpand=True))
                 row.append(label(w["cat"], COLOUR.get(w["cat"]) or "dim"))
                 box.append(row)
-        self.status.set_text("only on this machine; no window titles are kept")
+        self.screen(box, t["screen"])
+        self.status.set_text("only on this machine; names of apps and domains, never titles or addresses")
         self.foot.append(button("rules", lambda: run_async(["kitty", "--app-id", "settings-term", "nvim", f"{HUB}/config/day/rules"]),
                                 "what counts as study, code, talk, distraction (config/day/rules)"))
+
+    def screen(self, box, t):
+        box.append(label(f"SCREEN TIME   {human(t['total'])}", "head"))
+        box.append(label(f"{t['switches']} app changes   ·   longest stay {human(t['longest'][0])} {t['longest'][1]}", "dim"))
+        if any(t["hours"]):
+            top = max(t["hours"])
+            chart = hbox(3)
+            for h in [*range(5, 24), *range(5)]:  # a day starts at 05:00
+                col = vbox(2)
+                col.append(Gtk.LevelBar(orientation=Gtk.Orientation.VERTICAL, inverted=True, min_value=0, max_value=top,
+                                        value=t["hours"][h], height_request=70, halign=Gtk.Align.CENTER))
+                col.append(label(f"{h:02d}", "dim"))
+                col.set_tooltip_text(f"{h:02d}:00  {human(t['hours'][h])}")
+                col.set_hexpand(True)
+                chart.append(col)
+            box.append(chart)
+        cols = hbox(28, homogeneous=True)
+        left, right = vbox(4), vbox(4)
+        cols.append(left)
+        cols.append(right)
+        box.append(cols)
+        for side, kind, title, tip in ((left, "program", "PROGRAMS", "what was in front; a terminal counts as the program in it"),
+                                       (right, "site", "WEBSITES", "the page in front (Zen, Firefox)"),
+                                       (left, "focus", "APPS", "the window in front"),
+                                       (right, "playing", "PLAYED", "music and video, by app or website"),
+                                       (left, "open", "RUNNING", "had a window, or ran in a terminal, whether you looked or not"),
+                                       (right, "background", "PLAYED IN THE BACKGROUND", "played while you were on something else, or away")):
+            head = label(title, "head")
+            head.set_tooltip_text(tip)
+            side.append(head)
+            most = t[kind][0][1] if t[kind] else 1
+            for name, s in t[kind]:
+                row = hbox(8)
+                n = label(cut(name, 24), hexpand=False)
+                n.set_width_chars(22)
+                row.append(n)
+                row.append(Gtk.LevelBar(min_value=0, max_value=most, value=s, hexpand=True, valign=Gtk.Align.CENTER))
+                v = label(human(s), "mono", xalign=1.0)
+                v.set_width_chars(7)
+                row.append(v)
+                side.append(row)
+            if not t[kind]:
+                side.append(label("nothing yet", "dim"))
 
     def show_span(self, s):
         self.span = s

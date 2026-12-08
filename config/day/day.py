@@ -21,11 +21,12 @@ import time
 
 import hours as H
 import school
+import screen
 import wind as W
 
 NOTES = os.environ.get("HUB_NOTES_DIR") or os.path.expanduser("~/doc/notes")
 INBOX = os.path.join(NOTES, "inbox.md")
-EVERY = 10  # seconds between two looks at the focused window
+EVERY = 5  # seconds between two looks at the focused window
 IDLE = 180  # seconds without a key or the pointer: nobody there
 
 
@@ -171,6 +172,11 @@ def evening():
             **together(picks=picks, lessons=lessons, commits=commits, finished=lambda: [slim(t) for t in tasks("status:completed", f"end.after:{start}")])}
 
 
+def time_page(which):
+    days = H.span(which)
+    return {**H.summary(days), "screen": screen.summary(days, top=12)}
+
+
 # ---------------------------------------------------------------- saving it --
 def refresh():
     """The tasks widget now, not in two minutes."""
@@ -302,6 +308,7 @@ def watch():
     with open(W.PID, "w") as f:
         f.write(str(os.getpid()))
     log, rs, seen = H.Log(), H.rules(), 0
+    times, tabs = screen.Day(), screen.Tabs()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     die_with_us = lambda: ctypes.CDLL(None).prctl(1, signal.SIGTERM)  # noqa: E731  PR_SET_PDEATHSIG
     idle = subprocess.Popen(["swayidle", "-C", "/dev/null", "timeout", str(IDLE), "echo idle", "resume", "echo back"],
@@ -318,15 +325,24 @@ def watch():
             secs, last = min(now - last, 2 * EVERY), now  # after a suspend: not the whole night
             here = not away and not locked()
             try:
-                w = H.focused()
+                w, apps = H.windows()
             except OSError:
                 break
-            if here and w and W.switch("track"):
+            there = False
+            if W.switch("track"):
+                try:
+                    open_tabs = tabs.all()
+                    now_seen = screen.sample(w, apps, here, screen.players(), open_tabs)
+                    times.add(now_seen, secs)
+                    there = bool(now_seen["focus"])  # also a video watched without a touch
+                except Exception as e:  # counting must never stop the wind-down
+                    print(f"day: screen time: {e}", file=sys.stderr)
+            if there:
                 log.add((w["app"], *H.look_at(w, rs)), secs)
             else:
                 log.flush()
             n += 1
-            if n % 3 == 1:
+            if n % 6 == 1:
                 W.tick(fresh=fresh)
                 if here:
                     school.tick()
@@ -336,11 +352,32 @@ def watch():
                 if os.path.exists(H.RULES) and os.path.getmtime(H.RULES) != seen:
                     rs, seen = H.rules(), os.path.getmtime(H.RULES)
     finally:
+        times.save()
         log.flush()
         idle.terminate()
 
 
 # ------------------------------------------------------------ the terminal --
+SECTIONS = (("focus", "in front"), ("program", "by program"), ("site", "websites"), ("playing", "played"),
+            ("background", "played while you did something else"), ("open", "running"))
+
+
+def show_screen(args):
+    which = args[0] if args else "today"
+    try:
+        t = screen.summary(H.span(which), top=12)
+    except ValueError:
+        die("screen today|yesterday|week|month|<2026-12-24>")
+    if not t["total"] and not t["open"]:
+        return print("nothing counted" + ("" if W.switch("track") else " (look track is off)"))
+    print(f"screen time {H.human(t['total'])}  ·  {t['switches']} app changes  ·  longest stay {H.human(t['longest'][0])} {t['longest'][1]}")
+    for kind, title in SECTIONS:
+        if t[kind]:
+            print(f"\n{title}")
+            for name, s in t[kind]:
+                print(f"  {H.human(s):>7}  {name:<28.28} {bar(s, t[kind][0][1])}")
+
+
 def bar(s, most, width=24):
     return "━" * max(1 if s else 0, round(width * s / most)) if most else ""
 
@@ -431,6 +468,8 @@ def main(args):
         show()
     elif what == "time":
         show_time(rest)
+    elif what == "screen":
+        show_screen(rest)
     elif what == "now":
         print("3 seconds: go to the window you mean", file=sys.stderr)
         time.sleep(3)
@@ -453,7 +492,7 @@ def main(args):
         page = rest[0] if rest else ""
         if page == "widget":
             return widget(rest[1] if len(rest) > 1 else "study code distraction total")
-        f = {"morning": morning, "evening": evening, "time": lambda: H.summary(H.span(rest[1] if len(rest) > 1 else "today"))}.get(page)
+        f = {"morning": morning, "evening": evening, "time": lambda: time_page(rest[1] if len(rest) > 1 else "today")}.get(page)
         print(json.dumps(f() if f else die("json morning|evening|time [span]|widget [fields]"), ensure_ascii=False))
     elif what == "save":
         f = {"morning": save_morning, "evening": save_evening}.get(rest[0] if rest else "")

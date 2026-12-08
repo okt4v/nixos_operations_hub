@@ -129,5 +129,33 @@ same("nudge: the first lesson that takes place", (school.due(day, at("2026-12-07
 same("nudge: not before it", school.due(day, at("2026-12-07T08:00")), None)
 same("nudge: not at the second", school.due(day, at("2026-12-07T09:36")), None)
 
+import screen as S  # noqa: E402
+
+# "abcabcabc!": three literals, a match of six that overlaps itself, one literal
+same("lz4", S.lz4(bytes([0x32]) + b"abc" + bytes([3, 0, 0x10]) + b"!"), b"abcabcabc!")
+session = {"windows": [{"tabs": [{"index": 2, "entries": [{"url": "https://old.example/", "title": "old"}, {"url": "https://www.youtube.com/watch?v=x", "title": "A long video - YouTube"}]},
+                                 {"index": 1, "entries": [{"url": "file:///x.pdf", "title": "x.pdf"}]}]}]}
+tabs = S.tabs_of(session)
+same("tabs: the page that is shown, no address kept", tabs, {"A long video - YouTube": "youtube.com", "x.pdf": "local files"})
+same("window title to domain", S.page("A long video - YouTube — Zen Browser", tabs), "youtube.com")
+same("player title to domain", S.page("A long video", tabs), "youtube.com")
+same("not a tab", S.page("something private — Zen Browser", tabs), S.UNKNOWN)
+S.terminal_programs, S.program_in = lambda: {"claude"}, lambda pid: "nvim"
+zen = {"app": "zen-beta", "title": "A long video - YouTube — Zen Browser", "pid": 1}
+kitty = {"app": "kitty", "title": "~", "pid": 2}
+song = [("spotify", "a song", "")]
+v = S.sample(kitty, {"kitty", "spotify"}, True, song, tabs)
+same("music while in a terminal", (v["program"], v["playing"], v["background"], v["open"]), ("nvim", {"spotify"}, {"spotify"}, {"kitty", "spotify", "claude"}))
+v = S.sample(zen, {"zen-beta"}, False, [("firefox", "A long video", "")], tabs)
+same("a video watched without a touch counts", (v["focus"], v["site"], v["background"]), ("zen-beta", "youtube.com", set()))
+v = S.sample(kitty, {"kitty"}, False, song, tabs)
+same("away: nothing in front, music in the background", (v["focus"], v["program"], v["background"]), ("", "", {"spotify"}))
+book, when = S.Day(), at("2026-12-07T10:00")
+for i, who in enumerate((kitty, kitty, zen, kitty)):
+    book.add(S.sample(who, set(), True, [], tabs), 30, when + dt.timedelta(seconds=30 * i))
+book.save()
+got = S.summary([H.day_of(when)])
+same("added up", (got["total"], got["switches"], got["longest"], got["site"], got["hours"][10]), (120, 2, [60, "kitty"], [["youtube.com", 30]], 120))
+
 print("all fine" if not fails else f"{fails} failed")
 sys.exit(bool(fails))
