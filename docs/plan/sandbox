@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# sandbox — open the apps on a headless sway with a copy of this home and this repo, and drive
+# them: real data, nothing of the real session or the real files is touched. No logins are
+# copied, sudo, the system bus, docker and the real processes are out of reach; the network works.
+#   sandbox base                     copy the home anew (do this first, and after changes to the repo)
+#   sandbox NAME start [WxH] | stop  one machine per NAME (stop deletes it)
+#   sandbox NAME bg day-app          start a program; its log: $VT/vm-NAME/run/app.log
+#   sandbox NAME x CMD ARGS...       run a command inside
+#   sandbox NAME shot FILE           screenshot; its pixels are the coordinates below
+#   sandbox NAME click X Y [button] | scroll X Y up|down [n] | key ctrl+k Return | type TEXT | win
+set -eu
+VT=${VT:-${XDG_CACHE_HOME:-$HOME/.cache}/hub-sandbox}
+repo=$(dirname "$(dirname "$(dirname "$(readlink -f "$0")")")")
+
+if [ "${1:-}" = base ]; then
+  mkdir -p "$VT" && chmod 700 "$VT"
+  rm -rf "$VT/base"
+  b=$VT/base
+  mkdir -p "$b"/{.config,.local/share,.local/state,.cache,doc,tec,dl,dat,dev,med}
+  cp -a --reflink=auto "$repo" "$b/tec/nix"
+  for p in doc/learn doc/notes doc/school .cache/hub .cache/learn .local/state/hub \
+    .local/share/{bkmarker,hub,task,timewarrior,cal,icons,applications} \
+    .config/{eww,gtk-3.0,gtk-4.0,hub,pal,sway,waybar,mako,khal,task,fuzzel,fontconfig,mimeapps.list,timewarrior}; do
+    [ ! -e "$HOME/$p" ] || cp -a --reflink=auto "$HOME/$p" "$b/$p"
+  done
+  # live sessions: with them a test would change the real account (digi4school syncs by itself)
+  find "$b" \( -name cookies.txt -o -name edu-login.json \) -delete
+  grep -E 'app_id="hub\.' "$repo/config/sway/windowrules.conf" >"$b/rules.conf"
+  du -sh "$b"
+  exit
+fi
+
+[ $# -ge 2 ] || { sed -n '2,/^set/{/^#/s/^# \?//p}' "$0"; exit 1; }
+name=$1 cmd=$2
+shift 2
+D=$VT/vm-$name
+paths=/home/$USER/tec/nix/bin:/etc/profiles/per-user/$USER/bin:/run/current-system/sw/bin
+
+inside() {
+  local vars
+  read -ra vars <"$D/run/env" || true
+  nsenter --preserve-credentials -U -m -p -t "$(cat "$D/pid")" -- env -i USER="$USER" HOME="$HOME" TERM=xterm \
+    LANG="${LANG:-C.UTF-8}" XDG_RUNTIME_DIR="/run/user/$UID" "${vars[@]}" PATH="$paths" \
+    XDG_DATA_DIRS="/etc/profiles/per-user/$USER/share:/run/current-system/sw/share" "$@"
+}
+
+hands() { # without a pointer on the seat no click arrives: hold a virtual one (modules/phone-input.py)
+  [ ! -e "$D/run/hands.ok" ] || return 0
+  local helper py lib
+  helper=$(readlink -f "$(command -v computer-helper)")
+  py=$(grep -oE '/nix/store/[^ ]+/bin/python3' "$helper" | tail -1)
+  lib=$(sed -n 's/.*GI_TYPELIB_PATH=//p' "$helper")
+  cat >"$D/run/hands.py" <<E
+import importlib.util
+from gi.repository import GLib
+s = importlib.util.spec_from_file_location("p", "$HOME/tec/nix/modules/phone-input.py")
+p = importlib.util.module_from_spec(s)
+s.loader.exec_module(p)
+i = p.Input()
+i.motion(1, 1)
+open("/run/user/$UID/hands.ok", "w").close()
+GLib.MainLoop().run()
+E
+  # shellcheck disable=SC2016
+  inside env GI_TYPELIB_PATH="$lib" sh -c 'setsid "$@" >/dev/null 2>&1 </dev/null &' sh "$py" "/run/user/$UID/hands.py"
+  for _ in $(seq 30); do [ ! -e "$D/run/hands.ok" ] || return 0; sleep 0.1; done
+  echo "no virtual pointer" >&2
+  return 1
+}
+
+case $cmd in
+  start)
+    [ -d "$VT/base" ] || "$0" base
+    bwrap=$(command -v bwrap || echo "$(nix build --no-link --print-out-paths nixpkgs#bubblewrap | tail -1)/bin/bwrap")
+    rm -rf "$D"
+    mkdir -p "$D/run" && chmod 700 "$D/run"
+    cp -a --reflink=auto "$VT/base" "$D/home"
+    cat >"$D/home/sway.conf" <<E
+output HEADLESS-1 resolution ${1:-1440x900}
+default_border none
+include $HOME/rules.conf
+exec sh -c 'printf "WAYLAND_DISPLAY=%s SWAYSOCK=%s DBUS_SESSION_BUS_ADDRESS=%s\n" "\$WAYLAND_DISPLAY" "\$SWAYSOCK" "\$DBUS_SESSION_BUS_ADDRESS" >/run/user/$UID/env'
+E
+    docker=()
+    [ ! -S /run/docker.sock ] || docker=(--ro-bind /dev/null /run/docker.sock)
+    setsid "$bwrap" --dev-bind / / --bind "$D/home" "$HOME" --tmpfs /run/user --bind "$D/run" "/run/user/$UID" \
+      --tmpfs /run/dbus --tmpfs /tmp "${docker[@]}" --unshare-pid --proc /proc \
+      --setenv XDG_RUNTIME_DIR "/run/user/$UID" --setenv PATH "$paths" \
+      --unsetenv WAYLAND_DISPLAY --unsetenv DISPLAY --unsetenv SWAYSOCK --unsetenv DBUS_SESSION_BUS_ADDRESS \
+      --setenv WLR_BACKENDS headless --setenv WLR_LIBINPUT_NO_DEVICES 1 --setenv WLR_RENDERER gles2 \
+      --chdir "$HOME" --info-fd 3 dbus-run-session sway -c "$HOME/sway.conf" >"$D/sway.log" 2>&1 3>"$D/info" </dev/null &
+    for _ in $(seq 40); do [ ! -s "$D/run/env" ] || break; sleep 0.25; done
+    grep -o '[0-9]\+' "$D/info" | head -1 >"$D/pid"
+    [ -s "$D/run/env" ] || { echo "sway did not start: $D/sway.log" >&2; exit 1; }
+    ;;
+  stop) kill -9 "$(cat "$D/pid")" 2>/dev/null || true; rm -rf "$D" ;;
+  x) inside "$@" ;;
+  bg)
+    # shellcheck disable=SC2016
+    inside sh -c 'setsid "$@" >>"$XDG_RUNTIME_DIR/app.log" 2>&1 </dev/null &' sh "$@"
+    ;;
+  shot) inside grim "/run/user/$UID/shot.png"; cp "$D/run/shot.png" "$1" ;;
+  click)
+    hands
+    inside swaymsg -q "seat seat0 cursor set $1 $2"
+    inside swaymsg -q "seat seat0 cursor press button${3:-1}"
+    sleep 0.05
+    inside swaymsg -q "seat seat0 cursor release button${3:-1}"
+    ;;
+  scroll)
+    hands
+    b=5
+    [ "$3" != up ] || b=4
+    inside swaymsg -q "seat seat0 cursor set $1 $2"
+    for _ in $(seq "${4:-5}"); do inside swaymsg -q "seat seat0 cursor press button$b, seat seat0 cursor release button$b"; done
+    ;;
+  key)
+    hands
+    for k in "$@"; do
+      IFS=+ read -ra part <<<"$k"
+      args=()
+      for m in "${part[@]:0:${#part[@]}-1}"; do args+=(-M "$m"); done
+      inside wtype "${args[@]}" -k "${part[-1]}"
+      sleep 0.1
+    done
+    ;;
+  type) hands; inside wtype "$1" ;;
+  win) inside swaymsg -t get_tree -r | jq -r '.. | objects | select(.pid) | [.id, .app_id, .name, .focused, (.rect | tostring)] | @tsv' ;;
+  *) echo "unknown: $cmd" >&2; exit 1 ;;
+esac
