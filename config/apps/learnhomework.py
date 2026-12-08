@@ -175,8 +175,7 @@ class HomeworkPage:
         hw = d["homework"]
         self.t_hw.set_visible(bool(hw))
         n = len([h for h in hw if h["days"] < 9000])
-        self.nav_hw.set_text(str(n))
-        self.nav_hw.set_visible(n > 0)
+        self.side_box.count("homework", n, "warn")
         if hw:
             top = hbox(6)
             top.append(section("homework"))

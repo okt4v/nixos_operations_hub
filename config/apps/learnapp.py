@@ -42,7 +42,7 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
 
-from hubgtk import button, clear, hbox, label, palette, reload_css, vbox  # noqa: E402
+from hubgtk import Sidebar, button, clear, escape, fit, grounds, hbox, label, on_width, start_css, vbox  # noqa: E402
 from learnbooks import BooksPage  # noqa: E402
 from learncharts import P, chart, draw_bars, draw_ring, mix, rgb, text_at  # noqa: E402
 from learnkit import (LEARN, SPACE, edit_file, edit_term, edited, ell, fold, json_async, learn_async, in_space, learn_json, menu_button, padded,  # noqa: E402
@@ -115,14 +115,10 @@ def ago(t):
 
 
 def app_css(p):
-    tile_bg = mix(p["bg"], p["fg"], 0.06)
-    line = mix(p["bg"], p["fg"], 0.14)
-    side = mix(p["bg"], p["fg"], 0.035)
+    """What this window has beside hubgtk's rules; its charts take the colours too."""
+    P.update(p)
+    tile_bg, line, side = grounds(p)
     return f"""
-    .side {{ background: {side}; border-right: 1px solid {line}; padding: 10px 6px; }}
-    .side list {{ background: transparent; }}
-    .side row {{ padding: 7px 12px; border-radius: 9px; margin: 1px 2px; }}
-    .side row:selected {{ background: {tile_bg}; }}
     .spaces {{ margin: 4px 4px 4px 4px; }}
     .spaces button {{ padding: 3px 2px; min-height: 0; font-size: 12px; }}
     .spaces button:checked {{ background: {p['acc']}; border-color: {p['acc']}; }}
@@ -140,30 +136,8 @@ def app_css(p):
     button.tcell {{ background: transparent; border-color: transparent; min-height: 0; }}
     button.tcell:hover {{ border-color: {p['acc']}; }}
     .thead {{ color: {p['mute']}; font-size: 10px; font-weight: 700; letter-spacing: 1px; padding: 3px 8px; }}
-    .navgroup {{ color: {p['mute']}; font-size: 10px; font-weight: 700; letter-spacing: 2px; padding: 12px 14px 4px 14px; }}
-    .side row:selected label {{ color: {p['acc']}; }}
-    .side row:selected label.pill {{ color: {p['bg']}; }}
-    .side .glyph {{ font-family: "{p['mono']}"; min-width: 22px; color: {p['mute']}; }}
-    .brand {{ font-weight: 900; color: {p['acc']}; font-size: 17px; letter-spacing: 3px; padding: 4px 12px 2px 12px; }}
-    .brandsub {{ color: {p['mute']}; font-size: 11px; padding: 0 12px 12px 12px; }}
-    .title {{ font-size: 22px; font-weight: 800; }}
-    .subtitle {{ color: {p['mute']}; }}
-    .section {{ color: {p['mute']}; font-size: 11px; font-weight: 700; letter-spacing: 2px; margin-top: 4px; }}
-    .tile {{ background: {tile_bg}; border: 1px solid {line}; border-radius: 12px; padding: 8px 12px; }}
-    .tile .k {{ color: {p['mute']}; font-size: 10px; font-weight: 700; letter-spacing: 1.5px; }}
-    .tile .v {{ font-size: 22px; font-weight: 800; font-family: "{p['mono']}"; }}
-    .tile .s {{ color: {p['mute']}; font-size: 11px; }}
-    .panel2 {{ background: {tile_bg}; border: 1px solid {line}; border-radius: 12px; padding: 12px; }}
-    .pill {{ border-radius: 999px; padding: 1px 9px; background: {line}; font-size: 11px; font-weight: 700; }}
-    .pill.acc {{ background: {p['acc']}; color: {p['bg']}; }}
-    .pill.down {{ background: {p['crit']}; color: {p['bg']}; }}
-    .pill.warn {{ background: {p['warn']}; color: {p['bg']}; }}
-    .pill.up {{ background: {p['ok']}; color: {p['bg']}; }}
-    .planrow {{ background: {tile_bg}; border: 1px solid {line}; border-radius: 10px; padding: 6px 10px; }}
     .planrow.done {{ opacity: 0.5; }}
     .planrow.next {{ border-color: {p['acc']}; }}
-    button.tile:hover {{ border-color: {p['acc']}; }}
-    paned > separator {{ background: transparent; min-width: 12px; border: none; }}
     .face {{ background: {tile_bg}; border: 1px solid {line}; border-radius: 18px; padding: 28px 32px; }}
     .front {{ font-size: 24px; font-weight: 700; }}
     .answer {{ font-size: 18px; color: {p['ok']}; }}
@@ -175,16 +149,10 @@ def app_css(p):
     button.g4 {{ border-color: {p['acc']}; }} button.g4 label {{ color: {p['acc']}; }}
     button.grade label.ivl {{ color: {p['mute']}; font-size: 11px; }}
     button.big {{ padding: 12px 18px; font-weight: 800; }}
-    .planrow button {{ padding: 2px 8px; min-height: 0; }}
-    .bubble {{ border-radius: 14px; padding: 9px 13px; }}
-    .bubble.me {{ background: {p['acc']}; }} .bubble.me label {{ color: {p['bg']}; }}
-    .bubble.ai {{ background: {tile_bg}; border: 1px solid {line}; }}
     .ach {{ background: {tile_bg}; border: 1px solid {line}; border-radius: 10px; padding: 8px 10px; }}
     .ach.got {{ border-color: {p['acc']}; }}
     .ach.locked {{ opacity: 0.4; }}
     .editor, .editor text {{ background: {tile_bg}; color: {p['fg']}; caret-color: {p['acc']}; }}
-    entry text {{ color: {p['fg']}; caret-color: {p['acc']}; }}
-    selection {{ background: {p['acc']}; color: {p['bg']}; }}
     .md .h1 {{ font-size: 24px; font-weight: 800; margin-top: 8px; }} .md .h2 {{ font-size: 19px; font-weight: 800; margin-top: 14px; }}
     .md .h3 {{ font-size: 16px; font-weight: 700; margin-top: 8px; color: {p['acc']}; }} .md .h4 {{ font-weight: 700; margin-top: 4px; }}
     .md link, .md label link {{ color: {p['acc']}; }}
@@ -199,8 +167,6 @@ def app_css(p):
     .tile progressbar trough {{ min-width: 40px; }}
     progressbar trough {{ background: {line}; min-height: 6px; border-radius: 3px; }}
     progressbar progress {{ background: {p['acc']}; min-height: 6px; border-radius: 3px; }}
-    popover > contents {{ background: {p['bg']}; color: {p['fg']}; border: 1px solid {line}; border-radius: 12px; }}
-    popover > arrow {{ background: {p['bg']}; border: 1px solid {line}; }}
     button.drill {{ background: {tile_bg}; border: 1px solid {line}; border-radius: 12px; padding: 12px 14px; }}
     button.drill:hover {{ border-color: {p['acc']}; }}
     .bigq {{ font-size: 46px; font-weight: 800; font-family: "{p['mono']}"; }}
@@ -211,8 +177,6 @@ def app_css(p):
     .mmcard {{ background: {tile_bg}; border: 1px solid {line}; border-radius: 10px; min-width: 52px; min-height: 70px;
                font-size: 24px; font-weight: 800; font-family: "{p['mono']}"; }}
     .mmcard.open {{ border-color: {p['acc']}; color: {p['acc']}; }}
-    check:checked {{ background: {p['acc']}; border-color: {p['acc']}; color: {p['bg']}; }}
-    .navkey {{ color: {p['mute']}; font-size: 10px; font-family: "{p['mono']}"; }}
     .bkbar {{ padding: 0 0 10px 0; }}
     .bkbar button.toggle {{ background: transparent; border-color: {line}; box-shadow: none; }}
     .bkbar button.toggle:checked {{ background: {tile_bg}; border-color: {p['acc']}; }}
@@ -233,14 +197,12 @@ def app_css(p):
                      border: 2px solid transparent; box-shadow: none; }}
     button.swatch:checked {{ border-color: {p['fg']}; }}
     button.destructive {{ color: {p['crit']}; }}
-    button.go {{ font-weight: 800; }}
     .bkpalette separator {{ margin: 4px 6px; }}
     .bktoast {{ background: {tile_bg}; border: 1px solid {line}; border-radius: 999px; padding: 6px 16px;
                 box-shadow: 0 4px 16px rgba(0,0,0,0.35); }}
     .bkpanel stackswitcher button {{ min-width: 0; padding-left: 14px; padding-right: 14px; }}
     .bkarea {{ border: 1px dashed {p['acc']}; border-radius: 9px; padding: 2px 8px; font-size: 12px; }}
     button.bkref {{ background: transparent; border: none; box-shadow: none; color: inherit; opacity: 0.75; font-size: 11px; padding: 0 2px; min-height: 0; min-width: 0; }}
-    .bubble link, .bubble label link {{ color: {p['acc']}; }}
     .bkbig {{ font-size: 48px; color: {p['mute']}; }}
     button.bkbook {{ background: transparent; border: none; box-shadow: none; padding: 6px; border-radius: 10px; }}
     button.bkbook:hover {{ background: {tile_bg}; }}
@@ -252,7 +214,6 @@ def app_css(p):
     .bktoc row {{ padding: 5px 4px; border-radius: 8px; }}
     .bktoc row:selected {{ background: {tile_bg}; box-shadow: inset 3px 0 0 {p['acc']}; }}
     .bktoc row:selected label {{ color: {p['acc']}; }}
-    button.chip {{ border-radius: 999px; padding: 2px 10px; min-height: 0; font-size: 12px; }}
     button.chip.claude {{ border-color: {p['warn']}; }}
     button.bkthumb {{ background: transparent; border: 2px solid transparent; box-shadow: none; padding: 4px; border-radius: 8px; }}
     button.bkthumb.cur {{ border-color: {p['acc']}; }}
@@ -260,28 +221,11 @@ def app_css(p):
     """
 
 
-_app_provider = None
-
-
-def load_app_css():
-    global _app_provider
-    P.update(palette())
-    disp = Gdk.Display.get_default()
-    if _app_provider is not None:
-        Gtk.StyleContext.remove_provider_for_display(disp, _app_provider)
-    _app_provider = Gtk.CssProvider()
-    text = app_css(P)
-    if hasattr(_app_provider, "load_from_string"):
-        _app_provider.load_from_string(text)
-    else:
-        _app_provider.load_from_data(text, -1)
-    Gtk.StyleContext.add_provider_for_display(disp, _app_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
-
-
 # ------------------------------------------------------------------ window --
 class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, HomeworkPage, EduPage, AbaPage, MaturaPage, DraftPage, StatsPage, Gtk.ApplicationWindow):
     def __init__(self, app, page="today"):
-        super().__init__(application=app, title="Learn", default_width=1240, default_height=820)
+        super().__init__(application=app, title="Learn")
+        fit(self, 1240, 820)
         self.topics = {}
         self.card = None
         self.conf = None
@@ -304,39 +248,14 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         root.add_css_class("main")
         self.set_child(root)
 
-        side = vbox(2)
-        self.side_box = side  # the Books page's focus mode hides it
-        side.add_css_class("side")
-        side.set_size_request(170, -1)
-        side.append(label("LEARN", "brand"))
-        side.append(self.space_switch())
-        self.nav = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
-        for pid, glyph, name, group, _what in PAGES:
-            row = Gtk.ListBoxRow()
-            row.pid, row.group = pid, group
-            b = hbox(10)
-            b.append(label(glyph, "glyph"))
-            b.append(label(name, hexpand=True))
-            if pid == "review":
-                self.nav_due = pill("", "acc")
-                self.nav_due.set_visible(False)
-                b.append(self.nav_due)
-            if pid == "homework":
-                self.nav_hw = pill("", "warn")
-                self.nav_hw.set_visible(False)
-                b.append(self.nav_hw)
-            b.append(label(f"^{(KEYS.index(pid) + 1) % 10}" if pid in KEYS else f"^{MORE_KEYS[pid]}" if pid in MORE_KEYS else "", "navkey"))
-            row.set_child(b)
-            self.nav.append(row)
-        self.nav.set_header_func(lambda row, _before: row.set_header(label(row.group.upper(), "navgroup") if row.group else None))
-        self.nav.connect("row-selected", self.on_nav)
-        side.append(self.nav)
-        side.append(Gtk.Box(vexpand=True))
+        keys = {p: f"^{MORE_KEYS[p]}" if p in MORE_KEYS else f"^{(KEYS.index(p) + 1) % 10}" if p in KEYS else "" for p, *_ in PAGES}
+        self.side_box = Sidebar("LEARN", PAGES, self.on_nav, keys)  # the Books page's focus mode hides it
+        self.side_box.top.append(self.space_switch())
         self.side_info = label("", "brandsub", wrap=True)
-        side.append(self.side_info)
-        side.append(label("CLAUDE MODEL", "section"))
-        side.append(self.model_picker())
-        root.append(side)
+        for w in (self.side_info, label("CLAUDE MODEL", "section"), self.model_picker()):
+            self.side_box.foot.append(w)
+        root.append(self.side_box)
+        on_width(self, lambda w: self.side_box.thin(w < 1180))
 
         main = vbox(10, hexpand=True)
         for s_ in ("top", "bottom", "start", "end"):
@@ -349,7 +268,8 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.subtitle.set_valign(Gtk.Align.END)
         head.append(self.subtitle)
         main.append(head)
-        self.stack = Gtk.Stack(vexpand=True, transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=120)
+        self.stack = Gtk.Stack(vexpand=True, transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=120,
+                               hhomogeneous=False, vhomogeneous=False)  # else the widest page is every page's least width
         main.append(self.stack)
         self.status = ell(label("", "status"), 200)
         main.append(self.status)
@@ -412,7 +332,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
     def show_space(self):
         """The pages and writing modes of the space."""
         for i, p in enumerate(PAGES):
-            self.nav.get_row_at_index(i).set_visible(not SPACE[0] or ONLY.get(p[0], SPACE[0]) == SPACE[0])
+            self.side_box.rows[p[0]].set_visible(not SPACE[0] or ONLY.get(p[0], SPACE[0]) == SPACE[0])
         if self.w_mode.get_selected() == 2 and SPACE[0] == "quant":
             self.w_mode.set_selected(0)
         set_strings(self.w_mode, ["blurt", "Feynman"] + ([] if SPACE[0] == "quant" else ["essay"]))
@@ -513,21 +433,22 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         if pid not in ids and pid not in SUB:
             pid = "today"
         if SPACE[0] and ONLY.get(SUB[pid][1] if pid in SUB else pid, SPACE[0]) != SPACE[0]:
-            self.going = None
             self.set_space("")
-        row = self.nav.get_row_at_index(ids.index(SUB[pid][1] if pid in SUB else pid))
-        self.going = pid
-        self.nav.select_row(row)  # on_nav shows it, unless the row was selected already
-        if self.going:
-            self.show_page(self.going)
-        self.going = None
+        self.side_box.select(SUB[pid][1] if pid in SUB else pid)
+        self.show_page(pid)
 
-    going = None
+    def back(self):
+        """Escape on a page: out of what runs there, or to the page it is behind."""
+        page = self.stack.get_visible_child_name()
+        if page == "practice" and self.practice_escape():
+            return True
+        if page in SUB:
+            self.go(SUB[page][1])
+            return True
+        return False
 
-    def on_nav(self, _lb, row):
-        if row:
-            pid, self.going = self.going or row.pid, None
-            self.show_page(pid)
+    def on_nav(self, pid):
+        self.show_page(pid)
 
     def show_page(self, pid):
         if time.time() - self.said > 6 and not self.status.get_text().startswith("Claude is"):
@@ -640,21 +561,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             if self.book_key(kv, state):
                 return True
         if kv == Gdk.KEY_Escape:
-            f = self.get_focus()
-            if isinstance(f, Gtk.TextView) and tv_text(f).strip():
-                self.set_focus(None)
-                self.say("Escape again closes the window (what you wrote stays until then)")
-                return True
-            if self.typing():
-                self.set_focus(None)
-                return True
-            if self.stack.get_visible_child_name() == "practice" and self.practice_escape():
-                return True
-            if self.stack.get_visible_child_name() in SUB:
-                self.go(SUB[self.stack.get_visible_child_name()][1])
-                return True
-            self.close()
-            return True
+            return escape(self, self.back, None, self.say)
         page = self.stack.get_visible_child_name()
         if page == "practice":
             return self.practice_key(kv, state)
@@ -906,8 +813,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         lv.append(Gtk.ProgressBar(fraction=(d["xp"] - d["this"]) / max(d["next"] - d["this"], 1)))
         if not d["space"]:
             self.t_tiles.append(lv)
-        self.nav_due.set_text(str(n))
-        self.nav_due.set_visible(n > 0)
+        self.side_box.count("review", n, "acc")
         self.side_info.set_text(f"streak {d['streak']}" + (" ✓" if d["done"] else " · not yet today") + f"\n{d['minutes']} min today")
 
         self.t_hint.set_visible(not d["cards"])
@@ -1309,8 +1215,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.rv_prog.set_fraction(done / (done + left) if done + left else 1)
         self.rv_count.set_text(("cram · " if self.cram else "") + f"{done} done · {left} left")
         if not self.where and not self.cram:
-            self.nav_due.set_text(str(left))
-            self.nav_due.set_visible(left > 0)
+            self.side_box.count("review", left, "acc")
         self.rv_undo.set_sensitive(bool(self.last_rated))
         for b in self.rv_tools:
             b.set_sensitive(bool(self.card))
@@ -2391,8 +2296,7 @@ class App(Gtk.Application):
         page = (cl.get_arguments()[1:] or [None])[0]
         win = self.get_active_window()
         if win is None:
-            reload_css()
-            load_app_css()
+            start_css(app_css)
             win = Window(self, page or "today")
         elif page:
             win.go(page)

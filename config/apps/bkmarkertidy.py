@@ -6,11 +6,11 @@ import re
 
 from gi.repository import GLib, Gtk
 
-from bkmarkerkit import CategoryButton, SiteIcon, ago, in_thread, meta, mini, name_of
+from bkmarkerkit import CategoryButton, SiteIcon, ago, meta, mini, name_of
 from bkmarker import ai, fetch, files, work
 from bkmarker.store import MINE, TRASH_DAYS, Store
 from bkmarker.urls import extract
-from hubgtk import button, clear, hbox, label, vbox
+from hubgtk import button, clear, hbox, in_thread, label, vbox
 from learnkit import markup, rich, scrolled, section, text_view, tile, tv_text
 
 HTTP = {0: "no answer", 401: "wants a login", 403: "turns robots away", 404: "not there", 410: "taken down", 429: "wants a pause", 451: "blocked by law"}

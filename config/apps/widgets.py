@@ -19,7 +19,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gio, GLib, Gtk  # noqa: E402
 
-from hubgtk import HUB, button, clear, close_on_escape, label, reload_css, tool  # noqa: E402
+from hubgtk import HUB, button, clear, close_on_escape, fit, label, start_css, tool  # noqa: E402
 
 WIDGETS = tool("widgets")
 FILES = [os.path.join(HUB, "config", "eww", f) for f in ("widgets.conf", "fields.conf")]
@@ -33,7 +33,8 @@ def run(*args):
 
 class Window(Gtk.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title="Widgets", default_width=1150, default_height=760)
+        super().__init__(application=app, title="Widgets")
+        fit(self, 1150, 760)
         self.sel = None
         self.state = {}
         self.busy = False  # while the lists are rebuilt, their signals do nothing
@@ -281,7 +282,7 @@ class App(Gtk.Application):
     def do_activate(self):
         win = self.get_active_window()
         if win is None:
-            reload_css()
+            start_css()
             win = Window(self)
             close_on_escape(win)
         win.present()

@@ -19,7 +19,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import GLib, Gtk, Pango  # noqa: E402
 
 from hubgtk import (  # noqa: E402
-    button, clear, close_on_escape, hbox, label, reload_css, run_async, tool, vbox)
+    button, clear, close_on_escape, fit, hbox, label, run_async, start_css, tool, vbox)
 
 SETTINGS = tool("settings")
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")), "hub")
@@ -59,7 +59,8 @@ def esc(s):
 
 class Window(Gtk.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title="Settings", default_width=640, default_height=820)
+        super().__init__(application=app, title="Settings")
+        fit(self, 660, 860)
         self.s = {}
         self.busy = False      # while the pages are built, their signals do nothing
         self.font_kind = "ui"
@@ -112,7 +113,7 @@ class Window(Gtk.ApplicationWindow):
             return
         self.build()
 
-    def act(self, *args, restyle=False):
+    def act(self, *args):
         """`settings do ...` in the background, then the state again."""
         if self.busy:
             return
@@ -122,8 +123,6 @@ class Window(Gtk.ApplicationWindow):
         def done(ok, out, err):
             self.working -= 1
             self.say("" if ok else (err.strip() or out.strip() or "that did not work")[:200])
-            if restyle:
-                reload_css()
             self.load()
 
         run_async([SETTINGS, "do", *args], done)
@@ -171,7 +170,7 @@ class Window(Gtk.ApplicationWindow):
 
     def look_switch(self, key, text, tip=None):
         on = self.s["look"].get(key, True)
-        return self.switch_row(on, text, lambda v: self.act("look", key, "on" if v else "off", restyle=True), tip)
+        return self.switch_row(on, text, lambda v: self.act("look", key, "on" if v else "off"), tip)
 
     def choice(self, items, current, cb, cls="", tips=None):
         """A row of buttons, the current one marked; tips: value -> tooltip."""
@@ -205,7 +204,7 @@ class Window(Gtk.ApplicationWindow):
             b.set_child(lb)
             if pal["current"]:
                 b.add_css_class("on")
-            b.connect("clicked", lambda *_, n=pal["name"]: self.act("theme", n, restyle=True))
+            b.connect("clicked", lambda *_, n=pal["name"]: self.act("theme", n))
             flow.append(b)
         p.append(flow)
 
@@ -223,10 +222,10 @@ class Window(Gtk.ApplicationWindow):
                 pic.set_size_request(160, 90)
                 pic.set_content_fit(Gtk.ContentFit.COVER)
                 b.set_child(pic)
-                b.connect("clicked", lambda *_, n=w["name"]: self.act("theme", "wall", n, restyle=True))
+                b.connect("clicked", lambda *_, n=w["name"]: self.act("theme", "wall", n))
                 flow.append(b)
             p.append(flow)
-            p.append(button("make a palette from this wallpaper now", lambda: self.act("theme", "wall-palette", restyle=True),
+            p.append(button("make a palette from this wallpaper now", lambda: self.act("theme", "wall-palette"),
                             "picks eight colours from the image (matugen) and switches to them, as the palette \"wallpaper\""))
         p.append(self.look_switch("wallpal", "palette from the wallpaper (on each change)", "matugen picks the colours; the palette is called wallpaper"))
         p.append(self.look_switch("daily", "a new random wallpaper every day", "picked from ~/med/img/wall each morning"))
@@ -238,7 +237,7 @@ class Window(Gtk.ApplicationWindow):
         row = hbox(8)
         row.append(label("corners"))
         row.append(self.choice([(c, "square" if c == 0 else f"{c}px") for c in (0, 4, 8, 12)], s["look"].get("corners"),
-                               lambda c: self.act("look", "corners", str(c), restyle=True),
+                               lambda c: self.act("look", "corners", str(c)),
                                tips={c: "how round the corners of windows, popups and widgets are" for c in (0, 4, 8, 12)}))
         p.append(row)
 
@@ -264,7 +263,7 @@ class Window(Gtk.ApplicationWindow):
             sample.set_markup(f'<span font_family="{esc(f)}" size="large">The quick brown fox jumps 0123456789 {{}}[]=&gt;</span>')
             col.append(sample)
             b.set_child(col)
-            b.connect("clicked", lambda *_, f=f: self.act("font", self.font_kind, f, restyle=True))
+            b.connect("clicked", lambda *_, f=f: self.act("font", self.font_kind, f))
             lst.append(b)
         p.append(lst)
         p.append(label("same as: theme, theme wall, look, font", "dim"))
@@ -440,7 +439,7 @@ class App(Gtk.Application):
     def do_activate(self):
         win = self.get_active_window()
         if win is None:
-            reload_css()
+            start_css()
             win = Window(self)
             close_on_escape(win)
             win.present()

@@ -23,14 +23,14 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from bkmarkerkit import ago, load_css, mini  # noqa: E402
+from bkmarkerkit import ago, css, mini  # noqa: E402
 from bkmarkerlist import SECTIONS, ListPage  # noqa: E402
 from bkmarkertidy import TidyPages  # noqa: E402
 from bkmarker import work  # noqa: E402
 from bkmarker.store import Store  # noqa: E402
 from bkmarker.urls import extract  # noqa: E402
-from hubgtk import button, clear, hbox, label, reload_css, vbox  # noqa: E402
-from learnkit import pill, scrolled, section, tile  # noqa: E402
+from hubgtk import Sidebar, button, clear, fit, hbox, label, start_css, vbox  # noqa: E402
+from learnkit import scrolled, section, tile  # noqa: E402
 
 # id, glyph, name, the group it starts, what it is for
 PAGES = [("home", "⌂", "Home", "library", ""), ("links", "☰", "Links", "", "Enter opens · s star · l later · c category · t tags · n notes · Ctrl+click: several"),
@@ -45,7 +45,8 @@ MODEL_FILE = os.path.expanduser("~/.cache/bkmarker/model")
 
 class Window(ListPage, TidyPages, Gtk.ApplicationWindow):
     def __init__(self, app, page="home", search=""):
-        super().__init__(application=app, title="bkmarker", default_width=1320, default_height=840)
+        super().__init__(application=app, title="bkmarker")
+        fit(self, 1320, 840)
         self.store = Store()
         self.undo, self.seen, self.said = [], self.store.version(), 0
         self.wanted = queue.Queue()
@@ -59,37 +60,17 @@ class Window(ListPage, TidyPages, Gtk.ApplicationWindow):
         root = Gtk.Box()
         root.add_css_class("main")
         self.set_child(root)
-        side = vbox(2)
-        side.add_css_class("side")
-        side.set_size_request(170, -1)
-        side.append(label("BKMARKER", "brand"))
+        self.side = Sidebar("BKMARKER", PAGES, self.show_page, {p: f"^{n}" for n, p in enumerate(IDS, 1)})
         self.side_info = label("", "brandsub")
-        side.append(self.side_info)
-        self.nav, self.badge = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE, tab_behavior=Gtk.ListTabBehavior.ITEM), {}
-        for n, (pid, glyph, name, group, _what) in enumerate(PAGES, 1):
-            row = Gtk.ListBoxRow()
-            row.pid, row.group = pid, group
-            b = hbox(10)
-            b.append(label(glyph, "glyph"))
-            b.append(label(name, hexpand=True))
-            if pid in ("later", "sort", "upkeep"):
-                self.badge[pid] = pill("", "acc" if pid == "later" else "")
-                b.append(self.badge[pid])
-            b.append(label(f"^{n}", "navkey"))
-            row.set_child(b)
-            self.nav.append(row)
-        self.nav.set_header_func(lambda row, _before: row.set_header(label(row.group.upper(), "navgroup") if row.group else None))
-        self.nav.connect("row-selected", lambda _lb, row: row and self.show_page(row.pid))
-        side.append(self.nav)
-        side.append(Gtk.Box(vexpand=True))
-        side.append(label("CLAUDE MODEL", "section"))
+        self.side.top.append(self.side_info)
+        self.side.foot.append(label("CLAUDE MODEL", "section"))
         dd = Gtk.DropDown.new_from_strings([n for n, _m in MODELS])
         dd.set_tooltip_text("Which Claude answers here. Haiku is the quickest, Fable and Opus think deepest")
         ids = [m for _n, m in MODELS]
         dd.set_selected(ids.index(os.environ.get("BKMARKER_MODEL", "")) if os.environ.get("BKMARKER_MODEL", "") in ids else 0)
         dd.connect("notify::selected", self.on_model)
-        side.append(dd)
-        root.append(side)
+        self.side.foot.append(dd)
+        root.append(self.side)
 
         main = vbox(10, hexpand=True)
         for s_ in ("top", "bottom", "start", "end"):
@@ -136,7 +117,7 @@ class Window(ListPage, TidyPages, Gtk.ApplicationWindow):
     def do_size_allocate(self, width, height, baseline):
         Gtk.ApplicationWindow.do_size_allocate(self, width, height, baseline)
         if hasattr(self, "page"):
-            GLib.idle_add(lambda: (self.narrow(width < 1130), False)[1])
+            GLib.idle_add(lambda: (self.narrow(width < 1130), self.side.thin(width < 1000), False)[-1])
 
     # -------------------------------------------------------------- vectors --
     def embed_loop(self, data):
@@ -159,11 +140,8 @@ class Window(ListPage, TidyPages, Gtk.ApplicationWindow):
     # ----------------------------------------------------------- navigation --
     def go(self, pid):
         pid = pid if pid in IDS else "home"
-        row = self.nav.get_row_at_index(IDS.index(pid))
-        if self.nav.get_selected_row() is row:
-            self.show_page(pid)
-        else:
-            self.nav.select_row(row)
+        self.side.select(pid)
+        self.show_page(pid)
 
     def show_page(self, pid):
         self.flush()
@@ -234,8 +212,7 @@ class Window(ListPage, TidyPages, Gtk.ApplicationWindow):
         c = self.store.counts()
         self.side_info.set_text(f"{c['total']} links")
         for pid, n in (("later", c["later"]), ("sort", c["unsorted"]), ("upkeep", c["dead"])):
-            self.badge[pid].set_text(str(n))
-            self.badge[pid].set_visible(n > 0)
+            self.side.count(pid, n, "acc" if pid == "later" else "")
         check = self.store.meta("check") if work.busy(self.store, "check") else ""
         self.working.set_text("  ·  ".join(x for x in (f"reading {c['fetching']}" if c["fetching"] else "", f"indexing {c['indexing']}" if c["indexing"] else "",
                                                        f"{c['limited']} wait for GitHub" if c["limited"] else "",
@@ -406,8 +383,7 @@ class App(Gtk.Application):
         page, *words = cl.get_arguments()[1:] or [""]
         win = self.get_active_window()
         if win is None:
-            reload_css()
-            load_css()
+            start_css(css)
             win = Window(self, page or "home", " ".join(words))
         elif words:
             win.q.set_text(" ".join(words))

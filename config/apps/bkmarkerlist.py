@@ -5,11 +5,11 @@ import subprocess
 
 from gi.repository import Gdk, Gio, GLib, Gtk
 
-from bkmarkerkit import CategoryButton, Item, SiteIcon, ago, in_thread, link_factory, mini, name_of, shot, texture, video_factory
+from bkmarkerkit import CategoryButton, Item, SiteIcon, ago, link_factory, mini, name_of, shot, texture, video_factory
 from bkmarker import ai, fetch
 from bkmarker.store import DATA, SORTS, parse, tags_of
 from bkmarker.urls import duration, github_repo, quote, youtube_id
-from hubgtk import button, clear, hbox, label, vbox
+from hubgtk import button, clear, hbox, in_thread, label, vbox
 from learnkit import menu_button, padded, scrolled, section, text_view, tv_text
 
 SECTIONS = ("links", "videos", "later")

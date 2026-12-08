@@ -11,7 +11,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gio, GLib, Gtk, Pango  # noqa: E402
 
-from hubgtk import button, label, tool, vbox  # noqa: E402
+from hubgtk import button, ell, label, padded, pill, scrolled, section, tile, tool, vbox  # noqa: E402, F401  (the pages take them from here)
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "learn"))
 from formulas import markup  # noqa: E402  (the one module of config/learn the window uses itself: text only)
@@ -85,12 +85,6 @@ def edit_term(*args):
     term(*args)
 
 
-def scrolled(child, **kw):
-    sc = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER, **kw)
-    sc.set_child(child)
-    return sc
-
-
 def text_view(**kw):
     tv = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, vexpand=True, **kw)
     for side in ("top", "bottom", "left", "right"):
@@ -150,49 +144,10 @@ def menu_button(text, tip, items):
     return mb
 
 
-def padded(b, px=8):
-    for s_ in ("top", "bottom", "start", "end"):
-        getattr(b, f"set_margin_{s_}")(px)
-    return b
-
-
 def picked(dd):
     items = getattr(dd, "_items", [])
     i = dd.get_selected()
     return items[i] if 0 <= i < len(items) else None
-
-
-def pill(text, cls=""):
-    lb = label(text, "pill")
-    if cls:
-        lb.add_css_class(cls)
-    lb.set_valign(Gtk.Align.CENTER)
-    return lb
-
-
-def tile(key, value, sub="", cls=""):
-    b = vbox(2)
-    b.add_css_class("tile")
-    b.append(label(key.upper(), "k"))
-    v = label(value, "v")
-    if cls:
-        v.add_css_class(cls)
-    b.append(v)
-    if sub:
-        b.append(label(sub, "s", wrap=True))
-    return b
-
-
-def ell(lb, chars=40):
-    """A label that shortens with … instead of widening its column."""
-    lb.set_ellipsize(Pango.EllipsizeMode.END)
-    lb.set_max_width_chars(chars)
-    lb.set_hexpand(True)
-    return lb
-
-
-def section(text):
-    return label(text.upper(), "section")
 
 
 def fold(x):

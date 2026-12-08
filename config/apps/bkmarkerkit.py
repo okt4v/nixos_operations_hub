@@ -2,7 +2,6 @@
 
 import os
 import sys
-import threading
 import time
 
 import gi
@@ -12,9 +11,7 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, GObject, Gtk, Pango  # noqa: E402
 
-from hubgtk import button, clear, hbox, label, palette, vbox  # noqa: E402
-from learncharts import mix  # noqa: E402
-from learnkit import ell, pill, scrolled  # noqa: E402
+from hubgtk import button, clear, ell, grounds, hbox, label, mix, pill, scrolled, vbox  # noqa: E402
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 from bkmarker import fetch  # noqa: E402
@@ -22,56 +19,18 @@ from bkmarker.store import DATA  # noqa: E402
 from bkmarker.urls import duration, youtube_id  # noqa: E402
 
 
-def css():
-    # ponytail: the rules shared with learnapp.py's app_css are copied; one file for both when either changes its look
-    p = palette()
-    tile, line, side = mix(p["bg"], p["fg"], 0.06), mix(p["bg"], p["fg"], 0.14), mix(p["bg"], p["fg"], 0.035)
+def css(p):
+    """What this window has beside hubgtk's rules."""
+    tile, line, side = grounds(p)
     return f"""
-    .side {{ background: {side}; border-right: 1px solid {line}; padding: 10px 6px; }}
-    .side list, .cats list, listview, gridview {{ background: transparent; }}
-    .side row {{ padding: 7px 12px; border-radius: 9px; margin: 1px 2px; }}
-    .side row:selected {{ background: {tile}; }}
-    .side row:selected label {{ color: {p['acc']}; }}
+    .cats list, listview, gridview {{ background: transparent; }}
     .side row:selected label.pill.acc {{ color: {p['bg']}; }}
-    .side .glyph {{ font-family: "{p['mono']}"; min-width: 22px; color: {p['mute']}; }}
-    .navgroup {{ color: {p['mute']}; font-size: 10px; font-weight: 700; letter-spacing: 2px; padding: 12px 14px 4px 14px; }}
-    .navkey {{ color: {p['mute']}; font-size: 10px; font-family: "{p['mono']}"; }}
-    .brand {{ font-weight: 900; color: {p['acc']}; font-size: 17px; letter-spacing: 3px; padding: 4px 12px 2px 12px; }}
-    .brandsub {{ color: {p['mute']}; font-size: 11px; padding: 0 12px 8px 12px; }}
-    .title {{ font-size: 22px; font-weight: 800; }}
-    .subtitle {{ color: {p['mute']}; }}
-    .section {{ color: {p['mute']}; font-size: 11px; font-weight: 700; letter-spacing: 2px; margin-top: 4px; }}
-    .tile {{ background: {tile}; border: 1px solid {line}; border-radius: 12px; padding: 8px 12px; }}
-    .tile .k {{ color: {p['mute']}; font-size: 10px; font-weight: 700; letter-spacing: 1.5px; }}
-    .tile .v {{ font-size: 22px; font-weight: 800; font-family: "{p['mono']}"; }}
-    .tile .s {{ color: {p['mute']}; font-size: 11px; }}
-    button.tile:hover, button.tile.on {{ border-color: {p['acc']}; }}
-    .panel2 {{ background: {tile}; border: 1px solid {line}; border-radius: 12px; padding: 12px; }}
-    .pill {{ border-radius: 999px; padding: 1px 9px; background: {line}; font-size: 11px; font-weight: 700; }}
-    .pill.acc {{ background: {p['acc']}; color: {p['bg']}; }}
-    .pill.down {{ background: {p['crit']}; color: {p['bg']}; }}
-    .pill.warn {{ background: {p['warn']}; color: {p['bg']}; }}
-    .planrow {{ background: {tile}; border: 1px solid {line}; border-radius: 10px; padding: 6px 10px; }}
-    .planrow button {{ padding: 2px 8px; min-height: 0; }}
-    button.chip, menubutton.chip > button {{ border-radius: 999px; padding: 2px 10px; min-height: 0; font-size: 12px; }}
     button.chip.hint {{ border: 1px dashed {p['acc']}; }}
-    button.go {{ font-weight: 800; }}
-    paned > separator {{ background: transparent; min-width: 12px; border: none; }}
-    popover {{ font-family: "{p['font']}"; }}
     listview > row, gridview > child, .cats row, .side row {{ outline-color: {p['acc']}; }}
-    popover > contents {{ background: {p['bg']}; color: {p['fg']}; border: 1px solid {line}; border-radius: 12px; }}
-    popover > arrow {{ background: {p['bg']}; border: 1px solid {line}; }}
     popover button.flat {{ padding: 3px 8px; min-height: 0; }}
-    button.flat {{ background: transparent; border-color: transparent; font-weight: normal; }}
     .editor, .editor text {{ background: {p['bg']}; color: {p['fg']}; caret-color: {p['acc']}; }}
     .editor {{ border-radius: 10px; border: 1px solid {line}; font-family: "{p['font']}"; font-size: 14px; }}
-    entry text {{ color: {p['fg']}; caret-color: {p['acc']}; }}
     entry.find {{ font-size: 16px; min-height: 40px; border-radius: 12px; background: {tile}; }}
-    selection {{ background: {p['acc']}; color: {p['bg']}; }}
-    .bubble {{ border-radius: 14px; padding: 9px 13px; }}
-    .bubble.me {{ background: {p['acc']}; }} .bubble.me label {{ color: {p['bg']}; }}
-    .bubble.ai {{ background: {tile}; border: 1px solid {line}; }}
-    link, label link {{ color: {p['acc']}; }}
     listview > row {{ padding: 6px 8px; border-radius: 10px; margin: 1px 4px 1px 0; }}
     listview > row:hover {{ background: {side}; }}
     listview > row:selected {{ background: {tile}; box-shadow: inset 3px 0 0 {p['acc']}; }}
@@ -85,9 +44,6 @@ def css():
     .avatar {{ background: {line}; color: {p['mute']}; border-radius: 6px; font-weight: 800; font-size: 12px; }}
     image.lit {{ background: {mix(p['bg'], p['fg'], 0.85)}; border-radius: 6px; }}
     entry.find:focus-within {{ outline: none; border-color: {p['acc']}; }}
-    button:disabled {{ opacity: 0.4; }}
-    check {{ background: {p['bg']}; border: 1px solid {line}; }}
-    check:checked {{ background: {p['acc']}; border-color: {p['acc']}; color: {p['bg']}; }}
     menubutton arrow {{ color: {p['mute']}; }}
     .cats {{ background: {side}; border: 1px solid {line}; border-radius: 12px; padding: 6px; }}
     .cats row {{ padding: 4px 8px; border-radius: 8px; }}
@@ -108,24 +64,6 @@ def css():
     filechooser header > button {{ border-radius: 0; border: none; }}
     window.dropping {{ box-shadow: inset 0 0 0 3px {p['acc']}; }}
     """
-
-
-def load_css():
-    prov = Gtk.CssProvider()
-    prov.load_from_string(css())
-    Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
-
-
-def in_thread(work, done):
-    """work() off the main loop, then done(result, what went wrong or None) on it."""
-    def go():
-        try:
-            res, err = work(), None
-        except Exception as e:  # whatever it is, the window has to say so
-            res, err = None, str(e) or repr(e)
-        GLib.idle_add(lambda: (done(res, err), False)[1])
-
-    threading.Thread(target=go, daemon=True).start()
 
 
 def ago(t):

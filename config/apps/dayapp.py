@@ -15,7 +15,7 @@ from gi.repository import Gio, GLib, Gtk, Pango  # noqa: E402
 
 from daynow import NowPage  # noqa: E402
 from dayplan import PlanPage  # noqa: E402
-from hubgtk import HUB, button, clear, close_on_escape, hbox, label, reload_css, run_async, tool, vbox  # noqa: E402
+from hubgtk import HUB, button, clear, close_on_escape, fit, hbox, label, run_async, start_css, tool, vbox  # noqa: E402
 
 DAY = tool("day")
 PAGES = (("now", "Now"), ("plan", "Plan"), ("morning", "Morning"), ("evening", "Evening"), ("week", "Week"), ("time", "Time"))
@@ -39,7 +39,8 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
     days, cut = staticmethod(days), staticmethod(cut)
 
     def __init__(self, app):
-        super().__init__(application=app, title="Day", default_width=1000, default_height=720)
+        super().__init__(application=app, title="Day")
+        fit(self, 1000, 720)
         outer = vbox(8)
         outer.add_css_class("main")
         for side in ("top", "bottom", "start", "end"):
@@ -403,7 +404,7 @@ class App(Gtk.Application):
         args = cl.get_arguments()[1:]
         win = self.get_active_window()
         if win is None:
-            reload_css()
+            start_css()
             win = Window(self)
             close_on_escape(win)
         win.go(args[0] if args else "now")
