@@ -25,7 +25,7 @@ list() {
     zoxide query -l 2>/dev/null | grep -E "^$root/[^/]+/[^/]+$" || true
     find "$root" -mindepth 2 -maxdepth 2 -type d 2>/dev/null
   } | awk '!seen[$0]++' | sed "s#^$root/##" |
-    awk -F'\t' 'NR == FNR { st[$1] = $2; next }
+    awk -F'\t' 'FILENAME == ARGV[1] { st[$1] = $2; next } # not NR == FNR: the file may be empty
       { s = ($0 in st) ? st[$0] : "-"; line = s "\t" $0
         if (s == "done") late[++n] = line; else print line }
       END { for (i = 1; i <= n; i++) print late[i] }' "$db" -
