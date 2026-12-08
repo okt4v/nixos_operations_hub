@@ -66,7 +66,7 @@ doctor:
 setup:
     @bin/doctor --fix
 
-# this guide, every key binding and command, as one page in the browser: hub docs [guide|keys|commands|install]
+# this guide, every key binding and command, as one page in the browser: hub docs [tutorial|guide|keys|commands|install]
 [group('desktop')]
 docs page="":
     @bin/docs {{page}}

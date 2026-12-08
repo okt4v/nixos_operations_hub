@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # docs [page] — everything about this system as one page in the browser: a
-#   reference of every program, feature, app, mode, widget and setting with
+#   tutorial for the first half hour, a reference of every program, feature, app, mode, widget and setting with
 #   its current state, every key binding and hub command, then the guide and
 #   the install notes. `/` searches all of it (results as you type, Enter goes
 #   there); the contents mark where you are; code has copy buttons (config/docs/docs.js).
 #   Built fresh from the live
 #   files on each call (never out of date), in the current palette and font.
 #   docs            open it (Super+F1, settings window)
-#   docs keys       open it at a part: reference, programs, keys, commands, guide, install
+#   docs keys       open it at a part: tutorial, reference, programs, keys, commands, guide, install
 #   docs search <words>   open it with those words searched
 #   docs --build    only write it; prints the file
 set -eu
@@ -179,10 +179,10 @@ $for(css)$<link rel="stylesheet" href="$css$">$endfor$</head>
 EOF
 ) \
   -f gfm-tex_math_dollars-tex_math_gfm -t html5 \
-  "$out/system.md" "$out/reference.md" <(sed '1s/^# .*/# Guide/' "$hub/docs/GUIDE.md") \
+  "$hub/docs/TUTORIAL.md" "$out/system.md" "$out/reference.md" <(sed '1s/^# .*/# Guide/' "$hub/docs/GUIDE.md") \
   <(sed '1s/^# .*/# Install/' "$hub/docs/INSTALL.md") \
   -o "$out/index.html"
-# pandoc's ids are lowercase titles: reference, programs, key-bindings, commands, guide, install
+# pandoc's ids are lowercase titles: tutorial, reference, programs, key-bindings, commands, guide, install
 sed -i 's/<table>/<table class="keys">/g' "$out/index.html"
 
 case ${1:-} in
@@ -190,6 +190,6 @@ case ${1:-} in
   "") exec xdg-open "$out/index.html" >/dev/null 2>&1 ;;
   keys) exec xdg-open "file://$out/index.html#key-bindings" >/dev/null 2>&1 ;;
   search) shift; exec xdg-open "file://$out/index.html?q=$(jq -rn --arg q "$*" '$q | @uri')" >/dev/null 2>&1 ;;
-  reference | programs | guide | commands | install) exec xdg-open "file://$out/index.html#$1" >/dev/null 2>&1 ;;
-  *) echo "usage: docs [reference|programs|keys|commands|guide|install|search <words>|--build]" >&2; exit 1 ;;
+  tutorial | reference | programs | guide | commands | install) exec xdg-open "file://$out/index.html#$1" >/dev/null 2>&1 ;;
+  *) echo "usage: docs [tutorial|reference|programs|keys|commands|guide|install|search <words>|--build]" >&2; exit 1 ;;
 esac

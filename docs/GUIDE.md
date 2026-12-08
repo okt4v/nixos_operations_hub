@@ -3,12 +3,12 @@
 How to use an ophub NixOS machine (ophub = operations hub) installed from this repo. Installing is in [INSTALL.md](INSTALL.md).
 
 **Everything in the browser:** `Super+F1` (or `hub docs`, or the settings window's help tab) opens
-one page: a reference of every program (with its usage), feature, app, default app, mode, widget,
+one page: a **Tutorial** for newcomers ([TUTORIAL.md](TUTORIAL.md)), a reference of every program (with its usage), feature, app, default app, mode, widget,
 palette, font and look switch, each with whether it is on here; every key binding and `hub` command; then this
 guide and the install notes. All of it is read from the live files. Press `/` to search everything:
 results show as you type, with where each one is; ↑ ↓ and Enter jump there and mark the words
 (`hub docs search <words>` opens it searched). The contents on the left mark where you are; code
-has a copy button. New here? Start with **How do I…** below.
+has a copy button. New here? Start with the [tutorial](TUTORIAL.md).
 
 **The settings window** (`Super+Shift+W`, or `settings`; a normal window that starts floating:
 move it, resize it, tile it; Escape or `Super+Shift+W` again closes it) does most of it by click, in tabs: *look*
