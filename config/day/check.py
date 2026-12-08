@@ -157,5 +157,76 @@ book.save()
 got = S.summary([H.day_of(when)])
 same("added up", (got["total"], got["switches"], got["longest"], got["site"], got["hours"][10]), (120, 2, [60, "kitty"], [["youtube.com", 30]], 120))
 
+# the plan: sessions, gaps, quick add, reminders, the runner
+import sessions as P  # noqa: E402
+
+asked, ran = [], []
+P.ask = lambda title, *a: asked.append(title)
+W.hub = lambda name, *a: (ran.append((name, a[0])), (True, ""))[1]
+W.run = lambda *a: (False, "")
+open(f"{T}/config/pal/look", "w").close()
+mon = dt.date(2026, 12, 7)
+now = at("2026-12-07T15:00")
+same("quick: a session", P.parse("mathe 16:00 45 weekly", now),
+     ("session", {"date": "2026-12-07", "start": "16:00", "minutes": 45, "subject": "mathe", "topic": "", "repeat": "weekly"}))
+same("quick: a day and hours", P.parse("englisch fri 17h 1h reading", now)[1] | {"repeat": ""},
+     {"date": "2026-12-11", "start": "17:00", "minutes": 60, "subject": "englisch", "topic": "reading", "repeat": ""})
+same("quick: a time gone by is tomorrow", P.parse("d 09:00", now)[1]["date"], "2026-12-08")
+same("quick: a reminder keeps its words", P.parse("remind 18:00 call mum at 5", now)[1]["text"], "call mum at 5")
+same("quick: in 20 minutes", P.parse("remind 20m tea", now)[1]["time"], "15:20")
+for bad in ("mathe", "mathe 03:00", ""):
+    try:
+        P.parse(bad, now)
+        same(f"quick: '{bad}' refused", False, True)
+    except ValueError:
+        same(f"quick: '{bad}' refused", True, True)
+with P.change() as d:
+    sid = P.add(d, "2026-12-07", "16:00", 45, "mathe", repeat="weekly")
+d = P.read()
+same("weekly", [len(P.occurrences(d, mon + dt.timedelta(days=n))) for n in (-7, 0, 1, 7)], [0, 1, 0, 1])
+with P.change() as d:
+    P.move(d, sid, "2026-12-14", "2026-12-15")
+d = P.read()
+same("one of them moved", [len(P.occurrences(d, mon + dt.timedelta(days=n))) for n in (7, 8, 14)], [0, 1, 1])
+with P.change() as d:
+    gym = P.add(d, "2026-12-09", "18:00", 30, "gym", repeat="weekly")
+    P.edit(d, gym, "2026-12-16", "2026-12-16", "19:00", 30, "gym", repeat="weekly")
+d = P.read()
+same("a series changed from one week on", [[o["start"] for o in P.occurrences(d, dt.date(2026, 12, n))] for n in (9, 16, 23)], [["18:00"], ["19:00"], ["19:00"]])
+with P.change() as d:
+    d["sessions"] = [s for s in d["sessions"] if s["subject"] != "gym"]
+same("gaps", P.gaps([(600, 660), (630, 700), (900, 960)], 540, 1000), [(540, 600), (700, 900), (960, 1000)])
+placed, left = P.place([{"min": 25}, {"min": 45}, {"min": 90}], [(840, 900), (960, 1030)])
+same("placed with pauses", ([p["start"] for p in placed], len(left)), (["14:00", "16:00"], 1))
+same("room after school and around a session", P.free(P.read(), mon, at("2026-12-07T08:00"), [{"end": "13:00"}], [])[:2], [(840, 950), (1015, 1290)])
+P.tick(at("2026-12-07T15:52"))
+P.tick(at("2026-12-07T15:53"))
+P.tick(at("2026-12-07T16:00"))
+P.tick(at("2026-12-07T16:01"))
+same("said before it and at it, once each", asked, ["mathe at 16:00", "Time for mathe"])
+P.start(sid, "2026-12-07", now=at("2026-12-07T16:02"))
+same("runs", (ran[-1], P.bar(at("2026-12-07T16:12"))["text"]), (("focus", "45"), "● mathe 35m"))
+P.tick(at("2026-12-07T16:48"))
+same("ends by itself", (P.read()["run"], P.occurrences(P.read(), mon)[0]["state"], asked[-1]), (None, "done", "mathe done"))
+with P.change() as d:
+    P.remind(d, "2026-12-07", "17:00", "tea")
+    P.remind(d, "2026-12-07", "17:00", "water", "daily")
+asked.clear()
+P.tick(at("2026-12-07T17:01"), held=True)
+same("held back in a meeting", asked, [])
+P.tick(at("2026-12-07T17:05"))
+P.tick(at("2026-12-07T17:06"))
+same("reminders come once, a one-off then goes", (asked, [r["text"] for r in P.read()["reminders"]]), (["Reminder", "Reminder"], ["water"]))
+with P.change() as d:
+    P.habit(d, "read")
+    h = d["habits"][0]["id"]
+    for day in ("2026-12-05", "2026-12-06"):
+        P.tick_habit(d, h, day, True)
+same("a streak lasts through an open day", P.habits(P.read(), mon)[0]["streak"], 2)
+w = P.week(P.read(), mon, mon)["subjects"][0]
+same("week", (w["subject"], w["planned"], w["done"]), ("mathe", 45, 45))
+pauses = P.Screen()
+same("break nudge", [pauses.add(True, 1500), pauses.add(False, 200), pauses.add(True, 1500), pauses.add(True, 1500)], [False, False, False, True])
+
 print("all fine" if not fails else f"{fails} failed")
 sys.exit(bool(fails))

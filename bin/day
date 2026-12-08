@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # day — start the day, close it, and see where its hours went.
-#   day                   the window (Super+Ctrl+T): the page that fits the hour
+#   day                   the window (Super+Ctrl+T): what to do now
+#   day plan              the week: study sessions at their hours       day week    how it went
+#   day add mathe 16:00 45          a session (also: a day, weekly), "remind 18:00 ...", "habit ...", "t ..."
+#   day session [list|start [<subject> [min]]|stop]     the session that runs
+#   day remind <when> <text> | list | rm <n>            reminders that survive a reboot (also: remind)
 #   day morning           what today holds; pick three things, they go to the top of the tasks widget
 #   day close             the evening: what got done, what moves to tomorrow, the inbox, one line
 #                         (also hub shutdown); written into ~/doc/notes/daily/<day>.md
@@ -13,6 +17,7 @@
 #   day wind at 22:30 [23:30]   set it (the second: Friday and Saturday); it ends at 05:00
 #   day wind later [30]   some more minutes tonight       day wind skip   not tonight
 #   day watch             (started by sway) counts the focused window, opens the pages, winds down
+# `look sessions|breaks off` stops the notifications before sessions and after 50 minutes at the screen.
 # The morning page opens by itself at the first use of a day, the evening one with the
 # wind-down; `look day|wind|track off` stops each. A day runs from 05:00 to 05:00. The
 # counting stays on this machine and keeps no window titles or addresses (websites: the domain). The program:
@@ -23,5 +28,5 @@ py=$(command -v learn-python || command -v python3) || { echo "day: python3 is m
 [ "${1:-}" != watch ] || exec "$py" "$hub/config/day/day.py" watch
 rc=0
 "$py" "$hub/config/day/day.py" "$@" || rc=$?
-[ "$rc" != 2 ] || sed -n '2,17p' "$0" | sed 's/^# \?//' >&2
+[ "$rc" != 2 ] || sed -n '2,22p' "$0" | sed 's/^# \?//' >&2
 exit "$rc"

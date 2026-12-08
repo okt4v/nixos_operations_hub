@@ -1,13 +1,9 @@
 #!/usr/bin/env bash
 # remind <when> <text> — a notification later. <when> is a time span
-# (10m, 1h30m) or a clock time today or on a date (17:30, "2026-12-01 09:00").
-#   remind list    pending reminders
-# ponytail: systemd user timers; they do not survive a logout or reboot.
+# (10m, 2h), a clock time (17:30), a day and a time (fri 17:30, 2026-12-01 09:00);
+# add daily, weekdays or weekly after the time to repeat it.
+#   remind list       pending reminders       remind rm <n>    take one away
+# They are part of the day's plan (day), so they survive a reboot.
 set -eu
-[ "${1:-}" != list ] || exec systemctl --user list-timers 'remind-*' --no-pager
-when=${1:?usage: remind <when> <text> | remind list}
-shift
-text=${*:?usage: remind <when> <text>}
-case $when in *[0-9][smhd]) flag=--on-active ;; *) flag=--on-calendar ;; esac
-systemd-run --user --quiet --unit "remind-$(date +%s)" "$flag=$when" notify-send -u critical "Reminder" "$text"
-echo "reminder set: $when — $text"
+[ $# -gt 0 ] || { sed -n '2,6p' "$0" | sed 's/^# \?//' >&2; exit 1; }
+exec "$(dirname "$(readlink -f "$0")")/day" remind "$@"

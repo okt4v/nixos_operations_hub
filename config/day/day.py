@@ -1,4 +1,4 @@
-"""day: the morning's three things, the evening close, the hours and the wind-down (bin/day has the commands).
+"""day: the plan with its times (sessions.py), the morning's three things, the evening close, the hours and the wind-down (bin/day has the commands).
 
 The three things are taskwarrior tasks with the tag `next`, which puts them at the top of the tasks widget. What a
 day was is ~/.local/share/hub/day/<day>.json: {opened, started, picks: [uuid], closed, line}; the evening also goes
@@ -22,6 +22,7 @@ import time
 import hours as H
 import school
 import screen
+import sessions as P
 import wind as W
 
 NOTES = os.environ.get("HUB_NOTES_DIR") or os.path.expanduser("~/doc/notes")
@@ -258,6 +259,190 @@ def save_evening(new):
     refresh()
 
 
+# ---------------------------------------------------------------- the plan --
+def learn(what, empty):
+    return js([os.path.join(H.HUB, "bin", "learn"), "json", what], empty)
+
+
+def day_of_plan(d, date, today):
+    """Everything with a time on one day."""
+    late = P.bedtime(date)
+    sessions = [{**o, "late": P.mins(o["start"]) + o["min"] > late} for o in P.occurrences(d, date)]
+    return {"date": date.isoformat(), "today": date == today, "lessons": P.lessons(date), "events": P.events(date), "sessions": sessions,
+            "reminders": sorted(({"id": r["id"], "time": r["time"], "text": r["text"], "repeat": r["repeat"]}
+                                 for r in d["reminders"] if P.reminds_on(r, date)), key=lambda r: r["time"])}
+
+
+def plan_page(which=""):
+    today = H.day_of()
+    date = dt.date.fromisoformat(which) if which else today
+    monday, d = date - dt.timedelta(days=date.weekday()), P.read()
+    days = [monday + dt.timedelta(days=i) for i in range(7)]
+    got = together(**{x.isoformat(): lambda x=x: day_of_plan(d, x, today) for x in days})
+    return {"monday": monday.isoformat(), "today": today.isoformat(), "days": [got[x.isoformat()] for x in days]}
+
+
+def suggest(which=""):
+    """Plan my day: what should be in it, placed into the free time. Nothing is saved."""
+    now, today = dt.datetime.now(), H.day_of()
+    date = dt.date.fromisoformat(which) if which else today
+    if date < today:
+        return {"date": date.isoformat(), "rows": [], "left": 0}
+    d = P.read()
+    want = P.wanted(date, today, learn("today", {}).get("plan", []) if date == today else [],
+                    learn("planner", {}).get("tests", []) if date != today else [], P.occurrences(d, date))
+    placed, left = P.place(want, P.free(d, date, now, P.lessons(date), P.events(date)))
+    return {"date": date.isoformat(), "rows": placed, "left": len(left)}
+
+
+def card(now, day, run, pause):
+    """The one thing to do now."""
+    if run:
+        return {"kind": "running", "title": run["subject"], "sub": f"{max(0, int(run['end'] - now.timestamp() + 59) // 60)} minutes left"}
+    clock = f"{now:%H:%M}"
+    if lesson := next((p for p in day["lessons"] if p["start"] <= clock < p["end"]), None):
+        return {"kind": "lesson", "title": lesson["title"], "sub": f"until {lesson['end']}  {lesson['room']}".strip()}
+    minute = P.mins(clock)
+    todo = [o for o in day["sessions"] if o["state"] == "todo"]
+    if o := next((o for o in todo if P.mins(o["start"]) - P.SOON <= minute < P.mins(o["start"]) + o["min"]), None):
+        return {"kind": "session", "title": f"{o['subject']}  {o['topic']}".strip(), "sub": f"{o['start']} · {o['min']} min", "id": o["id"], "date": o["date"]}
+    if pause:
+        return {"kind": "break", "title": "Break", "sub": f"{max(1, int(pause - now.timestamp() + 59) // 60)} minutes: get up, drink something"}
+    coming = [(o["start"], o["subject"]) for o in todo] + [(p["start"], p["title"]) for p in day["lessons"]] + [(e["start"], e["title"]) for e in day["events"] if e["start"]]
+    if later := min((c for c in coming if c[0] > clock), default=None):
+        return {"kind": "free", "title": f"Free until {later[0]}", "sub": f"then {later[1]}"}
+    return {"kind": "done", "title": "Nothing else planned", "sub": "start a session, plan one, or call it a day"}
+
+
+def now_page():
+    now, today, d = dt.datetime.now(), H.day_of(), P.read()
+    got = together(day=lambda: day_of_plan(d, today, today), picks=picks, homework=homework, study=study)
+    asking = next((o for o in reversed(got["day"]["sessions"]) if o["state"] == "done" and not o["rating"]), None)
+    return {"day": today.isoformat(), "card": card(now, got["day"], d["run"], d.get("pause", 0)), "rate": asking,
+            "habits": P.habits(d, today), "modes": [os.path.basename(f)[:-3] for f in sorted(glob.glob(os.path.join(H.HUB, "config", "mode", "*.sh")))],
+            "timeline": got["day"], "picks": got["picks"], "homework": got["homework"], "tests": got["study"]["tests"], "due": got["study"]["due"]}
+
+
+def week_page(which=""):
+    today = H.day_of()
+    date = dt.date.fromisoformat(which) if which else today
+    d = P.week(P.read(), date, today)
+    days = [dt.date.fromisoformat(x) for x in d["days"] if x <= today.isoformat()]
+    return {**d, "time": H.summary(days) if days else None, "tests": study()["tests"]}
+
+
+def save_plan(new):
+    """new: {op, ...}: one change from the window."""
+    op = new.pop("op", "")
+    if op == "start":
+        return P.start(new.get("id"), new.get("date"), new.get("subject", ""), new.get("minutes", 25))
+    if op == "stop":
+        return P.stop()
+    if op == "quick":
+        return quick(new["text"])
+    with P.change() as d:
+        if op == "add":
+            for row in new["rows"]:
+                P.add(d, row["date"], row["start"], row["min"], row["subject"], row.get("topic", ""), row.get("repeat", ""))
+        elif op == "edit":
+            P.edit(d, new["id"], new["date"], new["to"], new["start"], new["min"], new["subject"], new.get("topic", ""), new.get("repeat", ""))
+        elif op == "delete":
+            P.remove(d, new["id"], new.get("date"), new.get("later", False))
+        elif op in ("done", "skip"):
+            P.mark(d, new["id"], new["date"], state="done" if op == "done" else "skipped")
+        elif op == "rate":
+            P.rate(d, new["id"], new["date"], new["rating"])
+        elif op == "again":
+            P.again(d, new["id"], new["date"])
+        elif op == "unremind":
+            d["reminders"] = [r for r in d["reminders"] if r["id"] != new["id"]]
+        elif op == "habit":
+            P.habit(d, new["name"])
+        elif op == "unhabit":
+            d["habits"] = [h for h in d["habits"] if h["id"] != new["id"]]
+        elif op == "tick":
+            P.tick_habit(d, new["id"], new["date"], new["done"])
+        else:
+            raise ValueError(f"no such change: {op}")
+
+
+def quick(text):
+    """One line, typed: a session, a reminder, a habit or a task. Returns what became of it."""
+    kind, f = P.parse(text, dt.datetime.now())
+    if kind == "task":
+        if not f["text"]:
+            raise ValueError("t <what>")
+        add_task(f["text"])
+        refresh()
+        return f"task: {f['text']}"
+    with P.change() as d:
+        if kind == "habit":
+            P.habit(d, f["name"])
+            return f"habit: {f['name']}"
+        if kind == "reminder":
+            P.remind(d, **f)
+            return f"reminder {f['date']} {f['time']} {f['repeat']}: {f['text']}"
+        P.add(d, **f)
+    return f"{f['subject']} on {f['date']} at {f['start']}, {f['minutes']} min {f['repeat']}".strip()
+
+
+def session_cmd(args):
+    """The buttons of the notifications, the bar and the terminal."""
+    what = args[0] if args else "list"
+    sid = int(args[1]) if len(args) > 2 else None
+    date = args[2] if len(args) > 2 else None
+    if what == "bar":
+        print(json.dumps(P.bar(), ensure_ascii=False))
+    elif what == "list":
+        for o in P.occurrences(P.read(), H.day_of()):
+            print(f"{o['id']:>3}  {o['start']}  {o['min']:>3} min  {o['subject']} {o['topic']}  ({o['state']})")
+    elif what == "start":
+        if sid is None and len(args) > 1:
+            P.start(subject=args[1], minutes=int(args[2]) if len(args) > 2 else 25)
+        else:
+            P.start(sid, date)
+        subprocess.Popen([os.path.join(H.HUB, "bin", "learn"), "app"], start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif what == "stop":
+        P.stop()
+    elif what == "tomorrow":
+        with P.change() as d:
+            to = (H.day_of() + dt.timedelta(days=1)).isoformat()
+            now = P.mins(f"{dt.datetime.now():%H:%M}")
+            for o in P.occurrences(d, H.day_of()):
+                if o["state"] == "todo" and P.mins(o["start"]) + o["min"] <= now:
+                    P.move(d, o["id"], o["date"], to)
+    elif sid is None:
+        die("session [list|start [<subject> [minutes]]|stop|bar]")
+    else:
+        with P.change() as d:
+            if what == "later":
+                t = max(dt.datetime.now(), P.moment(date, next(o["start"] for o in P.occurrences(d, dt.date.fromisoformat(date)) if o["id"] == sid)))
+                P.mark(d, sid, date, start=P.clock(f"{t + dt.timedelta(minutes=10):%H:%M}"))
+            elif what == "skip":
+                P.mark(d, sid, date, state="skipped")
+            elif what == "again":
+                P.again(d, sid, date)
+            elif what in P.RATINGS:
+                P.rate(d, sid, date, what)
+            else:
+                die(f"session: no '{what}'")
+        if what == "hard":
+            P.ask("That was hard", "Once more in two days?", (("again", "Plan it"),), sid, date)
+
+
+def remind_cmd(args):
+    if not args or args[0] == "list":
+        for r in P.read()["reminders"]:
+            print(f"{r['id']:>3}  {r['date']} {r['time']}  {r['repeat'] or 'once':<8} {r['text']}")
+    elif args[0] == "rm" and len(args) > 1:
+        with P.change() as d:
+            d["reminders"] = [r for r in d["reminders"] if str(r["id"]) != args[1]]
+    else:
+        # `remind "2026-12-01 09:00" text` and `remind 10m text`
+        print(quick("remind " + " ".join(args)))
+
+
 # ---------------------------------------------------------------- the window --
 def app(page):
     """Open the window on a page; False when its launcher is not there yet."""
@@ -300,6 +485,11 @@ def ask():
             w["asked"] = app("evening")
     if W.switch("day") and not d.get("opened") and not d.get("started") and not w.get("on") and H.STARTS <= now.hour < 18 and app("morning"):
         store(opened=f"{now:%H:%M}")
+    today = H.day_of(now)
+    if W.switch("day") and today.weekday() == 6 and 17 <= now.hour < 22:
+        with W.state() as w:
+            if w.get("week") != today.isoformat() and app("week"):
+                w["week"] = today.isoformat()
 
 
 def watch():
@@ -313,6 +503,7 @@ def watch():
     die_with_us = lambda: ctypes.CDLL(None).prctl(1, signal.SIGTERM)  # noqa: E731  PR_SET_PDEATHSIG
     idle = subprocess.Popen(["swayidle", "-C", "/dev/null", "timeout", str(IDLE), "echo idle", "resume", "echo back"],
                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, preexec_fn=die_with_us)
+    pauses = P.Screen()
     fd, away, fresh, n, last = idle.stdout.fileno(), False, True, 0, time.time()
     try:
         while True:
@@ -328,6 +519,7 @@ def watch():
                 w, apps = H.windows()
             except OSError:
                 break
+            pauses.add(here, secs, held())
             there = False
             if W.switch("track"):
                 try:
@@ -346,6 +538,10 @@ def watch():
                 W.tick(fresh=fresh)
                 if here:
                     school.tick()
+                try:
+                    P.tick(here=here, held=held())
+                except Exception as e:  # a broken plan file must not stop the wind-down
+                    print(f"day: plan: {e}", file=sys.stderr)
                 fresh = False
                 if here:
                     ask()
@@ -458,12 +654,20 @@ def wind_cmd(args):
 
 def main(args):
     what, rest = (args[0] if args else "app"), args[1:]
-    if what in ("app", "morning", "close", "evening"):
-        page = {"close": "evening", "app": rest[0] if rest else ""}.get(what, what)
-        if not page:  # the one that fits the hour
-            page = "evening" if load().get("started") and not H.STARTS <= dt.datetime.now().hour < 18 else "morning"
+    if what in ("app", "morning", "close", "evening", "plan", "week"):
+        page = {"close": "evening", "app": rest[0] if rest else ""}.get(what, what) or "now"
         if not app(page):
             die("the window comes with the next hub switch; here: day show")
+    elif what in ("session", "add", "remind"):
+        try:
+            if what == "session":
+                session_cmd(rest)
+            elif what == "remind":
+                remind_cmd(rest)
+            else:
+                print(quick(" ".join(rest)))
+        except (ValueError, StopIteration) as e:
+            die(str(e) or "no such session")
     elif what == "show":
         show()
     elif what == "time":
@@ -492,11 +696,18 @@ def main(args):
         page = rest[0] if rest else ""
         if page == "widget":
             return widget(rest[1] if len(rest) > 1 else "study code distraction total")
-        f = {"morning": morning, "evening": evening, "time": lambda: time_page(rest[1] if len(rest) > 1 else "today")}.get(page)
-        print(json.dumps(f() if f else die("json morning|evening|time [span]|widget [fields]"), ensure_ascii=False))
+        arg = rest[1] if len(rest) > 1 else ""
+        f = {"now": now_page, "plan": lambda: plan_page(arg), "suggest": lambda: suggest(arg), "week": lambda: week_page(arg),
+             "morning": morning, "evening": evening, "time": lambda: time_page(arg or "today")}.get(page)
+        print(json.dumps(f() if f else die("json now|plan [date]|suggest [date]|week [date]|morning|evening|time [span]|widget [fields]"), ensure_ascii=False))
     elif what == "save":
-        f = {"morning": save_morning, "evening": save_evening}.get(rest[0] if rest else "")
-        f(json.load(sys.stdin)) if f else die("save morning|evening (JSON on stdin)")
+        f = {"morning": save_morning, "evening": save_evening, "plan": save_plan}.get(rest[0] if rest else "")
+        if not f:
+            die("save morning|evening|plan (JSON on stdin)")
+        try:
+            f(json.load(sys.stdin))
+        except ValueError as e:
+            die(str(e))
     else:
         return False
     return True
