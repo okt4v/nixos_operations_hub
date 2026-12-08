@@ -15,7 +15,7 @@
 #   widgets opt <name> <key> <value>|+|-           an option (days, max)
 #   widgets quote                the next quote (a click on the quote widget)
 #   widgets edit [fields]        the layout (or fields) file in the editor
-#   widgets show|hide            the whole dashboard (off for good: hub feature off widgets)
+#   widgets show|hide            the whole dashboard
 #   widgets watch                (started by sway) open it on empty workspaces only
 # The layout is config/eww/widgets.conf: one widget per line, in order; "#!"
 # before it means off, a line "@<place>" starts a place, "--" a new row. What
@@ -467,7 +467,6 @@ case ${1:-menu} in
       while IFS=$'\t' read -r out empty; do
         case $mode in present | meet | game) empty=false ;; esac
         [ ! -e "$state/widgets-hidden" ] || empty=false
-        [ ! -e /etc/hub/no-widgets ] || empty=false # feature widgets is off
         if [ "$empty" = true ] && [ -z "${open[$out]+x}" ]; then
           open[$out]=$(cat "$state/widgets-places")
           for p in ${open[$out]}; do eww open "dash-$p" --id "dash-$p-$out" --screen "$out" >/dev/null 2>&1; done

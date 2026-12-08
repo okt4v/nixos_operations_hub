@@ -270,7 +270,6 @@ Everything optional is a flag in `hosts/<host>/features.nix`, one per line.
 | `browser` | Zen (and Firefox, if installed) with extensions and privacy settings from the repo |
 | `ai` | Local LLM |
 | `freeai` | OmniRoute, a local gateway to the free tiers of AI providers, for `learn` (see *Which AI answers*) |
-| `widgets` | The wallpaper dashboard. Off: it never opens (`widgets hide` does the same until you `show` it, without a switch) |
 | `computeruse` | Claude Code can see the screen and use mouse and keyboard, only while you allow it: **Super+Shift+Escape** (again: stop; ends after 30 min; `● claude` in the bar, a click stops; an orange ring follows Claude's pointer and fades when it is done). Then ask Claude for what you want done. It stops when you touch mouse or keyboard; `computer log` shows what it did. Log in again after the first switch, so programs offer their buttons by name |
 | `backupExternal`, `backupHomelab`, `backupCloud` | The three backup targets |
 | `freshRoot` | `/` is wiped at every boot (see Safety) |

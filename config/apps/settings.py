@@ -400,7 +400,7 @@ class Window(Gtk.ApplicationWindow):
         for m in s.get("muted", []):
             p.append(button(f"× {m['name']}", lambda i=m["i"]: self.act("unmute", str(i)), "show its notifications again"))
         p.append(label("WIDGETS   on the wallpaper of empty workspaces", "head"))
-        p.append(self.switch_row(not s.get("hidden"), "dashboard", lambda v: self.act("widgets", "show" if v else "hide"),
+        p.append(self.switch_row(not s.get("hidden"), "widgets", lambda v: self.act("widgets", "show" if v else "hide"),
                                  "the widgets on the wallpaper; they show only on workspaces with no windows"))
         row = hbox(4)
         row.append(button("open the widgets app", lambda: self.spawn(tool("widgets"), "app"), "where each widget sits, what it shows (Super+Ctrl+W)", "go"))
