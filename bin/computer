@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+# computer — lets Claude see and use this screen (feature `computeruse`). You switch it
+# on (Super+Shift+Escape, the same key stops it); it ends by itself after 30 minutes.
+#   computer on [minutes] | off | toggle | bar     yours: on, off, the bar's "● claude"
+#   computer <action> [<action> ...]               several in one call, in order:
+#     windows                  open windows as text: id, screen, workspace, app, title
+#     focus ID                 bring that window to the front
+#     see [SCREEN]             screenshot (the focused screen), prints the file
+#     zoom X Y W H             a part of the last screenshot, in full detail
+#     click X Y | right X Y | middle X Y | double X Y | move X Y
+#     drag X1 Y1 X2 Y2         X and Y: pixels of the last `see` or `zoom`
+#     scroll X Y up|down [n]
+#     type TEXT | key ctrl+s | wait SECONDS
+set -eu
+run=${XDG_RUNTIME_DIR:?}
+state=$run/hub-computer # until when it is on (epoch seconds)
+view=$run/hub-computer.view # the last picture: left top scale (picture = (screen - left) * scale)
+shot=$run/hub-computer.jpg
+max=1280 # longest side of a picture: what it costs grows with its area
+
+die() { echo "computer: $*" >&2; exit 1; }
+usage() { sed -n '2,/^set /p' "$0" | sed '$d; s/^# \?//' >&2; exit 1; }
+bar() { pkill -RTMIN+18 waybar 2>/dev/null || true; }
+active() { [ -r "$state" ] && [ "$(date +%s)" -lt "$(cat "$state")" ]; }
+# before every action, so that the stop key also ends a chain that is running
+allowed() {
+  active || die "off. Ask the user to press Super+Shift+Escape; do not switch it on yourself."
+  ! pgrep swaylock >/dev/null || die "the screen is locked"
+}
+off() { rm -f "$state" "$view" "$shot"; bar; }
+on() {
+  # a guard against an eager agent, not a wall: a program of yours could write the file
+  [ -z "${CLAUDECODE:-}" ] || die "only the user switches this on"
+  [ -e "$HOME/.claude/skills/computer" ] || die "feature computeruse is off (hub feature on computeruse, hub switch)"
+  echo $(($(date +%s) + ${1:-30} * 60)) >"$state"
+  bar
+  notify-send -t 5000 "Claude may use the screen" "for ${1:-30} min; Super+Shift+Escape stops it" 2>/dev/null || true
+}
+
+# grab LEFT TOP WIDTH HEIGHT (screen coordinates)
+grab() {
+  local s
+  s=$(awk -v w="$3" -v h="$4" -v m=$max 'BEGIN { s = m / (w > h ? w : h); printf "%.6f", (s > 1 ? 1 : s) }')
+  grim -s "$s" -g "$1,$2 $3x$4" -t jpeg -q 70 "$shot"
+  echo "$1 $2 $s" >"$view"
+  echo "$shot $(awk -v w="$3" -v h="$4" -v s="$s" 'BEGIN { printf "%dx%d", w * s, h * s }')"
+}
+# point X Y: picture pixels to screen coordinates
+point() {
+  [ -r "$view" ] || die "take a picture first (see)"
+  [[ "$1 $2" =~ ^[0-9]+\ [0-9]+$ ]] || die "not a position: $1 $2"
+  awk -v x="$1" -v y="$2" '{ printf "%d %d", $1 + x / $3, $2 + y / $3 }' "$view"
+}
+move() {
+  local p
+  p=$(point "$1" "$2")
+  swaymsg -q "seat - cursor set $p"
+}
+press() { swaymsg -q "seat - cursor press $1"; swaymsg -q "seat - cursor release $1"; }
+
+case ${1:-} in
+  on) on "${2:-30}"; exit ;;
+  off) off; exit ;;
+  toggle)
+    if active; then off; notify-send -t 3000 "Claude's screen access is off" 2>/dev/null || true; else on; fi
+    exit ;;
+  bar)
+    if active; then echo '{"text":"● claude","class":"on"}'; else echo '{"text":""}'; fi
+    exit ;;
+  "" | -h | --help | help) usage ;;
+esac
+
+while [ $# -gt 0 ]; do
+  allowed
+  a=$1
+  shift
+  case $a in
+    windows)
+      swaymsg -t get_tree | jq -r '
+        .nodes[] | .name as $o | .. | objects | select(.type? == "workspace") | .name as $w
+        | .. | objects | select(.pid? != null)
+        | "\(.id) \($o) ws\($w)\(if .focused then " *" else "" end) \(.app_id // .window_properties.class // "?"): \(.name // "" | .[0:60])"' ;;
+    focus)
+      [[ ${1:-} =~ ^[0-9]+$ ]] || die "focus needs an id from \`windows\`"
+      swaymsg -q "[con_id=$1] focus"
+      shift ;;
+    see)
+      pick='.[] | select(.focused)'
+      if [[ ${1:-} =~ ^(eDP|DP|HDMI|HEADLESS|DVI|Virtual)-.+$ ]]; then pick=".[] | select(.name == \"${1//\"/}\")"; shift; fi
+      r=$(swaymsg -t get_outputs | jq -r "$pick | .rect | \"\(.x) \(.y) \(.width) \(.height)\"")
+      [ -n "$r" ] || die "no such screen"
+      # shellcheck disable=SC2086 # four numbers
+      grab $r ;;
+    zoom)
+      [ $# -ge 4 ] || die "zoom X Y W H"
+      p=$(point "$1" "$2")
+      size=$(awk -v w="$3" -v h="$4" '{ printf "%d %d", w / $3, h / $3 }' "$view")
+      shift 4
+      # shellcheck disable=SC2086 # two numbers each
+      grab $p $size ;;
+    click | right | middle | double | move)
+      move "${1:?}" "${2:?}"
+      shift 2
+      case $a in
+        click) press button1 ;;
+        middle) press button2 ;;
+        right) press button3 ;;
+        double) press button1; sleep 0.05; press button1 ;;
+      esac ;;
+    drag)
+      move "${1:?}" "${2:?}"
+      swaymsg -q "seat - cursor press button1"
+      sleep 0.1
+      move "${3:?}" "${4:?}"
+      sleep 0.1
+      swaymsg -q "seat - cursor release button1"
+      shift 4 ;;
+    scroll)
+      move "${1:?}" "${2:?}"
+      case ${3:-} in up) b=button4 ;; down) b=button5 ;; *) die "scroll X Y up|down [n]" ;; esac
+      shift 3
+      n=3
+      if [[ ${1:-} =~ ^[0-9]+$ ]]; then n=$1; shift; fi
+      for _ in $(seq "$n"); do press $b; done ;;
+    # ponytail: wtype numbers its keys itself, which X11 programs (ONLYOFFICE) misread;
+    # if that bites, share the US keyboard of modules/phone-input.py
+    type)
+      [ $# -ge 1 ] || die "type TEXT"
+      wtype -d 5 -- "$1"
+      shift ;;
+    key)
+      IFS=+ read -ra k <<<"${1:?}"
+      shift
+      args=()
+      for m in "${k[@]:0:${#k[@]}-1}"; do
+        [ "$m" != super ] || m=logo
+        args+=(-M "$m")
+      done
+      wtype "${args[@]}" -k "${k[-1]}" ;;
+    wait) sleep "${1:?}"; shift ;;
+    *) die "unknown action: $a" ;;
+  esac
+  # let the window react before the next one
+  case $a in windows | see | zoom | wait) ;; *) sleep 0.3 ;; esac
+done

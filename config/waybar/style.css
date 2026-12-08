@@ -115,6 +115,7 @@ tooltip label { color: @fg; padding: 4px; }
 #custom-load.crit { color: @crit; }
 #custom-upd { color: @acc; font-weight: 600; padding: 0 8px; }
 #custom-awake { color: @warn; padding: 0 6px; }
+#custom-computer { color: @bg; background: @crit; padding: 0 8px; font-weight: 600; }
 #custom-rec { color: @bg; background: @crit; padding: 0 8px; font-weight: 600; }
 #custom-media { color: alpha(@fg, 0.75); padding: 0 8px; }
 #custom-media.paused { color: alpha(@fg, 0.4); }

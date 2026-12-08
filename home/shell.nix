@@ -1,6 +1,7 @@
 # Shell, terminal multiplexer, git.
 {
   config,
+  lib,
   osConfig,
   pkgs,
   ...
@@ -60,6 +61,11 @@ in
   # Claude Code knows this system wherever it runs: the repo's skill, live-linked
   home.file.".claude/skills/ophub".source =
     config.lib.file.mkOutOfStoreSymlink "${osConfig.hub.dir}/.claude/skills/ophub";
+
+  # feature computeruse: how Claude uses the screen (`computer` refuses without it)
+  home.file.".claude/skills/computer" = lib.mkIf (osConfig.hub.features.computeruse or false) {
+    source = config.lib.file.mkOutOfStoreSymlink "${osConfig.hub.dir}/.claude/skills/computer";
+  };
 
   # and the school one: any AI session knows the lessons and tests (`learn brief`)
   home.file.".claude/skills/school".source =

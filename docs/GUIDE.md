@@ -265,6 +265,7 @@ Everything optional is a flag in `hosts/<host>/features.nix`, one per line.
 | `browser` | Zen (and Firefox, if installed) with extensions and privacy settings from the repo |
 | `ai` | Local LLM |
 | `freeai` | OmniRoute, a local gateway to the free tiers of AI providers, for `learn` (see *Which AI answers*) |
+| `computeruse` | Claude Code can see the screen and use mouse and keyboard, only while you allow it: **Super+Shift+Escape** (again: stop; ends after 30 min; `● claude` in the bar, a click stops). Then ask Claude for what you want done |
 | `backupExternal`, `backupHomelab`, `backupCloud` | The three backup targets |
 | `freshRoot` | `/` is wiped at every boot (see Safety) |
 | `secureBoot` | Secure Boot and TPM unlock (read INSTALL.md section 5 first) |

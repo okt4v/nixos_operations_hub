@@ -145,6 +145,14 @@
         "on-click": "rec",
         "tooltip": false
     },
+    "custom/computer": {
+        "exec": "computer bar",
+        "return-type": "json",
+        "interval": 5,
+        "signal": 18,
+        "on-click": "computer off",
+        "tooltip": false
+    },
     "custom/awake": {
         "exec": "quick awake",
         "interval": 30,

@@ -28,9 +28,9 @@ lk() { "$hub/bin/look" get "$1"; }
 blur=$(lk blur) shadows=$(lk shadows) dim=$(lk dim) corners=$(lk corners) wsicons=$(lk wsicons)
 # the bar's right side (look compact, media); the left and centre are in config/waybar
 if [ "$(lk compact)" = on ]; then
-  right='"privacy", "custom/rec", "custom/awake", "custom/vpn", "custom/health", "custom/mail", "custom/vault", "custom/hosts#down", "custom/upd", MEDIA "group/load", "custom/status", "group/tray"'
+  right='"privacy", "custom/rec", "custom/computer", "custom/awake", "custom/vpn", "custom/health", "custom/mail", "custom/vault", "custom/hosts#down", "custom/upd", MEDIA "group/load", "custom/status", "group/tray"'
 else
-  right='"privacy", "custom/rec", "custom/notifs", "custom/awake", "custom/vpn", "custom/health", "custom/mail", "custom/vault", "custom/hosts", "custom/upd", "custom/dwt", MEDIA "cpu", "memory", "temperature", "pulseaudio", "bluetooth", "network", "custom/power-profile", "custom/energy", "custom/quick", "tray"'
+  right='"privacy", "custom/rec", "custom/computer", "custom/notifs", "custom/awake", "custom/vpn", "custom/health", "custom/mail", "custom/vault", "custom/hosts", "custom/upd", "custom/dwt", MEDIA "cpu", "memory", "temperature", "pulseaudio", "bluetooth", "network", "custom/power-profile", "custom/energy", "custom/quick", "tray"'
 fi
 media=; [ "$(lk media)" = off ] || media='"custom/media", '
 right=${right/MEDIA /$media}
