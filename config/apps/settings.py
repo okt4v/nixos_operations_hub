@@ -332,6 +332,8 @@ class Window(Gtk.ApplicationWindow):
         p.append(self.look_switch("nudges", "study reminders", "learn: today's plan at 08:00; at 19:30 your streak, only if you have not studied yet; Sundays the weekly coach"))
         p.append(label("DAY", "head"))
         p.append(self.look_switch("day", "the morning page at the first use of a day", "what today holds, and three things to choose (day, Super+Ctrl+T)"))
+        p.append(self.look_switch("sessions", "reminders for study sessions", "10 minutes before and at the start: start, 10 minutes later, skip (day plan)"))
+        p.append(self.look_switch("breaks", "break nudge", "after 50 minutes at the screen without a pause"))
         p.append(self.look_switch("track", "count where the hours go", "the focused window, as study, code, talk, distraction (config/day/rules); only on this machine, no window titles"))
         p.append(self.look_switch("wind", "wind-down at night", "from then until 05:00 the screen is warm and the focus sites are blocked; the evening page opens"))
         wd = s.get("wind") or {}

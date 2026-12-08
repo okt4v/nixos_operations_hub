@@ -57,7 +57,8 @@ weather, month and AI use on the right, machines, markets and today's hours alon
 
 ## Step 5: a day with it
 
-1. **Morning.** The day window opens by itself (`Super+Ctrl+t`). Pick up to three things.
+1. **Morning.** The day window opens by itself. Pick up to three things. `Super+Ctrl+t` brings it back
+   any time: *Now* says what to do, *Plan* is your week of study sessions (`plan` fills a day for you).
 2. **A thought or a task.** `Super+n`, type, `Enter`. Start with `t ` to make it a task.
 3. **Work.** `focus 25` holds notifications and blocks distracting sites for 25 minutes.
 4. **Study.** `Super+Ctrl+l` opens today's plan and your cards.

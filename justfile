@@ -177,7 +177,7 @@ passwd:
     dir=/etc; [ ! -d /persist/etc ] || dir=/persist/etc
     sudo sh -c "umask 077; getent shadow $USER | cut -d: -f2 > $dir/hub-password"
 
-# start the day (three things), close it, where the hours went, the wind-down: hub day morning|close|time|wind ...
+# the day: what now, study sessions, the three things, the close, the hours: hub day plan|add|morning|close|time|wind ...
 [group('day')]
 day *args:
     @bin/day {{ args }}
@@ -197,7 +197,7 @@ review:
 triage:
     @bin/triage
 
-# a notification later: hub remind 25m "call back", hub remind 17:30 "leave"
+# a notification later, kept over a reboot: hub remind 25m "call back", hub remind 17:30 "leave", hub remind list
 [group('desktop')]
 remind *args:
     @bin/remind {{ args }}

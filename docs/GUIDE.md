@@ -82,6 +82,11 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | add a task | `Super+N`, then `t buy milk` (a line starting with `t ` becomes a task); or `task add buy milk due:friday project:home`. Done: `task <id> done`. The *tasks* widget shows the most urgent, due ones in red/amber |
 | note a thought for later | `Super+N` and type it: it lands in `~/doc/notes/inbox.md` (the *inbox* widget); `hub triage` sorts it later |
 | focus for a while | `focus 25 math` (25 minutes, subject math; `focus` alone: 25 minutes): notifications held, distracting sites blocked, time logged. `focus stop` ends it. The *focus* widget shows it and today's tracked time |
+| see what to do now | `Super+Ctrl+T` (`day`): the lesson, the session or how long you are free, today by the hour, and the other apps |
+| put a study session in | `Super+Ctrl+T` › *Plan*, `+` on a day; or type `mathe 16:00 45` into the line on *Now* (`day add mathe fri 16:00 45 weekly`) |
+| have my study time planned | *Plan* › `plan` under a day, or *plan my day* on *Now*: untick what you do not want, *Add them* |
+| be reminded of something | `remind 20m tea`, `remind fri 17:30 leave`, `remind 07:00 daily vitamins`; `remind list`, `remind rm <n>` |
+| keep a habit | type `habit read` on *Now*, tick it each day; *Week* shows the streaks |
 | start the day | it opens by itself at the first use of a day; `Super+Ctrl+T` or `day morning`. Pick up to three things: they are at the top of the *tasks* widget |
 | close the day | it opens with the wind-down; `hub shutdown` or `day close`: done, tomorrow or later, the inbox, one line into today's note |
 | see where my hours went | `Super+Ctrl+T` › *Time*, `day time`, `day time week`, the *time* widget. Something counted wrong: `day now`, then a line in `config/day/rules` |
@@ -316,6 +321,8 @@ on|off` sets one.
 | `nudges` | Study reminders, and notifications about changes in WebUntis and eduvidual (on) |
 | `day` | The morning page at the first use of a day (on) |
 | `wind` | The wind-down: warm screen, focus sites blocked, the evening page (on) |
+| `sessions` | A notification before and at each study session (on) |
+| `breaks` | A nudge after 50 minutes at the screen without a pause (on) |
 | `track` | Counts where the hours go, for `day time` and the *time* widget (on) |
 | `wsicons` | An icon per app on the bar's workspaces (on) |
 | `pickers` | `Super+C` clipboard history, `Super+.` emoji (on) |
@@ -488,7 +495,7 @@ most commands (carapace) in a fuzzy menu. `ls` is plain lsd; `ll`/`la` the long 
 - `hub review` writes the weekly review note (tracked time, finished tasks, commits per project,
   open projects) into `~/doc/notes/weekly/` and opens it.
 - `remind 25m "call back"` or `remind 17:30 "leave"` notifies you later; `remind list` shows what is
-  pending. Reminders do not survive a logout.
+  pending, `remind rm <n>` takes one away. They survive a reboot (see *The day*).
 - **Dictation** (feature `minutes`): `Super+F11` starts listening, again stops, and what you said
   is typed into the focused window. Local; it shares the speech model with meeting notes.
 - `Super+Ctrl+D` opens today's daily note; `note find` searches all notes. `~/doc/notes` is also an Obsidian vault.
@@ -515,8 +522,26 @@ most commands (carapace) in a fuzzy menu. `ls` is plain lsd; `ll`/`la` the long 
 
 ### The day
 
-`day` (`Super+Ctrl+T`) is one window with three pages. A day runs from 05:00 to 05:00, so a late
+`day` (`Super+Ctrl+T`) is the window that guides through the day. A day runs from 05:00 to 05:00, so a late
 night still belongs to the day before.
+
+- **Now** is what it opens: one card saying what to do (the lesson, the running or next session, "free until
+  16:00") with a button for it, a line to type into, today by the hour (lessons, calendar, sessions,
+  reminders), the three things, tests, homework, habits, and buttons for the other apps and the modes.
+- **Plan** is the week. `+` adds a session on a day, a click on one changes, moves, skips or deletes it;
+  *every week* repeats it (changing a weekly one changes it from that day on). `plan` under a day proposes
+  sessions in the free time: today from the study plan of `learn`, other days from the steps up to your tests.
+  Free time starts an hour after school (without school at 10:00) and ends at 21:30 or the wind-down.
+- **Sessions.** A notification 10 minutes before and at the start offers *Start*, *+10 min*, *Skip*. Starting
+  one is a `focus` block (notifications held, sites blocked, time logged) with the study window. The bar
+  shows `● mathe 23m`, else the next one. At its end: a 10 minute break, and *good, ok, hard* (hard offers
+  it again in two days). From 18:00 one notification offers to move missed ones to tomorrow.
+- **Week** (it opens on Sunday evening): minutes planned and done per subject, how it felt, habits, screen
+  time, tests ahead.
+- **Reminders** (`remind`) are kept with the plan, so they survive a reboot; `daily`, `weekdays`, `weekly`
+  repeat them. Everything is quiet in the modes present, meet and game.
+- Sessions, reminders and habits stay on this machine (`~/.local/share/hub/day/plan.json`): they are not
+  in khal and not on the phone.
 
 - **Morning** opens at the first use of a day (until 18:00): tests, lessons, calendar, homework, the study
   plan and your open tasks. Pick up to three things, typed or with `+`. They become tasks with the tag

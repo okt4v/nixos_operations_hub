@@ -11,6 +11,7 @@
         "sway/mode",
         "custom/mode",
         "custom/focus",
+        "custom/session",
         "custom/learn",
         "custom/drafts",
         "custom/exam",
@@ -35,6 +36,16 @@
         "interval": 30,
         "signal": 9,
         "on-click": "focus stop",
+        "tooltip": false
+    },
+    // the study session that runs, else the next one of today (day)
+    "custom/session": {
+        "exec": "day session bar",
+        "return-type": "json",
+        "interval": 30,
+        "signal": 19,
+        "on-click": "day",
+        "on-click-right": "day plan",
         "tooltip": false
     },
     "custom/learn": {

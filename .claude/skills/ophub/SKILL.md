@@ -49,7 +49,7 @@ A NixOS distribution as a flake. **First check which machine you are on:**
   `aiuse` (AI use and limits, the `ai` widget) is `config/ai/usage.py`; OmniRoute is feature `freeai`.
   `bkmarker` (the link library: search by words and meaning, its window `bkmarkerapp.py`) is Python in `config/bkmarker/` behind
   `bin/bkmarker`; data in `~/.local/share/bkmarker`; `bkmarker test` checks it, `BKMARKER_DIR` points it at a trial copy.
-  `day` (three things in the morning, evening close, hours, screen time per app, program and website, wind-down) is Python in `config/day/` behind `bin/day`; `day test`
+  `day` (the day manager: study sessions in a week plan, reminders and habits (`sessions.py`, data in `~/.local/share/hub/day/plan.json`), three things, evening close, hours, screen time, wind-down; window `config/apps/day*.py`) is Python in `config/day/` behind `bin/day`; `day test`
   checks it; after a change restart its watcher: `swaymsg exec day watch`.
   The phone link (feature `phone`) is KDE Connect, patched in `modules/phone.nix`, with our own RemoteDesktop portal for sway
   (`modules/phone-input.py`); on untrusted wifi `net-trust` (`modules/network.nix`) blocks its ports.

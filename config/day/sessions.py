@@ -56,7 +56,7 @@ def change():
             with open(path() + ".new", "w") as f:
                 json.dump(d, f, ensure_ascii=False)
             os.replace(path() + ".new", path())
-            subprocess.run(["pkill", "-RTMIN+19", "waybar"], capture_output=True)
+            W.run("pkill", "-RTMIN+19", "waybar")
 
 
 def new_id(d):

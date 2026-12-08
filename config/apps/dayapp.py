@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""day-app: the morning, the evening and the hours of a day (GTK 4).
+"""day-app: what to do now, the week with its study sessions, the morning, the evening and the hours of a day (GTK 4).
 
 It shows `day json <page>` and writes `day save <page>`; everything else is in config/day. `day-app <page>`
 switches a window that is open. Escape closes it without saving.
@@ -11,12 +11,14 @@ import sys
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Gio, GLib, Gtk, Pango  # noqa: E402
 
+from daynow import NowPage  # noqa: E402
+from dayplan import PlanPage  # noqa: E402
 from hubgtk import HUB, button, clear, close_on_escape, hbox, label, reload_css, run_async, tool, vbox  # noqa: E402
 
 DAY = tool("day")
-PAGES = (("morning", "Morning"), ("evening", "Evening"), ("time", "Time"))
+PAGES = (("now", "Now"), ("plan", "Plan"), ("morning", "Morning"), ("evening", "Evening"), ("week", "Week"), ("time", "Time"))
 COLOUR = {"study": "up", "code": "acc", "distraction": "down"}
 
 
@@ -33,7 +35,9 @@ def cut(text, n=58):
     return text if len(text) <= n else text[: n - 1] + "…"
 
 
-class Window(Gtk.ApplicationWindow):
+class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
+    days, cut = staticmethod(days), staticmethod(cut)
+
     def __init__(self, app):
         super().__init__(application=app, title="Day", default_width=1000, default_height=720)
         outer = vbox(8)
@@ -50,6 +54,7 @@ class Window(Gtk.ApplicationWindow):
             self.body[name] = box
         top = hbox(12)
         self.title = label("", "head", hexpand=True)
+        self.title.set_ellipsize(Pango.EllipsizeMode.END)
         top.append(self.title)
         top.append(Gtk.StackSwitcher(stack=self.stack))
         outer.append(top)
@@ -58,6 +63,8 @@ class Window(Gtk.ApplicationWindow):
         self.status = label("", "status", hexpand=True, wrap=True)
         outer.append(self.foot)
         self.slots, self.choice, self.span = [], {}, "today"
+        self.week_of, self.pending_suggest, self.offer_again, self.quick, self.editor = "", None, None, None, None
+        GLib.timeout_add_seconds(60, self.refresh_now)
         self.stack.connect("notify::visible-child-name", lambda *_: self.load())
 
     # ---- state ----
@@ -71,14 +78,15 @@ class Window(Gtk.ApplicationWindow):
         else:
             self.load()
 
-    def load(self):
+    def load(self, quiet=False):
         page = self.page
         box = self.body[page]
-        clear(box)
-        clear(self.foot)
-        self.status.set_text("")
-        self.foot.append(self.status)
-        box.append(label("…", "dim"))
+        if not quiet:
+            clear(box)
+            clear(self.foot)
+            self.status.set_text("")
+            self.foot.append(self.status)
+            box.append(label("…", "dim"))
 
         def done(_ok, out, err):
             if page != self.page:
@@ -90,8 +98,17 @@ class Window(Gtk.ApplicationWindow):
                 box.append(label(err.strip() or "day json gave nothing readable", "down", wrap=True))
                 return
             getattr(self, f"fill_{page}")(box, d)
+            if page == "now" and (r := self.offer_again):
+                self.offer_again = None
+                self.foot.append(button(f"{r['subject']} again in two days",
+                                        lambda: self.plan({"op": "again", "id": r["id"], "date": r["date"]}), "it was hard", "go"))
 
-        run_async([DAY, "json", page] + ([self.span] if page == "time" else []), done)
+        more = [self.span] if page == "time" else [self.week_of] if page == "plan" and self.week_of else []
+        run_async([DAY, "json", page, *more], done)
+
+    def plan(self, data, then=None):
+        """One change to the plan, then the page as it is now."""
+        self.save("plan", data, then or self.load)
 
     def save(self, page, data, then):
         """`day save <page>`, the data on stdin; the window stays when it fails."""
@@ -389,7 +406,7 @@ class App(Gtk.Application):
             reload_css()
             win = Window(self)
             close_on_escape(win)
-        win.go(args[0] if args else "morning")
+        win.go(args[0] if args else "now")
         win.present()
         return 0
 
