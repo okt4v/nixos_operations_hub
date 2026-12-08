@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # health [--bar] — things that need attention: failed units, full disk,
-# disk errors (btrfs, SMART), stale snapshots or backups, homelab services that are down, a waiting update. Prints nothing when all is
+# repeated crashes, disk errors (btrfs, SMART), stale snapshots or backups, homelab services that are down, a waiting update. Prints nothing when all is
 # fine; --bar gives JSON for waybar.
 set -u
 
@@ -14,6 +14,12 @@ d=$(df --output=pcent / | tail -1 | tr -dc 0-9)
 # the disk: kernel btrfs errors (scrub, checksums), SSD health warnings
 journalctl -q -k -p err --since -7d -o cat 2>/dev/null | grep -qi btrfs && problems+=("btrfs errors: journalctl -k -p err")
 journalctl -q -u smartd -p crit --since -7d -o cat 2>/dev/null | grep -qv 'Unable to monitor' && problems+=("SSD warning: journalctl -u smartd")
+
+# programs that crashed three times or more this week
+while read -r times name; do
+  [ -z "$name" ] || problems+=("$name crashed ${times}x this week: coredumpctl list")
+done < <(coredumpctl list --since=-7days --json=short -q 2>/dev/null |
+  jq -r '.[].exe | split("/") | last | ltrimstr(".") | rtrimstr("-wrapped")' | sort | uniq -c | awk '$1 >= 3')
 
 age_h() { echo $((($(date +%s) - $1) / 3600)); }
 if [ -d /home/.snapshots ]; then
