@@ -1,0 +1,16 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "omniroute": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "OmniRoute (free tiers, this machine)",
+      "options": { "baseURL": "http://127.0.0.1:20128/v1", "apiKey": "local" },
+      "models": {
+        "auto/coding": { "name": "Auto: coding" },
+        "auto/smart": { "name": "Auto: smart" },
+        "auto/fast": { "name": "Auto: fast" }
+      }
+    }
+  },
+  "model": "omniroute/auto/coding"
+}

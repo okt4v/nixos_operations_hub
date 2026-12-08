@@ -550,7 +550,8 @@ Free models need an account, once:
 - **OmniRoute** (feature `freeai`): after `hub switch`, open http://127.0.0.1:20128, set a password (do not skip it; the
   one-time token: `docker logs omniroute | grep BOOTSTRAP`) and add API keys of free tiers (Google AI Studio, Groq,
   OpenRouter, Cerebras …). Do not connect your Claude or other paid accounts, or browser sessions: that can break their terms.
-- **OpenCode**, the second choice: `opencode auth login`.
+- **OpenCode**, the second choice, with its own free models: `opencode auth login` (OpenCode Zen).
+  OpenCode itself uses OmniRoute by default (`config/opencode/opencode.json`, models `omniroute/auto/*`): no login needed.
 
 `learn lesson mathe "Kettenregel, kommt zur Schularbeit"` enters a lesson from the terminal; what you say about a test is
 listed in `learn brief`.

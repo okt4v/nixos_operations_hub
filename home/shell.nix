@@ -67,6 +67,10 @@ in
   xdg.configFile."opencode/AGENTS.md".source =
     config.lib.file.mkOutOfStoreSymlink "${osConfig.hub.dir}/.claude/skills/school/SKILL.md";
 
+  # OpenCode's models include OmniRoute (feature freeai)
+  xdg.configFile."opencode/opencode.json".source =
+    config.lib.file.mkOutOfStoreSymlink "${cfg}/opencode/opencode.json";
+
   # Shell history with directory and exit-code context. Initialised from
   # config/zsh/init.zsh; local only until a sync server exists.
   programs.atuin = {
