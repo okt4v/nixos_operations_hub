@@ -12,6 +12,7 @@
         "custom/mode",
         "custom/focus",
         "custom/learn",
+        "custom/exam",
         "custom/agenda"
     ],
     "modules-center": [
@@ -42,6 +43,14 @@
         "signal": 15,
         "on-click": "learn app review",
         "on-click-right": "learn app"
+    },
+    // the next test, from a week before (look exams)
+    "custom/exam": {
+        "exec": "learn nexttest",
+        "return-type": "json",
+        "interval": 600,
+        "signal": 16,
+        "on-click": "learn app planner"
     },
     "custom/agenda": {
         "exec": "khal list now 1d --format '{start-time} {title}' --day-format '' 2>/dev/null | head -1",

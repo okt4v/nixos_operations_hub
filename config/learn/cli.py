@@ -1174,13 +1174,31 @@ def chat(args, opt):
 
 
 # ------------------------------------------------------------------- main --
+def next_test_bar():
+    """The bar's text: the nearest test of the coming week (look exams)."""
+    on = subprocess.run([os.path.join(L.HUB, "bin", "look"), "on", "exams"]).returncode == 0
+    ts = L.tests(7) if on else []
+    if not ts:
+        return print(json.dumps({"text": "", "class": "off"}))
+    def when(t):
+        return {0: "today", 1: "tomorrow"}.get(t["days"], f"{t['days']}d")
+    first = ts[0]
+    tip = "\n".join(f"{when(t)}: {t['title']}" for t in ts)
+    tip = tip.replace("&", "&amp;").replace("<", "&lt;")
+    print(json.dumps({"text": f"{first['subject'] or first['title'][:16]} {when(first)}", "class": "on", "tooltip": tip}, ensure_ascii=False))
+
+
 def main(argv):
     cmd, args = (argv[0], argv[1:]) if argv else ("today", [])
     flags = {a for a in args if a.startswith("--")}
     args = [a for a in args if not a.startswith("--")]
     opt = {f.split("=", 1)[0]: f.split("=", 1)[1] for f in flags if "=" in f}
     yes, as_json = "--yes" in flags, "--json" in flags
-    if cmd in ("today", "t"):
+    if cmd == "nexttest":
+        next_test_bar()
+    elif cmd == "selftest":
+        sys.exit(subprocess.run([sys.executable, "-B", os.path.join(L.HUB, "config", "learn", "check.py")]).returncode)
+    elif cmd in ("today", "t"):
         show_today("--fresh" in flags)
     elif cmd == "go":
         go(args)

@@ -122,5 +122,12 @@ os.remove(D.day_path(H.day_of()))  # the next morning
 same("carried over", [x["text"] for x in D.picks()], ["run 5 km"])
 r = subprocess.run([sys.executable, os.path.join(H.HUB, "config/day/day.py"), "json", "widget", "study code total"], capture_output=True, text=True)
 same("widget", "rows" in json.loads(r.stdout), True)
+import school  # noqa: E402
+
+day = [{"date": "2026-12-07", "name": n, "start": s, "state": st} for n, s, st in (("M", "07:50", "cancelled"), ("D", "08:40", ""), ("E", "09:35", ""))]
+same("nudge: the first lesson that takes place", (school.due(day, at("2026-12-07T08:45")) or {}).get("name"), "D")
+same("nudge: not before it", school.due(day, at("2026-12-07T08:00")), None)
+same("nudge: not at the second", school.due(day, at("2026-12-07T09:36")), None)
+
 print("all fine" if not fails else f"{fails} failed")
 sys.exit(bool(fails))

@@ -9,7 +9,7 @@ conf=$(dirname "$(dirname "$(readlink -f "$0")")")/config
 
 case ${1:-} in
   "") # the sections used last come first
-    all="windows restore projects modes widgets hosts services notes links bookmarks snip card minutes mail grab qr focus clipboard calc emoji pw audio wifi bluetooth vpn night wall kill pass apps settings setup docs keys energy power"
+    all="windows search restore projects modes widgets hosts services notes links bookmarks snip card minutes mail grab qr focus clipboard calc emoji pw audio wifi bluetooth vpn night wall kill pass apps settings setup docs keys energy power"
     hist=${XDG_STATE_HOME:-$HOME/.local/state}/hub/menu
     mkdir -p "$(dirname "$hist")"
     touch "$hist"
@@ -25,6 +25,7 @@ case ${1:-} in
     swaymsg "[con_id=$id] focus" >/dev/null
     ;;
   restore) exec restore ;;
+  search) exec seek ;;
   projects) exec kitty pj -j ;;
   modes) exec mode ;;
   widgets) exec widgets ;;

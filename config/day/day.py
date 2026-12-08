@@ -20,6 +20,7 @@ import sys
 import time
 
 import hours as H
+import school
 import wind as W
 
 NOTES = os.environ.get("HUB_NOTES_DIR") or os.path.expanduser("~/doc/notes")
@@ -327,6 +328,8 @@ def watch():
             n += 1
             if n % 3 == 1:
                 W.tick(fresh=fresh)
+                if here:
+                    school.tick()
                 fresh = False
                 if here:
                     ask()

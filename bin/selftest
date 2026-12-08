@@ -124,6 +124,10 @@ has keys fzf python3
 has energy powerprofilesctl top watch brightnessctl bluetoothctl awk
 has docs pandoc just xdg-open
 has settings kitty
+has seek fuzzel xdg-open kitty nvim
+ok "seek: lists" seek --list
+ok "learn selftest" learn selftest
+has test-apps sway grim dbus-run-session
 has menu fuzzel bemoji qalc wl-copy cliphist
 has theme gsettings swaymsg makoctl jq
 has font fc-list

@@ -34,12 +34,14 @@
 #   nudges   study reminders: today's plan at 08:00, the streak at 19:30 if not studied yet (learn nudge)
 #   day      the morning page at the first use of a day: three things for today (day)
 #   wind     the wind-down at a time you set: warm screen, focus sites blocked, the evening page (day wind)
+#   exams    the next test in the bar, from a week before (learn nexttest)
+#   lessons  at your first lesson of the day, a notification that offers mode school and do not disturb
 #   track    count where the hours go: study, code, talk, distraction (day time)
 # Stored in ~/.config/pal/look; written into the app files by `theme`.
 set -eu
 
 f=${XDG_CONFIG_HOME:-$HOME/.config}/pal/look
-names="lock blur shadows dim corners osd notifs quick pickers search wsicons toolkit wallpal daily compact calendar media overview updates vault quiet nudges day wind track"
+names="lock blur shadows dim corners osd notifs quick pickers search wsicons toolkit wallpal daily compact calendar media overview updates vault quiet nudges day wind track exams lessons"
 default() { case $1 in corners) echo 8 ;; wallpal | daily | quiet) echo off ;; *) echo on ;; esac; }
 get() { sed -n "s/^$1=//p" "$f" 2>/dev/null | grep . || default "$1"; }
 
@@ -61,7 +63,8 @@ set_one() { # set_one <name> <value>
     quiet) [ "$v" = off ] || notifs quiet ;;
     updates) pkill -RTMIN+12 waybar 2>/dev/null; [ "$v" = off ] || (upd fetch >/dev/null 2>&1 &) ;;
     vault) pkill -RTMIN+14 waybar 2>/dev/null || true ;;
-    pickers | search | calendar | overview | day | track) ;; # read when used
+    exams) pkill -RTMIN+16 waybar 2>/dev/null || true ;;
+    pickers | search | calendar | overview | day | track | lessons) ;; # read when used
     *) theme apply >/dev/null ;;
   esac
   echo "$1 $v"

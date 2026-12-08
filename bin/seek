@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# seek [--list] — one search over documents and notes (~/doc), projects, saved links and cards (Super+I).
+set -eu
+hub=$(dirname "$(dirname "$(readlink -f "$0")")")
+py=$(command -v learn-python || command -v python3) || { echo "seek: python3 is missing (hub switch installs it)" >&2; exit 1; }
+exec "$py" "$hub/config/seek/seek.py" "$@"

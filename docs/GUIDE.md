@@ -18,7 +18,7 @@ docs, the open setup steps). The **find** box
 at the top jumps to the tab for a word (`blur`, `browser`, `wifi`, `keys`...). Each click is the
 same as a command, named at the bottom of its tab.
 
-**The bar** has the workspaces, mode, focus, cards due and the next calendar event on the left, and only
+**The bar** has the workspaces, mode, focus, cards due, the next test (from a week before; `look exams off`) and the next calendar event on the left, and only
 time and date in the middle, so the clock does not move. It keeps its right side short: one **status button** shows network, bluetooth, volume,
 battery, the power profile when it is not balanced, and unread notifications as icons (point at it
 for the details; scroll for the volume). cpu, memory and temperature fold behind the chip icon
@@ -50,6 +50,7 @@ only names the bindings you need daily.
 | Command | What it does |
 |---|---|
 | `hub` | Fuzzy menu of every operation, with a preview of what each one runs. `hub <recipe>` runs one directly; `h` and `ophub` are aliases. `hub --list` shows them grouped. |
+| `seek` | One search over documents and notes, projects, saved links and cards (`Super+I`, or *search* in the menu). |
 | `pj` | Jump to a project (`Super+P`: if it is open in a window already, you go there). |
 | `mode` | Switch context (`Super+O`). |
 
@@ -94,6 +95,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | change the weather location | `weather` in your user file (`users/<login>.nix`), then `hub switch` |
 | change colours, wallpaper, fonts | `Super+T` (dark/light), the settings window, *look* |
 | install or remove an app | the settings window, *apps*, then Apply; or `hub apps on <name>` and `hub switch` |
+| find anything by name | `Super+I`: files in `~/doc`, projects, saved links, cards. It matches names, not what is inside a file |
 | find a key binding | `Alt+Ctrl+K` (searchable), or this page's key bindings |
 | save a link | copy it, `Super+Shift+B` (a notification says so). Or `Ctrl+V` in the bkmarker window, or `bkmarker add <url>` |
 | find a page I saved | `Super+Ctrl+B` and type what it was about; `bkmarker <words>` in a terminal; *bookmarks* in the menu (`Super+Shift+Space`) opens one straight away. See *Bookmarks* |
@@ -174,7 +176,7 @@ The repo lives at `~/tec/nix`.
   (`Super+Shift+C` for sway), done. No rebuild. Exception: `config/kanata` needs `hub switch`.
 - **Everything else** (`modules/`, `home/`, `hosts/`): edit, then `hub switch`.
   `hub test` activates until the next reboot only; `hub rollback` returns to the previous generation.
-- `hub diff` shows which packages a switch would change. `hub check` evaluates all hosts, lints the scripts and Python and runs the `day` and `bkmarker` tests.
+- `hub diff` shows which packages a switch would change. `hub check` evaluates all hosts, lints the scripts and Python and runs the `day`, `bkmarker` and `learn` tests. `hub test-apps` opens every app window on a hidden screen and fails on a crash. `hub health` also names programs that crashed three times in a week. Docker starts at the first `docker` command, not at boot. Ports 8000 and 8080 (dev servers, for your phone) are closed on wifi that is not in `hub.net.trusted`.
 - **Tests** (local, need KVM): `hub test-install [whole|dual|replace|tui|fresh|desk]` installs with the real
   installer in a VM (`tui` through its menus by keystroke; `desk` a full desktop in two stages, base then first boot); `whole` also hibernates and resumes the installed system; `hub test-tools` runs `hub selftest`
   inside a dev-hub VM (a failure is named again in the summary); `hub test-configs` evaluates every configuration the installer can write.
@@ -295,6 +297,8 @@ on|off` sets one.
 | `toolkit` | GTK and Qt apps in the palette's colours (they pick it up when they start) (on) |
 | `osd` | A popup with the level when you press the volume, mic or brightness keys (on) |
 | `compact` | The tidy bar: one status button, cpu and tray in drawers, indicators only while they matter; off: the full row (on) |
+| `exams` | The next test in the bar, from a week before: calendar and WebUntis (on) |
+| `lessons` | At your first lesson of the day (WebUntis) a notification offers `mode school` and do not disturb; only a click switches (on) |
 | `quick` | Quick settings in the side panel (on) |
 | `notifs` | Notifications in the side panel, by app; off, a click toggles do not disturb instead (on) |
 | `media` | What plays, in the bar (`media bar`, playerctl) and the side panel (on). The bar starts again by itself if it ever dies |
@@ -331,6 +335,7 @@ Mono, unscii; more are a line in `fonts.packages` (`modules/desktop.nix`).
 | `Super+Q` | Close window |
 | `Super+H/J/K/L` | Focus; with `Shift`: move |
 | `Super+1…` | Workspace; `Super+Tab` cycles |
+| `Super+I` | Search everything by name (`seek`) |
 | `Super+X` | Every window at once: click one or press its number (switch `overview`) |
 | `Alt+Tab` | Next window in the same container (a tab or stack) |
 | `Super+Escape` | Lock, sleep, log out, restart, off |
@@ -350,7 +355,7 @@ Mono, unscii; more are a line in `fonts.packages` (`modules/desktop.nix`).
 | `Super+F1` | The docs in the browser: everything on the machine, every key binding and command, this guide |
 | `Alt+Ctrl+L` | Lock (`lock`; themed with the switch `lock`) |
 
-**The menu** (`Super+Shift+Space`) has these sections: windows, restore, projects, modes, widgets, hosts,
+**The menu** (`Super+Shift+Space`) has these sections: windows, search, restore, projects, modes, widgets, hosts,
 services, notes, links, bookmarks, snip, card, minutes, mail, grab, qr, focus, clipboard, calc, emoji, pw,
 audio, wifi, bluetooth, vpn, night, wall, kill, pass, apps, settings, setup, docs, keys, energy, power. The ones you used last come first. The less obvious ones:
 

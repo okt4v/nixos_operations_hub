@@ -38,6 +38,8 @@ DESKTOP = [
     ("wsicons", "app icons on the bar's workspaces", "each workspace button shows the icons of its windows"),
     ("vault", "\"vlt\" in the bar while the vault is open", "a click on it closes the vault"),
     ("updates", "\"update\" in the bar when the repo is ahead", "it only looks (every hour); nothing updates until you click"),
+    ("exams", "the next test in the bar", "from a week before: the subject and the days left; a click opens the Planner"),
+    ("lessons", "school mode offered at the first lesson", "a notification from the timetable; nothing switches unless you click it"),
     ("pickers", "Super+C clipboard history, Super+. emoji", "menus to paste something copied earlier, or an emoji"),
     ("search", "search box in this window", "the find box at the top of this window"),
 ]
