@@ -35,6 +35,9 @@ in
     # `distrobox`: other distributions as containers sharing your home
     (lib.mkIf (on "boxes") { environment.systemPackages = [ pkgs.distrobox ]; })
 
+    # Off: `widgets watch` never opens the wallpaper dashboard (eww stays, the popups use it)
+    (lib.mkIf (!on "widgets") { environment.etc."hub/no-widgets".text = ""; })
+
     # Notifications when the battery is low or the charger changes
     (lib.mkIf (on "batteryAlert") { home-manager.users.${config.hub.user.name}.services.poweralertd.enable = true; })
   ];
