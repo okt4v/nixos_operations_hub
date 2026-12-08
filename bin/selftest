@@ -27,6 +27,12 @@ ok() {
     fails=$((fails + 1))
   fi
 }
+# lists <name> <command...>: like ok, and it must print something (a list that
+# comes up empty exits 0 too: that is how an empty project picker passed)
+lists() {
+  local name=$1; shift
+  ok "$name" sh -c 'out=$("$@") && [ -n "$out" ] || { echo "printed nothing"; exit 1; }' sh "$@"
+}
 # runs <name> <command...>: like ok, but the exit code does not matter (the
 # tool may rightly report a problem); only missing programs fail
 runs() {
@@ -58,21 +64,22 @@ for f in "$hub"/bin/*; do
 done
 
 echo "== read-only commands"
-ok "hub --list" hub --list
+lists "hub --list" hub --list
 ok "hub: every recipe parses" just --justfile "$hub/justfile" --summary
-ok "feature list" feature list
-ok "apps list" apps list
-ok "theme list" theme list
+lists "feature list" feature list
+lists "apps list" apps list
+lists "theme list" theme list
 ok "settings json" sh -c 'settings json | jq -e ".palettes | length > 0"'
-ok "widgets list" widgets list
+lists "widgets list" widgets list
 ok "widgets layout" sh -c 'widgets layout bottom | grep -q "^(box"'
 ok "media json" sh -c 'media json | jq -e .status >/dev/null'
-ok "mkt cols" mkt cols
+lists "mkt cols" mkt cols
 ok "widgets data" sh -c 'for n in agenda tasks focus projects system net weather music inbox month services hosts study quote time; do widgets data $n | jq -e ".rows" >/dev/null || exit 1; done'
 ok "widgets app json" sh -c 'widgets app json | jq -e .fields >/dev/null' 
-ok "pj -l" pj -l
 if [ -n "$(find "$HOME/dev" -mindepth 2 -maxdepth 2 -type d -print -quit 2>/dev/null)" ]; then
-  ok "pj lists the projects" sh -c '[ -n "$(pj -l)" ]'
+  lists "pj lists the projects" pj -l
+else
+  ok "pj -l" pj -l
 fi
 ok "remind list" remind list
 ok "mode list" sh -c 'ls "$1"/config/mode/*.sh >/dev/null' _ "$hub"
@@ -127,8 +134,11 @@ has keys fzf python3
 has energy powerprofilesctl top watch brightnessctl bluetoothctl awk
 has docs pandoc just xdg-open
 has settings kitty
-has seek fuzzel xdg-open kitty nvim rg
-ok "seek: lists" seek --list
+has seek fuzzel xdg-open kitty nvim rg pdftotext
+lists "seek: lists" seek --list
+lists "keys: lists" keys --tsv
+lists "look: lists" look
+ok "day screen" day screen
 ok "learn selftest" learn selftest
 has test-apps sway grim dbus-run-session
 has menu fuzzel bemoji qalc wl-copy cliphist

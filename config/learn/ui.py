@@ -64,7 +64,7 @@ def need_root():
     if not os.path.isdir(L.ROOT) or not L.subjects():
         made = L.init()
         if made:
-            print(dim(f"made {L.ROOT}: " + ", ".join(made)))
+            print(dim(f"made {L.ROOT}: " + ", ".join(made)), file=sys.stderr)  # stdout may be JSON
 
 
 def known(s):

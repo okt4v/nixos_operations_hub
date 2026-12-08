@@ -1,7 +1,9 @@
 """seek: one list of everything with a name (documents and notes, projects, saved links, cards) in fuzzel.
 Standard library only; learn and bkmarker are read through their own engines."""
 
+import concurrent.futures
 import glob
+import hashlib
 import os
 import subprocess
 import sys
@@ -75,7 +77,7 @@ def ask(prompt, lines="", *more):
 def grep(words):
     """Lines of the text files in ~/doc that hold the words (any case): (path, line number, text)."""
     p = subprocess.run(["rg", "--null", "--line-number", "--no-heading", "--ignore-case", "--fixed-strings", "--max-count=5",
-                        "--max-columns=200", "--glob=!.*", "--", words, f"{HOME}/doc"], capture_output=True, text=True, errors="replace")
+                        "--max-columns=200", "--glob=!.*", "--iglob=!*.pdf", "--", words, f"{HOME}/doc"], capture_output=True, text=True, errors="replace")
     out = []
     for row in p.stdout.split("\n"):
         path, sep, rest = row.partition("\0")
@@ -85,16 +87,69 @@ def grep(words):
     return out[:2000]
 
 
+PDFS = os.path.join(os.environ.get("XDG_CACHE_HOME") or f"{HOME}/.cache", "hub", "seek")
+
+
+def pdf_texts():
+    """{text file: pdf} of the PDFs in ~/doc, each turned into text once (again when it changes)."""
+    os.makedirs(PDFS, mode=0o700, exist_ok=True)
+    out, new = {}, []
+    for pdf in glob.glob(f"{glob.escape(HOME)}/doc/**/*.[pP][dD][fF]", recursive=True):
+        try:
+            st = os.stat(pdf)
+        except OSError:
+            continue
+        if st.st_size > 100_000_000:
+            continue
+        name = hashlib.sha1(f"{pdf}\0{st.st_mtime_ns}".encode(errors="surrogateescape")).hexdigest()
+        txt = os.path.join(PDFS, name + ".txt")
+        out[txt] = pdf
+        if not os.path.exists(txt):
+            new.append((pdf, txt))
+    if len(new) > 5:
+        spawn("notify-send", "-t", "6000", "search", f"reading {len(new)} new PDFs once, then it is quick")
+
+    def read(job):
+        pdf, txt = job
+        try:
+            subprocess.run(["pdftotext", "-q", pdf, txt + ".new"], timeout=60)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        if not os.path.exists(txt + ".new"):
+            open(txt + ".new", "w").close()  # a scan or a broken file: not tried again
+        os.replace(txt + ".new", txt)
+
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
+        list(pool.map(read, new))
+    return out
+
+
+def grep_pdfs(words):
+    """(pdf, page, line) for the words, from the texts pdf_texts made."""
+    texts, low, out = pdf_texts(), words.lower(), []
+    for txt, pdf in texts.items():
+        try:
+            with open(txt, encoding="utf-8", errors="replace") as f:
+                pages = f.read().split("\f")
+        except OSError:
+            continue
+        hits = [(pdf, n, ln.strip()) for n, page in enumerate(pages, 1) for ln in page.split("\n") if low in ln.lower()]
+        out += hits[:5]
+    return out
+
+
 def inside():
     words = ask("inside files> ", "", "--lines", "0").strip()
     if not words:
         return
-    hits = grep(words)
+    hits = [(p, n, t, False) for p, n, t in grep(words)] + [(p, n, t, True) for p, n, t in grep_pdfs(words)]
     if not hits:
         return spawn("notify-send", "-t", "4000", "search", "nothing in ~/doc holds that")
-    i = ask("line> ", "\n".join(f"{os.path.relpath(p, f'{HOME}/doc')}:{n}  {' '.join(t.split())[:120]}" for p, n, t in hits), "--index")
+    i = ask("line> ", "\n".join(f"{os.path.relpath(p, f'{HOME}/doc')}{f', page {n}' if pdf else f':{n}'}  {' '.join(t.split())[:120]}" for p, n, t, pdf in hits)
+            .encode("utf-8", "replace").decode(), "--index")
     if i.isdigit():
-        edit(hits[int(i)][0], hits[int(i)][1])
+        path, n, _text, pdf = hits[int(i)]
+        spawn("xdg-open", path) if pdf else edit(path, n)
 
 
 def main():

@@ -95,7 +95,8 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | change the weather location | `weather` in your user file (`users/<login>.nix`), then `hub switch` |
 | change colours, wallpaper, fonts | `Super+T` (dark/light), the settings window, *look* |
 | install or remove an app | the settings window, *apps*, then Apply; or `hub apps on <name>` and `hub switch` |
-| find anything by name | `Super+I`: files in `~/doc`, projects, saved links, cards. Names only; its first entry, *search the text of files*, looks inside the text files of `~/doc` (not PDFs) |
+| find anything by name | `Super+I`: files in `~/doc`, projects, saved links, cards. Names only; its first entry, *search the text of files*, looks inside the text files and PDFs of `~/doc` |
+| see where your time went | `day screen [today\|week\|month]`, or the *Time* page of `Super+Ctrl+T`: apps, programs in terminals (nvim, claude), websites, what played (also in the background), how long things ran |
 | find a key binding | `Alt+Ctrl+K` (searchable), or this page's key bindings |
 | save a link | copy it, `Super+Shift+B` (a notification says so). Or `Ctrl+V` in the bkmarker window, or `bkmarker add <url>` |
 | find a page I saved | `Super+Ctrl+B` and type what it was about; `bkmarker <words>` in a terminal; *bookmarks* in the menu (`Super+Shift+Space`) opens one straight away. See *Bookmarks* |
@@ -458,7 +459,7 @@ A mode is one file, `config/mode/<name>.sh`, with an `up()` and a `down()` funct
   Templates: `py`, `quant`, `dsa` (coding problems with tests, `solve`), `node`, `c`, `go`, `rust`, `pen`, `tex`.
   Libraries belong in the project's `flake.nix`, never in the system.
 - `pj [query]` opens or resumes the project's tmux session (nvim plus a shell) and starts time tracking.
-- In tmux, `Alt+h/j/k/l` moves between panes. In nvim `Alt+j/k` move lines instead; `Ctrl+h/j/k/l` moves between splits and on into the next pane.
+- In tmux, `Alt+h/j/k/l` moves between panes. In nvim `Alt+j/k` move lines instead; `Ctrl+h/j/k/l` moves between splits and panes, from the shell too (`prefix Ctrl+l` clears the screen).
 - `pj -s [plan|wip|paused|done]` sets the status of the project you are in; `pj -l` lists all. Done projects sort last.
   `done` moves the project to `~/dev/finished`; any other status on a finished project moves it back to `~/dev/active`.
 - `pj -n` opens the notes of the project you are in (`~/doc/notes/projects/<name>.md`).
@@ -1005,3 +1006,18 @@ itself, and back to balanced on the charger.
 | `fin` → `vlt/fin` | Finance, inside the vault |
 
 `ls` (lsd) gives each of these folders its own icon: `config/lsd/icons.yaml`, live (no rebuild once linked).
+
+## Screen time
+
+`day watch` looks every 5 seconds and adds up, per day (05:00 to 05:00):
+
+- **apps** in front, and **programs**: a terminal counts as what runs in it (nvim, claude), through tmux
+- **websites** in front (Zen and Firefox), by domain
+- **running**: how long a program had a window or ran in a terminal, looked at or not
+- **played** and **played in the background**: music and video, also while you did something else or were away
+- app changes, the longest stay, and the hours of the day
+
+Away (3 minutes without input) or locked counts nothing as in front, except a video you are watching.
+It stays on this machine (`~/.local/share/hub/screen`): names of apps and domains, never titles or
+addresses. Websites come from the browser's saved tabs, so a page is known after up to 15 seconds, and
+private windows count as "other pages". `look track off` stops all counting.
