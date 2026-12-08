@@ -69,6 +69,8 @@ tooltip label { color: @fg; padding: 4px; }
 #custom-learn.off { padding: 0; }
 #custom-exam { color: @warn; padding: 0 8px; }
 #custom-exam.off { padding: 0; }
+#custom-drafts { color: @acc; padding: 0 8px; }
+#custom-drafts.off { padding: 0; }
 #custom-agenda { color: alpha(@fg, 0.6); padding: 0 8px; }
 
 #clock {

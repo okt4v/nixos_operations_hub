@@ -832,6 +832,8 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.t_weak = vbox(4)
         self.t_weak_box.append(self.t_weak)
         right.append(self.t_weak_box)
+        self.t_drafts = button("", lambda: self.go("draft"), "cards Claude drafted: keep the good ones")
+        right.append(self.t_drafts)
         self.t_fc_box = vbox(4)
         self.t_fc_box.add_css_class("panel2")
         self.t_fc_box.append(section("reviews ahead"))
@@ -854,6 +856,9 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         GLib.timeout_add(800, lambda: (self.load_today(), False)[1])
 
     def load_today(self):
+        n = sum(len(d["cards"]) for d in self.drafts())
+        self.t_drafts.set_label(f"{n} drafted cards to check")
+        self.t_drafts.set_visible(n > 0)
         json_async(["dashboard"], self.fill_today)
 
     def fill_today(self, d):

@@ -12,6 +12,7 @@
         "custom/mode",
         "custom/focus",
         "custom/learn",
+        "custom/drafts",
         "custom/exam",
         "custom/agenda"
     ],
@@ -43,6 +44,13 @@
         "signal": 15,
         "on-click": "learn app review",
         "on-click-right": "learn app"
+    },
+    "custom/drafts": {
+        "exec": "learn draftsbar",
+        "return-type": "json",
+        "interval": 60,
+        "signal": 15,
+        "on-click": "learn app draft"
     },
     // the next test, from a week before (look exams)
     "custom/exam": {
@@ -85,6 +93,7 @@
         "exec": "health --bar",
         "return-type": "json",
         "interval": 60,
+        "signal": 17,
         "on-click": "kitty --hold health"
     },
     "privacy": {

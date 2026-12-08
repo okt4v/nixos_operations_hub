@@ -67,8 +67,40 @@ def entries():
     return out
 
 
+def ask(prompt, lines="", *more):
+    p = subprocess.run(["fuzzel", "--dmenu", "--width", "100", "--prompt", prompt, *more], input=lines, capture_output=True, text=True)
+    return p.stdout.rstrip("\n")
+
+
+def grep(words):
+    """Lines of the text files in ~/doc that hold the words (any case): (path, line number, text)."""
+    p = subprocess.run(["rg", "--null", "--line-number", "--no-heading", "--ignore-case", "--fixed-strings", "--max-count=5",
+                        "--max-columns=200", "--glob=!.*", "--", words, f"{HOME}/doc"], capture_output=True, text=True, errors="replace")
+    out = []
+    for row in p.stdout.split("\n"):
+        path, sep, rest = row.partition("\0")
+        n, colon, text = rest.partition(":")
+        if sep and colon and n.isdigit():
+            out.append((path, int(n), text.strip()))
+    return out[:2000]
+
+
+def inside():
+    words = ask("inside files> ", "", "--lines", "0").strip()
+    if not words:
+        return
+    hits = grep(words)
+    if not hits:
+        return spawn("notify-send", "-t", "4000", "search", "nothing in ~/doc holds that")
+    i = ask("line> ", "\n".join(f"{os.path.relpath(p, f'{HOME}/doc')}:{n}  {' '.join(t.split())[:120]}" for p, n, t in hits), "--index")
+    if i.isdigit():
+        edit(hits[int(i)][0], hits[int(i)][1])
+
+
 def main():
-    found = entries()
+    if "--inside" in sys.argv:
+        return inside()
+    found = [("inside", "search the text of files…", inside), *entries()]
     lines = "\n".join(f"{kind:<8} {' '.join(text.split())[:130]}" for kind, text, _ in found)
     lines = lines.encode("utf-8", "replace").decode()  # a file name need not be UTF-8
     if "--list" in sys.argv:

@@ -18,7 +18,7 @@ docs, the open setup steps). The **find** box
 at the top jumps to the tab for a word (`blur`, `browser`, `wifi`, `keys`...). Each click is the
 same as a command, named at the bottom of its tab.
 
-**The bar** has the workspaces, mode, focus, cards due, the next test (from a week before; `look exams off`) and the next calendar event on the left, and only
+**The bar** has the workspaces, mode, focus, cards due, drafted cards that wait, the next test (from a week before; `look exams off`) and the next calendar event on the left, and only
 time and date in the middle, so the clock does not move. It keeps its right side short: one **status button** shows network, bluetooth, volume,
 battery, the power profile when it is not balanced, and unread notifications as icons (point at it
 for the details; scroll for the volume). cpu, memory and temperature fold behind the chip icon
@@ -95,7 +95,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | change the weather location | `weather` in your user file (`users/<login>.nix`), then `hub switch` |
 | change colours, wallpaper, fonts | `Super+T` (dark/light), the settings window, *look* |
 | install or remove an app | the settings window, *apps*, then Apply; or `hub apps on <name>` and `hub switch` |
-| find anything by name | `Super+I`: files in `~/doc`, projects, saved links, cards. It matches names, not what is inside a file |
+| find anything by name | `Super+I`: files in `~/doc`, projects, saved links, cards. Names only; its first entry, *search the text of files*, looks inside the text files of `~/doc` (not PDFs) |
 | find a key binding | `Alt+Ctrl+K` (searchable), or this page's key bindings |
 | save a link | copy it, `Super+Shift+B` (a notification says so). Or `Ctrl+V` in the bkmarker window, or `bkmarker add <url>` |
 | find a page I saved | `Super+Ctrl+B` and type what it was about; `bkmarker <words>` in a terminal; *bookmarks* in the menu (`Super+Shift+Space`) opens one straight away. See *Bookmarks* |
@@ -176,7 +176,7 @@ The repo lives at `~/tec/nix`.
   (`Super+Shift+C` for sway), done. No rebuild. Exception: `config/kanata` needs `hub switch`.
 - **Everything else** (`modules/`, `home/`, `hosts/`): edit, then `hub switch`.
   `hub test` activates until the next reboot only; `hub rollback` returns to the previous generation.
-- `hub diff` shows which packages a switch would change. `hub check` evaluates all hosts, lints the scripts and Python and runs the `day`, `bkmarker` and `learn` tests. `hub test-apps` opens every app window on a hidden screen and fails on a crash. `hub health` also names programs that crashed three times in a week. Docker starts at the first `docker` command, not at boot. Ports 8000 and 8080 (dev servers, for your phone) are closed on wifi that is not in `hub.net.trusted`.
+- `hub diff` shows which packages a switch would change. `hub check` evaluates all hosts, lints the scripts and Python and runs the `day`, `bkmarker` and `learn` tests. `hub test-apps` opens every app window on a hidden screen and fails on a crash. `hub health` also names programs that crashed three times in a week; `health seen` forgets the ones so far. Boot does not wait for the network. Docker starts at the first `docker` command, not at boot. Ports 8000 and 8080 (dev servers, for your phone) are closed on wifi that is not in `hub.net.trusted`.
 - **Tests** (local, need KVM): `hub test-install [whole|dual|replace|tui|fresh|desk]` installs with the real
   installer in a VM (`tui` through its menus by keystroke; `desk` a full desktop in two stages, base then first boot); `whole` also hibernates and resumes the installed system; `hub test-tools` runs `hub selftest`
   inside a dev-hub VM (a failure is named again in the summary); `hub test-configs` evaluates every configuration the installer can write.

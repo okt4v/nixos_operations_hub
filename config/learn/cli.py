@@ -953,6 +953,17 @@ def due_cmd(args):
         print(len(due))
 
 
+def drafts_bar():
+    """The bar: drafted cards nobody has decided on yet."""
+    try:
+        with open(os.path.expanduser("~/.cache/learn/drafts.json"), encoding="utf-8") as f:
+            n = sum(len(d["cards"]) for d in json.load(f))
+    except (OSError, ValueError, KeyError, TypeError):
+        n = 0
+    jdump({"text": f"drafts {n}" if n else "", "class": "on" if n else "off",
+           "tooltip": f"{n} drafted cards wait: keep the good ones, then they are reviewed"})
+
+
 def jdump(x):
     print(json.dumps(x, ensure_ascii=False))
 
@@ -1194,7 +1205,9 @@ def main(argv):
     args = [a for a in args if not a.startswith("--")]
     opt = {f.split("=", 1)[0]: f.split("=", 1)[1] for f in flags if "=" in f}
     yes, as_json = "--yes" in flags, "--json" in flags
-    if cmd == "nexttest":
+    if cmd == "draftsbar":
+        drafts_bar()
+    elif cmd == "nexttest":
         next_test_bar()
     elif cmd == "selftest":
         sys.exit(subprocess.run([sys.executable, "-B", os.path.join(L.HUB, "config", "learn", "check.py")]).returncode)

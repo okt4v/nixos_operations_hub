@@ -71,6 +71,9 @@ ok "mkt cols" mkt cols
 ok "widgets data" sh -c 'for n in agenda tasks focus projects system net weather music inbox month services hosts study quote time; do widgets data $n | jq -e ".rows" >/dev/null || exit 1; done'
 ok "widgets app json" sh -c 'widgets app json | jq -e .fields >/dev/null' 
 ok "pj -l" pj -l
+if [ -n "$(find "$HOME/dev" -mindepth 2 -maxdepth 2 -type d -print -quit 2>/dev/null)" ]; then
+  ok "pj lists the projects" sh -c '[ -n "$(pj -l)" ]'
+fi
 ok "remind list" remind list
 ok "mode list" sh -c 'ls "$1"/config/mode/*.sh >/dev/null' _ "$hub"
 ok "mon list" mon list
@@ -124,7 +127,7 @@ has keys fzf python3
 has energy powerprofilesctl top watch brightnessctl bluetoothctl awk
 has docs pandoc just xdg-open
 has settings kitty
-has seek fuzzel xdg-open kitty nvim
+has seek fuzzel xdg-open kitty nvim rg
 ok "seek: lists" seek --list
 ok "learn selftest" learn selftest
 has test-apps sway grim dbus-run-session
