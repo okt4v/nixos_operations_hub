@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# learn [command] — study: spaced-repetition cards, a daily plan, AI tutor tools (claude -p), drills.
+# learn [command] — study: spaced-repetition cards, a daily plan, AI tutor tools (Claude, free models for easy tasks), drills.
 #   learn            today's plan, cards due, streak      learn go     start the next block
 #   learn review     cards due (Space, then 1-4)          learn app    the window (Super+Ctrl+L)
 #   learn blurt|feynman|sheet|tutor|cards|find <subject>/<topic>   the AI tools

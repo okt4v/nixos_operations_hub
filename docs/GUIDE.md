@@ -128,7 +128,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | draw in my book | *Books*, *Edit* (Ctrl+E): pen, highlighter, box, text, note; it shows in digi4school too |
 | ask any AI about school | just ask Claude Code or OpenCode: they read `learn brief` (tests, lessons, homework), and enter a lesson you tell them about |
 | use free AI where it is good enough | see *Which AI answers* under *Learning* |
-| put today's lesson in | *Today* › `+ lesson` (keywords or photos of the board), or `learn lesson mathe foto.jpg`: notes and cards in the right topic, reviewed today |
+| put today's lesson in | *Today* › `+ lesson` (keywords or photos of the board), `learn lesson mathe "Kettenregel"` or `learn lesson mathe foto.jpg`: notes and cards in the right topic, reviewed today |
 | tell it what class is doing | `learn class mathe/integralrechnung` (or the *not yet* / *in class* / *taught ✓* button of each topic on *Topics*): the plan follows school |
 | get cards for a topic I have nothing on | `learn seed mathe/integralrechnung` (starter cards from the curriculum), or *seed* on the topic |
 | learn the words in a text | `learn vocab französisch text.pdf` (a photo works), or *Topics* › `vocab from…` |
@@ -142,7 +142,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | see tomorrow's lessons or my homework | *Today* in the learn window, `learn untis`, `learn untis week 1`, `learn homework`; on the wallpaper: `widgets fields study due plan lessons homework` |
 | put a Schularbeit in the calendar | *Today* › `+ test`, or `learn test add 2027-01-14 mathe "Integrale, Ableitungen"` (`learn tests` lists them) |
 | set a card aside | *suspend* in review or on the *Cards* page (`learn suspend <id>`) |
-| pick which Claude answers | the *Claude model* list in the window's sidebar (also on Books): Fable, Opus, Sonnet, Haiku (always that one) or Auto (free models for easy tasks), for every AI tool in the window; in the terminal `model = …` in `learn conf`, or `LEARN_MODEL=haiku learn …` |
+| pick which AI answers | the *Claude model* list in the window's sidebar (also on Books): Fable, Opus, Sonnet, Haiku (always that one) or Auto (free models for easy tasks), for every AI tool in the window; in the terminal `model = …` in `learn conf`, or `LEARN_MODEL=haiku learn …` |
 | change the topic lists or my daily goal | `learn edit <subject>` (its `topics.md`, `[matura]` marks the Matura pool); `learn conf` (goal, block length, new cards a day, the review cap, Matura date, the folder of your ABA) |
 
 **What feeds each widget:**
@@ -656,7 +656,7 @@ subject twice in a row. `learn go` starts the next block: a `focus` block with t
 subject, so the time is tracked, plus the block's activity. Change the plan with
 `learn plan skip|done|up <n>`, `learn plan add <kind> <subject>/<topic>`, or `learn plan redo`.
 
-**With Claude** (`claude -p`; school subjects in German, the rest in English):
+**With AI** (Claude, `claude -p`, or a free model for the easy ones: *Which AI answers* above; school subjects in German, the rest in English):
 
 | | What it does |
 |---|---|
@@ -749,7 +749,9 @@ Dates are fetched every half hour (6 to 22 h), material every three hours; ↻ f
 | | What it does |
 |---|---|
 | `learn class [<subject>/<topic> [now\|done\|off]]` | what class is doing now (alone: the list). Marking a topic *now* marks the subject's earlier *now* topic done |
-| `learn lesson <subject> [photos\|file\|url\|-]` | after school: today's lesson, typed as keywords or as photos of the board and the book. Claude picks its topic, writes clean notes into the topic file (saying what it corrected), adds cards and marks the topic *now*. *Today* › `+ lesson` |
+| `learn brief [subject]` | tests, what the teacher said is needed, lessons entered, homework: what AI sessions read |
+| `learn ai` | which model answered lately, and why a free one did not |
+| `learn lesson <subject> ["what you did"\|photos\|file\|url\|-]` | after school: today's lesson, typed as keywords or as photos of the board and the book. Claude picks its topic, writes clean notes into the topic file (saying what it corrected), adds cards and marks the topic *now*. *Today* › `+ lesson` |
 | `learn seed <subject>/<topic> [n]` | starter cards from the curriculum, for a topic you have no notes on yet (check them against class). `learn seed <subject>`: every taught topic without cards. The *seed* button on an empty topic |
 | `learn vocab <englisch\|französisch\|latein>[/topic] <text\|photo\|url\|->` | vocabulary cards from a text: only words worth learning at your level, none you have already; Latin with Stammformen and genitive. *Topics* › `vocab from…` |
 | `learn translate <latein\|französisch\|englisch> [focus]` | Latin: a Matura-style passage into German; French and English: six German sentences, each a grammar trap. Marked per sense unit, the errors into the error log, cards for them. *Practice* |
