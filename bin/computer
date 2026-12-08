@@ -10,12 +10,14 @@
 #     click X Y | right X Y | middle X Y | double X Y | move X Y
 #     drag X1 Y1 X2 Y2         X and Y: pixels of the last `see` or `zoom`
 #     scroll X Y up|down [n]
-#     type TEXT | key ctrl+s | wait SECONDS
+#     fill X Y TEXT            click a text box and replace what is in it
+#     type TEXT | key ctrl+s | wait SECONDS    (a new line in TEXT presses Return)
 set -eu
 run=${XDG_RUNTIME_DIR:?}
 state=$run/hub-computer # until when it is on (epoch seconds)
 view=$run/hub-computer.view # the last picture: left top scale (picture = (screen - left) * scale)
 shot=$run/hub-computer.jpg
+pos=$run/hub-computer.pos # where Claude put the pointer, for the glow
 max=1280 # longest side of a picture: what it costs grows with its area
 
 die() { echo "computer: $*" >&2; exit 1; }
@@ -27,13 +29,15 @@ allowed() {
   active || die "off. Ask the user to press Super+Shift+Escape; do not switch it on yourself."
   ! pgrep swaylock >/dev/null || die "the screen is locked"
 }
-off() { rm -f "$state" "$view" "$shot"; bar; }
+off() { rm -f "$state" "$view" "$shot" "$pos"; bar; } # the glow ends with $state
 on() {
   # a guard against an eager agent, not a wall: a program of yours could write the file
   [ -z "${CLAUDECODE:-}" ] || die "only the user switches this on"
   [ -e "$HOME/.claude/skills/computer" ] || die "feature computeruse is off (hub feature on computeruse, hub switch)"
   echo $(($(date +%s) + ${1:-30} * 60)) >"$state"
   bar
+  rm -f "$pos"
+  setsid -f flock -n "$run/hub-computer.lock" computer-helper glow >/dev/null 2>&1 || true # one only
   notify-send -t 5000 "Claude may use the screen" "for ${1:-30} min; Super+Shift+Escape stops it" 2>/dev/null || true
 }
 
@@ -55,6 +59,7 @@ move() {
   local p
   p=$(point "$1" "$2")
   swaymsg -q "seat - cursor set $p"
+  echo "$p" >"$pos"
 }
 press() { swaymsg -q "seat - cursor press $1"; swaymsg -q "seat - cursor release $1"; }
 
@@ -122,21 +127,18 @@ while [ $# -gt 0 ]; do
       n=3
       if [[ ${1:-} =~ ^[0-9]+$ ]]; then n=$1; shift; fi
       for _ in $(seq "$n"); do press $b; done ;;
-    # ponytail: wtype numbers its keys itself, which X11 programs (ONLYOFFICE) misread;
-    # if that bites, share the US keyboard of modules/phone-input.py
-    type)
-      [ $# -ge 1 ] || die "type TEXT"
-      wtype -d 5 -- "$1"
+    type | key)
+      [ $# -ge 1 ] || die "$a needs an argument"
+      computer-helper keys "$a" "$1"
       shift ;;
-    key)
-      IFS=+ read -ra k <<<"${1:?}"
-      shift
-      args=()
-      for m in "${k[@]:0:${#k[@]}-1}"; do
-        [ "$m" != super ] || m=logo
-        args+=(-M "$m")
-      done
-      wtype "${args[@]}" -k "${k[-1]}" ;;
+    fill)
+      [ $# -ge 3 ] || die "fill X Y TEXT"
+      move "$1" "$2"
+      press button1
+      sleep 0.2
+      computer-helper keys key ctrl+a
+      if [ -n "$3" ]; then computer-helper keys type "$3"; else computer-helper keys key delete; fi
+      shift 3 ;;
     wait) sleep "${1:?}"; shift ;;
     *) die "unknown action: $a" ;;
   esac

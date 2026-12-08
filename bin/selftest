@@ -159,7 +159,7 @@ has overview grim eww
 has connect busctl bluetoothctl pactl jq eww
 has restore fuzzel cksum numfmt
 has rec wf-recorder slurp
-has computer grim wtype swaymsg jq
+has computer grim swaymsg jq computer-helper
 ok "computer bar is JSON" sh -c 'computer bar | jq -e . >/dev/null'
 has settings magick
 has learn-aba pdftoppm pdftotext pdfinfo pdftohtml git latexmk

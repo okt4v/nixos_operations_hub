@@ -263,8 +263,9 @@ class Portal:
             self.input.axis(a, b)
 
 
-loop = GLib.MainLoop()
-Gio.bus_own_name(
-    Gio.BusType.SESSION, NAME, Gio.BusNameOwnerFlags.NONE, lambda bus, _: Portal(bus), None, lambda *_: loop.quit()
-)
-loop.run()
+if __name__ == "__main__":  # config/computer/keys.py borrows Input
+    loop = GLib.MainLoop()
+    Gio.bus_own_name(
+        Gio.BusType.SESSION, NAME, Gio.BusNameOwnerFlags.NONE, lambda bus, _: Portal(bus), None, lambda *_: loop.quit()
+    )
+    loop.run()

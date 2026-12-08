@@ -35,6 +35,34 @@ let
         pkgs.python3.withPackages (p: [ p.pygobject3 ])
       }/bin/python3 ${osConfig.hub.dir}/config/apps/${file} "$@"
     '';
+  # `computer` (feature computeruse): its keyboard and the pointer's glow (config/computer)
+  computerHelper = pkgs.writeShellScriptBin "computer-helper" ''
+    export GI_TYPELIB_PATH=${
+      lib.makeSearchPath "lib/girepository-1.0" (
+        with pkgs;
+        [
+          gtk4
+          gtk4-layer-shell
+          pango.out
+          gdk-pixbuf
+          harfbuzz
+          graphene
+          glib.out
+          gobject-introspection
+        ]
+      )
+    }
+    tool=$1
+    shift
+    # the layer shell has to be loaded before GTK's Wayland library
+    [ "$tool" != glow ] || export LD_PRELOAD=${pkgs.gtk4-layer-shell}/lib/libgtk4-layer-shell.so
+    exec ${
+      pkgs.python3.withPackages (p: [
+        p.pygobject3
+        p.pycairo
+      ])
+    }/bin/python3 ${osConfig.hub.dir}/config/computer/$tool.py "$@"
+  '';
 in
 {
   # the launcher (fuzzel, Super+Space) lists these
@@ -261,6 +289,7 @@ in
   };
 
   home.packages = with pkgs; [
+    computerHelper
     (hubApp "settings-app" "settings.py") # the settings window (settings, Super+Shift+W)
     (hubApp "widgets-app" "widgets.py") # the widgets app (widgets app, Super+Ctrl+W)
     (hubApp "learn-app" "learnapp.py") # the study window (learn app, Super+Ctrl+L)

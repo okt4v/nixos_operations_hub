@@ -9,7 +9,10 @@ Command: `computer`. Chain actions in one call; Read the picture it prints.
     computer focus 42 wait 0.5 see         # picture of the focused screen
     computer click 640 360 type "Grüße" key Return wait 1 see
     computer zoom 100 100 300 200          # small text; positions then refer to this picture
+    computer fill 400 200 "new text"        # a text box: click, select all, type
     computer see eDP-1 | right X Y | double X Y | drag X1 Y1 X2 Y2 | scroll X Y down 5 | key ctrl+shift+t
+
+Text boxes: `fill` replaces, `click` then `type` adds. In TEXT a new line presses Return, which sends many forms and chats; use `key shift+Return` for a new line there. Do not `fill` a terminal or a whole document (ctrl+a means something else).
 
 Pictures are what costs the user's limits:
 - Use files, commands and APIs instead whenever they can do the job.
