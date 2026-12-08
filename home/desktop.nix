@@ -43,6 +43,7 @@ let
         [
           gtk4
           gtk4-layer-shell
+          at-spi2-core
           pango.out
           gdk-pixbuf
           harfbuzz

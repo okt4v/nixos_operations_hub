@@ -34,6 +34,14 @@ def code(name):
     sys.exit(f"computer: unknown key: {name}")
 
 
+def used_since(since):
+    """Has the user touched anything since then? (modules/computer-input.py)"""
+    try:
+        return bool(since) and os.stat(os.environ.get("HUB_INPUT", "/run/hub-input/last")).st_mtime > float(since)
+    except OSError:
+        return False
+
+
 def main(what, arg):
     if what == "key":
         *mods, last = arg.split("+")
@@ -44,6 +52,8 @@ def main(what, arg):
     time.sleep(0.05)  # the window has to learn of the new keyboard
     if what == "type":
         for char in arg:
+            if used_since(os.environ.get("HUB_SINCE")):
+                sys.exit("computer: stopped, the user is using mouse or keyboard")
             keyboard.sym(keysym(char))
             time.sleep(0.005)
     else:
