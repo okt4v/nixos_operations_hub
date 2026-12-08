@@ -8,6 +8,8 @@
 
 {
   virtualisation.docker.enable = true;
+  # started by its socket at the first `docker`: at boot it waited for the network (~9 s)
+  virtualisation.docker.enableOnBoot = false;
   users.users.${config.hub.user.name}.extraGroups = [ "docker" ];
 
   # Excalidraw on demand: `excalidraw-start` / `excalidraw-stop`.

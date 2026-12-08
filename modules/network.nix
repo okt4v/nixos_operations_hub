@@ -30,12 +30,14 @@ let
         while IFS= read -r t; do [ "$ssid" = "$t" ] && state=trusted; done < ${pkgs.writeText "trusted-wifi" (lib.concatLines trusted)}
         [ -z "$ssid" ] && state=trusted # wired or offline: nothing to protect against
       fi
+      # dev servers (dev.nix, 8000 and 8080) are for your phone at home, and
       # phone link (KDE Connect): no pairing offers to strangers. Its ports are closed on
       # the wifi, both ways, and so is mDNS; the daemon runs on and is back at home
       for ipt in iptables ip6tables; do
         for rule in "INPUT -i wlan0 -p tcp --dport 1714:1764" "INPUT -i wlan0 -p udp --dport 1714:1764" \
           "OUTPUT -o wlan0 -p tcp --dport 1714:1764" "OUTPUT -o wlan0 -p udp --dport 1714:1764" \
-          "OUTPUT -o wlan0 -p udp --dport 5353"; do
+          "OUTPUT -o wlan0 -p udp --dport 5353" \
+          "INPUT -i wlan0 -p tcp --dport 8000" "INPUT -i wlan0 -p tcp --dport 8080"; do
           read -ra r <<< "$rule"
           while "$ipt" -w -D "''${r[@]}" -j DROP 2>/dev/null; do :; done
           [ "$state" = trusted ] || "$ipt" -w -I "''${r[@]}" -j DROP || true
