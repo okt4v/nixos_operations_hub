@@ -394,7 +394,7 @@ Which monitor each workspace prefers is in `config/sway/output.conf`, named the 
 
 **Wallpaper widgets**: welcome (the setup steps still open, with a guided setup button; it goes
 away when everything is set up), agenda, tasks, focus, projects, system, net, markets, weather, music,
-inbox, month, services, hosts (your machines, up or down), study (`learn`: cards due, streak, today's plan, tests), quote (hard words; a click shows the next), time (where today's hours went). They show only on empty workspaces, each as small as its contents, with
+inbox, month, services, hosts (your machines, up or down), study (`learn`: cards due, streak, today's plan, tests), quote (hard words; a click shows the next), time (where today's hours went), ai (what you used of each AI). They show only on empty workspaces, each as small as its contents, with
 colours from the palette (gains green, losses red, due tasks amber or red, a busy cpu amber).
 
 **The widgets app** (`Super+Ctrl+W`, `widgets app`, also in the settings window) arranges them, in
@@ -423,6 +423,7 @@ follows the two files below, so an edit by hand or by command shows there at onc
 | hosts | dot, name, state, system, address |
 | study | due, streak, plan, tests, lessons (WebUntis), homework (WebUntis and eduvidual), matura, weak |
 | quote | text, author (every: minutes until the next one, 0 = only on a click) |
+| ai | claude (5-hour and weekly limit, tokens per model), free (requests today per provider, against `config/ai/limits`), models (free models of the last 7 days). Also `aiuse` in the terminal. Claude's limits are as old as your last answer in Claude Code |
 | time | study, code, talk, distraction (red: more than study and code), other, total, top |
 
 The same from the command line: `widgets fields <name>` (what it can show), `widgets fields <name>

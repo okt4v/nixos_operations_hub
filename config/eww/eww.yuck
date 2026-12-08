@@ -24,6 +24,7 @@
 (defpoll show_hosts :interval "24h" :initial false "widgets is hosts")
 (defpoll show_study :interval "24h" :initial false "widgets is study")
 (defpoll show_quote :interval "24h" :initial false "widgets is quote")
+(defpoll show_ai :interval "24h" :initial false "widgets is ai")
 (defpoll show_time :interval "24h" :initial false "widgets is time")
 
 (defpoll clock :interval "20s" :initial "" :run-while show_agenda "date '+%H:%M'")
@@ -44,6 +45,7 @@
 (defpoll d_study    :interval "2m"  :initial '{"rows":[]}' :run-while show_study    "widgets data study")
 (defpoll d_quote    :interval "20s" :initial '{"rows":[]}' :run-while show_quote    "widgets data quote")
 (defpoll d_time     :interval "1m"  :initial '{"rows":[]}' :run-while show_time     "widgets data time")
+(defpoll d_ai       :interval "2m"  :initial '{"rows":[]}' :run-while show_ai       "widgets data ai")
 (defpoll d_hosts    :interval "1m"  :initial '{"rows":[]}' :run-while show_hosts    "widgets data hosts")
 (defpoll welcome    :interval "10m" :initial "" :run-while show_welcome "doctor --tsv 2>/dev/null | grep '^todo' | cut -f2 | sed 's/^/○ /' | head -6")
 
@@ -105,6 +107,7 @@
 (defwidget w-services [] (card :title "SERVICES" :d d_services))
 (defwidget w-hosts [] (card :title "HOSTS" :d d_hosts))
 (defwidget w-study [] (card :title "LEARN" :d d_study))
+(defwidget w-ai [] (card :title "AI" :d d_ai))
 (defwidget w-time [] (card :title "TIME" :d d_time))
 ;; a click anywhere on it: the next quote
 (defwidget w-quote []
@@ -115,7 +118,7 @@
 ;; window uses it, and what is inside (literal) does not count.
 (defwidget place [content]
   (box
-    (label :visible false :text "${show_welcome}${show_agenda}${show_tasks}${show_focus}${show_projects}${show_system}${show_net}${show_markets}${show_weather}${show_music}${show_inbox}${show_month}${show_services}${show_hosts}${show_study}${show_quote}${show_time}")
+    (label :visible false :text "${show_welcome}${show_agenda}${show_tasks}${show_focus}${show_projects}${show_system}${show_net}${show_markets}${show_weather}${show_music}${show_inbox}${show_month}${show_services}${show_hosts}${show_study}${show_quote}${show_time}${show_ai}")
     (literal :content content)))
 (defwindow dash-top-left :monitor 0 :stacking "bg" :exclusive false :focusable false :namespace "eww-dash"
   :geometry (geometry :x "16px" :y "40px" :anchor "top left") (place :content dash_top_left))

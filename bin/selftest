@@ -74,7 +74,7 @@ lists "widgets list" widgets list
 ok "widgets layout" sh -c 'widgets layout bottom | grep -q "^(box"'
 ok "media json" sh -c 'media json | jq -e .status >/dev/null'
 lists "mkt cols" mkt cols
-ok "widgets data" sh -c 'for n in agenda tasks focus projects system net weather music inbox month services hosts study quote time; do widgets data $n | jq -e ".rows" >/dev/null || exit 1; done'
+ok "widgets data" sh -c 'for n in agenda tasks focus projects system net weather music inbox month services hosts study quote time ai; do widgets data $n | jq -e ".rows" >/dev/null || exit 1; done'
 ok "widgets app json" sh -c 'widgets app json | jq -e .fields >/dev/null' 
 if [ -n "$(find "$HOME/dev" -mindepth 2 -maxdepth 2 -type d -print -quit 2>/dev/null)" ]; then
   lists "pj lists the projects" pj -l

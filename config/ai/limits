@@ -1,0 +1,5 @@
+# Requests a day of the free tiers, for `aiuse` and the ai widget: provider, number.
+# The providers do not report these; they are what others published (December 2026)
+# and they change. Correct them from your provider's page; no line: shown without one.
+openrouter 50
+groq 1000
