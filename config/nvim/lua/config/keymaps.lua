@@ -20,15 +20,30 @@ end, { nargs = "+" })
 
 -- Window navigation
 -- Ctrl+hjkl: the next split, and past the last one the next tmux pane
-for key, flag in pairs({ h = "-L", j = "-D", k = "-U", l = "-R" }) do
-  map("n", "<C-" .. key .. ">", function()
+local function navigate(key, flag)
+  return function()
     local from = vim.fn.winnr()
     vim.cmd.wincmd(key)
     if vim.fn.winnr() == from and vim.env.TMUX then
       vim.system({ "tmux", "select-pane", "-t", vim.env.TMUX_PANE, flag })
     end
-  end)
+  end
 end
+local sides = { h = "-L", j = "-D", k = "-U", l = "-R" }
+for key, flag in pairs(sides) do
+  map("n", "<C-" .. key .. ">", navigate(key, flag))
+end
+-- the file browser (`nvim .`) has its own Ctrl+h and Ctrl+l: ours win
+vim.api.nvim_create_autocmd("FileType", {
+  pattern = "netrw",
+  callback = function(ev)
+    vim.schedule(function()
+      for key, flag in pairs(sides) do
+        vim.keymap.set("n", "<C-" .. key .. ">", navigate(key, flag), { buffer = ev.buf })
+      end
+    end)
+  end,
+})
 
 -- File explorer
 map("n", "<leader>e", vim.cmd.Ex, { desc = "File explorer" })
