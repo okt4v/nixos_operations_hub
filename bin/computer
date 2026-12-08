@@ -1,230 +1,62 @@
 #!/usr/bin/env bash
 # computer — lets Claude see and use this screen (feature `computeruse`). You switch it
-# on (Super+Shift+Escape, the same key stops it); it ends by itself after 30 minutes.
+# on (Super+Shift+Escape, the same key stops it); it ends by itself after 30 minutes, and
+# a chain of actions stops when you touch mouse or keyboard.
 #   computer on [minutes] | off | toggle | bar     yours: on, off, the bar's "● claude"
+#   computer log [n]                               what was done (typed text is not kept)
 #   computer <action> [<action> ...]               several in one call, in order:
-#     windows                  open windows as text: id, screen, workspace, app, title
-#     focus ID                 bring that window to the front
-#     see [SCREEN]             screenshot (the focused screen), prints the file
-#     zoom X Y W H             a part of the last screenshot, in full detail
-#     click X Y | right X Y | middle X Y | double X Y | move X Y
-#     drag X1 Y1 X2 Y2         X and Y: pixels of the last `see` or `zoom`
-#     scroll X Y up|down [n]
+#     windows                  open windows: id, screen, workspace, app, title
+#     open COMMAND             start a program and wait for its window
+#     focus ID|WORDS           bring a window to the front, by id, app or title
+#    by name, in the focused window (read from the screen if the program offers no names):
+#     tap WORDS|N              press the button, link or text with these words
+#     set WORDS|N TEXT         replace the text of a field
+#     ui [WORDS|new]           its buttons and fields, numbered; `new`: only what was not there before
+#     read [WORDS]             its text; with words only those lines
+#     until WORDS              wait until this text shows (20 s at most)
+#    by picture; X and Y are pixels of the last one:
+#     see [new|screen|NAME]    the focused window; `new`: only the part that changed; a screen
+#     zoom X Y W H             a part of the last picture in full detail
+#     click X Y | right X Y | middle X Y | double X Y | move X Y | drag X1 Y1 X2 Y2
 #     fill X Y TEXT            click a text box and replace what is in it
-#     type TEXT | key ctrl+s               (a new line in TEXT presses Return)
-#     settle                   wait until the screen stops changing (15 s at most)
-#     wait SECONDS
-#     ui [WORDS]               the focused window's buttons and fields by name, numbered
-#     tap N | set N TEXT       press one, or put text into one, by its number
-#   computer log                what was done (typed text is not kept)
-# It stops when you touch mouse or keyboard.
+#    either way:
+#     type TEXT                a new line in it presses Return
+#     key "ctrl+l Tab Return"  one or more
+#     scroll up|down|left|right [n]
+#     settle | wait SECONDS    looks wait for a still screen by themselves
 set -eu
 run=${XDG_RUNTIME_DIR:?}
 state=$run/hub-computer # until when it is on (epoch seconds)
-view=$run/hub-computer.view # the last picture: left top scale (picture = (screen - left) * scale)
-shot=$run/hub-computer.jpg
-pos=$run/hub-computer.pos # where Claude put the pointer, for the glow
-input=${HUB_INPUT:-/run/hub-input/last} # changes when you use mouse or keyboard
 log=${XDG_STATE_HOME:-$HOME/.local/state}/hub/computer.log
-max=1280 # longest side of a picture: what it costs grows with its area
+here=$(dirname "$(dirname "$(readlink -f "$0")")")/config/computer
 
 die() { echo "computer: $*" >&2; exit 1; }
-usage() { sed -n '2,/^set /p' "$0" | sed '$d; s/^# \?//' >&2; exit 1; }
+usage() { sed -n '2,/^set /p' "$0" | sed '$d; s/^# \?//'; exit "$1"; }
 bar() { pkill -RTMIN+18 waybar 2>/dev/null || true; }
 active() { [ -r "$state" ] && [ "$(date +%s)" -lt "$(cat "$state")" ]; }
-# before every action, so that the stop key also ends a chain that is running
-allowed() {
-  active || die "off. Ask the user to press Super+Shift+Escape; do not switch it on yourself."
-  ! pgrep swaylock >/dev/null || die "the screen is locked"
-}
-off() { rm -f "$state" "$view" "$shot" "$pos" "$run/hub-computer.ui"; bar; } # the glow ends with $state
+off() { rm -f "$state" "$run"/hub-computer.jpg; bar; } # hand.py and the ring end with $state
 on() {
   # a guard against an eager agent, not a wall: a program of yours could write the file
   [ -z "${CLAUDECODE:-}" ] || die "only the user switches this on"
   [ -e "$HOME/.claude/skills/computer" ] || die "feature computeruse is off (hub feature on computeruse, hub switch)"
   echo $(($(date +%s) + ${1:-30} * 60)) >"$state"
   bar
-  rm -f "$pos"
-  setsid -f flock -n "$run/hub-computer.lock" computer-helper glow >/dev/null 2>&1 || true # one only
+  [ ! -f "$log" ] || [ "$(wc -l <"$log")" -le 3000 ] || { tail -n 2000 "$log" >"$log.new" && mv "$log.new" "$log"; }
+  # one only; the one before ends when it sees the new time
+  setsid -f flock -w 5 "$run/hub-computer.lock" computer-helper hand >/dev/null 2>"$run/hub-computer.err" || true
   notify-send -t 5000 "Claude may use the screen" "for ${1:-30} min; Super+Shift+Escape stops it" 2>/dev/null || true
 }
 
-# seconds since the epoch of your last key or mouse move; 0 if nothing watches
-used() { stat -c %.Y "$input" 2>/dev/null || echo 0; }
-later() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a > b) }'; }
-# before acting: you pressed Enter to allow the call, so wait for your hands to be gone
-quiet() {
-  for _ in $(seq 50); do
-    later "$(($(date +%s) - 1))" "$(used)" && { HUB_SINCE=$(date +%s.%N); export HUB_SINCE; return; }
-    sleep 0.2
-  done
-  die "the user is using mouse or keyboard; try again when they say so"
-}
-yours() { ! later "$(used)" "${HUB_SINCE:?}" || die "stopped, the user is using mouse or keyboard"; }
-
-# one line per action: when, in which program, what. Never the text typed.
-note() {
-  local app
-  app=$(swaymsg -t get_tree | jq -r 'first(.. | objects | select(.focused? == true) | .app_id // .window_properties.class // "-")') || app=-
-  mkdir -p "${log%/*}"
-  (umask 077; echo "$(date '+%F %T') ${app:--} $*" >>"$log")
-  [ "$(wc -l <"$log")" -le 3000 ] || { tail -n 2000 "$log" >"$log.new" && mv "$log.new" "$log"; }
-}
-
-# until two looks a moment apart are (nearly) the same
-settle() {
-  local a=$run/hub-computer.a.ppm b=$run/hub-computer.b.ppm o same=0 n
-  o=$(swaymsg -t get_outputs | jq -r '.[] | select(.focused) | .name')
-  grim -o "$o" -s 0.25 -t ppm "$a"
-  for _ in $(seq 40); do
-    sleep 0.35
-    grim -o "$o" -s 0.25 -t ppm "$b"
-    n=$(magick compare -metric AE -fuzz 5% "$a" "$b" null: 2>&1 || true)
-    # a blinking text cursor is a few pixels
-    if later 40 "${n%% *}"; then same=$((same + 1)); else same=0; fi
-    mv "$b" "$a"
-    [ "$same" -lt 2 ] || break
-  done
-  rm -f "$a"
-  [ "$same" -ge 2 ] || echo "still changing after 15 s"
-}
-
-# grab LEFT TOP WIDTH HEIGHT (screen coordinates)
-grab() {
-  local s
-  s=$(awk -v w="$3" -v h="$4" -v m=$max 'BEGIN { s = m / (w > h ? w : h); printf "%.6f", (s > 1 ? 1 : s) }')
-  grim -s "$s" -g "$1,$2 $3x$4" -t jpeg -q 70 "$shot"
-  echo "$1 $2 $s" >"$view"
-  echo "$shot $(awk -v w="$3" -v h="$4" -v s="$s" 'BEGIN { printf "%dx%d", w * s, h * s }')"
-}
-# point X Y: picture pixels to screen coordinates
-point() {
-  [ -r "$view" ] || die "take a picture first (see)"
-  [[ "$1 $2" =~ ^[0-9]+\ [0-9]+$ ]] || die "not a position: $1 $2"
-  awk -v x="$1" -v y="$2" '{ printf "%d %d", $1 + x / $3, $2 + y / $3 }' "$view"
-}
-move() {
-  local p
-  p=$(point "$1" "$2")
-  swaymsg -q "seat - cursor set $p"
-  echo "$p" >"$pos"
-}
-press() { swaymsg -q "seat - cursor press $1"; swaymsg -q "seat - cursor release $1"; }
-
 case ${1:-} in
-  on) on "${2:-30}"; exit ;;
-  off) off; exit ;;
+  on) on "${2:-30}" ;;
+  off) off ;;
   toggle)
-    if active; then off; notify-send -t 3000 "Claude's screen access is off" 2>/dev/null || true; else on; fi
-    exit ;;
-  bar)
-    if active; then echo '{"text":"● claude","class":"on"}'; else echo '{"text":""}'; fi
-    exit ;;
-  log) tail -n "${2:-40}" "$log" 2>/dev/null || echo "nothing yet"; exit ;;
-  "" | -h | --help | help) usage ;;
+    if active; then off; notify-send -t 3000 "Claude's screen access is off" 2>/dev/null || true; else on; fi ;;
+  bar) if active; then echo '{"text":"● claude","class":"on"}'; else echo '{"text":""}'; fi ;;
+  log) tail -n "${2:-40}" "$log" 2>/dev/null || echo "nothing yet" ;;
+  -h | --help | help) usage 0 ;;
+  "") usage 1 >&2 ;;
+  *)
+    active || die "off. Ask the user to press Super+Shift+Escape; do not switch it on yourself."
+    exec python3 -S -E "$here/client.py" "$@" ;;
 esac
-
-HUB_SINCE=
-while [ $# -gt 0 ]; do
-  allowed
-  a=$1
-  shift
-  case $a in
-    focus | click | right | middle | double | move | drag | scroll | type | key | fill | tap | set)
-      if [ -z "$HUB_SINCE" ]; then quiet; else yours; fi
-      case $a in
-        type) note "type (${#1} characters)" ;;
-        fill) note "fill $1 $2 (${#3} characters)" ;;
-        set) note "set #${1//[!0-9]/} (${#2} characters)" ;;
-        focus | tap) note "$a ${1//[!0-9]/}" ;;
-        # a lone letter could spell out what was typed
-        key) if [[ ${1:-} == *+* && ${1:-} != shift+* ]] || [[ ${1:-} =~ ^[A-Za-z_0-9]{2,}$ ]]; then note "key $1"; else note "key (one)"; fi ;;
-        click | right | middle | double | move) note "$a ${1:-} ${2:-}" ;;
-        drag) note "drag ${1:-} ${2:-} ${3:-} ${4:-}" ;;
-        scroll) note "scroll ${3:-}" ;;
-        *) note "$a" ;;
-      esac ;;
-    see | zoom | ui | windows) note "$a" ;;
-  esac
-  case $a in
-    windows)
-      swaymsg -t get_tree | jq -r '
-        .nodes[] | .name as $o | .. | objects | select(.type? == "workspace") | .name as $w
-        | .. | objects | select(.pid? != null)
-        | "\(.id) \($o) ws\($w)\(if .focused then " *" else "" end) \(.app_id // .window_properties.class // "?"): \(.name // "" | .[0:60])"' ;;
-    focus)
-      [[ ${1:-} =~ ^[0-9]+$ ]] || die "focus needs an id from \`windows\`"
-      swaymsg -q "[con_id=$1] focus"
-      shift ;;
-    see)
-      pick='.[] | select(.focused)'
-      if [[ ${1:-} =~ ^(eDP|DP|HDMI|HEADLESS|DVI|Virtual)-.+$ ]]; then pick=".[] | select(.name == \"${1//\"/}\")"; shift; fi
-      r=$(swaymsg -t get_outputs | jq -r "$pick | .rect | \"\(.x) \(.y) \(.width) \(.height)\"")
-      [ -n "$r" ] || die "no such screen"
-      # shellcheck disable=SC2086 # four numbers
-      grab $r ;;
-    zoom)
-      [ $# -ge 4 ] || die "zoom X Y W H"
-      p=$(point "$1" "$2")
-      size=$(awk -v w="$3" -v h="$4" '{ printf "%d %d", w / $3, h / $3 }' "$view")
-      shift 4
-      # shellcheck disable=SC2086 # two numbers each
-      grab $p $size ;;
-    click | right | middle | double | move)
-      move "${1:?}" "${2:?}"
-      shift 2
-      case $a in
-        click) press button1 ;;
-        middle) press button2 ;;
-        right) press button3 ;;
-        double) press button1; sleep 0.05; press button1 ;;
-      esac ;;
-    drag)
-      move "${1:?}" "${2:?}"
-      swaymsg -q "seat - cursor press button1"
-      sleep 0.1
-      move "${3:?}" "${4:?}"
-      sleep 0.1
-      swaymsg -q "seat - cursor release button1"
-      shift 4 ;;
-    scroll)
-      move "${1:?}" "${2:?}"
-      case ${3:-} in up) b=button4 ;; down) b=button5 ;; *) die "scroll X Y up|down [n]" ;; esac
-      shift 3
-      n=3
-      if [[ ${1:-} =~ ^[0-9]+$ ]]; then n=$1; shift; fi
-      for _ in $(seq "$n"); do press $b; done ;;
-    type | key)
-      [ $# -ge 1 ] || die "$a needs an argument"
-      computer-helper keys "$a" "$1"
-      shift ;;
-    fill)
-      [ $# -ge 3 ] || die "fill X Y TEXT"
-      move "$1" "$2"
-      press button1
-      sleep 0.2
-      computer-helper keys key ctrl+a
-      if [ -n "$3" ]; then computer-helper keys type "$3"; else computer-helper keys key delete; fi
-      shift 3 ;;
-    settle) settle ;;
-    ui)
-      # the words are optional: everything up to the next action
-      words=()
-      while [ $# -gt 0 ] && [[ ! $1 =~ ^(windows|focus|see|zoom|click|tap|set|settle|wait|type|key|fill)$ ]]; do
-        words+=("$1")
-        shift
-      done
-      computer-helper ui list "${words[@]}" ;;
-    tap)
-      computer-helper ui tap "${1:?}"
-      shift ;;
-    set)
-      [ $# -ge 2 ] || die "set N TEXT"
-      computer-helper ui set "$1" "$2"
-      shift 2 ;;
-    wait) sleep "${1:?}"; shift ;;
-    *) die "unknown action: $a" ;;
-  esac
-  # let the window react before the next one
-  case $a in windows | see | zoom | wait | settle | ui) ;; *) sleep 0.3 ;; esac
-done

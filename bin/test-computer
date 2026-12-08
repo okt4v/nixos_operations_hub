@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# test-computer — try `computer` on a headless sway with two screens and an empty home: by
+# name, by picture, reading the screen, the ring, the stops. Your screen is not touched.
+# Pictures and logs: /tmp/hub-computer-test (hub test-computer)
+set -eu
+hub=$(dirname "$(dirname "$(readlink -f "$0")")")
+out=/tmp/hub-computer-test
+
+if [ "${1:-}" != inside ]; then
+  rm -rf "$out" && mkdir -m 700 "$out"
+  run=$(mktemp -d /tmp/tc.XXXX) # short: a socket's path has a limit
+  trap 'rm -rf "$run"' EXIT
+  mkdir -m 700 "$run/home" "$run/run"
+  mkdir -p "$run/home/.claude/skills/computer"
+  cat >"$run/sway.conf" <<END
+output HEADLESS-1 resolution 1920x1080 position 0 0
+output HEADLESS-2 resolution 1280x800 position 1920 0
+workspace 1 output HEADLESS-1
+workspace 2 output HEADLESS-2
+default_border none
+for_window [app_id=kitty] move to workspace 2, focus
+for_window [title=form] move to workspace 1, focus
+exec sh -c '$hub/bin/test-computer inside >$out/log 2>&1; swaymsg exit'
+END
+  env -u LD_LIBRARY_PATH -u CLAUDECODE -u WAYLAND_DISPLAY -u DISPLAY -u SWAYSOCK -u GTK_A11Y -u NO_AT_BRIDGE -u AT_SPI_BUS_ADDRESS \
+    -u XDG_CONFIG_HOME -u XDG_STATE_HOME -u XDG_CACHE_HOME -u XDG_DATA_HOME \
+    HOME="$run/home" XDG_RUNTIME_DIR="$run/run" HUB_INPUT="$run/input" PATH="$hub/bin:$PATH" \
+    WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=2 WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=gles2 \
+    timeout 150 dbus-run-session sway -c "$run/sway.conf" >"$out/sway.log" 2>&1 || true
+  grep -E '^(ok|FAIL|time) ' "$out/log" || true
+  if ! grep -q '^done$' "$out/log" || grep -q '^FAIL' "$out/log"; then echo "see $out/log"; exit 1; fi
+  exit 0
+fi
+
+# ── inside the headless sway ────────────────────────────────────────────────
+t() { # t <what> <expected regex> <command...>
+  local what=$1 want=$2 got start
+  shift 2
+  start=$(date +%s%N)
+  got=$("$@" 2>&1) || true
+  took=$((($(date +%s%N) - start) / 1000000))
+  if [[ $got =~ $want ]]; then echo "ok    $what ($took ms)"; else echo "FAIL  $what: $got"; fi
+}
+orange() { grim -o "$1" -t ppm - | magick - -fuzz 12% -fill black +opaque 'rgb(255,150,20)' -format '%[fx:mean>0?1:0]' info:; }
+said() { sleep 0.4; tail -n 1 "$out/form"; } # GTK shows a press by name before it acts
+
+# the accessibility bus, which systemd starts on a real session
+for d in /nix/store/*-at-spi2-core-*/libexec; do [ ! -x "$d/at-spi2-registryd" ] || atspi=$d; done
+"$atspi/at-spi-bus-launcher" --launch-immediately &
+sleep 1
+"$atspi/at-spi2-registryd" &
+sleep 1
+
+t "refuses while off" "^computer: off" computer see
+computer on
+computer-helper form "$out/form" &
+sleep 3
+t "lists windows" "\* .*: form" computer windows
+t "nothing is done when a chain is wrong" "nothing was done" computer tap Save bogus
+t "ui" "button Save" computer ui
+t "set and tap by name" "now: .*form" computer set Name "Grüße ÄÖ ß € — a_b?" tap Save
+t "  they arrived" "^saved:Grüße ÄÖ ß € — a_b[?]$" said
+t "until" "^Stored safely$" computer until "Stored safely" read stored
+t "ui new" "field Name = 'x'" computer set Name x ui new
+t "two of a name are numbered" "2 times.*2 button Twin" computer tap Twin
+t "passwords are refused" "passwords are the user" computer set Secret x
+t "see" "picture: " computer see
+cp "$XDG_RUNTIME_DIR/hub-computer.jpg" "$out/see.jpg"
+t "see new: nothing" "nothing changed" computer see new
+t "click by picture" "now: " computer click 640 600
+t "  it arrived" "^big$" said
+t "outside the picture" "outside" computer click 5000 10
+t "see new: a part" "picture: " computer set Name changed see new
+cp "$XDG_RUNTIME_DIR/hub-computer.jpg" "$out/new.jpg"
+t "fill and keys" "now: " computer see fill 640 12 "Hallo" key "End shift+1 Tab Tab Return"
+t "  they arrived" "^saved:Hallo!$" said
+
+# the ring: there during a chain, gone from the picture and soon after the end
+computer move 600 400 wait 2 &
+sleep 1.2
+t "ring while it works" "^1$" orange HEADLESS-1
+grim -o HEADLESS-1 "$out/ring.png"
+wait $!
+sleep 1.6
+t "ring gone afterwards" "^0$" orange HEADLESS-1
+computer move 600 400 see >/dev/null
+t "ring not in the picture" "^0$" magick "$XDG_RUNTIME_DIR/hub-computer.jpg" -fuzz 12% -fill black +opaque 'rgb(255,150,20)' -format '%[fx:mean>0?1:0]' info:
+computer move 600 400 wait 9 >/dev/null 2>&1 &
+sleep 0.8
+kill $!
+sleep 1.8
+t "ring gone when the caller is killed" "^0$" orange HEADLESS-1
+
+# the other screen, and a program without names: read from the screen
+kitty -o font_size=13 -o confirm_os_window_close=0 sh -c 'printf "Datei  Bearbeiten  Ansicht\n\n\nEinstellungen speichern\n\n"; read -r l; echo "$l" >'"$out/typed"'; echo Fertig; sleep 60' 2>/dev/null &
+sleep 3
+t "reads the screen" "text .*Einstellungen speichern" computer ui
+t "taps read text, types" "^Datei.*Fertig$" computer tap Bearbeiten type "abc äöü
+" until Fertig read
+t "  it arrived" "^abc äöü$" cat "$out/typed"
+computer tap Ansicht wait 1 &
+sleep 2
+grim -o HEADLESS-2 "$out/ring2.png"
+wait $!
+t "open waits for the window" "now: kitty: neu" computer open "kitty --title neu sleep 60"
+t "focus by name" "now: .*form" computer focus form
+
+# the stops
+t "waits for your hands" "now: " sh -c 'touch "$HUB_INPUT"; computer key Tab'
+(sleep 1; touch "$HUB_INPUT") &
+t "stops when you touch something" "at action 2 of 3 .*stopped, the user" computer key Tab wait 5 key Tab
+(sleep 1; computer off) &
+t "stops when switched off" "off[.] Ask" computer key Tab wait 5 key Tab
+sleep 1.5
+t "its process is gone" "^gone$" sh -c 'flock -n "$XDG_RUNTIME_DIR/hub-computer.lock" echo gone'
+t "log keeps no text" "^0$" sh -c 'computer log 200 | grep -c "Hallo\|abc\|Grüße"'
+cat "$XDG_RUNTIME_DIR/hub-computer.err"
+echo "done"

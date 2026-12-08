@@ -1,13 +1,12 @@
-"""computer's keyboard: `keys.py type TEXT` and `keys.py key ctrl+s`.
-
-The virtual US keyboard of modules/phone-input.py, which X11 programs read
-right too (wtype's own key numbers they do not).
-"""
+"""computer's keyboard and mouse buttons: the virtual ones of modules/phone-input.py,
+which X11 programs read right too (wtype's own key numbers they do not)."""
 
 import importlib.util
 import os
-import sys
 import time
+
+from gi.repository import GLib
+from say import Stop
 
 here = os.path.dirname(os.path.realpath(__file__))
 spec = importlib.util.spec_from_file_location("phone_input", os.path.join(here, "../../modules/phone-input.py"))
@@ -17,7 +16,9 @@ spec.loader.exec_module(phone)
 MODS = {"ctrl": 29, "shift": 42, "alt": 56, "altgr": 100, "super": 125}
 NAMED = {"return": 28, "enter": 28, "tab": 15, "escape": 1, "esc": 1, "backspace": 14, "delete": 111, "space": 57,
          "up": 103, "down": 108, "left": 105, "right": 106, "home": 102, "end": 107, "page_up": 104, "page_down": 109,
-         "insert": 110} | {f"f{n}": c for n, c in enumerate([*range(59, 69), 87, 88], 1)}  # fmt: skip
+         "pageup": 104, "pagedown": 109, "insert": 110}  # fmt: skip
+NAMED |= {f"f{n}": c for n, c in enumerate([*range(59, 69), 87, 88], 1)}
+BUTTONS = {"left": 0x110, "right": 0x111, "middle": 0x112}
 
 
 def keysym(char):
@@ -26,42 +27,48 @@ def keysym(char):
     return ord(char) if ord(char) < 256 or char == "€" else 0x01000000 + ord(char)
 
 
-def code(name):
-    if name.lower() in NAMED:
-        return NAMED[name.lower()]
-    if len(name) == 1 and ord(name.lower()) in phone.ASCII:
-        return phone.ASCII[ord(name.lower())][0]
-    sys.exit(f"computer: unknown key: {name}")
-
-
-def used_since(since):
-    """Has the user touched anything since then? (modules/computer-input.py)"""
-    try:
-        return bool(since) and os.stat(os.environ.get("HUB_INPUT", "/run/hub-input/last")).st_mtime > float(since)
-    except OSError:
-        return False
-
-
-def main(what, arg):
-    if what == "key":
-        *mods, last = arg.split("+")
-        if bad := [m for m in mods if m.lower() not in MODS]:
-            sys.exit(f"computer: unknown modifier: {bad[0]}")
-        codes = [MODS[m.lower()] for m in mods] + [code(last)]
-    keyboard = phone.Input()
-    time.sleep(0.05)  # the window has to learn of the new keyboard
-    if what == "type":
-        for char in arg:
-            if used_since(os.environ.get("HUB_SINCE")):
-                sys.exit("computer: stopped, the user is using mouse or keyboard")
-            keyboard.sym(keysym(char))
-            time.sleep(0.005)
+def codes(combo):
+    """`ctrl+shift+t` as key codes, modifiers first."""
+    *mods, last = combo.lower().split("+") if not combo.endswith("+") else [*combo.lower()[:-1].split("+")[:-1], "="]
+    for mod in mods:
+        if mod not in MODS:
+            raise Stop(f"unknown modifier: {mod}")
+    if last in NAMED:
+        code = NAMED[last]
+    elif len(last) == 1 and ord(last) in phone.ASCII:
+        code = phone.ASCII[ord(last)][0]
     else:
-        for c in codes:
-            keyboard.code(c, 1)
-        for c in reversed(codes):
-            keyboard.code(c, 0)
-    time.sleep(0.1)  # let it arrive before the connection closes
+        raise Stop(f"unknown key: {last}")
+    return [MODS[m] for m in mods] + [code]
 
 
-main(*sys.argv[1:3])
+class Keys:
+    def __init__(self):
+        self.input = phone.Input()
+
+    def pump(self):
+        """Read what the compositor sent; if it is gone, so are we."""
+        while GLib.MainContext.default().iteration(False):
+            pass
+
+    def press(self, combo):
+        self.pump()
+        pressed = codes(combo)
+        for code in pressed:
+            self.input.code(code, 1)
+        for code in reversed(pressed):
+            self.input.code(code, 0)
+
+    def type(self, text, check):
+        self.pump()
+        for i, char in enumerate(text):
+            if i % 10 == 0:
+                check()
+            self.input.sym(keysym(char))
+            time.sleep(0.003)
+
+    def button(self, name, down):
+        self.input.button(BUTTONS[name], down)
+
+    def scroll(self, dx, dy):
+        self.input.axis(dx, dy)

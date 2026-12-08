@@ -274,6 +274,11 @@ energy *args:
 restore *args:
     @bin/restore {{args}}
 
+# try `computer` (Claude uses the screen) on a headless sway
+[group('system')]
+test-computer:
+    @bin/test-computer
+
 # record the screen (again: stop); `hub rec region` for a part of it
 [group('desktop')]
 rec *args:
