@@ -1042,6 +1042,8 @@ itself, and back to balanced on the charger.
 
 ## Screen time
 
+**Screen Time** in the app launcher (`Super+Space`) opens it, as does the *Time* page of `Super+Ctrl+T`.
+
 `day watch` looks every 5 seconds and adds up, per day (05:00 to 05:00):
 
 - **apps** in front, and **programs**: a terminal counts as what runs in it (nvim, claude), through tmux

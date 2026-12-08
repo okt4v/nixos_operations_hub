@@ -87,6 +87,16 @@ in
     terminal = false;
   };
 
+  xdg.desktopEntries.hub-screentime = {
+    name = "Screen Time";
+    genericName = "Where the hours went: apps, programs, websites";
+    comment = "The Time page of the day window (day app time)";
+    exec = "day-app time";
+    icon = "appointment-soon";
+    categories = [ "Utility" ];
+    terminal = false;
+  };
+
   xdg.configFile = {
     "sway".source = live "config/sway";
     "waybar".source = live "config/waybar";
