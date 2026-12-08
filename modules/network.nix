@@ -80,6 +80,8 @@ in
 
   config = {
     services.mullvad-vpn.enable = true;
+    # boot does not wait for an address (Mullvad would, through network-online: ~9 s)
+    networking.dhcpcd.wait = "background";
 
     # Homelab mesh. Log in once with `sudo tailscale up`; `hp` lists the hosts.
     services.tailscale.enable = true;
