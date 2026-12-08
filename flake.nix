@@ -84,6 +84,7 @@
             ruff check --no-cache repo/config ${./modules}
             python3 -B repo/config/day/day.py test
             python3 -B repo/config/bkmarker/cli.py test
+            python3 -B repo/config/learn/check.py
             touch $out
           '';
     };

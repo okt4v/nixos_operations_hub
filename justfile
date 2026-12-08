@@ -138,6 +138,11 @@ feature *args:
 selftest:
     @bin/selftest
 
+# open every app window on a headless sway and fail on a crash (screenshots in /tmp/hub-apps)
+[group('install-and-test')]
+test-apps:
+    @bin/test-apps
+
 # boot a host (default dev-hub) headless in a VM and run hub selftest in it (KVM)
 [group('install-and-test')]
 test-tools *args:

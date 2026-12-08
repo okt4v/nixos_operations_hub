@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# test-apps — open each app window (settings, widgets, learn, bkmarker, day) on a headless
+# sway with an empty home, and fail if one ends or prints a traceback. Your screen and data
+# are not touched. Screenshots: /tmp/hub-apps/<app>.png (hub test-apps)
+set -eu
+hub=$(dirname "$(dirname "$(readlink -f "$0")")")
+out=/tmp/hub-apps
+rm -rf "$out" && mkdir -m 700 "$out"
+fail=0
+for app in settings widgets learn bkmarker day; do
+  run=$(mktemp -d /tmp/ta.XXXX) # short: a socket's path has a limit
+  mkdir -m 700 "$run/home" "$run/run"
+  cat >"$run/sway.conf" <<END
+output HEADLESS-1 resolution 1400x900
+exec sh -c '$app-app >$out/$app.log 2>&1 & p=\$!; sleep 6; kill -0 \$p 2>/dev/null && touch $run/alive; grim $out/$app.png; kill \$p; swaymsg exit'
+END
+  env -u WAYLAND_DISPLAY -u DISPLAY -u SWAYSOCK -u XDG_CONFIG_HOME -u XDG_STATE_HOME -u XDG_CACHE_HOME -u XDG_DATA_HOME \
+    HOME="$run/home" XDG_RUNTIME_DIR="$run/run" LEARN_DIR="$run/home/learn" BKMARKER_DIR="$run/home/bkmarker" \
+    PATH="$hub/bin:$PATH" WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=gles2 \
+    timeout 40 dbus-run-session sway -c "$run/sway.conf" >"$out/$app.sway.log" 2>&1 || true
+  if [ -e "$run/alive" ] && ! grep -q Traceback "$out/$app.log"; then
+    echo "ok    $app"
+  else
+    echo "FAIL  $app: $out/$app.log"
+    fail=1
+  fi
+  rm -rf "$run"
+done
+exit "$fail"
