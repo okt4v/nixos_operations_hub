@@ -105,6 +105,8 @@ wait $!
 t "open waits for the window" "now: kitty: neu" computer open "kitty --title neu sleep 60"
 t "focus by name" "now: .*form" computer focus form
 
+t "starts again after a crash" "\* .*form" sh -c 'pkill -9 -P "$(pgrep -f "^flock -w 5 $XDG_RUNTIME_DIR/hub-computer.hand")"; sleep 0.5; computer windows'
+
 # the stops
 t "waits for your hands" "now: " sh -c 'touch "$HUB_INPUT"; computer key Tab'
 (sleep 1; touch "$HUB_INPUT") &
@@ -112,7 +114,7 @@ t "stops when you touch something" "at action 2 of 3 .*stopped, the user" comput
 (sleep 1; computer off) &
 t "stops when switched off" "off[.] Ask" computer key Tab wait 5 key Tab
 sleep 1.5
-t "its process is gone" "^gone$" sh -c 'flock -n "$XDG_RUNTIME_DIR/hub-computer.lock" echo gone'
+t "its process is gone" "^gone$" sh -c 'flock -n "$XDG_RUNTIME_DIR/hub-computer.hand" echo gone'
 t "log keeps no text" "^0$" sh -c 'computer log 200 | grep -c "Hallo\|abc\|Grüße"'
 cat "$XDG_RUNTIME_DIR/hub-computer.err"
 echo "done"

@@ -12,6 +12,7 @@ import time
 
 RUN = os.environ["XDG_RUNTIME_DIR"]
 SOCKET = os.path.join(RUN, "hub-computer.sock")
+ERRORS = os.path.join(RUN, "hub-computer.err")
 
 
 def connect():
@@ -23,12 +24,15 @@ def connect():
         except OSError:
             sock.close()
         if attempt == 10:  # normally `computer on` started it
-            subprocess.Popen(
-                ["flock", "-n", os.path.join(RUN, "hub-computer.lock"), "computer-helper", "hand"],
-                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
-            )  # fmt: skip
+            with open(ERRORS, "w") as errors:
+                subprocess.Popen(
+                    ["flock", "-n", os.path.join(RUN, "hub-computer.hand"), "computer-helper", "hand"],
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=errors, start_new_session=True,
+                )  # fmt: skip
         time.sleep(0.05)
-    sys.exit("computer: its process does not start (try `computer-helper hand` in a terminal)")
+    with open(ERRORS) as errors:
+        why = errors.read().strip()[-600:] or "another one is running but does not answer"
+    sys.exit(f"computer: its process does not start; ask the user to press Super+Shift+Escape twice (off, on). {why}")
 
 
 def main():

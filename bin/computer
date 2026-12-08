@@ -43,7 +43,7 @@ on() {
   bar
   [ ! -f "$log" ] || [ "$(wc -l <"$log")" -le 3000 ] || { tail -n 2000 "$log" >"$log.new" && mv "$log.new" "$log"; }
   # one only; the one before ends when it sees the new time
-  setsid -f flock -w 5 "$run/hub-computer.lock" computer-helper hand >/dev/null 2>"$run/hub-computer.err" || true
+  setsid -f flock -w 5 "$run/hub-computer.hand" computer-helper hand >/dev/null 2>"$run/hub-computer.err" || true
   notify-send -t 5000 "Claude may use the screen" "for ${1:-30} min; Super+Shift+Escape stops it" 2>/dev/null || true
 }
 
