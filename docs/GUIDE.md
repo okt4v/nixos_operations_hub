@@ -127,6 +127,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | look at a page of my school book with Claude | *Books*, the page (or two), Ctrl+K, write the question, *Ask* (tick *mark it on the page* to have it marked); A selects one part to ask about; `learn book ask mathematik 43 "Hinweis zu 2.91"` |
 | draw in my book | *Books*, *Edit* (Ctrl+E): pen, highlighter, box, text, note; it shows in digi4school too |
 | ask any AI about school | just ask Claude Code or OpenCode: they read `learn brief` (tests, lessons, homework), and enter a lesson you tell them about |
+| see how much AI I have used, and my limits | `aiuse`, or the *AI* widget on the wallpaper (`widgets on ai`) |
 | use free AI where it is good enough | see *Which AI answers* under *Learning* |
 | put today's lesson in | *Today* › `+ lesson` (keywords or photos of the board), `learn lesson mathe "Kettenregel"` or `learn lesson mathe foto.jpg`: notes and cards in the right topic, reviewed today |
 | tell it what class is doing | `learn class mathe/integralrechnung` (or the *not yet* / *in class* / *taught ✓* button of each topic on *Topics*): the plan follows school |
@@ -551,8 +552,15 @@ Free models need an account, once:
 - **OmniRoute** (feature `freeai`): after `hub switch`, open http://127.0.0.1:20128, set a password (do not skip it; the
   one-time token: `docker logs omniroute | grep BOOTSTRAP`) and add API keys of free tiers (Google AI Studio, Groq,
   OpenRouter, Cerebras …). Do not connect your Claude or other paid accounts, or browser sessions: that can break their terms.
+  `auto` may pick any provider that is switched on there, including ones that need no key (AI Horde runs on strangers'
+  computers): leave only those on that may read your lesson notes and code, or make a combo of your own.
 - **OpenCode**, the second choice, with its own free models: `opencode auth login` (OpenCode Zen).
   OpenCode itself uses OmniRoute by default (`config/opencode/opencode.json`, models `omniroute/auto/*`): no login needed.
+
+**How much is used:** `aiuse` (and the *AI* widget): Claude's 5-hour and weekly limit and tokens per model, and the
+requests per free provider through OmniRoute, against the daily limits in `config/ai/limits` (published figures, correct
+them). Claude's limits come from its status line, set once in `~/.claude/settings.json`:
+`"statusLine": {"type": "command", "command": "aiuse statusline"}`.
 
 `learn lesson mathe "Kettenregel, kommt zur Schularbeit"` enters a lesson from the terminal; what you say about a test is
 listed in `learn brief`.
