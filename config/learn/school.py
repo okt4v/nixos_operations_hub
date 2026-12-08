@@ -2,6 +2,8 @@
 today's lesson into notes and cards, vocabulary from a text, translation practice, and a check of the cards
 themselves (lint)."""
 
+import planner
+import time
 import datetime as dt
 import getpass
 import json
@@ -123,7 +125,7 @@ One fact per card, precise questions with one clear answer, formulas in $...$, a
 Do not repeat these existing cards:
 {chr(10).join(have) or '(none yet)'}
 
-{FORMS}""")
+{FORMS}""", free=s)
     cards = cards_in(out)
     if not cards:
         die("no cards came back:\n" + out[:400])
@@ -149,6 +151,8 @@ def lesson(args, text_file=None, as_json=False):
     if text_file:
         with open(text_file, encoding="utf-8") as f:
             tools, files, body = [], [], f.read()
+    elif len(args) > 1 and " " in " ".join(args[1:]) and not any(os.path.exists(a) or "://" in a for a in args[1:]):
+        tools, files, body = [], [], " ".join(args[1:])  # said right on the command line
     elif len(args) > 1:
         tools, files, body = source(args[1:])
     else:
@@ -173,10 +177,11 @@ The topic list:
 {listing or '(empty)'}
 
 Reply with JSON only: {{"topic": "slug from the list, or a new topic's name", "new": true|false, "title": "the lesson in
-a few words", "notes": "markdown", "fixed": ["mistakes in the notes you corrected"], "cards": ["..."]}}
+a few words", "notes": "markdown", "fixed": ["mistakes in the notes you corrected"], "cards": ["..."],
+"test": ["only what the notes say will be on a test, or has to be known for one; usually empty"]}}
 
 === the lesson ===
-{body}""", tools, files)) or {}
+{body}""", tools, files, free=s)) or {}
     if not res.get("topic"):
         die("no answer I could read")
     t = L.slug(res["topic"])
@@ -191,7 +196,8 @@ a few words", "notes": "markdown", "fixed": ["mistakes in the notes you correcte
         f.write(f"\n## {res.get('title') or 'Stunde'} ({dt.date.today()})\n\n{(res.get('notes') or '').strip()}\n")
     if cards:
         L.append_cards(s, t, cards, heading(s, "Karten aus der Stunde", "Cards from the lesson"))
-    L.log("events", {"kind": "lesson", "subject": s, "topic": t, "n": len(cards)})
+    L.log("events", {"kind": "lesson", "subject": s, "topic": t, "n": len(cards), "title": res.get("title") or "",
+                     "said": "" if files else body.strip()[:600], "test": [str(x) for x in res.get("test") or []]})
     if as_json:
         return print(json.dumps({**res, "topic": t, "file": path, "cards": cards}, ensure_ascii=False))
     print(bold(f"{s}/{t}") + (acc("  (new topic)") if res.get("new") else "") + dim(f"  -> {path}"))
@@ -235,7 +241,7 @@ used in this text. Write ONLY the cards, one per line.
 {chr(10).join(have[-600:]) or '(none yet)'}
 
 === text ===
-{body}""", tools, files)
+{body}""", tools, files, free=s)
     cards = cards_in(out)
     if not cards:
         die("no words came back:\n" + out[:400])
@@ -274,7 +280,7 @@ def translate_task(s, focus=""):
     task = L.json_from(L.claude(f"""{L.TUTOR}
 Write {what}.{f' Focus: {focus}.' if focus else ''} Not a famous passage they can look up word for word.
 Reply with JSON only: {{"title": "...", "text": "the text to translate", "notes": ["Angaben: word = meaning"],
-"points": "what the text tests, in a few words"}}""")) or {}
+"points": "what the text tests, in a few words"}}""", free=s)) or {}
     if not task.get("text"):
         die("no text came back")
     return {**task, "way": way}
@@ -429,7 +435,7 @@ a short answer). {L.speak(c['subject'])} Keep what it asks; split it into severa
 {FORMS}
 
 Card: {lines[i]}
-Topic: {c['subject']}/{c['topic']}"""))
+Topic: {c['subject']}/{c['topic']}""", free=c["subject"]))
         if not new:
             continue
         print(acc(why))
@@ -650,3 +656,38 @@ def homework_cmd(args, short=False):
             continue
         due = (U.day_word(h["due"]) + (f" {h['time']}" if h["time"] else "")) if h["due"] else "no date"
         print(f"  {ok('✓') if h['done'] else acc(str(i))}  {(bad if not h['done'] and h['days'] <= 1 else dim)(due)}  {h['show']}: {textwrap.shorten(planner.what(h), 160 if short else 400, placeholder=' …')}" + dim(f"  {' '.join(h['remark'].split())[:160]}" if h["remark"] else ""))
+
+
+# ------------------------------------------------------------- brief --
+def brief(args):
+    """What an AI session (or you) has to know: tests, what class did, homework. Plain text, read only."""
+    only = known(args[0]) if args else ""
+    today = dt.date.today()
+    print(f"# School, as of {today} (from `learn brief`; material in {L.ROOT}/<subject>/<topic>.md)")
+    lessons = [e for e in L.events() if e.get("kind") == "lesson" and (not only or e.get("subject") == only)]
+    lessons.sort(key=lambda e: e["t"])
+    print("\n## Tests in the next 60 days")
+    for t in L.tests(60):
+        if only and t["subject"] != only:
+            continue
+        print(f"- {t['date']} (in {t['days']} days) {t['title']}" + (f"; topics: {', '.join(t['topics'])}" if t["topics"] else "; topics not stated"))
+    print("\n## The teacher said this is needed for a test")
+    for e in lessons:
+        for x in e.get("test") or []:
+            print(f"- {e['subject']} ({dt.date.fromtimestamp(e['t'])}): {x}")
+    print("\n## Lessons entered, last 6 weeks")
+    for e in lessons:
+        if e["t"] < time.time() - 42 * 86400:
+            continue
+        print(f"- {dt.date.fromtimestamp(e['t'])} {e['subject']}/{e['topic']}: {e.get('title') or ''}")
+        if e.get("said"):
+            print(f"  entered as: {' '.join(e['said'].split())}")
+    print("\n## Topics in class now")
+    for s_ in [only] if only else L.subjects():
+        now = [r["name"] for r in L.topics(s_) if r["cls"] == "now"]
+        if now:
+            print(f"- {s_}: {', '.join(now)}")
+    print("\n## Open homework")
+    for h in planner.open_homework():
+        if not only or h["subject"] == only:
+            print(f"- due {h['due'] or '?'} {h['show']}: {planner.what(h)[:200]}")

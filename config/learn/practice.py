@@ -37,7 +37,7 @@ wording does not matter, content does. Decimal commas are fine."""
     if not quiet:
         from ui import busy
         busy("marking…")
-    res = L.json_from(L.claude(prompt)) or {}
+    res = L.json_from(L.claude(prompt, free=subject or True)) or {}
     if res.get("rating") not in (1, 2, 3, 4):
         res["rating"] = 3 if res.get("correct") else 1
     return res

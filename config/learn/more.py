@@ -203,7 +203,7 @@ def forms(lang, focus=""):
     name = {"fr": "French", "la": "Latin", "en": "English irregular", "de": "German"}[lang]
     items = (L.json_from(L.claude(f"""Make 12 conjugation/declension prompts for {name} at AHS (Austrian Gymnasium,
 year 7) level{', focus: ' + focus if focus else ' (mixed tenses, irregular verbs first)'}. Each asks for exactly one form.
-Reply with JSON only: {{"items": [{{"q": "aller — subjonctif présent — nous", "a": "allions"}}]}}""")) or {}).get("items") or []
+Reply with JSON only: {{"items": [{{"q": "aller — subjonctif présent — nous", "a": "allions"}}]}}""", free=lang)) or {}).get("items") or []
     if not items:
         die("nothing came back")
     return items
@@ -261,7 +261,7 @@ unambiguous. {L.speak(c['subject'])} Same line syntax:  front :: back  (or  ques
 a {{{{cloze}}}}). Write only the new card lines.
 
 Card: {lines[i]}
-Topic: {c['subject']}/{c['topic']}""")
+Topic: {c['subject']}/{c['topic']}""", free=c["subject"])
         new = [x for x in (L.clean_card(ln) for ln in out.splitlines()) if x]
         if not new:
             continue
@@ -279,7 +279,7 @@ def pretest_questions(s, t):
     qs = (L.json_from(L.claude(f"""{L.TUTOR}
 The student is about to learn "{t}" ({s}) and has NOT studied it yet. Ask 5 short questions that the topic answers,
 the central ideas, from easy to hard, answerable in a few words. {L.speak(s)}
-Reply with JSON only: {{"questions": [{{"q": "...", "a": "the short right answer"}}]}}""")) or {}).get("questions") or []
+Reply with JSON only: {{"questions": [{{"q": "...", "a": "the short right answer"}}]}}""", free=s)) or {}).get("questions") or []
     if not qs:
         die("no questions came back")
     return qs[:5]
@@ -841,7 +841,7 @@ def mm_debrief(g):
     return L.claude(f"""A student played a market-making game: 8 hidden cards 1-13, quote a bid/ask on the sum
 (max width {g['width']}), one card revealed per round; an informed trader sees 2 more cards. Rounds: {json.dumps(g['log'])}.
 Final sum {g['total']}, P&L {g['pnl']}. In 5 short bullet points: how good the quotes were (centering on expected value,
-updating after each card, skewing after getting filled by the informed trader, width), and the one habit to build.""")
+updating after each card, skewing after getting filled by the informed trader, width), and the one habit to build.""", free=True)
 
 
 def drill_mm(args):

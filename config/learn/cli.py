@@ -22,7 +22,8 @@ School:
   learn aba [log|ai|check|protocol]  your abschließende Arbeit: what is next, the Begleitprotokoll, every use of AI, what the paper lacks
   learn class [<subject>/<topic> [now|done|off]]   what class is doing (topics.md: - [>] now, - [x] taught);
                              the plan reviews today's class topic the same day and studies taught topics first
-  learn lesson <subject> [photos|file|url|-|clip]   today's lesson: notes into the right topic, cards, marked 'now'
+  learn brief [subject]   tests, lessons, homework: what an AI session reads    learn ai   who answered
+  learn lesson <subject> ["what you did"|photos|file|url|-|clip]   today's lesson: notes into the right topic, cards, marked 'now'
   learn seed <subject>/<topic> [n]   starter cards from the curriculum (learn seed <subject>: every taught topic without cards)
   learn vocab <englisch|französisch|latein>[/topic] <file|photo|url|-|clip> [n]   vocabulary from a text, none twice
   learn translate <latein|französisch|englisch> [focus]   a passage to translate, marked per sense unit
@@ -1246,6 +1247,15 @@ def main(argv):
         S.homework_cmd(args)
     elif cmd == "seed":
         S.seed(args, yes, as_json, "--draft" in flags)
+    elif cmd == "brief":
+        need_root()
+        S.brief(args)
+    elif cmd == "ai":
+        c = L.conf()
+        print(f"easy tasks: {'free models first, then Claude' if c['ai'] == 'auto' and not L.claude_model() else 'Claude'}; "
+              f"always Claude for: {c['hard']}")
+        for r in L.router.recent():
+            print(f"  {time.strftime('%d.%m. %H:%M', time.localtime(r['t']))}  {'ok ' if r['ok'] else 'no '} {r['who']}  {r['why']}")
     elif cmd == "lesson":
         S.lesson(args, opt.get("--text-file"), as_json)
     elif cmd == "vocab":

@@ -61,6 +61,12 @@ in
   home.file.".claude/skills/ophub".source =
     config.lib.file.mkOutOfStoreSymlink "${osConfig.hub.dir}/.claude/skills/ophub";
 
+  # and the school one: any AI session knows the lessons and tests (`learn brief`)
+  home.file.".claude/skills/school".source =
+    config.lib.file.mkOutOfStoreSymlink "${osConfig.hub.dir}/.claude/skills/school";
+  xdg.configFile."opencode/AGENTS.md".source =
+    config.lib.file.mkOutOfStoreSymlink "${osConfig.hub.dir}/.claude/skills/school/SKILL.md";
+
   # Shell history with directory and exit-code context. Initialised from
   # config/zsh/init.zsh; local only until a sync server exists.
   programs.atuin = {

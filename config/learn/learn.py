@@ -40,6 +40,8 @@ import unicodedata
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from formulas import pretty  # noqa: E402, F401  (L.pretty everywhere)
 
+import router
+
 HUB = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 ROOT = os.path.expanduser(os.environ.get("LEARN_DIR", "~/doc/learn"))
 LOG = os.path.join(ROOT, ".log")
@@ -57,6 +59,8 @@ DEFAULTS = {
     "cap": "150",  # reviews a day at most: new cards wait while this many are due (so a pile of AI cards cannot bury you)
     "retention": "0.9",  # how sure you want to be to remember a card when it comes up
     "server": "",  # user@host:path of the phone page (learn sync)
+    "ai": "auto",  # auto: free models for easy tasks (router.py); claude: always Claude
+    "hard": router.HARD,  # subjects whose cards and notes always go to Claude
     "model": "",  # claude model for the AI tools: fable, opus, sonnet, haiku or a full name (empty: claude's default)
 }
 SUBJECTS = {  # folder: (language, names used in calendar entries)
@@ -1171,8 +1175,14 @@ def claude_model():
 GERMAN = "Whenever you write German, write ä, ö, ü and ß, never ae, oe, ue or ss in their place, also in headings, topic names and JSON."
 
 
-def claude(prompt, tools=(), files=(), timeout=600):
-    """One answer from `claude -p`. tools: claude's tools it may use (Read, WebSearch, WebFetch)."""
+def claude(prompt, tools=(), files=(), timeout=600, free=None):
+    """One answer from `claude -p`. tools: claude's tools it may use (Read, WebSearch, WebFetch).
+    free: the subject (or True) of an easy task, which a free model may answer instead (router.py)."""
+    c = conf()
+    if free and not tools and not files and c["ai"] == "auto" and not claude_model() and router.wants_free(free, c["hard"]):
+        out = router.free(f"{prompt}\n\n{GERMAN}", lambda x: "JSON" not in prompt or json_from(x) is not None)
+        if out:
+            return out
     if not shutil.which("claude"):
         sys.exit("learn: claude is not installed (it comes with the dev feature)")
     args = ["claude", "-p", prompt, "--append-system-prompt", GERMAN, "--output-format", "text"]

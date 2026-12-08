@@ -96,7 +96,7 @@ try:
         SPACE[0] = _s if _s in [x[0] for x in SPACES] else ""
 except OSError:
     pass
-MODELS = [("Claude's default", ""), ("Fable", "fable"), ("Opus", "opus"), ("Sonnet", "sonnet"), ("Haiku", "haiku")]
+MODELS = [("Auto (free + Claude)", ""), ("Fable", "fable"), ("Opus", "opus"), ("Sonnet", "sonnet"), ("Haiku", "haiku")]
 MODEL_FILE = os.path.expanduser("~/.cache/learn/model")
 try:  # the model picked last time; every `learn` the window runs gets it as LEARN_MODEL
     with open(MODEL_FILE) as _f:
@@ -484,7 +484,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             self.model_pickers = []
         dd = Gtk.DropDown.new_from_strings([n for n, _m in MODELS])
         dd.set_tooltip_text("Which Claude answers here (every AI tool in the window). "
-                            "Fable and Opus think deepest; Sonnet is quicker; Haiku the quickest")
+                            "Auto: free models for easy tasks, else Claude's default. A named model: always that Claude")
         cur = os.environ.get("LEARN_MODEL", "")
         ids = [m for _n, m in MODELS]
         dd.set_selected(ids.index(cur) if cur in ids else 0)

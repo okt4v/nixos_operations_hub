@@ -23,6 +23,7 @@
   calendar = true; # iCloud calendar sync; needs secret `icloud`
   browser = true; # Zen (and Firefox, an app) with extensions and privacy settings from this repo
   ai = false; # local LLM (ollama); several GB
+  freeai = true; # OmniRoute on 127.0.0.1:20128: free AI tiers for learn's easy tasks
   backupExternal = false; # restic to a USB drive labelled `bak`
   backupHomelab = false; # daily restic to a homelab server; set hub.backup.homelab.repo first
   backupCloud = false; # daily restic to cloud storage; needs secrets `restic-cloud-*`

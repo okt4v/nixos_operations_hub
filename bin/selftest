@@ -140,6 +140,7 @@ lists "keys: lists" keys --tsv
 lists "look: lists" look
 ok "day screen" day screen
 ok "learn selftest" learn selftest
+ok "learn brief" learn brief
 has test-apps sway grim dbus-run-session
 has menu fuzzel bemoji qalc wl-copy cliphist
 has theme gsettings swaymsg makoctl jq

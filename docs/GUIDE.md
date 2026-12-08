@@ -126,6 +126,8 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | enter my school marks | the *Grades* page, or `learn marks add mathe 2 "SA 1" 2` (1-5, what, how much it counts); `learn marks need mathe 2` says what the next one needs |
 | look at a page of my school book with Claude | *Books*, the page (or two), Ctrl+K, write the question, *Ask* (tick *mark it on the page* to have it marked); A selects one part to ask about; `learn book ask mathematik 43 "Hinweis zu 2.91"` |
 | draw in my book | *Books*, *Edit* (Ctrl+E): pen, highlighter, box, text, note; it shows in digi4school too |
+| ask any AI about school | just ask Claude Code or OpenCode: they read `learn brief` (tests, lessons, homework), and enter a lesson you tell them about |
+| use free AI where it is good enough | see *Which AI answers* under *Learning* |
 | put today's lesson in | *Today* › `+ lesson` (keywords or photos of the board), or `learn lesson mathe foto.jpg`: notes and cards in the right topic, reviewed today |
 | tell it what class is doing | `learn class mathe/integralrechnung` (or the *not yet* / *in class* / *taught ✓* button of each topic on *Topics*): the plan follows school |
 | get cards for a topic I have nothing on | `learn seed mathe/integralrechnung` (starter cards from the curriculum), or *seed* on the topic |
@@ -140,7 +142,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | see tomorrow's lessons or my homework | *Today* in the learn window, `learn untis`, `learn untis week 1`, `learn homework`; on the wallpaper: `widgets fields study due plan lessons homework` |
 | put a Schularbeit in the calendar | *Today* › `+ test`, or `learn test add 2027-01-14 mathe "Integrale, Ableitungen"` (`learn tests` lists them) |
 | set a card aside | *suspend* in review or on the *Cards* page (`learn suspend <id>`) |
-| pick which Claude answers | the *Claude model* list in the window's sidebar (also on Books): Fable, Opus, Sonnet, Haiku or Claude's default, for every AI tool in the window; in the terminal `model = …` in `learn conf`, or `LEARN_MODEL=haiku learn …` |
+| pick which Claude answers | the *Claude model* list in the window's sidebar (also on Books): Fable, Opus, Sonnet, Haiku (always that one) or Auto (free models for easy tasks), for every AI tool in the window; in the terminal `model = …` in `learn conf`, or `LEARN_MODEL=haiku learn …` |
 | change the topic lists or my daily goal | `learn edit <subject>` (its `topics.md`, `[matura]` marks the Matura pool); `learn conf` (goal, block length, new cards a day, the review cap, Matura date, the folder of your ABA) |
 
 **What feeds each widget:**
@@ -261,6 +263,7 @@ Everything optional is a flag in `hosts/<host>/features.nix`, one per line.
 | `mail`, `calendar` | Terminal mail; calendar sync (CalDAV). Servers from your user file (`mail.*`), password from the secret `icloud` |
 | `browser` | Zen (and Firefox, if installed) with extensions and privacy settings from the repo |
 | `ai` | Local LLM |
+| `freeai` | OmniRoute, a local gateway to the free tiers of AI providers, for `learn` (see *Which AI answers*) |
 | `backupExternal`, `backupHomelab`, `backupCloud` | The three backup targets |
 | `freshRoot` | `/` is wiped at every boot (see Safety) |
 | `secureBoot` | Secure Boot and TPM unlock (read INSTALL.md section 5 first) |
@@ -534,6 +537,23 @@ Each can be switched off: `look day off`, `look track off`, `look wind off`, or 
 *system*. In the modes present, meet and game no page opens. `day watch`, started by sway, does all this.
 
 ## Learning
+
+### Which AI answers
+
+Easy text work goes to a free model first: lessons typed as text, starter cards, vocabulary, fixing weak cards, form drills,
+pretests, translation texts, marking short answers. Claude answers everything else (photos and files, essays, mock exams,
+the tutor, books, the ABA), the subjects in `hard =` (`learn conf`; mathe, physik, chemie, latein), and whenever no free
+model gives a usable answer. `learn ai` shows who answered. Always Claude: `ai = claude` in `learn conf`, or pick a Claude
+model in the window. Free providers may store what you send them and train on it.
+
+Free models need an account, once:
+- **OmniRoute** (feature `freeai`): after `hub switch`, open http://127.0.0.1:20128, set a password (do not skip it; the
+  one-time token: `docker logs omniroute | grep BOOTSTRAP`) and add API keys of free tiers (Google AI Studio, Groq,
+  OpenRouter, Cerebras …). Do not connect your Claude or other paid accounts, or browser sessions: that can break their terms.
+- **OpenCode**, the second choice: `opencode auth login`.
+
+`learn lesson mathe "Kettenregel, kommt zur Schularbeit"` enters a lesson from the terminal; what you say about a test is
+listed in `learn brief`.
 
 `learn` is the study system: school subjects, coding, quant and finance. **The window** is
 `Super+Ctrl+L` (`learn app [page]`, or *Learn* in the launcher, `Super+Space`); everything also works in the terminal.

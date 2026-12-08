@@ -232,7 +232,7 @@ if [ "$host" = "+new" ]; then
   # the kanata layer (config/kanata) is written for the German layout: off elsewhere
   # these need your secrets (or keys, or a server) first, so they cannot work
   # on a fresh install: not offered here, switched on later with hub feature
-  later=" mail calendar backupExternal backupHomelab backupCloud secureBoot remoteUnlock "
+  later=" mail calendar backupExternal backupHomelab backupCloud secureBoot remoteUnlock freeai "
   while read -r n v c; do
     [[ $later != *" $n "* ]] || continue
     [ "$n" != keyboard ] || [ "$kbl" = de ] || v=false
