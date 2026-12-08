@@ -18,7 +18,7 @@
   splash = true; # graphical boot (logo, spinner, passphrase) and the login in the palette's colours
   timezone = false; # the clock follows your location (geoclue)
   boxes = false; # distrobox: other distributions as containers
-  phone = false; # KDE Connect: clipboard, files, the phone as touchpad and keyboard; Android: notifications too
+  phone = true; # KDE Connect: clipboard, files, the phone as touchpad and keyboard; Android: notifications too
   mail = true; # terminal mail (aerc) and unread count; needs secret `icloud`
   calendar = true; # iCloud calendar sync; needs secret `icloud`
   browser = true; # Zen (and Firefox, an app) with extensions and privacy settings from this repo
