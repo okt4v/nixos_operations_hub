@@ -18,6 +18,10 @@ MODEL = "nomic-embed-text-v1.5.Q4_K_M"
 TRASH_DAYS = 30
 # Scores of good and bad matches overlap, so no fixed limit separates them: keep what is close to the best one.
 FLOOR, MARGIN = 0.50, 0.07
+# With no word in common the best score has to be this high, or nothing fits. Measured on 542 links: 12 nonsense words gave a best score
+# of 0.53 to 0.615; 15 real queries with word hits 0.63 to 0.75; 7 real ones without a word hit 0.53 to
+# 0.66, so the last cannot be told from nonsense below 0.62 and a few honest queries lose their answer
+NO_WORDS = 0.62
 # a neighbour this close has a say in which category fits, and that many of eight must agree: right 83 times in 100 on 539 sorted
 # links, with a guess for 73 (two: 74 and 100; five: 92 and 49; a bit flattering, the vectors know the category)
 VOTE_FLOOR, VOTES = 0.65, 4
@@ -92,17 +96,24 @@ def parse(text):
     return q
 
 
+def symbols(text):
+    """Words like c++ or c#: a letter or two and + or #. The index drops the signs, so they would find every page with a c."""
+    return [w for w in text.split() if re.search(r"[+#]", w) and len(re.findall(r"\w", w)) < 3]
+
+
 def fts_words(text):
-    return ['"' + w.replace('"', '""') + '"' for w in text.split() if re.search(r"\w", w)]
+    return ['"' + w.replace('"', '""') + '"' for w in text.split() if re.search(r"\w", w) and w not in symbols(w)]
 
 
 def fts(text):
     """A safe MATCH: every word quoted, the last one also as the start of a word (you may still be typing it). Only in
-    the short fields: in page text cow* finds "Cowork"."""
+    the short fields: in page text cow* finds "Cowork". A last word of one letter is only the start of a word in title and tags: as
+    a whole word it is in the text of most pages."""
     w = fts_words(text)
     if not w:
         return ""
-    return " AND ".join(w[:-1] + [f"({w[-1]} OR {{title tags category url}} : {w[-1]}*)"])
+    last = f"({w[-1]} OR {{title tags category url}} : {w[-1]}*)" if len(re.findall(r"\w", w[-1])) > 1 else f"{{title tags}} : {w[-1]}*"
+    return " AND ".join(w[:-1] + [last])
 
 
 def where(q):
@@ -256,9 +267,15 @@ class Store:
         if not q["text"]:
             return self.rows(f"WHERE {w} ORDER BY {SORTS.get(sort, SORTS['newest'])} LIMIT ?", *val, limit)
         match = fts(q["text"])
-        words = match and [r[0] for r in self.db.execute(
-            f"SELECT links.id FROM links_fts JOIN links ON links.id=links_fts.rowid WHERE links_fts MATCH ? AND {w} "
-            "ORDER BY bm25(links_fts,10.0,4.0,8.0,4.0,2.0,1.0,8.0) LIMIT 200", (match, *val))]  # title, description, tags, notes, url, body, category
+        sym = symbols(q["text"])
+        like_sym = "".join(" AND (links.title LIKE ? ESCAPE '\\' OR links.tags LIKE ? ESCAPE '\\' OR links.notes LIKE ? ESCAPE '\\')" for _ in sym)
+        val_sym = [f"%{like(x)}%" for x in sym for _ in range(3)]
+        if match:
+            words = [r[0] for r in self.db.execute(
+                f"SELECT links.id FROM links_fts JOIN links ON links.id=links_fts.rowid WHERE links_fts MATCH ? AND {w}{like_sym} "
+                "ORDER BY bm25(links_fts,10.0,4.0,8.0,4.0,2.0,1.0,8.0) LIMIT 200", (match, *val, *val_sym))]  # title, description, tags, notes, url, body, category
+        else:
+            words = [r[0] for r in self.db.execute(f"SELECT links.id FROM links WHERE {w}{like_sym} ORDER BY added_at DESC LIMIT 200", (*val, *val_sym))] if sym else []
         meaning = []
         if vec:
             self.vec.refresh()
@@ -267,13 +284,14 @@ class Store:
             fits = lambda q: (lambda w, val: {r[0] for r in self.db.execute(f"SELECT id FROM links WHERE {w}", val)})(*where(q))  # noqa: E731
             near = self.vec.near(vec, 200, among=fits(q | {"section": None}))
             here = fits(q)
-            meaning = [i for s, i in near if i in here and s >= FLOOR and s >= near[0][0] - MARGIN]
+            if words or (near and near[0][0] >= NO_WORDS):
+                meaning = [i for s, i in near if i in here and s >= FLOOR and s >= near[0][0] - MARGIN]
         ids = fuse(words or [], meaning)
         if sort in SORTS:
             rows = self.rows(f"WHERE id IN ({','.join(map(str, ids))}) ORDER BY {SORTS[sort]}")
         else:
             rows = self.many(ids)
-        hits = self.hits(match, [r["id"] for r in rows if r["id"] in set(words)][:40]) if words else {}
+        hits = self.hits(match, [r["id"] for r in rows if r["id"] in set(words)][:40]) if words and match else {}
         for r in rows:
             r["hit"] = hits.get(r["id"], "")
         return rows
@@ -312,22 +330,24 @@ class Store:
         return rows, vote([(r["category"], score[r["id"]]) for r in rows])
 
     def duplicates(self):
-        """Groups of links that look like the same page: the same address but for http/www/index.html, or the same title on one site."""
-        groups, at = [], {}
+        """Groups of links that are the same page: the same address but for http/www/index.html. Safe to join in one go."""
+        at = {}
         for r in self.rows("WHERE deleted_at=0 ORDER BY added_at, id"):
-            keys = [same_key(r["url"])] + ([(r["host"], r["title"].lower())] if len(r["title"]) > 11 and r["fetch_status"] == "ok" else [])
-            g = next((at[k] for k in keys if k in at), None)
-            if g is None:
-                g = []
-                groups.append(g)
-            g.append(r)
-            for k in keys:
-                at.setdefault(k, g)
-        return [g for g in groups if len(g) > 1]
+            at.setdefault(same_key(r["url"]), []).append(r)
+        return [g for g in at.values() if len(g) > 1]
+
+    def same_title(self):
+        """Groups of links with the same title on one site, which are not already a group of duplicates. Only a guess: docs sites give many
+        pages one title, so these are never joined in bulk."""
+        at = {}
+        for r in self.rows("WHERE deleted_at=0 ORDER BY added_at, id"):
+            if len(r["title"]) > 11 and r["fetch_status"] == "ok":
+                at.setdefault((r["host"], r["title"].lower()), []).append(r)
+        return [g for g in at.values() if len(g) > 1 and len({same_key(r["url"]) for r in g}) > 1]
 
     # ------------------------------------------------------------ changing --
     def add(self, items, source="paste"):
-        """Save links: dicts with url, and any of title, tags, category, notes, later, starred, added_at, gh (facts from GitHub). A known link
+        """Save links: dicts with url, and any of title, tags, category, notes, later, starred, added_at, summary, opened, opened_at, gh (facts from GitHub). A known link
         gets the new tags, and a category if it had none; one in the trash comes back. -> (new ids, known ids)"""
         new, known = [], []
         self.db.execute("BEGIN IMMEDIATE")
@@ -347,11 +367,12 @@ class Store:
                     continue
                 g = it.get("gh") or {}
                 cur = self.db.execute(
-                    "INSERT INTO links(url,host,title,description,tags,category,notes,source,added_at,later,starred,fetch_status,gh_stars,gh_language,gh_pushed_at,gh_topics)"
-                    " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "INSERT INTO links(url,host,title,description,tags,category,notes,source,added_at,later,starred,fetch_status,gh_stars,gh_language,gh_pushed_at,gh_topics,"
+                    "summary,opened,opened_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (url, host_of(url), " ".join((it.get("title") or "").split()), g.get("description", ""), ",".join(tags), cat, it.get("notes") or "",
                      it.get("source") or source, int(it.get("added_at") or time.time()), int(bool(it.get("later"))), int(bool(it.get("starred"))),
-                     "readme" if g else "pending", g.get("stars", -1), g.get("language", ""), g.get("pushed", ""), g.get("topics", "")))
+                     "readme" if g else "pending", g.get("stars", -1), g.get("language", ""), g.get("pushed", ""), g.get("topics", ""),
+                     it.get("summary") or "", int(it.get("opened") or 0), int(it.get("opened_at") or 0)))
                 new.append(cur.lastrowid)
             self.db.execute("COMMIT")
         except BaseException:

@@ -67,6 +67,9 @@ def read_export(text):
     p = _Export()
     p.feed(text)
     p.close()
+    for x in p.links:  # the export writes the address for a link without a title: it has none
+        if x["title"].strip() == x["url"]:
+            x["title"] = ""
     return p.links
 
 
@@ -165,7 +168,7 @@ def export(store, kind):
     """html: for any browser, categories as folders. json: everything you wrote, for another bkmarker."""
     rows = store.rows("WHERE deleted_at=0 ORDER BY category COLLATE NOCASE, added_at")
     if kind == "json":
-        keep = ("url", "title", "category", "tags", "notes", "starred", "later", "added_at", "source")
+        keep = ("url", "title", "category", "tags", "notes", "starred", "later", "added_at", "source", "summary", "opened", "opened_at")
         return json.dumps([{k: r[k] for k in keep} for r in rows], ensure_ascii=False, indent=1) + "\n"
     e = html.escape
     out = ["<!DOCTYPE NETSCAPE-Bookmark-file-1>", '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">', "<TITLE>Bookmarks</TITLE>",
