@@ -134,43 +134,49 @@ def show_today(fresh=False):
 
 
 def do_plan(args):
-    blocks = L.plan()
     if not args:
         return show_today()
     cmd = args[0]
     if cmd == "redo":
-        done = [b for b in blocks if b["state"] != "todo"]
-        what = lambda b: (b["kind"], b["subject"], b["topic"], b.get("hw"))  # noqa: E731
-        gone = {what(b) for b in done}
-        L.save_plan(done + [b for b in L.make_plan() if what(b) not in gone])
+        with L.change_plan() as blocks:
+            done = [b for b in blocks if b["state"] != "todo"]
+            what = lambda b: (b["kind"], b["subject"], b["topic"], b.get("hw"))  # noqa: E731
+            gone = {what(b) for b in done}
+            blocks[:] = done + [b for b in L.make_plan() if what(b) not in gone]
         return show_today()
     if cmd == "add":
         if len(args) < 3:
             die("learn plan add <review|test|weak|new|code|quant|blurt|sheet|feynman> <subject>[/<topic>] [minutes]")
         s, t = where_arg(args[2], need_topic=False)
-        blocks.append({"kind": args[1], "subject": s, "topic": t or "", "state": "todo",
-                       "min": int(args[3]) if len(args) > 3 else int(L.conf()["block"]), "why": "added by you"})
-        L.save_plan(blocks)
+        with L.change_plan() as blocks:
+            blocks.append({"kind": args[1], "subject": s, "topic": t or "", "state": "todo",
+                           "min": int(args[3]) if len(args) > 3 and args[3].isdigit() else int(L.conf()["block"]), "why": "added by you"})
         return show_today()
-    if len(args) < 2 or not args[1].isdigit() or not 1 <= int(args[1]) <= len(blocks):
-        die(f"learn plan {cmd} <block number 1-{len(blocks)}>")
-    i = int(args[1]) - 1
-    if cmd in ("skip", "done", "todo"):
-        blocks[i]["state"] = {"skip": "skipped", "done": "done", "todo": "todo"}[cmd]
-        if cmd == "done":
-            L.log("events", {"kind": "block", "subject": blocks[i]["subject"], "topic": blocks[i]["topic"], "why": blocks[i].get("why", "")})
-    elif cmd == "up" and len(args) > 2 and args[2].isdigit() and 1 <= int(args[2]) <= i:  # learn plan up <n> <m>: to where m is
-        blocks.insert(int(args[2]) - 1, blocks.pop(i))
-    elif cmd in ("up", "down"):
-        js = range(i - 1, -1, -1) if cmd == "up" else range(i + 1, len(blocks))
-        j = next((j for j in js if blocks[j]["state"] == "todo"), None)  # past the done ones: a swap with those changes nothing
-        if j is not None:
-            blocks[i], blocks[j] = blocks[j], blocks[i]
-    else:
-        die(f"learn plan: no '{cmd}'")
-    L.save_plan(blocks)
-    if blocks[i].get("hw") and cmd in ("done", "todo"):  # after the save: tick changes the plan file too
-        planner.tick([blocks[i]["hw"]], cmd == "done")
+    hw = None
+    with L.change_plan() as blocks:
+        # a block by its number, or by its id (b3), which stays the same when another change moves it
+        i = next((k for k, b in enumerate(blocks) if len(args) > 1 and b["id"] == args[1]), None)
+        if i is None and len(args) > 1 and args[1].isdigit() and 1 <= int(args[1]) <= len(blocks):
+            i = int(args[1]) - 1
+        if i is None:
+            die(f"learn plan {cmd} <block number 1-{len(blocks)}, or its id>")
+        if cmd in ("skip", "done", "todo"):
+            blocks[i]["state"] = {"skip": "skipped", "done": "done", "todo": "todo"}[cmd]
+            if cmd == "done":
+                L.log("events", {"kind": "block", "subject": blocks[i]["subject"], "topic": blocks[i]["topic"], "why": blocks[i].get("why", "")})
+        elif cmd == "up" and len(args) > 2 and args[2].isdigit() and 1 <= int(args[2]) <= i:  # learn plan up <n> <m>: to where m is
+            blocks.insert(int(args[2]) - 1, blocks.pop(i))
+        elif cmd in ("up", "down"):
+            js = range(i - 1, -1, -1) if cmd == "up" else range(i + 1, len(blocks))
+            j = next((j for j in js if blocks[j]["state"] == "todo"), None)  # past the done ones: a swap with those changes nothing
+            if j is not None:
+                blocks[i], blocks[j] = blocks[j], blocks[i]
+        else:
+            die(f"learn plan: no '{cmd}'")
+        if blocks[i].get("hw") and cmd in ("done", "todo"):
+            hw = blocks[i]["hw"]
+    if hw:  # after the change: tick changes the plan file too
+        planner.tick([hw], cmd == "done")
     show_today()
 
 
@@ -248,8 +254,10 @@ def go(args):
         input("Enter when you are done with it ")
     elif k in ("blurt", "feynman", "sheet"):
         {"blurt": blurt, "feynman": feynman, "sheet": lambda w: sheet([w])}[k](where)
-    b["state"] = "done"
-    L.save_plan(blocks)
+    with L.change_plan() as now:  # the plan as it is now: it may have changed in the 25 minutes
+        for x in now:
+            if x["id"] == b["id"]:
+                x["state"] = "done"
     if b.get("hw"):
         planner.tick([b["hw"]], True)
     L.log("events", {"kind": "block", "subject": b["subject"], "topic": b["topic"], "why": b.get("why", "")})

@@ -955,9 +955,13 @@ def report():
     plans = []
     for f in sorted(os.listdir(L.LOG)) if os.path.isdir(L.LOG) else []:
         if f.startswith("plan-") and f[5:15] >= dt.date.fromtimestamp(since).isoformat():
-            with open(os.path.join(L.LOG, f)) as fh:
-                for b in json.load(fh):
-                    plans.append({"kind": b["kind"], "subject": b["subject"], "state": b["state"], "day": f[5:15]})
+            try:
+                with open(os.path.join(L.LOG, f)) as fh:
+                    day = json.load(fh)
+            except (OSError, ValueError):  # a plan file cut off: that day is not counted
+                continue
+            for b in day if isinstance(day, list) else []:
+                plans.append({"kind": b.get("kind"), "subject": b.get("subject"), "state": b.get("state"), "day": f[5:15]})
     mast = L.mastery()
     weak = sorted(((f"{s}/{t}", e["m"]) for (s, t), e in mast.items() if e["m"] is not None), key=lambda x: x[1])[:8]
     facts = {"reviews": len(revs), "remembered_by_time_of_day": {k: f"{round(100 * v[1] / v[0])}% of {v[0]}" for k, v in hours.items() if v[0]},

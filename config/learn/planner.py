@@ -261,11 +261,10 @@ def tick(which, done):
         un, ed = [{h["id"] for h in x} for x in (U.cached().get("homework") or [], E.cached().get("tasks") or [])]
         d["homework"] = {k: v for k, v in d["homework"].items() if k in which or k in un or k in ed or not (ed if k.startswith("edu-") else un)}
     if os.path.exists(L.plan_path()):
-        blocks = L.plan()
-        for b in blocks:
-            if b.get("hw") in which and b["state"] != "skipped":
-                b["state"] = "done" if done else "todo"
-        L.save_plan(blocks)
+        with L.change_plan() as blocks:
+            for b in blocks:
+                if b.get("hw") in which and b["state"] != "skipped":
+                    b["state"] = "done" if done else "todo"
 
 
 def homework_blocks():
@@ -294,18 +293,17 @@ def follow(old, new):
 def plan_homework():
     """Today's plan takes in new homework; what was handed in on eduvidual is done there too."""
     if os.path.exists(L.plan_path()):
-        blocks = L.plan()
-        have = {b.get("hw") for b in blocks}
-        rows = homework()
-        sent = {i for h in rows if h["done"] for i in (h["id"], *h["with"])}
-        have |= {h["id"] for h in rows if have & set(h["with"])}  # planned before its assignment appeared
-        done = [b for b in blocks if b.get("hw") in sent and b["state"] == "todo"]
-        for b in done:
-            b["state"] = "done"
-        more = [{**b, "state": "todo"} for b in homework_blocks() if b["hw"] not in have]
-        if more or done:
+        rows, new = homework(), homework_blocks()
+        with L.change_plan() as blocks:
+            have = {b.get("hw") for b in blocks}
+            sent = {i for h in rows if h["done"] for i in (h["id"], *h["with"])}
+            have |= {h["id"] for h in rows if have & set(h["with"])}  # planned before its assignment appeared
+            for b in blocks:
+                if b.get("hw") in sent and b["state"] == "todo":
+                    b["state"] = "done"
+            more = [{**b, "state": "todo"} for b in new if b["hw"] not in have]
             at = next((i for i, b in enumerate(blocks) if b["state"] == "todo" and b["kind"] != "review"), len(blocks))
-            L.save_plan(blocks[:at] + more + blocks[at:])
+            blocks[at:at] = more
 
 
 def exam_row(e, mine):

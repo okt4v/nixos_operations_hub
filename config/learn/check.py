@@ -279,5 +279,15 @@ code, out, err = learn("rate", one_, "3", "4", "", "mathe", "--next", "mathe/fä
 same("rate --next is json next after the grade", (code, json.loads(out)["card"]["id"] if code == 0 else err), (0, two_))
 same("and the grade is kept", max(r["t"] for r in L.read_log("reviews") if r["id"] == one_) > L.NOW, True)
 
+# L20: changes to today's plan at once all count; an empty plan file is made anew
+put(L.plan_path(), json.dumps([{"kind": "new", "subject": "mathe", "topic": f"t{i}", "min": 25, "why": "", "n": i + 1, "state": "todo"} for i in range(6)]))
+procs = [subprocess.Popen([sys.executable, "-B", os.path.join(HERE, "cli.py"), "plan", "done", str(i + 1)], stdout=subprocess.DEVNULL) for i in range(6)]
+for p_ in procs:
+    p_.wait()
+same("six ticks at once", [b["state"] for b in json.load(open(L.plan_path()))], ["done"] * 6)
+put(L.plan_path(), "")
+code, out, err = learn("json", "today")
+same("an empty plan file", (code, isinstance(json.loads(out)["plan"], list)), (0, True))
+
 print(f"{fails} failed" if fails else "learn: all good")
 sys.exit(1 if fails else 0)

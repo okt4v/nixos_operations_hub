@@ -1435,22 +1435,68 @@ def plan_path(day=None):
     return os.path.join(LOG, f"plan-{day or dt.date.fromtimestamp(day_start() + 3600).isoformat()}-{DEVICE}.json")
 
 
-def plan(fresh=False):
-    p = plan_path()
-    if not fresh and os.path.exists(p):
-        with open(p) as f:
-            return json.load(f)
-    blocks = make_plan()
-    save_plan(blocks)
+@contextlib.contextmanager
+def _plan_lock():
+    import fcntl
+    os.makedirs(LOG, exist_ok=True)
+    with open(os.path.join(LOG, "plan.lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def _read_plan():
+    """Today's plan from its file, every block with an id ("b3"), or None when there is none or it cannot be read
+    (power lost while it was written): then a new one is made."""
+    try:
+        with open(plan_path(), encoding="utf-8") as f:
+            blocks = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(blocks, list) or not all(isinstance(b, dict) for b in blocks):
+        return None
+    _ids(blocks)
     return blocks
 
 
-def save_plan(blocks):
-    os.makedirs(LOG, exist_ok=True)
+def _ids(blocks):
+    """A block is named by its id, not its place, which another change may move (files of older versions: by their place)."""
+    top = max((int(b["id"][1:]) for b in blocks if re.fullmatch(r"b\d+", str(b.get("id")))), default=0)
+    for b in blocks:
+        if not re.fullmatch(r"b\d+", str(b.get("id"))):
+            top += 1
+            b["id"] = f"b{top}"
+
+
+def _write_plan(blocks):
+    _ids(blocks)
     for i, b in enumerate(blocks):
         b["n"] = i + 1
-    with open(plan_path(), "w") as f:
+    with open(plan_path() + ".new", "w", encoding="utf-8") as f:
         json.dump(blocks, f, ensure_ascii=False, indent=1)
+    os.replace(plan_path() + ".new", plan_path())
+
+
+def plan(fresh=False):
+    if not fresh and (blocks := _read_plan()) is not None:
+        return blocks
+    with _plan_lock():
+        if not fresh and (blocks := _read_plan()) is not None:  # another process made it meanwhile
+            return blocks
+        blocks = make_plan()
+        _write_plan(blocks)
+        return blocks
+
+
+@contextlib.contextmanager
+def change_plan():
+    """with change_plan() as blocks: today's plan read, changed and written by one process at a time (the window starts
+    several learn at once, the WebUntis timer adds homework). Never call plan() inside it."""
+    with _plan_lock():
+        blocks = _read_plan()
+        if blocks is None:
+            blocks = make_plan()
+        yield blocks
+        _write_plan(blocks)
 
 
 # --------------------------------------------------------------------- AI --
