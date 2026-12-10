@@ -82,7 +82,7 @@ json() {
     --argjson modedesc "$(for f in "$hub"/config/mode/*.sh; do # the header comment, without "name — "
       printf '%s\t%s\n' "$(basename "$f" .sh)" "$(sed -n '/^#/!q; s/^# \{0,1\}//p' "$f" | tr '\n' ' ' | sed 's/^[a-z]* — //; s/ *$//')"
     done | jq -Rnc '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}')" \
-    --arg profile "$(powerprofilesctl get 2>/dev/null || true)" \
+    --arg profile "$(quick profile)" \
     --argjson dnd "$(makoctl mode 2>/dev/null | grep -qx dnd && echo true || echo false)" \
     --argjson night "$([ "$(night status 2>/dev/null)" = on ] && echo true || echo false)" \
     --argjson nightok "$(command -v wlsunset >/dev/null && echo true || echo false)" \

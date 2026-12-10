@@ -178,6 +178,8 @@ width=340
 height=110
 margin=8
 padding=10
+# the count in the bar now, not at its next look (it asks only every minute)
+on-notify=exec pkill -RTMIN+10 waybar; pkill -RTMIN+11 waybar
 
 # apps muted in the side panel (notifs mute); mako takes include only up here, before any [section]
 include=~/.config/pal/mako-muted

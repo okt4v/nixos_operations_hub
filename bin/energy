@@ -140,11 +140,13 @@ case ${1:-} in
     for u in $(services_stoppable); do
       sudo -n systemctl stop "$u" && echo "$u" >>"$state/energy-stopped" && stop+=" ${u%.service}"
     done
+    pkill -RTMIN+11 waybar 2>/dev/null # the profile in the bar
     echo "saver: power-saver profile, screen 30%${stop:+, stopped$stop}. energy balanced undoes it."
     ;;
   balanced | performance)
     restore
     powerprofilesctl set "$1"
+    pkill -RTMIN+11 waybar 2>/dev/null
     echo "$1"
     ;;
   --bar)
@@ -159,7 +161,7 @@ case ${1:-} in
     class=ok
     [ "$st" != Discharging ] || { [ "$pct" -gt 20 ] || class=warning; [ "$pct" -gt 10 ] || class=critical; }
     printf '{"text":"%s","class":"%s","tooltip":"%s, %s\\nprofile %s\\nclick: report"}\n' \
-      "$text" "$class" "$st" "$(w "$p")" "$(powerprofilesctl get 2>/dev/null)"
+      "$text" "$class" "$st" "$(w "$p")" "$(quick profile)"
     ;;
   log)
     [ -n "$bat" ] || exit 0
