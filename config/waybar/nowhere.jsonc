@@ -1,0 +1,2 @@
+// the small bar, until `bars` has said where (it writes ~/.config/pal/bar-small.jsonc)
+{ "output": [] }

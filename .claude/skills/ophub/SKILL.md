@@ -37,7 +37,8 @@ A NixOS distribution as a flake. **First check which machine you are on:**
 - Colours only from `config/palette/<name>`, fonts only from `font`, effects and on/off switches of
   the desktop only from `look` (`theme` writes all three into each app's file). A new desktop
   extra gets a `look` switch and a row in the settings window, so it can be turned off. The bar's
-  right side is written by `theme` into the palette's `bar.jsonc` (`look compact`), not in `config/waybar`.
+  right side is written by `theme` into the palette's `bar.jsonc` (`look compact`), not in `config/waybar`. Two bars: the full one on
+  one screen, a small one on the others (`bars`, `look onebar`); the modules are in `config/waybar/modules.jsonc`.
 - Updates are never automatic: `upd` only reports (bar "update", side panel, settings); a click runs
   `hub pull` + `hub switch`. `system.configurationRevision` (flake.nix) is how it knows the running commit.
 - eww clicks run through a shell: pass numbers or ids only, never names that come from outside

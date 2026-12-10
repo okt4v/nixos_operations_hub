@@ -23,6 +23,8 @@
 #   toolkit  GTK and Qt apps take the palette's colours
 #   wallpal  picking a wallpaper makes a palette from it ("wallpaper")
 #   daily    a new random wallpaper every day (from ~/med/img/wall)
+#   onebar   with several screens the full bar on one (the leftmost), a small one on the
+#            others: workspaces, clock, recording (bars)
 #   compact  a tidy bar: one status button (network, sound, battery), cpu and
 #            the tray folded away, indicators only while they matter
 #   calendar a click on the bar's date opens a month with the agenda (calendar)
@@ -43,7 +45,7 @@
 set -eu
 
 f=${XDG_CONFIG_HOME:-$HOME/.config}/pal/look
-names="lock blur shadows dim corners osd notifs quick pickers search wsicons toolkit wallpal daily compact calendar media overview updates vault quiet nudges day wind track exams lessons sessions breaks"
+names="lock blur shadows dim corners osd notifs quick pickers search wsicons toolkit wallpal daily onebar compact calendar media overview updates vault quiet nudges day wind track exams lessons sessions breaks"
 default() { case $1 in corners) echo 8 ;; wallpal | daily | quiet) echo off ;; *) echo on ;; esac; }
 get() { sed -n "s/^$1=//p" "$f" 2>/dev/null | grep . || default "$1"; }
 
@@ -66,6 +68,7 @@ set_one() { # set_one <name> <value>
     updates) pkill -RTMIN+12 waybar 2>/dev/null; [ "$v" = off ] || (upd fetch >/dev/null 2>&1 &) ;;
     vault) pkill -RTMIN+14 waybar 2>/dev/null || true ;;
     exams) pkill -RTMIN+16 waybar 2>/dev/null || true ;;
+    onebar) bars apply ;;
     pickers | search | calendar | overview | day | track | lessons) ;; # read when used
     *) theme apply >/dev/null ;;
   esac

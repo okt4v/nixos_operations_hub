@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# bars [apply|watch] — the bar on several screens (look onebar): the full bar on one of them, a
+# small one on the others (workspaces, clock, recording, ● claude). waybar runs every module of a
+# bar once per screen, so three full bars cost three times the CPU for the same numbers.
+#   bars          which screen has the full bar
+#   bars apply    work it out for the screens there are now (look onebar runs it)
+#   bars watch    (a module of every bar) apply whenever a screen comes, goes or moves
+# The full bar goes to the leftmost screen (`hub mon` arranges them). Screens are named by port,
+# and a dock renames its ports, so the names are never in config/waybar: they are written to
+# ~/.config/pal/bar-full.jsonc and bar-small.jsonc, which its two bars include. Every bar runs
+# `bars watch`: when the screen with the full bar goes, another one has it a second later.
+set -u
+
+pal=${XDG_CONFIG_HOME:-$HOME/.config}/pal
+look() { "$(dirname "$(readlink -f "$0")")/look" "$@"; } # util-linux has a `look` too
+
+main() { # the leftmost active screen (then the topmost)
+  timeout 3 swaymsg -t get_outputs -r 2>/dev/null |
+    jq -r '[.[] | select(.active)] | sort_by(.rect.x, .rect.y, .name) | .[0].name // empty'
+}
+
+apply() {
+  local m full small
+  m=$(main)
+  if [ -n "$m" ] && [ "$(look get onebar)" = on ]; then
+    full=$(jq -nc --arg m "$m" '{output: [$m]}') small=$(jq -nc --arg m "$m" '{output: ["!" + $m, "*"]}')
+  else
+    full='{"output": ["*"]}' small='{"output": []}'
+  fi
+  mkdir -p "$pal"
+  (
+    flock 9 # every bar's watcher sees the same event: one of them writes and reloads
+    [ "$(cat "$pal/bar-full.jsonc" 2>/dev/null)" != "$full" ] || [ "$(cat "$pal/bar-small.jsonc" 2>/dev/null)" != "$small" ] || exit 0
+    echo "$full" >"$pal/bar-full.jsonc"
+    echo "$small" >"$pal/bar-small.jsonc"
+    pkill -USR2 waybar 2>/dev/null || true # it reads its config again
+  ) 9>"${XDG_RUNTIME_DIR:-/tmp}/hub-bars.lock"
+}
+
+case ${1:-} in
+  "") main ;;
+  apply) apply ;;
+  watch)
+    # the bar this runs in: when it ends (a crash, `pkill waybar`), this ends too
+    bar=$PPID
+    while [ "$bar" -gt 1 ] && ! grep -q waybar "/proc/$bar/comm" 2>/dev/null; do bar=$(awk '{ print $4 }' "/proc/$bar/stat" 2>/dev/null || echo 1); done
+    sleep 3 # a bar that is still starting would not survive the reload
+    apply
+    coproc SUB { exec swaymsg -t subscribe -m '["output"]' 2>/dev/null; }
+    trap 'kill "$SUB_PID" 2>/dev/null' EXIT
+    trap exit TERM INT HUP # waybar ends a module with TERM: the EXIT trap then still runs
+    while kill -0 "$bar" 2>/dev/null && [ -n "${SUB[0]:-}" ]; do
+      read -r -t 30 _ <&"${SUB[0]}" || continue
+      # several events per change (and a sway reload moves every screen for a moment): act a second after the last
+      while read -r -t 1 _ <&"${SUB[0]}"; do :; done
+      apply
+    done
+    ;;
+  *) sed -n '2,6p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
+esac

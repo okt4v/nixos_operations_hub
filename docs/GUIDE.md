@@ -25,6 +25,9 @@ for the details; scroll for the volume). cpu, memory and temperature fold behind
 (point at it; it shows the temperature or memory on its own when they run high), the tray behind
 the arrow (click). The rest appears only while it matters: VPN, problems, unread mail, hosts down,
 "awake", what plays, and **update**. `look compact off` brings back the full row.
+With several screens the whole bar is on the leftmost one (arrange them with `hub mon`); the others
+get a small bar with the workspaces, the time, a recording and `● claude` (`bars` says which screen
+has it; `look onebar off`: the whole bar everywhere, which costs the bar's scripts once per screen).
 
 **The side panel** (click the status button, or `Super+Shift+Q`; `Super+Shift+.` too): quick
 settings (wifi, bluetooth, do not disturb, stay awake (no lock, no dark screen when idle), night light and its warmth, touchpad while

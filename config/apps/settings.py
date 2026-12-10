@@ -29,6 +29,7 @@ TABS = ["look", "apps", "system", "desktop", "help"]
 # the `look` switches of the desktop tab: key, label, tooltip
 DESKTOP = [
     ("compact", "tidy bar: one status button, the rest folded", "network, sound, battery in one button; cpu and the tray in drawers"),
+    ("onebar", "several screens: the full bar on one", "the leftmost screen gets the whole bar, the others only workspaces, clock and recording; saves the battery"),
     ("quick", "side panel: quick settings", "wifi, bluetooth, volume, brightness, power, night light, dnd, stay awake"),
     ("notifs", "side panel: notifications, by app", "their buttons, dismiss one, an app's or all"),
     ("media", "what plays, in the bar and the panel", "play/pause, next, previous"),

@@ -122,7 +122,7 @@ case ${1:-} in
 look palette theme colours colors dark light wallpaper background picture blur shadows dim corners rounded effects lock screen gtk qt toolkit fonts typeface
 apps default browser firefox chromium zen mail pdf images video audio music text files install apps programs
 system dnd disturb quiet day morning evening wind bedtime sleep hours time tracking nudges reminders study night light power profile saver performance battery energy mode features splash boot login update upgrade repo firmware health machine charge restore snapshot backup undo
-desktop bar compact tidy panel calendar overview windows media music player quick wifi bluetooth osd volume brightness notifications notif icons workspaces clipboard emoji pickers search widgets dashboard welcome position place layout markets columns fields mute muted
+desktop bar bars screens monitors onebar compact tidy panel calendar overview windows media music player quick wifi bluetooth osd volume brightness notifications notif icons workspaces clipboard emoji pickers search widgets dashboard welcome position place layout markets columns fields mute muted
 help docs reference keys bindings commands guide setup doctor fix help
 EOT
     ) || true
