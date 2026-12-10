@@ -30,7 +30,8 @@ def load():
     except (OSError, ValueError):
         d = {}
     return {"timetable": d.get("timetable") or {}, "tests": d.get("tests") or {}, "goals": d.get("goals") or [],
-            "homework": d.get("homework") or {},  # homework you ticked off (WebUntis, eduvidual): its id, the day
+            # one-character keys: an old bug ticked the digits of an id one by one
+            "homework": {k: v for k, v in (d.get("homework") or {}).items() if len(k) > 1},  # homework you ticked off (WebUntis, eduvidual): its id, the day
             "names": d.get("names") or {}}  # WebUntis subject, or edu:<course>: yours ("": none of them), where the guess is wrong
 
 
@@ -242,6 +243,8 @@ def open_homework():
 
 def tick(which, done):
     """Homework ticked off or not, by their ids (one that is in both places counts in both)."""
+    if isinstance(which, str):  # one id, not its characters
+        which = [which]
     which = list(which) + [w for h in homework() if h["id"] in which for w in h["with"]]
     with change() as d:
         d["homework"].update({i: today().isoformat() if done else "" for i in which})

@@ -1,13 +1,33 @@
 """learn selftest: what would silently damage the study history if it broke (card parsing and ids,
-the replay of the review logs, merging devices, taking a grade back), in a folder of its own."""
+the replay of the review logs, merging devices, taking a grade back), and the cases that broke once,
+in a folder of its own: its own home, and a claude, khal and editor that only pretend (nothing leaves the machine)."""
 
+import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 
 tmp = tempfile.TemporaryDirectory()
-os.environ.update(LEARN_DIR=tmp.name, LEARN_DEVICE="a")
+home = tempfile.TemporaryDirectory()
+fake = os.path.join(home.name, "bin")
+os.makedirs(fake)
+STUBS = {  # FAKE_OUT: what claude answers, FAKE_CODE: how it ends; KHAL_OUT: what khal lists; EDIT_TEXT: what you "type"
+    "claude": 'cat "$FAKE_OUT" 2>/dev/null; exit "${FAKE_CODE:-0}"',
+    "khal": 'if [ "$1" = list ]; then cat "$KHAL_OUT" 2>/dev/null; fi',
+    "edit": 'cat "$EDIT_TEXT" >>"$1"',
+    "pkill": "exit 0", "notify-send": "exit 0", "look": "exit 1", "focus": "exit 0", "xdg-open": "exit 0",
+}
+for name, body in STUBS.items():
+    with open(os.path.join(fake, name), "w") as f:
+        f.write(f"#!/bin/sh\n{body}\n")
+    os.chmod(os.path.join(fake, name), 0o755)
+os.environ.update(LEARN_DIR=tmp.name, LEARN_DEVICE="a", HOME=home.name, XDG_RUNTIME_DIR=home.name, EDITOR="edit",
+                  PATH=fake + os.pathsep + os.environ.get("PATH", ""), FAKE_OUT=os.path.join(home.name, "answer"),
+                  KHAL_OUT=os.path.join(home.name, "khal"), EDIT_TEXT=os.path.join(home.name, "typed"))
+os.environ.pop("LEARN_MODEL", None)
+HERE = os.path.dirname(os.path.realpath(__file__))
 
 import learn as L  # noqa: E402
 
@@ -71,6 +91,39 @@ same("it counts no more", (after["reps"], after["lapses"]), (2, 0))
 same("the log is only added to", sum(1 for _ in open(f"{L.LOG}/reviews-b.jsonl")), 3)
 good = L.step(None, 3, t, 0.9)
 same("easier waits longer", L.step(good, 4, good["due"], 0.9)["due"] > L.step(good, 2, good["due"], 0.9)["due"], True)
+
+
+
+def put(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def learn(*args, stdin="", answer=None, code=0, typed=None):
+    """bin/learn in a process of its own: (exit code, stdout, stderr). answer: what the pretend claude says."""
+    put(os.environ["FAKE_OUT"], answer if answer is not None else "")
+    if typed is not None:
+        put(os.environ["EDIT_TEXT"], typed)
+    p = subprocess.run([sys.executable, "-B", os.path.join(HERE, "cli.py"), *args], input=stdin, capture_output=True, text=True,
+                       env={**os.environ, "FAKE_CODE": str(code)})
+    return p.returncode, p.stdout, p.stderr
+
+
+put(f"{tmp.name}/learn.conf", "ai = claude\n")  # never the free models
+
+import planner  # noqa: E402
+
+L.DEVICE = "a"
+
+# L4: one homework ticked by its id, not by its characters; the junk an old version wrote is dropped
+planner.tick("12345", True)
+same("a homework id is one id", sorted(planner.load()["homework"]), ["12345"])
+put(f"{tmp.name}/planner.json", json.dumps({"homework": {"1": "x", "2": "x", "12345": "2026-12-08"}}))
+same("one-character keys are dropped", sorted(planner.load()["homework"]), ["12345"])
+put(L.plan_path(), json.dumps([{"kind": "homework", "subject": "mathe", "topic": "", "min": 20, "hw": "67890", "why": "x", "n": 1, "state": "todo"}]))
+learn("plan", "done", "1")
+same("done in the plan ticks the homework", "67890" in planner.load()["homework"], True)
 
 print(f"{fails} failed" if fails else "learn: all good")
 sys.exit(1 if fails else 0)

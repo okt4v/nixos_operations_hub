@@ -150,8 +150,6 @@ def do_plan(args):
     if len(args) < 2 or not args[1].isdigit() or not 1 <= int(args[1]) <= len(blocks):
         die(f"learn plan {cmd} <block number 1-{len(blocks)}>")
     i = int(args[1]) - 1
-    if blocks[i].get("hw") and cmd in ("done", "todo"):
-        planner.tick(blocks[i]["hw"], cmd == "done")
     if cmd in ("skip", "done", "todo"):
         blocks[i]["state"] = {"skip": "skipped", "done": "done", "todo": "todo"}[cmd]
         if cmd == "done":
@@ -166,6 +164,8 @@ def do_plan(args):
     else:
         die(f"learn plan: no '{cmd}'")
     L.save_plan(blocks)
+    if blocks[i].get("hw") and cmd in ("done", "todo"):  # after the save: tick changes the plan file too
+        planner.tick([blocks[i]["hw"]], cmd == "done")
     show_today()
 
 
@@ -246,7 +246,7 @@ def go(args):
     b["state"] = "done"
     L.save_plan(blocks)
     if b.get("hw"):
-        planner.tick(b["hw"], True)
+        planner.tick([b["hw"]], True)
     L.log("events", {"kind": "block", "subject": b["subject"], "topic": b["topic"], "why": b.get("why", "")})
     print(ok(f"block {b['n']} done."))
     M.reflect(b)
