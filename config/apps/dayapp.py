@@ -162,9 +162,7 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
             if page != "now":
                 clear(box)
                 box.append(label("…", "dim"))
-            clear(self.foot)
             self.say("")
-            self.foot.append(self.status)
         self.shown_at = time.time()
 
         def done(_ok, out, err):
@@ -181,6 +179,9 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
                 return
             if page != "now":
                 clear(box)
+            if not quiet or page != "now":  # the page's buttons come with its answer: two loads must not give two rows
+                clear(self.foot)
+                self.foot.append(self.status)
             getattr(self, f"fill_{page}")(box, d)
             if page == "now" and (r := self.offer_again):
                 self.offer_again = None
@@ -509,7 +510,6 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
                 p.append(self.line(d.format("%a %-d.%-m."), parts or "–", "acc"))
             box.append(p)
         self.screen(box, t["screen"])
-        self.foot.append(self.status)
         self.foot.append(button("rules", lambda: run_async(["kitty", "--app-id", "settings-term", "nvim", f"{HUB}/config/day/rules"]),
                                 "what counts as study, code, talk, distraction (config/day/rules)"))
 
