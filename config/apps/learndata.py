@@ -188,7 +188,8 @@ class DataPage:
 
     def tb_count(self, n):
         t = self.tb_t
-        self.tb_info.set_text(f"{n:,} of {t.total:,} rows" if n != t.total else f"{n:,} rows, {t.wide} columns")
+        self.tb_info.set_text((f"{n:,} of {t.total:,} rows" if n != t.total else f"{n:,} rows, {t.wide} columns") + ("  ·  1,5 read as 1.5" if t.decimal == "," else ""))
+        self.tb_info.set_tooltip_text("The numbers in this file are written the German way (decimal comma), and read that way." if t.decimal == "," else None)
 
     def tb_ask(self):
         """Another search or filter, a moment after the last key."""

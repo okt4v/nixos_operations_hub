@@ -14,6 +14,7 @@ def run(same):
 
     B.CACHE, B.JAR, pdfs.CACHE, tables.CACHE = tmp, os.path.join(tmp, "cookies.txt"), os.path.join(tmp, "pdfs"), os.path.join(tmp, "tables")
     marks_while_syncing(same, B)
+    german_numbers(same, tables, tmp)
 
 
 def marks_while_syncing(same, B):
@@ -41,3 +42,23 @@ def marks_while_syncing(same, B):
         same("the marks file is whole", json.load(open(B.marks_path("bk")))["para"]["bkpg1"]["dirty"], False)
     finally:
         B.para_call = real
+
+
+def german_numbers(same, tables, tmp):
+    """L25: Statistik Austria, OeNB and German Excel write 1,381 for 1.381 and divide cells with ;."""
+    def table(name, text):
+        path = os.path.join(tmp, name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return tables.Table(path)
+
+    t = table("inflation.csv", "Jahr;Inflation;Wachstum\n2020;1,381;-6,3\n2021;2,8;4,8\n2022;8,6;1.234,5\n")
+    same("decimal comma", t.rows(0, 5)[0][1:], (2020, 1.381, -6.3))
+    same("thousands with a dot", t.rows(0, 5)[2][3], 1234.5)
+    same("it says so", t.decimal, ",")
+    t = table("drei.csv", "a;b;c\n1,5;2,5;3,5\n4;5;6\n")
+    same("not split at the comma", (t.names, t.rows(0, 5)[0][1:]), (["a", "b", "c"], (1.5, 2.5, 3.5)))
+    t = table("english.csv", "country,debt,rate\nGhana,\"1,381\",2.5\nZambia,900,0.75\n")
+    same("English stays English", t.rows(0, 5)[0][1:], ("Ghana", 1381, 2.5))
+    t = table("semi.csv", "x;y\n1.5;2\n1,000;3\n")
+    same("a dot decimal: the comma is no decimal", t.rows(0, 5)[0][1], 1.5)
