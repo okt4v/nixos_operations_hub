@@ -100,7 +100,7 @@ def follow(s):
     path = os.path.join(L.ROOT, s, "topics.md")
     state = {"now": "[>] ", "done": "[x] "}
     busy(f"Claude is going through what {s} is doing…")
-    res = L.json_from(L.claude(f"""{L.TUTOR}
+    res = L.ask({"topics": [{"name": str, "matura": bool, "state": str}], "say": str}, f"""{L.TUTOR}
 Make the topic list of the subject "{s}" for this school year from what the class really does. Today is {dt.date.today()}; the school year began
 in September and ends in June. {L.speak(s)}
 A topic is what one would study and make flashcards on in one or two weeks: not a single worksheet, not a whole year. 8 to 25 of them, in the
@@ -117,7 +117,7 @@ Reply with JSON only: {{"topics": [{{"name": "...", "matura": true, "state": "no
 === the present list ===
 {chr(10).join(f"- {state.get(t['cls'], '')}{t['name']}{' [matura]' if t['matura'] else ''}" for t in old) or '(none)'}
 
-{text}""")) or {}
+{text}""")
     rows, seen = [], set()
     for t in res.get("topics") or []:
         name = " ".join(str(t.get("name") or "").replace("[matura]", "").split()).strip("-* ")
@@ -201,7 +201,7 @@ def find(t, said=""):
     text, files, bks = evidence(s)
     rows = L.topics(s)
     busy("Claude is looking for what the test is about…")
-    res = L.json_from(L.claude(f"""{L.TUTOR}
+    res = L.ask({"topics": [str], "files": [{"id": str, "why": str}], "pages": [{"book": str, "from": str, "to": str, "why": str}], "say": str}, f"""{L.TUTOR}
 The student has a test in {s}: "{t['title']}" on {t['date']} (today is {dt.date.today()}). {t.get('note') or ''} {L.speak(s)}
 {f'What the student knows about it, which decides: {said}' if said else ''}
 Find out what it covers, and what of their material to study for it. A test covers what class did since the last one; a file or homework that
@@ -215,7 +215,7 @@ Reply with JSON only: {{"topics": ["slug"], "files": [{{"id": "F1", "why": "in a
 === the topics ===
 {chr(10).join(f"{r['slug']} ({ {'now': 'in class now', 'done': 'taught'}.get(r['cls'], 'not yet')})" for r in rows)}
 
-{text or '(no material is known)'}""")) or {}
+{text or '(no material is known)'}""")
     slugs = {r["slug"] for r in rows}
     kit = {"files": [], "pages": [], "say": str(res.get("say") or ""), "said": said, "at": dt.date.today().isoformat()}
     for f in res.get("files") or []:

@@ -213,5 +213,12 @@ same("a matrix", L.pretty(r"$\begin{bmatrix}1&2\\3&4\end{bmatrix}$"), "[1; 2 | 3
 same("cases", L.pretty(r"$\begin{cases}x & x>0\\-x & \text{sonst}\end{cases}$"), "{ x, x>0 ; -x, sonst")
 same("roots and arrows", L.pretty(r"$\sqrt[3]{x}$, $\overrightarrow{AB}$"), "³√x, AB\u20d7")
 
+# L19: answers of an unexpected shape are read as far as they go, never a traceback
+for name, answer in (("a list", '[{"score": 70, "wrong": ["falsch: x"], "feedback": ["a", "b"]}]'), ("no JSON", "Ich kann das nicht."),
+                     ("LaTeX", 'Gut. {"score": 60, "feedback": "$\\underline{x} \\notin \\nu$", "cards": ["$\\vec{a}$ :: ein Vektor"]}')):
+    code, out, err = learn("blurt", "mathe/vektoren", "--text-file=" + path, "--json", answer=answer)
+    same(f"an answer as {name}", (code, "Traceback" in err), (0, False))
+same("its LaTeX read", json.loads(out)["feedback"], "$\\underline{x} \\notin \\nu$")
+
 print(f"{fails} failed" if fails else "learn: all good")
 sys.exit(1 if fails else 0)

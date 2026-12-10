@@ -539,7 +539,9 @@ missing, most important first"], "wrong": [{{"said": "what they wrote", "correct
 "cards": ["flashcards for the missing and wrong points, in the form  front :: back  (or  question ::? model answer
 for things to explain); at most 8"]}}"""
     busy("Claude is reading it…")
-    res = L.json_from(L.claude(prompt)) or {"feedback": "(no answer I could read)", "score": None}
+    res = L.ask({"score": "score", "right": [str], "missing": [str], "wrong": [{"said": str, "correct": str}], "feedback": str, "cards": [str]}, prompt)
+    if res["score"] is None and not res["feedback"]:
+        res["feedback"] = "(no answer I could read)"
     out_dir = os.path.join(L.ROOT, s, "blurts")
     os.makedirs(out_dir, exist_ok=True)
     path = os.path.join(out_dir, f"{t}-{kind}-{dt.datetime.now():%Y-%m-%d-%H%M}.md")
@@ -744,7 +746,7 @@ Reply with JSON only: {{"score": 0-100, "tasks": [{{"task": "1", "points": "3/4"
 "mistakes": [{{"what": "...", "why": "concept|method|careless|memory"}}], "feedback": "what to practise next",
 "cards": ["front :: back cards for the mistakes, at most 5"]}}"""
     busy("Claude is marking…")
-    res = L.json_from(L.claude(prompt, ["Read"], [sh, ans])) or {}
+    res = L.ask({"score": "score", "tasks": [{"task": str, "points": str, "comment": str}], "mistakes": [{"what": str, "why": str}], "feedback": str, "cards": [str]}, prompt, ["Read"], [sh, ans])
     L.log("events", {"kind": "sheet", "subject": s, "topic": t, "score": res.get("score"), "file": sh})
     for m in res.get("mistakes") or []:
         L.add_error(m.get("what", ""), m.get("why", ""), s, t, "sheet")

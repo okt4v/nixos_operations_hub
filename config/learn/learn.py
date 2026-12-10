@@ -1299,8 +1299,65 @@ def claude(prompt, tools=(), files=(), timeout=600, free=None):
     return p.stdout.strip()
 
 
-# \frac, \text … in JSON without the second backslash: JSON would read \f and \t as control characters
-TEX = re.compile(r"(?<!\\)\\(?=frac|text|times|theta|tau|tfrac|tan|to\b|triangle|beta|bar|binom|big|begin|boxed|rho|right|neq|nabla|forall)")
+# \frac, \text … in JSON without the second backslash: JSON would read \f, \t, \n, \b, \r and \u as escapes. \b, \f and \r before a
+# letter are never meant as such; \n and \t only before these names (\ne) is not "\n" + "e)", a list's item); \u without four hex digits is no escape
+TEX = re.compile(r"(?<!\\)\\(?=[bfr][A-Za-z]|u(?![0-9a-fA-F]{4})|n(?:abla|otin|ot|eq|eg|u|e|i)(?![A-Za-z).])"
+                 r"|t(?:frac|ext|imes|heta|au|an|riangle|ilde)|to\b|top\b|forall)")
+JSONISH = re.compile(r'\{\s*["}]|\[\s*[\[{"\d\-\]]')  # where a JSON value may begin
+
+
+def json_from(text, shape=dict):
+    """The first JSON value of that type in Claude's text (an object by default), or None. LaTeX whose backslashes are
+    not doubled is repaired; text around it, a fence, another value after it do not matter."""
+    raw = TEX.sub(r"\\\\", text or "")
+    dec = json.JSONDecoder(strict=False)
+    for x in (raw, re.sub(r'(?<!\\)\\(?![\\"/bfnrtu])', r"\\\\", raw)):  # then any lone backslash (\approx)
+        i = 0
+        while m := JSONISH.search(x, i):
+            try:
+                v, end = dec.raw_decode(x, m.start())
+            except ValueError:
+                if x[m.start()] == "{":  # an object that is broken: never take a piece of it instead
+                    break
+                i = m.start() + 1
+                continue
+            if shape is dict and isinstance(v, list) and len(v) == 1 and isinstance(v[0], dict):
+                v = v[0]
+            if isinstance(v, shape):
+                return v
+            i = end
+    return None
+
+
+def fit(x, shape):
+    """Claude's answer in the shape the code reads: {key: str | int | bool | "score" | [shape] | {..}}. Missing parts are
+    empty, a wrong type becomes the right one (a text where a list of objects was asked is the first field of one)."""
+    if isinstance(shape, dict):
+        if not isinstance(x, dict):
+            x = {next(iter(shape)): x} if shape and isinstance(x, (str, int, float)) and not isinstance(x, bool) else {}
+        return {**x, **{k: fit(x.get(k), sh) for k, sh in shape.items()}}
+    if isinstance(shape, list):
+        xs = x if isinstance(x, list) else [] if x in (None, "") else [x]
+        return [fit(e, shape[0]) for e in xs if e not in (None, "")]
+    if shape == "score":
+        return score(x)
+    if shape is int:
+        n = score(x) if isinstance(x, (int, float, str)) and not isinstance(x, bool) else None
+        return n if n is None else int(n)
+    if shape is bool:
+        return x is True or (isinstance(x, str) and x.lower() in ("true", "yes", "ja"))
+    if x is None:
+        return ""
+    return x if isinstance(x, str) else json.dumps(x, ensure_ascii=False) if isinstance(x, (dict, list)) else str(x)
+
+
+def ask(shape, prompt, *args, **kw):
+    """Claude's JSON answer to a prompt, in that shape (fit). An answer that cannot be read is asked once more;
+    then the shape comes back empty, which every caller can show."""
+    res = json_from(claude(prompt, *args, **kw))
+    if res is None:
+        res = json_from(claude(prompt + "\n\nYour last answer could not be read as JSON. Reply with the JSON object only.", *args, **kw))
+    return fit(res or {}, shape)
 
 
 def talk(msg, system, sid="", tools=(), dirs=(), live=None, deny=()):
@@ -1367,18 +1424,6 @@ def talk_live(cmd, cwd, live):
                 p.kill()
         errf.seek(0)
         return res, errf.read()
-
-
-def json_from(text):
-    m = re.search(r"```(?:json)?\s*(\{.*?\}|\[.*?\])\s*```", text, re.S)
-    raw = m.group(1) if m else text[text.find("{"):text.rfind("}") + 1] if "{" in text else text
-    raw = TEX.sub(r"\\\\", raw)
-    for x in (raw, re.sub(r'(?<!\\)\\(?![\\"/bfnrtu])', r"\\\\", raw)):  # LaTeX whose backslashes are not doubled (\approx)
-        try:
-            return json.loads(x, strict=False)
-        except ValueError:
-            pass
-    return None
 
 
 def material(subject, topic):

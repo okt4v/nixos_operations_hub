@@ -304,7 +304,7 @@ def advise(after):
                      f"{e['mark'] or 'unknown'} (1 best, 5 worst), mastery in their study system {'unknown' if e['m'] is None else str(e['m']) + '%'}, likes it "
                      f"{str(e['like']) + ' of 5' if e['like'] else 'not said'}{', note: ' + e['note'] if e['note'] else ''}" for s, e in subs.items())
     mine = "\n".join(f"- {p['name']}: {'ABA' if p['aba'] else 'no ABA'}, written {', '.join(p['written'])}; oral {', '.join(p['oral']) or 'none yet'}" for p in o["plans"])
-    res = L.json_from(L.claude(f"""{L.TUTOR}
+    res = L.ask({"say": str, "plans": [{"name": str, "aba": bool, "written": [str], "oral": [str], "why": str, "risk": str}]}, f"""{L.TUTOR}
 They have to choose their subjects for the Matura {o['year']} at an Austrian Gymnasium. Help them compare; they decide.
 
 The rules:
@@ -323,7 +323,7 @@ much there is to learn (number of topics; a subject both written and oral saves 
 subjects the Matura was in, so do not claim that they do. Where a mark or a liking is unknown, say that the proposal rests on little and what they should fill in. Simple English, short.
 
 Reply with JSON only: {{"say": "three or four sentences: what matters most in their case, and what is missing", "plans": [{{"name": "two or three words", "aba": true,
-"written": ["id"], "oral": ["id"], "why": "one or two sentences", "risk": "one sentence"}}]}}""")) or {}
+"written": ["id"], "oral": ["id"], "why": "one or two sentences", "risk": "one sentence"}}]}}""")
     good = []
     for p in res.get("plans") or []:
         p = {"name": str(p.get("name") or "Plan")[:40], "aba": bool(p.get("aba")), "written": [s for s in dict.fromkeys(p.get("written") or []) if s in subs],

@@ -37,7 +37,7 @@ wording does not matter, content does. Decimal commas are fine."""
     if not quiet:
         from ui import busy
         busy("marking…")
-    res = L.json_from(L.claude(prompt, free=subject or True)) or {}
+    res = L.ask({"score": "score", "rating": int, "correct": bool, "missing": [str], "wrong": [str], "feedback": str}, prompt, free=subject or True)
     if res.get("rating") not in (1, 2, 3, 4):
         res["rating"] = 3 if res.get("correct") else 1
     return res
@@ -82,12 +82,12 @@ def question(kind):
     level = int(levels()[kind])
     wrong = [e["q"] for e in L.read_log("events") if e.get("drill") == kind and (e.get("score") or 0) < 50 and e.get("q")][-4:]
     seen = [e["q"] for e in L.read_log("events") if e.get("kind") == "drill" and e.get("q")][-15:]
-    q = L.json_from(L.claude(f"""{L.TUTOR}
+    q = L.ask({"q": str, "answer": str, "steps": [str], "hint": str}, f"""{L.TUTOR}
 Give {ASK[kind]}, as asked in quant trading interviews, without a computer. Difficulty {level} of 5: {LEVELS[level]}.
 {'They got these wrong lately; half of the time test the same idea in a new setting: ' + ' | '.join(wrong) if wrong else ''}
 Not one of these: {'; '.join(seen)}
 Reply with JSON only (escape every backslash in it): {{"q": "the question", "answer": "the exact answer alone (a number or short phrase)",
-"steps": ["the solution in 2-6 short steps, one idea each, without numbering"], "hint": "a hint that does not give it away"}}""")) or {}
+"steps": ["the solution in 2-6 short steps, one idea each, without numbering"], "hint": "a hint that does not give it away"}}""")
     if not q.get("q"):
         die("no question came back")
     steps = q.get("steps") or q.get("solution") or []
@@ -129,13 +129,13 @@ def interview(msg, sid, left):
 def interview_done(log, secs):
     """The debrief, written; every question counts for its kind's level."""
     said = "\n\n".join(f"{'Candidate' if who == 'me' else 'Interviewer'}: {t}" for who, t in log)
-    res = L.json_from(L.claude(f"""You ran this interview for a quantitative trading internship ({secs // 60} minutes). Write the debrief for the candidate, a
+    res = L.ask({"score": "score", "verdict": str, "questions": [{"q": str, "kind": str, "level": int, "score": "score", "comment": str, "answer": str}], "thinking": str, "talking": str, "do": [str]}, f"""You ran this interview for a quantitative trading internship ({secs // 60} minutes). Write the debrief for the candidate, a
 student in their 7th year of Gymnasium. Judge only what is in the transcript; be honest and concrete.
 {said[:40000]}
 
 Reply with JSON only: {{"score": 0-100, "verdict": "one sentence: would you take them to the next round, and why",
 "questions": [{{"q": "the question, short", "kind": "fermi|prob|ev|brain", "level": 1-5, "score": 0-100, "comment": "what was good or missing", "answer": "the right answer, short"}}],
-"thinking": "how they reason and check themselves", "talking": "how they communicate", "do": ["the two or three things to practise"]}}""")) or {}
+"thinking": "how they reason and check themselves", "talking": "how they communicate", "do": ["the two or three things to practise"]}}""")
     if res.get("score") is None:
         die("no debrief came back")
     for q in res.get("questions") or []:

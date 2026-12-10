@@ -164,7 +164,7 @@ def lesson(args, text_file=None, as_json=False):
     rows = L.topics(s)
     listing = "\n".join(f"- {r['slug']}: {r['name']}" + (" (in class now)" if r["cls"] == "now" else "") for r in rows)
     busy("Claude is sorting the lesson…")
-    res = L.json_from(L.claude(f"""{L.TUTOR}
+    res = L.ask({"topic": str, "new": bool, "title": str, "notes": str, "fixed": [str], "cards": [str], "test": [str]}, f"""{L.TUTOR}
 This is what a student did in today's {s} lesson (their notes, or photos of the board, the book or a worksheet).
 1. Which topic of their list is it? Pick the slug; only if none fits, name a new topic.
 2. Write clean study notes in Markdown: the content of the lesson, complete and correct (fill gaps the notes leave,
@@ -181,7 +181,7 @@ a few words", "notes": "markdown", "fixed": ["mistakes in the notes you correcte
 "test": ["only what the notes say will be on a test, or has to be known for one; usually empty"]}}
 
 === the lesson ===
-{body}""", tools, files, free=s)) or {}
+{body}""", tools, files, free=s)
     if not res.get("topic"):
         die("no answer I could read")
     t = L.slug(res["topic"])
@@ -278,10 +278,10 @@ def translate_task(s, focus=""):
     if s not in TRANSLATE:
         die("learn translate <latein|französisch|englisch> [focus, e.g. 'Ovid' or 'subjonctif']")
     way, what = TRANSLATE[s]
-    task = L.json_from(L.claude(f"""{L.TUTOR}
+    task = L.ask({"title": str, "text": str, "notes": [str], "points": str}, f"""{L.TUTOR}
 Write {what}.{f' Focus: {focus}.' if focus else ''} Not a famous passage they can look up word for word.
 Reply with JSON only: {{"title": "...", "text": "the text to translate", "notes": ["Angaben: word = meaning"],
-"points": "what the text tests, in a few words"}}""", free=s)) or {}
+"points": "what the text tests, in a few words"}}""", free=s)
     if not task.get("text"):
         die("no text came back")
     return {**task, "way": way}
@@ -292,7 +292,7 @@ def translate_mark(s, task, text, secs):
     if len(text) < 10:
         die("nothing translated")
     way = task["way"]
-    res = L.json_from(L.claude(f"""{L.TUTOR}
+    res = L.ask({"score": "score", "feedback": str, "errors": [{"said": str, "correct": str, "why": str, "kind": str}], "model": str, "cards": [str]}, f"""{L.TUTOR}
 Mark this translation ({way}) like an Austrian teacher: go through it sense unit by sense unit, find every error
 (grammar, vocabulary, missing or added meaning, style), and say why it is wrong. {L.speak("deutsch")}
 Reply with JSON only: {{"score": 0-100, "feedback": "two or three sentences", "errors": [{{"said": "their words",
@@ -305,7 +305,7 @@ must produce as  front ::= answer ); at most 8"]}}
 {chr(10).join(task.get('notes') or [])}
 
 === their translation ({round(secs / 60)} minutes) ===
-{text}""")) or {}
+{text}""")
     if res.get("score") is None:
         die("no marking I could read")
     out_dir = os.path.join(L.ROOT, s, "blurts")
