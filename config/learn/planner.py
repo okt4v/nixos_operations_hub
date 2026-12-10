@@ -132,7 +132,7 @@ def test_blocks(mast, block):
         for st in t["steps"]:
             if st["in"] == 0:
                 cram = st["do"] == "cram"
-                out.append({"kind": "cram" if cram else "test", "subject": t["subject"], "topic": st["topic"], "min": 15 if cram else block, "do": st["do"],
+                out.append({"kind": "cram" if cram else "test", "subject": t["subject"], "topic": st["topic"], "min": 15 if cram else block, "do": st["do"], "days": t["days"],
                             "why": f"{t['title']} {when}: {st['say']}"})
     return out
 
@@ -273,7 +273,7 @@ def homework_blocks():
     for h in open_homework():
         if 0 <= h["days"] <= 2 and len(out) < 4:
             when = ("today", "tomorrow", "in 2 days")[h["days"]]
-            out.append({"kind": "homework", "subject": h["subject"] or L.slug(h["show"]) or "school", "topic": "", "min": 20, "hw": h["id"],
+            out.append({"kind": "homework", "subject": h["subject"] or L.slug(h["show"]) or "school", "topic": "", "min": 20, "hw": h["id"], "days": h["days"],
                         "why": f"due {when}{' ' + h['time'] if h['time'] else ''}: {what(h)[:160]}"})
     return out
 

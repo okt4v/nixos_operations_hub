@@ -1414,11 +1414,17 @@ def make_plan():
         seen.add((b["subject"], b["topic"]))
         uniq.append(b)
     blocks = uniq
-    keep, total = [], 0
-    for b in blocks:
-        if total + b["min"] <= goal + block // 2 or b["kind"] in ("review", "homework"):
-            keep.append(b)
+    # cut to the goal. Never cut: the cards, homework due by tomorrow, the steps of a test in two days or less;
+    # what is left fills the rest in order (homework for the day after tomorrow too, only if it fits)
+    def must(b):
+        return b["kind"] == "review" or (b["kind"] == "homework" and b.get("days", 0) <= 1) or (b["kind"] in ("test", "cram") and b.get("days", 9) <= 2)
+    total = sum(b["min"] for b in blocks if must(b))
+    taken = set()
+    for i, b in enumerate(blocks):
+        if not must(b) and total + b["min"] <= goal + block // 2:
+            taken.add(i)
             total += b["min"]
+    keep = [b for i, b in enumerate(blocks) if must(b) or i in taken]
     order, rest = [], keep[1:] if keep and keep[0]["kind"] == "review" else keep[:]
     if keep and keep[0]["kind"] == "review":
         order.append(keep[0])

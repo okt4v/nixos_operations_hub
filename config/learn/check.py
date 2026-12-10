@@ -289,5 +289,19 @@ put(L.plan_path(), "")
 code, out, err = learn("json", "today")
 same("an empty plan file", (code, isinstance(json.loads(out)["plan"], list)), (0, True))
 
+# L24: a full day keeps the steps for tomorrow's test before homework for the day after
+soon = (dt.date.today() + dt.timedelta(days=2)).isoformat()
+put(f"{home.name}/.cache/learn/untis.json", json.dumps({"homework": [
+    {"id": f"h{i}", "name": "E", "long": "Englisch", "due": soon, "given": soon, "done": False, "text": f"Aufgabe {i}", "remark": "", "files": []}
+    for i in range(4)]}))
+tomorrow = dt.date.today() + dt.timedelta(days=1)
+put(os.environ["KHAL_OUT"], json.dumps([{"start-date-long": f"{tomorrow:%d.%m.%Y}", "title": "Chemie Test", "uid": "t2", "calendar": "home",
+                                         "description": "Atombau und Periodensystem, Chemische Bindung"}]) + "\n")
+os.unlink(L.KHAL)
+blocks = L.make_plan()
+same("tomorrow's test before homework of the day after", (sum(b["kind"] == "test" for b in blocks), sum(b["kind"] == "homework" for b in blocks) < 4), (2, True))
+put(os.environ["KHAL_OUT"], "")
+os.unlink(f"{home.name}/.cache/learn/untis.json")
+
 print(f"{fails} failed" if fails else "learn: all good")
 sys.exit(1 if fails else 0)
