@@ -59,7 +59,7 @@ Cards: typed answers (front ::= answer), image cards (learn occlude <image> <sub
   learn optimize (fit the scheduler to your reviews, after about 1000). Before the answer: j unsure k fairly l sure.
 Phone and Anki:
   learn export [file]        cards for Anki (File > Import; updates cards imported before)
-  learn sync                 swap with the phone page's server (server = in learn.conf)
+  learn sync [folder]        swap with the phone page's server (server = in learn.conf; also by itself every 4 hours)
 School: learn marks [add <subject> <1-5> [what] [weight] | need <subject> <target>]   your marks and averages
   learn tests | learn test add <date> <subject> ["topics"] [SA|Test]   tests in the calendar (they shape the plan)
   learn suspend|unsuspend <card id>   set a card aside;  learn chat <subject>[/<topic>]   one tutor turn (the window)
@@ -104,11 +104,7 @@ from ui import TTY, acc, bad, bold, busy, dim, die, editor, key, known, need_roo
 # ------------------------------------------------------------------ today --
 def show_today(fresh=False):
     need_root()
-    if L.conf()["server"] and not os.path.exists(L.plan_path()):  # the day's first look: the phone's reviews first
-        try:
-            sync(quiet=True)
-        except SystemExit:
-            print(dim("(could not reach the phone page's server; learn sync later)"))
+    auto_sync()  # the phone's reviews first
     blocks = L.plan(fresh)
     pr = L.progress()
     due, new = L.queue()
@@ -902,26 +898,61 @@ def export(args):
     print(f"{len(cards)} cards -> {path}\n" + dim("Anki: File > Import, pick the file (cards imported before are updated, not doubled)"))
 
 
-def sync(quiet=False):
-    srv = L.conf()["server"]
+WEB_FILES = ("learn.py", "formulas.py", "router.py", "planner.py", "untis.py", "edu.py", "web.py")  # what web.py imports, and what they import
+
+
+def own_logs():
+    """This device's own files in .log: its logs and plans. The exact names: "hub" must not take "dev-hub"'s."""
+    return sorted(f for f in (os.listdir(L.LOG) if os.path.isdir(L.LOG) else [])
+                  if re.fullmatch(rf"(?:[a-z]+|plan-\d{{4}}-\d\d-\d\d)-{re.escape(L.DEVICE)}\.jsonl?", f))
+
+
+def sync(quiet=False, srv=None):
+    """Swap with the phone page's server (or a folder: srv). Each side sends only its own files, so a newer copy is never
+    replaced by an older one: first the others' logs come here (not this device's, unless it has lost its own), then this
+    device's go there, logs only by appending (a longer copy there is left alone)."""
+    srv = srv or L.conf()["server"]
     if not srv:
         die("no server: set  server = user@host:path  in learn.conf (learn conf), or learn deploy <user@host>")
     if not shutil.which("rsync"):
         die("rsync is missing")
-    root = L.ROOT.rstrip("/") + "/"
+    root, dst = L.ROOT.rstrip("/") + "/", srv.rstrip("/") + "/"
+    remote = ":" in srv.split("/")[0]
     ssh = ["ssh", "-o", "ConnectTimeout=5", "-o", "BatchMode=yes"]
-    rs = ["rsync", "-az", "-e", " ".join(ssh)]
-    steps = [rs + ["--delete", "--exclude", ".log", "--exclude", "*.pdf", root, srv.rstrip("/") + "/"],
-             rs + [root + ".log/", srv.rstrip("/") + "/.log/"],
-             rs + [srv.rstrip("/") + "/.log/", root + ".log/"]]
-    if subprocess.run(ssh + [srv.split(":")[0], "mkdir", "-p", srv.split(":", 1)[1] + "/.log"],
-                      capture_output=True).returncode != 0:
-        die(f"cannot reach {srv.split(':')[0]}")
-    for cmd in steps:
-        if subprocess.run(cmd).returncode != 0:
+    rs = ["rsync", "-a", "-z"] + (["-e", " ".join(ssh)] if remote else [])
+    if remote:
+        if subprocess.run(ssh + [srv.split(":")[0], "mkdir", "-p", srv.split(":", 1)[1] + "/.log"], capture_output=True).returncode != 0:
+            die(f"cannot reach {srv.split(':')[0]}")
+    else:
+        os.makedirs(dst + ".log", exist_ok=True)
+    os.makedirs(L.LOG, exist_ok=True)
+    mine = own_logs()
+    steps = [(rs + ["--delete", "--exclude", ".log", "--exclude", "*.pdf", root, dst], None),
+             (rs + [x for f in mine for x in ("--exclude", f)] + ["--include", "*.jsonl", "--exclude", "*", dst + ".log/", root + ".log/"], None),
+             (rs + ["--append-verify", "--files-from=-", root + ".log/", dst + ".log/"], "\n".join(f for f in mine if f.endswith(".jsonl"))),
+             (rs + ["--files-from=-", root + ".log/", dst + ".log/"], "\n".join(f for f in mine if f.endswith(".json")))]
+    for cmd, given in steps:
+        if subprocess.run(cmd, input=given, text=True, stdout=subprocess.DEVNULL).returncode != 0:
             die("sync failed: " + " ".join(cmd))
+    with open(os.path.join(L.LOG, "synced"), "w") as f:
+        f.write(dt.datetime.now().isoformat())
     if not quiet:
         print(f"synced with {srv}")
+
+
+def auto_sync(hours=4):
+    """The phone's reviews come over by themselves: from learn and the WebUntis timer, when the last sync is that old."""
+    if not L.conf()["server"]:
+        return
+    try:
+        if time.time() - os.path.getmtime(os.path.join(L.LOG, "synced")) < hours * 3600:
+            return
+    except OSError:
+        pass
+    try:
+        sync(quiet=True)
+    except SystemExit:
+        print(dim("(could not reach the phone page's server; learn sync later)"), file=sys.stderr)
 
 
 def deploy(args):
@@ -944,7 +975,7 @@ Restart=on-failure
 WantedBy=default.target
 """
     subprocess.run(["ssh", host, f"mkdir -p {app} learn/.log .config/systemd/user"], check=True)
-    subprocess.run(["rsync", "-az", os.path.join(here, "learn.py"), os.path.join(here, "formulas.py"), os.path.join(here, "planner.py"), os.path.join(here, "untis.py"), os.path.join(here, "web.py"), f"{host}:{app}/"], check=True)
+    subprocess.run(["rsync", "-az", *(os.path.join(here, f) for f in WEB_FILES), f"{host}:{app}/"], check=True)
     subprocess.run(["ssh", host, "cat > .config/systemd/user/learn-web.service"], input=unit, text=True, check=True)
     cf = os.path.join(L.ROOT, "learn.conf")
     with open(cf, encoding="utf-8") as f:
@@ -960,6 +991,12 @@ WantedBy=default.target
     print(r.stdout.strip() or r.stderr.strip())
     if "Linger=no" in r.stdout:
         print(acc("it stops when you log out of the server: ") + f"ssh {host} sudo loginctl enable-linger $USER")
+    # does it answer? (a missing file only shows when it starts: it would restart over and over)
+    probe = ("import time,urllib.request\nfor i in range(10):\n try:\n  urllib.request.urlopen('http://127.0.0.1:%s/manifest.json',timeout=2);print('ok');break\n"
+             " except Exception:\n  time.sleep(1)" % port)
+    if "ok" not in subprocess.run(["ssh", host, "python3", "-c", f'"{probe}"'], capture_output=True, text=True).stdout:
+        log = subprocess.run(["ssh", host, "journalctl --user -u learn-web -n 8 --no-pager"], capture_output=True, text=True).stdout
+        die(f"the page does not answer on {host}:{port}. The service says:\n{log.strip()}")
     name = host.split("@")[-1]
     print(f"phone page: http://{name}:{port}/?k={token}\n" + dim("open it on the phone (over Tailscale), add to home screen; "
           "learn sync swaps cards and reviews.\nReviews work offline once the cards are loaded. For the page itself to open "
@@ -1297,7 +1334,11 @@ def main(argv):
         need_root()
         S.class_cmd(args)
     elif cmd == "untis":
-        S.untis(args, flags, as_json)
+        try:
+            S.untis(args, flags, as_json)
+        finally:
+            if args[:1] == ["sync"] and "--quiet" in flags:  # the timer, every half hour: the phone's reviews come along
+                auto_sync()
     elif cmd == "follow":
         need_root()
         C.follow_cmd(args, as_json)
@@ -1416,7 +1457,7 @@ def main(argv):
     elif cmd == "export":
         export(args)
     elif cmd == "sync":
-        sync()
+        sync(srv=args[0] if args else None)
     elif cmd == "serve":
         os.execvp(sys.executable, [sys.executable, os.path.join(os.path.dirname(os.path.realpath(__file__)), "web.py")] + args)
     elif cmd == "deploy":

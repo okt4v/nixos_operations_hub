@@ -13,6 +13,7 @@ import json
 import mimetypes
 import os
 import sys
+import threading
 import time
 import urllib.parse
 
@@ -21,7 +22,7 @@ import learn as L  # noqa: E402
 
 TOKEN = os.environ.get("LEARN_TOKEN", "")
 
-SW = r"""const C = "learn-v2";
+SW = r"""const C = "learn-v3";
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(["./",
   "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css",
   "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js",
@@ -31,7 +32,7 @@ self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET" || u.pathname.startsWith("/api/")) return;
   e.respondWith(fetch(e.request).then(r => { const copy = r.clone(); caches.open(C).then(c => c.put(e.request, copy)); return r; })
-    .catch(() => caches.match(e.request, { ignoreSearch: true })));
+    .catch(() => caches.match(e.request).then(r => r || (u.pathname.endsWith("/img") ? undefined : caches.match(e.request, { ignoreSearch: true })))));
 });"""
 
 MANIFEST = json.dumps({"name": "learn", "short_name": "learn", "start_url": "./", "display": "standalone",
@@ -66,7 +67,7 @@ button small{display:block;color:var(--mute);font-size:12px}button.pick{outline:
 .g1{color:var(--bad)}.g4{color:var(--ok)}.done{text-align:center;color:var(--mute);margin-top:30vh}
 #net{font-size:12px}.mark{font-size:14px}
 </style></head><body>
-<header><span id="stat">…</span><span id="net"></span><select id="where"><option value="">alle Fächer</option></select></header>
+<header><span id="stat">…</span><span id="net"></span><button id="undo" class="conf" style="padding:6px 10px;display:none" title="die letzte Bewertung zurücknehmen">↶</button><select id="where"><option value="">alle Fächer</option></select></header>
 <main><div class="card" id="card"><div class="crumb" id="crumb"></div><div class="front" id="front"></div>
 <div class="img" id="img"></div>
 <textarea id="say" placeholder="in eigenen Worten, dann aufdecken" style="display:none"></textarea>
@@ -74,23 +75,33 @@ button small{display:block;color:var(--mute);font-size:12px}button.pick{outline:
 <div class="mark" id="mark"></div><div class="back" id="back"></div></div></main>
 <div class="bar" id="bar"></div>
 <script>
-const $=s=>document.querySelector(s), K="learn-pending", Q="learn-batch";
-let queue=[], cur=null, t0=0, conf=0, sugg=0, streak=0, due=0;
+const $=s=>document.querySelector(s), K="learn-pending", Q="learn-batch", C="learn-v3";
+let queue=[], cur=null, t0=0, conf=0, sugg=0, streak=0, due=0, last=null, busy=false;
+const sending=new Set(), key=x=>x.id+"|"+x.t+"|"+(x.undo??"");
 const math=el=>window.renderMathInElement&&renderMathInElement(el,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false});
 const pending=()=>{try{return JSON.parse(localStorage.getItem(K)||"[]")}catch(e){return[]}};
 const setPending=p=>{try{localStorage.setItem(K,JSON.stringify(p))}catch(e){}};
 const fold=s=>s.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/\s+/g,"");
 function typedMark(a,right){const opts=right.split(/\s*[;/]\s*/).filter(Boolean);a=a.trim().replace(/\s+/g," ");
  if(opts.some(o=>o===a))return 3;if(opts.some(o=>fold(o)===fold(a)))return 2;return 1}
-async function sync(){const p=pending();if(!p.length){net();return true}
- try{const r=await fetch("api/rate-batch",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({items:p})});
-  if(!r.ok)throw 0;setPending(pending().slice(p.length));net();return true}catch(e){net();return false}}
+// one request at a time; what was sent is removed by what it is, never by count (grades given meanwhile stay)
+async function sync(){if(busy)return true;busy=true;
+ try{for(;;){const p=pending().slice(0,200);if(!p.length)return true;p.forEach(x=>sending.add(key(x)));
+  try{const r=await fetch("api/rate-batch",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({items:p})});
+   if(!r.ok)return false;const done=new Set(p.map(key));setPending(pending().filter(x=>!done.has(key(x))))}
+  catch(e){return false}finally{p.forEach(x=>sending.delete(key(x)))}}}
+ finally{busy=false;net()}}
+function doneIds(){const s=new Set();pending().forEach(x=>x.undo!=null?s.delete(x.id):s.add(x.id));return s}
+function saveQ(){try{localStorage.setItem(Q,JSON.stringify({cards:[cur,...queue].filter(Boolean),streak}))}catch(e){}}
+// pictures of image cards once, for the bus: into the page's cache, else the browser's own
+function pictures(cs){cs.filter(c=>c.kind==="image").forEach(c=>{const u="img?p="+encodeURIComponent(c.imgrel);
+ if(window.caches)caches.open(C).then(k=>k.match(u).then(r=>r||k.add(u))).catch(()=>{});else fetch(u).catch(()=>{})})}
 function net(){const n=pending().length;$("#net").textContent=n?`${n} warten auf Sync`:"";$("#net").style.color=n?"var(--acc)":""}
 async function load(){
  try{const r=await fetch("api/batch?where="+encodeURIComponent($("#where").value));if(!r.ok)throw 0;const d=await r.json();
-  const done=new Set(pending().map(x=>x.id));queue=d.cards.filter(c=>!done.has(c.id));streak=d.streak;
+  const done=doneIds();queue=d.cards.filter(c=>!done.has(c.id));streak=d.streak;pictures(queue);
   try{localStorage.setItem(Q,JSON.stringify({cards:queue,streak}))}catch(e){}}
- catch(e){try{const d=JSON.parse(localStorage.getItem(Q)||"{}");const done=new Set(pending().map(x=>x.id));
+ catch(e){try{const d=JSON.parse(localStorage.getItem(Q)||"{}");const done=doneIds();
   queue=(d.cards||[]).filter(c=>!done.has(c.id));streak=d.streak||0}catch(e2){queue=[]}}
  next()}
 function bar(state){const b=$("#bar");b.innerHTML="";
@@ -100,7 +111,7 @@ function bar(state){const b=$("#bar");b.innerHTML="";
  if(state==="typed"){const s=document.createElement("button");s.className="show";s.textContent="prüfen";s.onclick=()=>checkTyped();b.append(s);return}
  [["1","nochmal"],["2","schwer"],["3","gut"],["4","leicht"]].forEach(([g,n])=>{const x=document.createElement("button");
   x.className="g"+g+(sugg==+g?" pick":"");x.innerHTML=n+"<small>"+g+"</small>";x.onclick=()=>rate(+g);b.append(x)})}
-function next(){cur=queue.shift();conf=0;sugg=0;$("#mark").textContent="";
+function next(){cur=queue.shift();conf=0;sugg=0;$("#mark").textContent="";saveQ();$("#undo").style.display=last?"":"none";
  $("#stat").textContent=`${queue.length+(cur?1:0)} übrig · Serie ${streak}`;
  if(!cur){$("#card").style.display="none";$("#bar").innerHTML='<div class="done" style="grid-column:span 4">Fertig für jetzt ✓</div>';sync();return}
  $("#card").style.display="flex";
@@ -121,9 +132,15 @@ function checkTyped(){const a=$("#typed").value;sugg=typedMark(a,cur.back);
 function reveal(){if(cur.kind==="image"){$(".box.ask")&&($(".box.ask").style.background="transparent")}
  $("#back").style.display="block";bar("rate")}
 function rate(g){const it={id:cur.id,g,s:Math.round((Date.now()-t0)/1000),t:Date.now()/1000};if(conf)it.conf=conf;
- setPending(pending().concat([it]));net();if(g===1)queue.splice(Math.min(queue.length,4),0,cur);next();sync()}
+ setPending(pending().concat([it]));net();last={card:cur,it};if(g===1)queue.splice(Math.min(queue.length,4),0,cur);next();sync()}
+// the last grade taken back: still waiting here, it is dropped; on its way or sent, the server is told (as learn unrate)
+function undo(){if(!last)return;const it=last.it,p=pending(),i=p.findIndex(x=>key(x)===key(it));
+ if(i>=0&&!sending.has(key(it))){p.splice(i,1);setPending(p)}else setPending(p.concat([{id:it.id,undo:it.t,t:Date.now()/1000}]));
+ if(it.g===1){const j=queue.indexOf(last.card);if(j>=0)queue.splice(j,1)}
+ if(cur)queue.unshift(cur);queue.unshift(last.card);last=null;net();next();sync()}
+$("#undo").onclick=undo;
 document.addEventListener("keydown",e=>{if(/TEXTAREA|INPUT/.test(e.target.tagName)){if(e.key==="Enter"&&e.target.id==="typed"){e.preventDefault();checkTyped()}return}
- if(e.key===" "){e.preventDefault();reveal()}if("1234".includes(e.key)&&$("#back").style.display==="block")rate(+e.key)});
+ if(e.key===" "){e.preventDefault();reveal()}if(e.key==="u"||e.key==="Backspace"){e.preventDefault();undo()}if("1234".includes(e.key)&&$("#back").style.display==="block")rate(+e.key)});
 $("#where").onchange=load;window.addEventListener("online",sync);setInterval(sync,30000);
 fetch("api/subjects").then(r=>r.json()).then(s=>s.forEach(x=>{const o=document.createElement("option");o.value=x.name;o.textContent=`${x.name} (${x.due})`;$("#where").append(o)})).catch(()=>{});
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
@@ -144,12 +161,12 @@ class H(http.server.BaseHTTPRequestHandler):
             return True
         return f"lk={TOKEN}" in (self.headers.get("Cookie") or "")
 
-    def send(self, code, body, ctype="application/json", cookie=False):
+    def send(self, code, body, ctype="application/json", cookie=False, keep=False):
         data = body.encode() if isinstance(body, str) else body
         self.send_response(code)
         self.send_header("Content-Type", ctype + ("; charset=utf-8" if ctype.startswith(("text", "application")) else ""))
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", "private, max-age=604800" if keep else "no-store")  # pictures may stay for the bus
         if cookie and TOKEN:
             self.send_header("Set-Cookie", f"lk={TOKEN}; Max-Age=31536000; Path=/; SameSite=Strict; HttpOnly")
         self.end_headers()
@@ -178,6 +195,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if u.path == "/sw.js":
             return self.send(200, SW, "text/javascript")
         if u.path == "/api/batch":
+            L.NOW = time.time()
             return self.send(200, self.batch(q.get("where", [""])[0]))
         if u.path == "/img":  # image cards: only files under the learn folder
             rel = q.get("p", [""])[0]
@@ -185,7 +203,7 @@ class H(http.server.BaseHTTPRequestHandler):
             if not path.startswith(os.path.realpath(L.ROOT) + os.sep) or not os.path.isfile(path):
                 return self.send(404, "{}")
             with open(path, "rb") as f:
-                return self.send(200, f.read(), mimetypes.guess_type(path)[0] or "application/octet-stream")
+                return self.send(200, f.read(), mimetypes.guess_type(path)[0] or "application/octet-stream", keep=True)
         if u.path == "/api/subjects":
             L.NOW = time.time()
             cards, st = L.all_cards(), L.states()
@@ -206,17 +224,48 @@ class H(http.server.BaseHTTPRequestHandler):
         except ValueError:
             return self.send(400, "{}")
         if u.path == "/api/rate-batch":
-            now, n = time.time(), 0
-            for it in body.get("items", [])[:2000]:
-                if it.get("g") in (1, 2, 3, 4) and it.get("id"):
-                    rec = {"id": str(it["id"])[:20], "g": it["g"], "s": int(it.get("s") or 0)}
-                    if it.get("conf") in (1, 2, 3):
-                        rec["conf"] = it["conf"]
-                    t = float(it.get("t") or now)
-                    L.log("reviews", rec, t=min(t, now) if t > now - 60 * L.DAY else now)
-                    n += 1
-            return self.send(200, json.dumps({"ok": n}))
+            items = body.get("items") if isinstance(body, dict) else None
+            if not isinstance(items, list):
+                return self.send(400, "{}")
+            with LOCK:
+                return self.send(200, json.dumps({"ok": rate_batch(items[:2000])}))
         self.send(400, "{}")
+
+
+LOCK = threading.Lock()  # one batch at a time: two at once would both miss the other's grades
+
+
+def rate_batch(items):
+    """The phone's grades into the log. One sent twice (a lost answer, a second request) is kept once; an undo
+    ({id, undo: the grade's t}) takes back that grade. Times are the phone's; one in the future counts as now (kept as "at")."""
+    now, n = time.time(), 0
+    have = {}  # (id, the phone's time) -> the logged time
+    for r in L.read_log("reviews"):
+        have[(r.get("id"), r.get("at", r.get("t")))] = r.get("t")
+    gone = set()  # undone in this batch (read_log leaves out what was undone before, so it is not in have either)
+    for it in items:
+        try:
+            cid, t = str(it["id"])[:20], round(float(it.get("t") or now), 1)
+            if it.get("undo") is not None:
+                was = have.get((cid, round(float(it["undo"]), 1)))
+                if was is not None and (cid, was) not in gone:
+                    L.log("reviews", {"id": cid, "undo": was})
+                    gone.add((cid, was))
+                    n += 1
+                continue
+            if it.get("g") not in (1, 2, 3, 4) or (cid, t) in have:
+                continue
+            rec = {"id": cid, "g": it["g"], "s": int(it.get("s") or 0)}
+            if it.get("conf") in (1, 2, 3):
+                rec["conf"] = it["conf"]
+            at = min(t, now) if t > now - 60 * L.DAY else now
+            if at != t:
+                rec["at"] = t
+            have[(cid, t)] = L.log("reviews", rec, t=at)["t"]
+            n += 1
+        except (KeyError, TypeError, ValueError):
+            continue
+    return n
 
 
 def main():

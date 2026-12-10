@@ -319,5 +319,47 @@ L.log("reviews", {"id": one_, "g": 2})
 same("the next line after a cut-off one", json.loads(open(f"{L.LOG}/reviews-a.jsonl").read().splitlines()[-1])["id"], one_)
 same("undo after a cut-off line", L.unrate(one_), True)
 
+# L1: a sync never replaces a newer log by an older copy, the phone's or this device's own
+if shutil.which("rsync"):
+    srv = tempfile.mkdtemp(dir=home.name)
+    put(f"{srv}/.log/reviews-web.jsonl", '{"t": 1, "id": "p1", "g": 3}\n{"t": 2, "id": "p2", "g": 3}\n')
+    put(f"{L.LOG}/reviews-web.jsonl", '{"t": 1, "id": "p1", "g": 3}\n')  # the copy of the last sync
+    code, out, err = learn("sync", srv)
+    same("the phone's new reviews come here", (code, len(open(f"{L.LOG}/reviews-web.jsonl").readlines()), len(open(f"{srv}/.log/reviews-web.jsonl").readlines())),
+         (0, 2, 2))
+    with open(f"{srv}/.log/reviews-a.jsonl", "a") as f:
+        f.write('{"t": 3, "id": "p3", "g": 3}\n')  # there it is longer: this machine lost lines (a new install)
+    n = len(open(f"{srv}/.log/reviews-a.jsonl").readlines())
+    learn("sync", srv)
+    same("a longer log there is not cut", len(open(f"{srv}/.log/reviews-a.jsonl").readlines()), n)
+    os.unlink(f"{L.LOG}/reviews-web.jsonl")
+    # L15: the sync runs by itself when the last one is old
+    shutil.rmtree(srv)
+    os.unlink(f"{L.LOG}/synced")
+    put(f"{tmp.name}/learn.conf", f"ai = claude\nserver = {srv}\n")
+    learn("untis", "sync", "--quiet")
+    same("the timer syncs by itself", os.path.exists(f"{srv}/.log/reviews-a.jsonl"), True)
+    put(f"{tmp.name}/learn.conf", "ai = claude\n")
+
+# L2: the files learn deploy copies are all the phone page needs
+import cli  # noqa: E402
+
+page = tempfile.mkdtemp(dir=home.name)
+for f in cli.WEB_FILES:
+    shutil.copy(os.path.join(HERE, f), page)
+p_ = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, '.'); import web, planner"], cwd=page, capture_output=True, text=True)
+same("the deployed page starts", p_.stderr.strip().splitlines()[-1:] if p_.returncode else [], [])
+
+# L3, L34: the phone's grades: sent twice, kept once; taken back, gone
+import web  # noqa: E402
+
+T0 = round(L.NOW - 100, 1)
+g = {"id": "ph1", "g": 3, "t": T0}
+same("a grade sent twice counts once", (web.rate_batch([g, g]), web.rate_batch([g])), (1, 0))
+web.rate_batch([{"id": "ph1", "undo": T0, "t": L.NOW}])
+same("taken back on the phone", [r for r in L.read_log("reviews") if r["id"] == "ph1"], [])
+web.rate_batch([g])
+same("and stays so when the grade comes again", [r for r in L.read_log("reviews") if r["id"] == "ph1"], [])
+
 print(f"{fails} failed" if fails else "learn: all good")
 sys.exit(1 if fails else 0)
