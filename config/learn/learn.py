@@ -398,8 +398,14 @@ def log(kind, rec, t=None):
     rec = {"t": round(t or time.time(), 1), **rec}
     if "score" in rec:
         rec["score"] = score(rec["score"])
-    with open(os.path.join(LOG, f"{kind}-{DEVICE}.jsonl"), "a", encoding="utf-8") as f:
-        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    path = os.path.join(LOG, f"{kind}-{DEVICE}.jsonl")
+    with open(path, "ab") as f:
+        if f.tell():
+            with open(path, "rb") as r:
+                r.seek(-1, 2)
+                if r.read(1) != b"\n":  # a line cut off (power lost): it must not swallow this one
+                    f.write(b"\n")
+        f.write((json.dumps(rec, ensure_ascii=False) + "\n").encode())
     return rec
 
 
@@ -474,10 +480,13 @@ def events(space=""):
 def unrate(cid):
     """Take back this device's last grade of a card (the log is append-only: a line that names it). True if there was one."""
     mine = os.path.join(LOG, f"reviews-{DEVICE}.jsonl")
+    times = set()
     try:
-        with open(mine, encoding="utf-8") as f:
-            times = {json.loads(ln).get("t") for ln in f if ln.strip()}
-    except (OSError, ValueError):
+        with open(mine, encoding="utf-8", errors="replace") as f:
+            for ln in f:
+                with contextlib.suppress(ValueError, AttributeError):  # a broken line is skipped, as read_log does
+                    times.add(json.loads(ln).get("t"))
+    except OSError:
         return False
     last = next((r for r in reversed(read_log("reviews")) if r.get("id") == cid and r["t"] in times), None)
     if last:

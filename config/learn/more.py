@@ -204,7 +204,7 @@ def forms(lang, focus=""):
     name = {"fr": "French", "la": "Latin", "en": "English irregular", "de": "German"}[lang]
     items = (L.ask({"items": [{"q": str, "a": str}]}, f"""Make 12 conjugation/declension prompts for {name} at AHS (Austrian Gymnasium,
 year 7) level{', focus: ' + focus if focus else ' (mixed tenses, irregular verbs first)'}. Each asks for exactly one form.
-Reply with JSON only: {{"items": [{{"q": "aller — subjonctif présent — nous", "a": "allions"}}]}}""", free=lang))["items"]
+Reply with JSON only: {{"items": [{{"q": "aller — subjonctif présent — nous", "a": "allions"}}]}}""", free=FORM_SUBJECT[lang]))["items"]
     items = [x for x in items if x["q"] and x["a"]]
     if not items:
         die("nothing came back")
@@ -967,7 +967,8 @@ def report():
     facts = {"reviews": len(revs), "remembered_by_time_of_day": {k: f"{round(100 * v[1] / v[0])}% of {v[0]}" for k, v in hours.items() if v[0]},
              "events": [{k: e.get(k) for k in ("kind", "subject", "topic", "score")} for e in evs][-80:],
              "errors": [{k: e.get(k) for k in ("what", "why", "subject")} for e in errs][-40:],
-             "plan_blocks": plans[-120:], "weakest": weak, "confidence": L.calibration(), "settings": L.conf(),
+             "plan_blocks": plans[-120:], "weakest": weak, "confidence": L.calibration(),
+             "settings": {k: L.conf()[k] for k in ("goal", "block", "new", "cap", "retention")},  # not all of learn.conf: it holds the phone page's token
              "time_per_subject_this_week_min": L.tracked(7), "streak": L.progress()["streak"], "matura_days": L.matura_days(),
              "tests": L.tests(21)}
     week = T.overview(7)

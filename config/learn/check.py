@@ -312,5 +312,12 @@ def faded(age):
 m1, m60, m91 = faded(1), faded(60), faded(91)
 same("a blurt fades", (m1 > m60 > m91, m91 is not None), (True, True))
 
+# L22: a line cut off in this device's log stops neither undo nor the next line
+with open(f"{L.LOG}/reviews-a.jsonl", "a") as f:
+    f.write('{"t": 17')
+L.log("reviews", {"id": one_, "g": 2})
+same("the next line after a cut-off one", json.loads(open(f"{L.LOG}/reviews-a.jsonl").read().splitlines()[-1])["id"], one_)
+same("undo after a cut-off line", L.unrate(one_), True)
+
 print(f"{fails} failed" if fails else "learn: all good")
 sys.exit(1 if fails else 0)
