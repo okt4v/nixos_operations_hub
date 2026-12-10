@@ -113,19 +113,31 @@ def contents(path):
     return out
 
 
-def search(paths, find, most=200):
-    """Where words stand, in several PDFs: [(path, page, the text around it)]. Several words: a page that has them all, "in quotes" as it is."""
+def search(paths, find, each=20):
+    """Where words stand, in several PDFs: ([(path, page, the text around it, where the hit is in that text: (a, b))], {path: pages
+    found}); at most `each` pages of a document are listed, every document is searched. Several words: a page that has them all,
+    "in quotes" as it is."""
     want = [a or b for a, b in re.findall(r'"([^"]+)"|(\S+)', find)]
     if not want:
-        return []
+        return [], {}
     rx = [re.compile(r"\s+".join(re.escape(x) for x in w.split()), re.I) for w in want]
-    out = []
+    out, count = [], {}
     for p in paths:
         for n, t in enumerate(text(p), 1):
             t = re.sub(r"(\w)[-­‐]\n(?=[a-zäöüß])", r"\1", t)
             m = rx[0].search(t)
             if m and all(r.search(t) for r in rx[1:]):
-                out.append((p, n, " ".join(t[max(0, m.start() - 70):m.end() + 110].split())))
-                if len(out) >= most:
-                    return out
-    return out
+                count[p] = count.get(p, 0) + 1
+                if count[p] <= each:
+                    out.append((p, n, *around(t, m.start(), m.end())))
+    return out, count
+
+
+def around(t, a, b):
+    """A little before a hit and more after it, in one line: (text, (where the hit starts, ends) in it)."""
+    start = max(0, a - 30)
+    start = t.find(" ", start, a) + 1 if start and " " in t[start:a] else start  # a whole word first
+    head, hit, tail = " ".join(t[start:a].split()), " ".join(t[a:b].split()), " ".join(t[b:b + 160].split())
+    head = ("… " if start else "") + head + (" " if head and t[a - 1:a].isspace() else "")
+    tail = (" " if t[b:b + 1].isspace() and tail else "") + tail
+    return head + hit + tail, (len(head), len(head) + len(hit))

@@ -16,6 +16,7 @@ def run(same):
     marks_while_syncing(same, B)
     german_numbers(same, tables, tmp)
     one_page_twice(same, B)
+    search_all(same, pdfs, tmp)
 
 
 def marks_while_syncing(same, B):
@@ -88,3 +89,16 @@ def one_page_twice(same, B):
     for t in ts:
         t.join()
     same("one page asked for six times at once", (bad, os.path.exists(os.path.join(B.book_dir("two"), "1.png"))), ([], True))
+
+
+def search_all(same, pdfs, tmp):
+    """M3, M4: a search lists hits of every document, not only of the first, and its snippet begins near the hit."""
+    paths = []
+    for name in ("a.md", "b.md"):
+        paths.append(os.path.join(tmp, name))
+        with open(paths[-1], "w") as f:
+            f.write("Vorwort. " * 40 + "Der Haircut ist der Verlust der Gläubiger. " + "Mehr Text. " * 30)
+    hits, count = pdfs.search(paths, "haircut", each=1)
+    same("every document is searched", (len(hits), count), (2, {paths[0]: 1, paths[1]: 1}))
+    text, (a, b) = hits[0][2], hits[0][3]
+    same("the snippet shows the hit", (text[a:b], a < 40), ("Haircut", True))

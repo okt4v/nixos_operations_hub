@@ -4,10 +4,11 @@ selected. Highlights and places are in the folder's aba.json (config/learn/aba.p
 
 import os
 
-from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
 
 from hubgtk import button, clear, hbox, label, vbox
 from learnbooks import fixed
+from learncharts import P
 from learnhomework import open_url
 from learnkit import edit_file, ell, padded, scrolled, section, set_rich, set_strings, step_async, text_view, tv_text
 from learnmatura import tabbar
@@ -17,6 +18,7 @@ from learnview import PdfView, work
 import pdfs  # learnkit has put config/learn on the path
 
 COLOURS = {"quote": "#ffd400", "idea": "#2ecc71", "method": "#3987e5", "ask": "#ff6b60"}
+EACH = 20  # hits listed of one document; the others are counted
 STATES = [("", "to read"), ("reading", "reading"), ("read", "read ✓")]
 
 
@@ -156,27 +158,36 @@ class ReadPage:
         clear(self.rd_list)
         self.rd_list.append(label("searching…", "acc"))
 
-        def done(hits, err):
+        def done(got, err):
             if self.rd_find.get_text().strip() != find:
                 return
             clear(self.rd_list)
-            self.rd_list.append(label(err or (f"{len(hits)} pages" if hits else "on no page (several words: a page that has them all)"), "dim", wrap=True))
+            hits, count = got or ([], {})
+            pages, cut = sum(count.values()), any(n > EACH for n in count.values())
+            say = f"{pages} page{'s' if pages != 1 else ''} in {len(count)} document{'s' if len(count) != 1 else ''}" + (f" (the first {EACH} of each)" if cut else "")
+            self.rd_list.append(label(err or (say if hits else "on no page (several words: a page that has them all)"), "dim", wrap=True))
             ids, last = {f["path"]: f for f in docs}, None
-            for path, n, around in hits or []:
+            for path, n, around, (a, z) in hits:
+                f = ids[path]
                 if path != last:
                     last = path
-                    nm = ell(label(ids[path]["name"], "b"), 30)
-                    self.rd_list.append(nm)
+                    head = button("", lambda f=f, n=n: self.rd_open(f["id"], n, find), "open it at the first page found", "flat")
+                    head.set_child(ell(label(f"{f['name']}  ·  {count[path]}", "b"), 30))
+                    self.rd_list.append(head)
                 b = Gtk.Button(css_classes=["bkbook"])
                 v = vbox(0)
-                if ids[path]["kind"] == "pdf":
-                    v.append(label(f"page {self.rd_printed(n, ids[path]['id'])}", "acc"))
-                v.append(label(around, "dim", wrap=True))
+                if f["kind"] == "pdf":
+                    v.append(label(f"page {self.rd_printed(n, f['id'])}", "acc"))
+                esc = GLib.markup_escape_text
+                lb = Gtk.Label(use_markup=True, xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, lines=3, ellipsize=Pango.EllipsizeMode.END, max_width_chars=30,
+                               label=f'{esc(around[:a])}<span weight="bold" foreground="{P["acc"]}">{esc(around[a:z])}</span>{esc(around[z:])}')
+                lb.add_css_class("dim")
+                v.append(lb)
                 b.set_child(v)
-                b.connect("clicked", lambda _b, i=ids[path]["id"], n=n: self.rd_open(i, n, find))
+                b.connect("clicked", lambda _b, i=f["id"], n=n: self.rd_open(i, n, find))
                 self.rd_list.append(b)
 
-        work(lambda: pdfs.search([f["path"] for f in docs], find), done)
+        work(lambda: pdfs.search([f["path"] for f in docs], find, EACH), done)
 
     def rd_unfind(self):
         self.rd_view.find = []
