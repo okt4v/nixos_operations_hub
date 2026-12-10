@@ -29,6 +29,7 @@ import shutil
 import subprocess
 import textwrap
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -45,6 +46,11 @@ CACHE = os.path.expanduser("~/.cache/learn/books")
 CRED = os.path.expanduser("~/.config/learn/digi4school.age")
 JAR = os.path.join(CACHE, "cookies.txt")
 BOOKS = os.path.join(L.ROOT, "books")
+
+
+def beside(path, ext=""):
+    """A temporary name next to a file, of this process and thread alone: the window asks for the same page twice at times."""
+    return f"{path}.{os.getpid()}-{threading.get_ident()}.tmp{ext}"
 
 
 # ---------------------------------------------------------------- login --
@@ -268,7 +274,7 @@ def registry():
 
 def save_registry(reg):
     os.makedirs(BOOKS, exist_ok=True)
-    tmp = os.path.join(BOOKS, ".books.json.tmp")
+    tmp = beside(os.path.join(BOOKS, ".books.json"))
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(reg, f, ensure_ascii=False, indent=1)
     os.replace(tmp, os.path.join(BOOKS, "books.json"))
@@ -439,15 +445,21 @@ def fetch_page(key, n, web=None):
             return f'{m.group(1)}"data:{mime};base64,{base64.b64encode(data).decode()}"'
 
         body = re.sub(r'(<image\b[^>]*?(?:xlink:)?href=)"([^"]*)"', inline, body)
-        with open(svg + ".tmp", "w", encoding="utf-8") as f:
+        tmp = beside(svg)
+        with open(tmp, "w", encoding="utf-8") as f:
             f.write(body)
-        os.replace(svg + ".tmp", svg)
+        os.replace(tmp, svg)
     if not os.path.exists(png):
-        p = subprocess.run(["magick", "-density", "192", svg, "-background", "white", "-flatten", png + ".tmp.png"],
-                           capture_output=True, text=True)
-        if p.returncode != 0:
-            die("could not draw the page: " + p.stderr.strip()[:200])
-        os.replace(png + ".tmp.png", png)
+        # one drawing at a time: magick hands SVGs to inkscape, and inkscapes started side by side fail
+        with open(os.path.join(CACHE, ".draw.lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if not os.path.exists(png):  # drawn meanwhile by whoever had it
+                tmp = beside(png, ".png")  # magick goes by the ending
+                p = subprocess.run(["magick", "-density", "192", svg, "-background", "white", "-flatten", tmp],
+                                   capture_output=True, text=True)
+                if p.returncode != 0:
+                    die("could not draw the page: " + p.stderr.strip()[:200])
+                os.replace(tmp, png)
     return svg, png
 
 
@@ -461,9 +473,9 @@ def fetch_many(web, jobs, threads=6):
             return path
         st, _u, data = web.req(url, headers={"Referer": ref})
         if st == 200 and (data[:2] == b"\xff\xd8" or data[:4] == b"\x89PNG"):
-            with open(path + ".tmp", "wb") as f:
+            with open(beside(path), "wb") as f:
                 f.write(data)
-            os.replace(path + ".tmp", path)
+            os.replace(beside(path), path)
             return path
         return None
 
@@ -579,7 +591,7 @@ def load_marks(key):
 
 def save_marks(key, m):
     os.makedirs(BOOKS, exist_ok=True)
-    tmp = f"{marks_path(key)}.{os.getpid()}.tmp"
+    tmp = beside(marks_path(key))
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(m, f, ensure_ascii=False, indent=1)
     os.replace(tmp, marks_path(key))
@@ -901,9 +913,9 @@ def load_chat(key):
 
 def save_chat(key, c):
     c["log"] = c["log"][-200:]
-    with open(chat_path(key) + ".tmp", "w", encoding="utf-8") as f:
+    with open(beside(chat_path(key)), "w", encoding="utf-8") as f:
         json.dump(c, f, ensure_ascii=False)
-    os.replace(chat_path(key) + ".tmp", chat_path(key))
+    os.replace(beside(chat_path(key)), chat_path(key))
 
 
 # asking for marks, as a request ("markier …", "please circle …"), not the nouns (Beschriftung, the circle's area)

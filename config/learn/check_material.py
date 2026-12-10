@@ -15,6 +15,7 @@ def run(same):
     B.CACHE, B.JAR, pdfs.CACHE, tables.CACHE = tmp, os.path.join(tmp, "cookies.txt"), os.path.join(tmp, "pdfs"), os.path.join(tmp, "tables")
     marks_while_syncing(same, B)
     german_numbers(same, tables, tmp)
+    one_page_twice(same, B)
 
 
 def marks_while_syncing(same, B):
@@ -62,3 +63,28 @@ def german_numbers(same, tables, tmp):
     same("English stays English", t.rows(0, 5)[0][1:], ("Ghana", 1381, 2.5))
     t = table("semi.csv", "x;y\n1.5;2\n1,000;3\n")
     same("a dot decimal: the comma is no decimal", t.rows(0, 5)[0][1], 1.5)
+
+
+def one_page_twice(same, B):
+    """M2: the same page asked for by several at once (turning fast: the page and its prefetch) is drawn, not lost."""
+    import threading
+
+    reg = B.registry()
+    reg["two"] = {"kind": "d4s", "title": "Zwei", "base": "https://example.invalid/two/", "para_id": "two", "pages": 2}
+    B.save_registry(reg)
+    with open(os.path.join(B.book_dir("two"), "1.svg"), "w") as f:
+        f.write('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="50"><rect width="20" height="20" fill="red"/></svg>')
+    bad = []
+
+    def get():
+        try:
+            B.fetch_page("two", 1)
+        except (OSError, SystemExit) as e:
+            bad.append(str(e))
+
+    ts = [threading.Thread(target=get) for _ in range(6)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    same("one page asked for six times at once", (bad, os.path.exists(os.path.join(B.book_dir("two"), "1.png"))), ([], True))

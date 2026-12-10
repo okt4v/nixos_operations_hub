@@ -948,9 +948,14 @@ class BooksPage:
         with open(LAST, "w") as f:
             json.dump({"key": key, "n": d["n"]}, f)
         last = max(x["n"] for x in pages)
+        ahead = self.bk.setdefault("ahead", set())  # pages being fetched ahead: each once, however fast you turn
         for nxt in range(last + 1, min(last + len(pages), d["pages"]) + 1):  # the next page(s) ready before you turn
-            Gio.Subprocess.new([LEARN, "book", "page", key, f"#{nxt}"],
-                               Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
+            if (key, nxt) in ahead:
+                continue
+            ahead.add((key, nxt))
+            p = Gio.Subprocess.new([LEARN, "book", "page", key, f"#{nxt}"],
+                                   Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
+            p.wait_async(None, lambda p_, res, k=(key, nxt): (p_.wait_finish(res), ahead.discard(k)))
         if self.bk["ui"]["tab"] == "pages" and self.bk_left.get_reveal_child():
             self.load_thumbs()
         self.mark_thumb_current()
