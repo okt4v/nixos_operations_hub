@@ -11,7 +11,6 @@ palette (hubgtk), as everywhere else. Escape closes it.
 
 import json
 import os
-import subprocess
 import sys
 
 import gi
@@ -19,16 +18,11 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gio, GLib, Gtk  # noqa: E402
 
-from hubgtk import HUB, button, clear, close_on_escape, fit, label, start_css, tool  # noqa: E402
+from hubgtk import (  # noqa: E402
+    HUB, button, clear, close_on_escape, ell, fit, label, page_keys, run_async, section, start_css, tool)
 
 WIDGETS = tool("widgets")
 FILES = [os.path.join(HUB, "config", "eww", f) for f in ("widgets.conf", "fields.conf")]
-
-
-def run(*args):
-    """A `widgets` command; its complaint (if any) goes to the status line."""
-    p = subprocess.run([WIDGETS, *args], capture_output=True, text=True)
-    return p.returncode == 0, (p.stderr or p.stdout).strip()
 
 
 class Window(Gtk.ApplicationWindow):
@@ -47,7 +41,7 @@ class Window(Gtk.ApplicationWindow):
         self.set_child(outer)
 
         top = Gtk.Box(spacing=8)
-        top.append(label("WIDGETS", "head"))
+        top.append(label("Widgets", "title"))
         top.append(label("on the wallpaper of empty workspaces", "dim", hexpand=True))
         top.append(label("dashboard", "dim"))
         self.dash = Gtk.Switch(valign=Gtk.Align.CENTER, tooltip_text="show or hide all widgets; they show only on workspaces with no windows")
@@ -61,7 +55,7 @@ class Window(Gtk.ApplicationWindow):
         outer.append(paned)
 
         # left: the widgets, grouped by place
-        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, css_classes=["panel2"])
         left.append(label("a name opens it on the right", "dim"))
         self.wlist = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
         self.wlist.connect("row-selected", self.on_pick)
@@ -72,30 +66,33 @@ class Window(Gtk.ApplicationWindow):
         paned.set_shrink_start_child(False)
 
         # right: the chosen widget
-        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_start=12)
-        self.title = label("", "head")
+        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_start=12, css_classes=["panel2"])
+        self.title = label("", "title")
         self.about = label("", "dim")
         right.append(self.title)
         right.append(self.about)
-        right.append(label("SHOWN   in this order (left to right, top to bottom)", "head"))
+        right.append(self.head("shown", "in this order (left to right, top to bottom)"))
         self.shown = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
         right.append(self.shown)
-        right.append(label("MORE   a click adds it", "head"))
+        right.append(self.head("more", "a click adds it"))
         self.more = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=4, row_spacing=4, column_spacing=4)
         right.append(self.more)
-        self.opts_head = label("OPTIONS", "head")
+        self.opts_head = section("options")
         right.append(self.opts_head)
         self.opts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         right.append(self.opts)
-        right.append(label("PREVIEW", "head"))
+        right.append(section("preview"))
         self.preview = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, halign=Gtk.Align.START)
         right.append(self.preview)
         rs = Gtk.ScrolledWindow(hexpand=True)
         rs.set_child(right)
         paned.set_end_child(rs)
 
-        self.status = label("", "status")
+        self.status = ell(label("", "status"), 90)  # shortened: a long complaint must not widen the window
         outer.append(self.status)
+        # Ctrl+1… the first widgets, Ctrl+Page Up/Down the one before or after
+        page_keys(self, lambda: ([w["name"] for w in self.state.get("widgets", [])], self.sel), self.load)
+        self.working = 0
 
         # follow the two files, whoever edits them
         self.monitors = []
@@ -107,16 +104,29 @@ class Window(Gtk.ApplicationWindow):
         self.load()
 
     # ---- state ----
+    def head(self, title, sub):
+        b = Gtk.Box(spacing=10)
+        b.append(section(title))
+        b.append(label(sub, "dim"))
+        return b
+
     def load(self, sel=None):
+        """`widgets app json` off the main loop: the window never waits for eww or the scripts."""
         if sel:
             self.sel = sel
-        out = subprocess.run([WIDGETS, "app", "json", self.sel or ""], capture_output=True, text=True).stdout
+        self.load_gen = getattr(self, "load_gen", 0) + 1
+        gen = self.load_gen
+        run_async([WIDGETS, "app", "json", self.sel or ""], lambda ok, out, err: gen == self.load_gen and self.loaded(out))
+
+    def loaded(self, out):
         try:
             self.state = json.loads(out)
         except json.JSONDecodeError:
             self.say("widgets app json gave nothing readable")
             return
         self.sel = self.state["sel"]
+        # does it still fit? (an estimate; widgets check)
+        run_async([WIDGETS, "check"], lambda ok, out, err: out.strip() and not self.working and self.say(out.strip().replace("\n", "; ")))
         self.busy = True
         self.dash.set_active(not self.state["hidden"])
         self.fill_widgets()
@@ -125,15 +135,23 @@ class Window(Gtk.ApplicationWindow):
         self.load_preview()
 
     def act(self, *args, sel=None):
-        if self.busy:
+        """A `widgets` command in the background; one at a time, its complaint (if any) in the status line."""
+        if self.busy or self.working:
             return
-        ok, msg = run(*args)
-        self.say("" if ok else msg)
-        if args[0] != "edit":
-            self.load(sel)
+        self.working = 1
+        self.say("working…")
+
+        def done(ok, out, err):
+            self.working = 0
+            self.say("" if ok else (err or out).strip())
+            if args[0] != "edit":
+                self.load(sel)
+
+        run_async([WIDGETS, *args], done)
 
     def say(self, msg):
         self.status.set_text(msg)
+        self.status.set_tooltip_text(msg or None)
 
     def on_file(self, *_):
         # several events per save: reload once, a moment later
@@ -150,7 +168,7 @@ class Window(Gtk.ApplicationWindow):
         for w in self.state["widgets"]:
             if w["place"] != last:
                 head = Gtk.ListBoxRow(selectable=False, activatable=False)
-                head.set_child(label(w["place"].upper(), "head"))
+                head.set_child(section(w["place"]))
                 self.wlist.append(head)
                 last = w["place"]
             row = Gtk.ListBoxRow()
@@ -190,7 +208,7 @@ class Window(Gtk.ApplicationWindow):
     # ---- right ----
     def fill_widget(self):
         s, n = self.state, self.sel
-        self.title.set_text(n.upper())
+        self.title.set_text(n)
         self.about.set_text(s["about"])
         shown = [f for f in s["fields"] if f["on"]]
         other = [f for f in s["fields"] if not f["on"]]

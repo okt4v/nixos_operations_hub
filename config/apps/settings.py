@@ -19,7 +19,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import GLib, Gtk, Pango  # noqa: E402
 
 from hubgtk import (  # noqa: E402
-    button, clear, close_on_escape, fit, hbox, label, run_async, start_css, tool, vbox)
+    button, clear, close_on_escape, ell, fit, hbox, label, page_keys, run_async, section, start_css, tool, vbox)
 
 SETTINGS = tool("settings")
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")), "hub")
@@ -29,6 +29,7 @@ TABS = ["look", "apps", "system", "desktop", "help"]
 # the `look` switches of the desktop tab: key, label, tooltip
 DESKTOP = [
     ("compact", "tidy bar: one status button, the rest folded", "network, sound, battery in one button; cpu and the tray in drawers"),
+    ("onebar", "several screens: the full bar on one", "the leftmost screen gets the whole bar, the others only workspaces, clock and recording; saves the battery"),
     ("quick", "side panel: quick settings", "wifi, bluetooth, volume, brightness, power, night light, dnd, stay awake"),
     ("notifs", "side panel: notifications, by app", "their buttons, dismiss one, an app's or all"),
     ("media", "what plays, in the bar and the panel", "play/pause, next, previous"),
@@ -73,7 +74,7 @@ class Window(Gtk.ApplicationWindow):
         self.set_child(outer)
 
         top = hbox(8)
-        top.append(label("SETTINGS", "head"))
+        top.append(label("Settings", "title"))
         self.search = Gtk.SearchEntry(hexpand=True, placeholder_text="find: wallpaper, blur, browser, wifi, keys…",
                                       tooltip_text="a word jumps to the tab that has it")
         self.search.connect("activate", self.on_search)
@@ -94,8 +95,11 @@ class Window(Gtk.ApplicationWindow):
         outer.append(self.stack)
         self.stack.connect("notify::visible-child-name", self.on_tab)
 
-        self.status = label("", "status")
+        # a long complaint is shortened (all of it on pointing), it must not widen the window
+        self.status = ell(label("", "status"), 70)
         outer.append(self.status)
+        page_keys(self, lambda: (TABS, self.stack.get_visible_child_name()), self.stack.set_visible_child_name, lambda: self.search)
+        self.started = False
 
         self.goto_saved_page()
         self.load()
@@ -103,15 +107,17 @@ class Window(Gtk.ApplicationWindow):
 
     # ---- state and actions ----
     def load(self):
-        run_async([SETTINGS, "json"], self.loaded)
+        """The state of the tab shown (all of it took a second of CPU after every click)."""
+        tab = self.stack.get_visible_child_name() or "look"
+        run_async([SETTINGS, "json", tab], lambda ok, out, err: self.loaded(tab, out, err))
 
-    def loaded(self, ok, out, err):
+    def loaded(self, tab, out, err):
         try:
-            self.s = json.loads(out)
+            self.s.update(json.loads(out))
         except json.JSONDecodeError:
             self.say(f"settings json: {err.strip() or 'nothing readable'}")
             return
-        self.build()
+        self.build(tab)
 
     def act(self, *args):
         """`settings do ...` in the background, then the state again."""
@@ -133,6 +139,7 @@ class Window(Gtk.ApplicationWindow):
 
     def say(self, msg):
         self.status.set_text(msg)
+        self.status.set_tooltip_text(msg or None)
 
     def goto_saved_page(self):
         try:
@@ -145,6 +152,8 @@ class Window(Gtk.ApplicationWindow):
 
     def on_tab(self, *_):
         name = self.stack.get_visible_child_name()
+        if name and self.s:
+            self.load()
         if name:
             os.makedirs(STATE, exist_ok=True)
             with open(PAGE, "w") as f:
@@ -157,6 +166,18 @@ class Window(Gtk.ApplicationWindow):
         run_async([SETTINGS, "search", text], lambda ok, out, err: out.strip() in TABS and self.stack.set_visible_child_name(out.strip()))
 
     # ---- building blocks ----
+    def group(self, page, title, sub=None):
+        """A part of a page: its heading (as in the other apps), then a soft panel for what follows."""
+        head = hbox(10)
+        head.append(section(title))
+        if sub:
+            head.append(ell(label(sub, "dim"), 60))
+        page.append(head)
+        box = vbox(6)
+        box.add_css_class("panel2")
+        page.append(box)
+        return box
+
     def switch_row(self, on, text, cb, tip=None):
         row = hbox(10)
         sw = Gtk.Switch(active=bool(on), valign=Gtk.Align.CENTER)
@@ -180,21 +201,24 @@ class Window(Gtk.ApplicationWindow):
         return row
 
     # ---- the pages ----
-    def build(self):
+    def build(self, tab):
         self.busy = True
         self.search.set_visible(self.s["look"].get("search", True))
-        for t, fill in (("look", self.page_look), ("apps", self.page_apps), ("system", self.page_system),
-                        ("desktop", self.page_desktop), ("help", self.page_help)):
-            box = self.pages[t]
-            clear(box)
-            fill(box)
+        fill = {"look": self.page_look, "apps": self.page_apps, "system": self.page_system,
+                "desktop": self.page_desktop, "help": self.page_help}[tab]
+        clear(self.pages[tab])
+        fill(self.pages[tab])
         n = len(self.s.get("setup", []))
         self.tabs["help"].set_title(f"help ({n})" if n else "help")
         self.busy = False
+        if not self.started:  # focus in the page, not in the search: a typed letter should not search
+            self.started = True
+            GLib.idle_add(lambda: (self.stack.get_visible_child().child_focus(Gtk.DirectionType.TAB_FORWARD), False)[1])
 
-    def page_look(self, p):
+    def page_look(self, page):
+        p = page
         s = self.s
-        p.append(label("PALETTE   every app at once (theme, Super+T)", "head"))
+        p = self.group(page, "palette", "every app at once (theme, Super+T)")
         flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=3, column_spacing=4, row_spacing=4)
         for pal in s["palettes"]:
             sw = "".join(f'<span foreground="#{pal[k]}">■</span>' for k in ("acc", "fg", "ok", "crit"))
@@ -208,7 +232,7 @@ class Window(Gtk.ApplicationWindow):
             flow.append(b)
         p.append(flow)
 
-        p.append(label("WALLPAPER   ~/med/img/wall, one per palette", "head"))
+        p = self.group(page, "wallpaper", "~/med/img/wall, one per palette")
         if not s["walls"]:
             p.append(label("no images in ~/med/img/wall yet", "dim"))
         else:
@@ -230,7 +254,7 @@ class Window(Gtk.ApplicationWindow):
         p.append(self.look_switch("wallpal", "palette from the wallpaper (on each change)", "matugen picks the colours; the palette is called wallpaper"))
         p.append(self.look_switch("daily", "a new random wallpaper every day", "picked from ~/med/img/wall each morning"))
 
-        p.append(label("EFFECTS", "head"))
+        p = self.group(page, "effects")
         p.append(self.look_switch("blur", "blur behind the bar, popups and terminal", "makes them see-through"))
         p.append(self.look_switch("shadows", "shadows under windows and popups", "a soft dark edge that lifts them off the wallpaper"))
         p.append(self.look_switch("dim", "dim windows without focus", "every window but the one you type in gets a little darker"))
@@ -241,12 +265,12 @@ class Window(Gtk.ApplicationWindow):
                                tips={c: "how round the corners of windows, popups and widgets are" for c in (0, 4, 8, 12)}))
         p.append(row)
 
-        p.append(label("LOCK SCREEN AND APPS", "head"))
+        p = self.group(page, "lock screen and apps")
         p.append(self.look_switch("lock", "themed lock screen: blurred wallpaper, clock", "off: plain black"))
         p.append(button("lock now, to see it", lambda: self.act("lock"), "locks the screen right away; your password unlocks it"))
         p.append(self.look_switch("toolkit", "GTK and Qt apps in the palette's colours", "apps pick it up when they start"))
 
-        p.append(label("FONTS   each shown in itself; a click sets it everywhere", "head"))
+        p = self.group(page, "fonts", "each shown in itself; a click sets it everywhere")
         sysd = s["sys"]
         p.append(self.choice([("ui", f"interface: {sysd['ui']}"), ("mono", f"mono: {sysd['mono']}")], self.font_kind, self.set_font_kind,
                              tips={"ui": "list the fonts for the bar, widgets, launcher, notifications and GTK apps",
@@ -270,11 +294,12 @@ class Window(Gtk.ApplicationWindow):
 
     def set_font_kind(self, k):
         self.font_kind = k
-        self.build()
+        self.build("look")
 
-    def page_apps(self, p):
+    def page_apps(self, page):
+        p = page
         s = self.s
-        p.append(label("DEFAULT APPS   what opens links and files", "head"))
+        p = self.group(page, "default apps", "what opens links and files")
         for r in s["defaults"]:
             row = hbox(8)
             row.append(label(r["role"], hexpand=True))
@@ -291,7 +316,7 @@ class Window(Gtk.ApplicationWindow):
                 row.append(label("nothing installed for it", "dim"))
             p.append(row)
 
-        p.append(label("APPS   installed by Apply (hub switch)", "head"))
+        p = self.group(page, "apps", "installed by Apply (hub switch)")
         for a in s["apps"]:
             p.append(self.switch_row(a["on"], f"{a['name']}   {a['desc']}", lambda v, n=a["name"]: self.act("apps", "on" if v else "off", n),
                                      "picked here, installed or removed by Apply below (hub apps)"))
@@ -304,9 +329,10 @@ class Window(Gtk.ApplicationWindow):
                       lambda: run_async([SETTINGS, "apply"]), "runs hub switch in a terminal (it asks for your password)",
                       "go" if pending else None)
 
-    def page_system(self, p):
+    def page_system(self, page):
+        p = page
         s, u, sysd = self.s, self.s.get("upd", {}), self.s["sys"]
-        p.append(label(f"UPDATES   checked {u.get('checked') or 'never'}", "head"))
+        p = self.group(page, "updates", f"checked {u.get('checked') or 'never'}")
         p.append(self.look_switch("updates", "\"update\" in the bar when the repo is ahead",
                                   "it only looks (every hour); nothing updates until you click"))
         p.append(label("● up to date with the repo" if not u.get("text") else f"○ {u['text']}", None if not u.get("text") else "acc", wrap=True))
@@ -323,13 +349,13 @@ class Window(Gtk.ApplicationWindow):
             row.append(button(f"firmware ({u['fw']})", lambda: self.act("term", "hub firmware"), "BIOS and device firmware updates (hub firmware)"))
         p.append(row)
 
-        p.append(label("NOW", "head"))
+        p = self.group(page, "now")
         p.append(self.switch_row(sysd["dnd"], "do not disturb", lambda v: self.act("dnd"), "hold notifications"))
         if sysd.get("nightok"):
             p.append(self.switch_row(sysd["night"], "night light", lambda v: self.act("night", "on" if v else "off"), "warmer screen now, until you switch it off or restart"))
         p.append(self.look_switch("quiet", "do not disturb from 22:00 to 07:00", "switches do not disturb on at 22:00 and off at 07:00 by itself"))
         p.append(self.look_switch("nudges", "study reminders", "learn: today's plan at 08:00; at 19:30 your streak, only if you have not studied yet; Sundays the weekly coach"))
-        p.append(label("DAY", "head"))
+        p = self.group(page, "day")
         p.append(self.look_switch("day", "the morning page at the first use of a day", "what today holds, and three things to choose (day, Super+Ctrl+T)"))
         p.append(self.look_switch("sessions", "reminders for study sessions", "10 minutes before and at the start: start, 10 minutes later, skip (day plan)"))
         p.append(self.look_switch("breaks", "break nudge", "after 50 minutes at the screen without a pause"))
@@ -337,18 +363,18 @@ class Window(Gtk.ApplicationWindow):
         p.append(self.look_switch("wind", "wind-down at night", "from then until 05:00 the screen is warm and the focus sites are blocked; the evening page opens"))
         wd = s.get("wind") or {}
         if wd.get("enabled"):
-            for text, key, word, hours in (("from", "school", "at", ("21:30", "22:00", "22:30", "23:00", "23:30")),
-                                           ("Fri, Sat", "free", "free", ("22:30", "23:00", "23:30", "00:00", "01:00"))):
+            for text, key, word, hours in (("Sun–Thu from", "school", "at", ("21:30", "22:00", "22:30", "23:00", "23:30")),
+                                           ("Fri, Sat from", "free", "free", ("22:30", "23:00", "23:30", "00:00", "01:00"))):
                 row = hbox(8)
                 lb = label(text)
-                lb.set_width_chars(8)
+                lb.set_width_chars(13)
                 row.append(lb)
                 # a time set on the command line shows too
                 row.append(self.choice([(h, h) for h in (hours if wd[key] in hours else (*hours, wd[key]))], wd[key],
                                        lambda h, w=word: self.act("day", "wind", w, h)))
                 p.append(row)
 
-        p.append(label("POWER", "head"))
+        p = self.group(page, "power")
         row = hbox(8)
         row.append(self.choice([(x, x) for x in ("power-saver", "balanced", "performance")], sysd.get("profile"),
                                lambda x: self.act("energy", "saver" if x == "power-saver" else x),
@@ -361,11 +387,11 @@ class Window(Gtk.ApplicationWindow):
             p.append(self.switch_row(ch >= 100, f"charge to 100% (now stops at {ch}%)", lambda v: self.act("charge"),
                                      "the battery lasts longer when it stops at 80%; 100% holds until the next boot"))
 
-        p.append(label("FILES", "head"))
+        p = self.group(page, "files")
         p.append(button("restore a file from a snapshot" if s.get("snaps") else "restore a file (needs the feature snapshots)",
                         lambda: self.act("restore"), "an older version of a file, or a deleted one, from the hourly snapshots of /home"))
 
-        p.append(label(f"MODE   {sysd.get('mode') or 'none'}", "head"))
+        p = self.group(page, "mode", sysd.get("mode") or "none")
         p.append(label("a mode sets up the machine for one kind of work; a click starts it, again ends it", "dim", wrap=True))
         flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=4, column_spacing=4, row_spacing=4)
         for m in sysd.get("modes", []):
@@ -374,31 +400,32 @@ class Window(Gtk.ApplicationWindow):
                                sysd.get("modedesc", {}).get(m), "on" if on else None))
         p.append(flow)
 
-        p.append(label("MACHINE", "head"))
+        p = self.group(page, "machine")
         row = hbox(4)
         row.append(button("energy", lambda: self.act("term", "energy"), "battery, draw, what costs power"))
         row.append(button("health", lambda: self.act("term", "hub health; hub status"), "problems: failed units, disk, backups"))
         row.append(button("packages", lambda: self.act("term", "hub update"), "newest packages, then switch"))
         p.append(row)
 
-        p.append(label("FEATURES   applied by Apply (hub switch)", "head"))
+        p = self.group(page, "features", "applied by Apply (hub switch)")
         for f in s["features"]:
             p.append(self.switch_row(f["on"], f"{f['name']}   {f['desc']}", lambda v, n=f["name"]: self.act("feature", "on" if v else "off", n),
                                      "picked here, built in by Apply below (hub feature, then hub switch)"))
         p.append(self.apply_button("switch now"))
         p.append(label("same as: upd, mode, energy, night, look, hub feature, hub update", "dim"))
 
-    def page_desktop(self, p):
+    def page_desktop(self, page):
+        p = page
         s = self.s
-        p.append(label("BAR AND POPUPS", "head"))
+        p = self.group(page, "bar and popups")
         for key, text, tip in DESKTOP:
             p.append(self.look_switch(key, text, tip))
-        p.append(label("MUTED APPS   their notifications never show (mute in the side panel)", "head"))
+        p = self.group(page, "muted apps", "their notifications never show (mute in the side panel)")
         if not s.get("muted"):
             p.append(label("none", "dim"))
         for m in s.get("muted", []):
             p.append(button(f"× {m['name']}", lambda i=m["i"]: self.act("unmute", str(i)), "show its notifications again"))
-        p.append(label("WIDGETS   on the wallpaper of empty workspaces", "head"))
+        p = self.group(page, "widgets", "on the wallpaper of empty workspaces")
         p.append(self.switch_row(not s.get("hidden"), "widgets", lambda v: self.act("widgets", "show" if v else "hide"),
                                  "the widgets on the wallpaper; they show only on workspaces with no windows"))
         row = hbox(4)
@@ -407,9 +434,10 @@ class Window(Gtk.ApplicationWindow):
         p.append(row)
         p.append(label("same as: look, widgets", "dim"))
 
-    def page_help(self, p):
+    def page_help(self, page):
+        p = page
         s = self.s
-        p.append(label("DOCS", "head"))
+        p = self.group(page, "docs")
         for args, text, tip in ((("reference",), "the full reference: everything on this machine", "every program, feature, app, mode and setting (Super+F1)"),
                                 (("keys",), "every key binding", "all shortcuts, in the browser"),
                                 (("commands",), "every hub command", "what `hub` can do, in the browser"),
@@ -417,7 +445,7 @@ class Window(Gtk.ApplicationWindow):
             p.append(button(text, lambda a=args: self.spawn(tool("docs"), *a), tip))
         p.append(button("search key bindings", lambda: self.spawn("kitty", "--app-id", "keys", tool("keys")), "in a terminal (Alt+Ctrl+K)"))
         steps = s.get("setup", [])
-        p.append(label("SETUP   " + (f"{len(steps)} open (hub doctor)" if steps else "nothing open"), "head"))
+        p = self.group(page, "setup", f"{len(steps)} open (hub doctor)" if steps else "nothing open")
         for t in steps:
             row = hbox(6)
             lb = label(f"○ {t['step']}", hexpand=True, wrap=True)

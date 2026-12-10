@@ -4,6 +4,7 @@
 #   rec            start the whole screen, or stop
 #   rec region     start a region you draw, or stop
 #   rec bar        the bar's "● rec 0:42" (empty when not recording)
+# The bar does not poll: while wf-recorder runs, a ticker here tells it every second (signal 13).
 set -u
 since=${XDG_RUNTIME_DIR:-/tmp}/hub-rec # when it started, and the file
 
@@ -25,7 +26,9 @@ case ${1:-} in
     f=~/med/vid/rec/$(date +%Y%m%d-%H%M%S).mp4
     echo "$(date +%s) $f" >"$since"
     setsid -f wf-recorder ${g:+-g "$g"} -f "$f" >/dev/null 2>&1
-    sleep 0.3; pkill -RTMIN+13 waybar 2>/dev/null || true
+    sleep 0.3
+    # the running time in the bar: a tick a second, only as long as it records
+    setsid -f sh -c 'while pgrep -x wf-recorder >/dev/null; do pkill -RTMIN+13 waybar; sleep 1; done; pkill -RTMIN+13 waybar' >/dev/null 2>&1
     ;;
   *) sed -n '2,6p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
 esac

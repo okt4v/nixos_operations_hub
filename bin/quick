@@ -14,6 +14,9 @@
 #   quick do play|next|prev     quick do power lock|suspend|logout|reboot|poweroff
 #   quick do charge             the battery charge cap: 80% (kind to the battery) or 100% (once, until reboot)
 #   quick do warm <n>           the night light's warmth slider: 8000 - n kelvin (right = warmer)
+#   quick profile   the power profile (power-saver, balanced, performance), read from the kernel
+# The bar's status button asks every minute; what changes it (keys, the panel, a notification)
+# tells it at once (signal 11). Everything it runs is cheap or has a timeout.
 # Its lists (wifi networks, bluetooth devices, sound outputs): `connect`.
 # The whole machine: `settings` (the panel's "all settings").
 set -u
@@ -22,25 +25,49 @@ cap=${HUB_CHARGE_CAP:-/sys/class/power_supply/BAT0/charge_control_end_threshold}
 on() { if "$@" >/dev/null 2>&1; then echo true; else echo false; fi; }
 vol() { pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null | grep -o '[0-9]*%' | head -1 | tr -d % | grep . || echo 0; }
 muted() { pactl get-sink-mute @DEFAULT_SINK@ 2>/dev/null | grep -q yes; }
-dwt() { swaymsg -t get_inputs -r 2>/dev/null | jq -e 'any(.[]; .type == "touchpad" and .libinput.dwt == "enabled")' >/dev/null; }
 inhibitor='^systemd-inhibit .*--who=hub-awake' # "stay awake": it runs while that is on
+# power-profiles-daemon writes the kernel's profile: reading it costs nothing, powerprofilesctl starts Python
+profile() {
+  case $(cat /sys/firmware/acpi/platform_profile 2>/dev/null) in
+    low-power | quiet | cool) echo power-saver ;;
+    balanced | balanced-performance) echo balanced ;;
+    performance) echo performance ;;
+    *) timeout 2 powerprofilesctl get 2>/dev/null || true ;;
+  esac
+}
+bt_on() { [ "$(timeout 1 busctl --system get-property org.bluez /org/bluez/hci0 org.bluez.Adapter1 Powered 2>/dev/null)" = "b true" ]; }
+bt_linked() { compgen -G '/sys/class/bluetooth/hci*:*' >/dev/null; } # one entry per connection
+# the next event of today: khal takes a quarter second, the panel asks every 5 s
+next_event() {
+  local c=${XDG_RUNTIME_DIR:-/tmp}/hub-quick-next
+  [ -n "$(find "$c" -mmin -1 2>/dev/null)" ] ||
+    timeout 5 khal list now 1d --format '{start-time} {title}' --day-format '' 2>/dev/null | grep -m1 . >"$c"
+  cat "$c" 2>/dev/null
+}
+cached() { # cached <name> <seconds> <command...>: what changes seldom, at most that often
+  local c=${XDG_RUNTIME_DIR:-/tmp}/hub-quick-$1
+  [ -n "$(find "$c" -newermt "-$2 seconds" 2>/dev/null)" ] || "${@:3}" >"$c" 2>/dev/null
+  cat "$c" 2>/dev/null
+}
 json() {
+  local inputs
+  inputs=$(timeout 2 swaymsg -t get_inputs -r 2>/dev/null | jq -c '[.[] | select(.type == "touchpad") | .libinput.dwt]') || inputs='[]'
   jq -nc --argjson wifi "$(on sh -c 'rfkill list wlan -n -o SOFT | grep -qx unblocked')" \
-    --argjson bt "$(on sh -c 'bluetoothctl show | grep -q "Powered: yes"')" \
+    --argjson bt "$(on bt_on)" \
     --argjson vol "$(vol)" --argjson muted "$(on muted)" \
     --argjson bright "$(b=$(brightnessctl get 2>/dev/null) m=$(brightnessctl max 2>/dev/null) && echo $((b * 100 / m)) || echo -1)" \
-    --arg profile "$(powerprofilesctl get 2>/dev/null || true)" \
-    --argjson night "$([ "$(night status 2>/dev/null)" = on ] && echo true || echo false)" --argjson nightok "$(on command -v wlsunset)" \
-    --argjson dnd "$(on sh -c 'makoctl mode | grep -qx dnd')" \
+    --arg profile "$(profile)" \
+    --argjson night "$(on pgrep -f '^wlsunset .* -T ')" --argjson nightok "$(on command -v wlsunset)" \
+    --argjson dnd "$(on sh -c 'timeout 1 makoctl mode | grep -qx dnd')" \
     --argjson awake "$(on pgrep -f "$inhibitor")" \
-    --argjson dwt "$(on dwt)" --argjson pad "$(on sh -c 'swaymsg -t get_inputs -r | jq -e "any(.[]; .type == \"touchpad\")"')" \
+    --argjson inputs "${inputs:-[]}" \
     --arg media "$(playerctl metadata --format '{{status}}	{{title}}	{{artist}}' 2>/dev/null | head -1)" \
-    --argjson upd "$(upd json 2>/dev/null || echo '{"text":""}')" \
+    --argjson upd "$(cached upd 60 upd json | grep . || echo '{"text":""}')" \
     --argjson look "$(look json)" \
     --argjson charge "$(cat "$cap" 2>/dev/null || echo -1)" \
     --argjson warm "$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/hub/night" 2>/dev/null || echo 4000)" \
-    --arg next "$(khal list now 1d --format '{start-time} {title}' --day-format '' 2>/dev/null | grep -m1 .)" \
-    '{$wifi, $bt, $vol, $muted, $bright, $profile, $night, $nightok, $dnd, $awake, $dwt, $pad, $upd, $look, $charge, $warm, $next,
+    --arg next "$(next_event)" \
+    '{$wifi, $bt, $vol, $muted, $bright, $profile, $night, $nightok, $dnd, $awake, dwt: ($inputs | any(. == "enabled")), pad: ($inputs | length > 0), $upd, $look, $charge, $warm, $next,
       media: ($media | split("\t") | {status: (.[0] // ""), title: (.[1] // ""), artist: (.[2] // "")})}'
 }
 
@@ -50,8 +77,8 @@ status() { # icons from a Nerd Font (the fonts fall back to one)
   elif q=$(awk 'NR > 2 { print int($3 * 100 / 70); exit }' /proc/net/wireless 2>/dev/null) && [ -n "$q" ]; then
     t=$(if [ "$q" -ge 75 ]; then echo 󰤨; elif [ "$q" -ge 50 ]; then echo 󰤥; elif [ "$q" -ge 25 ]; then echo 󰤢; else echo 󰤟; fi)
   else t="󰤮"; fi
-  if bluetoothctl show 2>/dev/null | grep -q "Powered: yes"; then
-    if bluetoothctl devices Connected 2>/dev/null | grep -q .; then t+="  󰂱"; else t+="  󰂯"; fi
+  if bt_on; then
+    if bt_linked; then t+="  󰂱"; else t+="  󰂯"; fi
   fi
   if muted; then t+="  󰝟"; else t+="  󰕾 $(vol)"; fi
   bat=$(find /sys/class/power_supply -maxdepth 1 -name 'BAT*' 2>/dev/null | sort | head -1)
@@ -64,18 +91,19 @@ status() { # icons from a Nerd Font (the fonts fall back to one)
       [ "$cap" -gt 10 ] || class=crit
     fi
   fi
-  case $(powerprofilesctl get 2>/dev/null) in
+  case $(profile) in
     power-saver) t+="  󰌪" ;;
     performance) t+="  󰓅" ;;
   esac
-  if makoctl mode 2>/dev/null | grep -qx dnd; then t+="  󰂛"
-  elif [ "$(look get notifs)" = on ] && n=$(notifs count) && [ "$n" -gt 0 ]; then t+="  󰂚 $n"; fi
+  if timeout 1 makoctl mode 2>/dev/null | grep -qx dnd; then t+="  󰂛"
+  elif ! grep -qx 'notifs=off' "${XDG_CONFIG_HOME:-$HOME/.config}/pal/look" 2>/dev/null && n=$(timeout 2 notifs count) && [ "$n" -gt 0 ]; then t+="  󰂚 $n"; fi
   jq -nc --arg t "$t" --arg c "$class" '{text: $t, class: $c}'
 }
 
 case ${1:-} in
   json) json ;;
   status) status ;;
+  profile) profile ;;
   load)
     temp=$(($(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null || echo 0) / 1000))
     mem=$(awk '/^MemTotal/ { t = $2 } /^MemAvailable/ { a = $2 } END { print int((t - a) * 100 / t) }' /proc/meminfo)
@@ -116,9 +144,14 @@ case ${1:-} in
     eww update quick="$(json)"
     ;;
   "")
-    eww ping >/dev/null 2>&1 || { eww daemon >/dev/null 2>&1; sleep 0.3; }
+    if ! timeout 2 eww ping >/dev/null 2>&1; then
+      eww daemon >/dev/null 2>&1
+      for _ in $(seq 30); do timeout 1 eww ping >/dev/null 2>&1 && break; sleep 0.1; done
+    fi
     if popup is quick; then popup shut quick; else # Escape or q closes it
-      eww update quick="$(json)" notifs="$(notifs json)" quick_open=true && popup open quick
+      # open first, with what it showed last; its state (most of a second) follows
+      timeout 3 eww update quick_open=true && popup open quick
+      timeout 5 eww update quick="$(json)" notifs="$(notifs json)"
     fi
     ;;
   *) sed -n '2,18p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;

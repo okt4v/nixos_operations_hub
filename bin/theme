@@ -178,6 +178,8 @@ width=340
 height=110
 margin=8
 padding=10
+# the count in the bar now, not at its next look (it asks only every minute)
+on-notify=exec pkill -RTMIN+10 waybar; pkill -RTMIN+11 waybar
 
 # apps muted in the side panel (notifs mute); mako takes include only up here, before any [section]
 include=~/.config/pal/mako-muted
@@ -237,6 +239,25 @@ EOT
       error_color "$crit" destructive_color "$crit"
   } >"$out/gtk.css"
 }
+fonts_conf() { # every other app (browsers, office): the default sans-serif and monospace
+  local fc=${XDG_CONFIG_HOME:-$HOME/.config}/fontconfig/conf.d f
+  mkdir -p "$fc"
+  {
+    cat <<EOT
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<!-- written by theme from \`font\`; edit with font ui|mono -->
+<fontconfig>
+  <alias><family>sans-serif</family><prefer><family>$ui</family></prefer></alias>
+  <alias><family>monospace</family><prefer><family>$mono</family></prefer></alias>
+EOT
+    # no hinting for the chosen fonts: Share Tech Mono's own hints round the dots of ä ö ü away at 10 pt
+    printf '%s\n' "$ui" "$mono" | sort -u | while read -r f; do
+      printf '  <match target="font"><test name="family"><string>%s</string></test><edit name="hinting" mode="assign"><bool>false</bool></edit></match>\n' "$f"
+    done
+    echo '</fontconfig>'
+  } >"$fc/60-hub-fonts.conf.new" && mv "$fc/60-hub-fonts.conf.new" "$fc/60-hub-fonts.conf"
+}
 gen_all() { for f in "$src"/* "$dir"/palettes/*; do [ ! -f "$f" ] || gen "$(basename "$f")"; done; }
 wall_palette() { # matugen: Material colours from the wallpaper, as a palette file
   local img kind j
@@ -267,7 +288,7 @@ case ${1:-} in
     ;;
   list) for f in "$src"/* "$dir"/palettes/*; do [ ! -f "$f" ] || basename "$f"; done; exit 0 ;;
   # gen: files only, no reloads (run at login by home-manager)
-  gen) gen_all; [ -e "$dir/current" ] || ln -s dark "$dir/current"; exit 0 ;;
+  gen) gen_all; fonts_conf; [ -e "$dir/current" ] || ln -s dark "$dir/current"; exit 0 ;;
   apply) new=$cur ;;
   '') new=$([ "$cur" = dark ] && echo light || echo dark) ;;
   *) new=$1 ;;
@@ -293,6 +314,7 @@ gsettings set org.gnome.desktop.interface color-scheme "$scheme" 2>/dev/null || 
 gsettings set org.gnome.desktop.interface font-name "$ui 11" 2>/dev/null || true
 gsettings set org.gnome.desktop.interface document-font-name "$ui 11" 2>/dev/null || true
 gsettings set org.gnome.desktop.interface monospace-font-name "$mono 11" 2>/dev/null || true
+gsettings set org.gnome.desktop.interface font-hinting none 2>/dev/null || true # as fonts_conf: the dots of the umlauts
 # GTK and Qt apps in the palette's colours (look toolkit); takes effect as each app starts
 cfg=${XDG_CONFIG_HOME:-$HOME/.config}
 for g in gtk-3.0 gtk-4.0; do
@@ -305,18 +327,7 @@ for q in qt5ct qt6ct; do
     "$dir/current/qt.conf" "$([ "$(lk toolkit)" = on ] && echo true || echo false)" \
     "$([ "$(cat "$dir/$new/kind")" = light ] && echo "-Light" || echo "-Dark")" "$ui" "$mono" >"$cfg/$q/$q.conf"
 done
-# every other app (browsers, office): the default sans-serif and monospace
-fc=${XDG_CONFIG_HOME:-$HOME/.config}/fontconfig/conf.d
-mkdir -p "$fc"
-cat >"$fc/60-hub-fonts.conf" <<EOT
-<?xml version="1.0"?>
-<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
-<!-- written by theme from \`font\`; edit with font ui|mono -->
-<fontconfig>
-  <alias><family>sans-serif</family><prefer><family>$ui</family></prefer></alias>
-  <alias><family>monospace</family><prefer><family>$mono</family></prefer></alias>
-</fontconfig>
-EOT
+fonts_conf
 
 for sock in "${XDG_RUNTIME_DIR:-/run/user/$UID}"/nvim.*.0; do
   [ -S "$sock" ] && nvim --server "$sock" --remote-send "<Cmd>lua require('config.pal')()<CR>" >/dev/null 2>&1 || true

@@ -1,0 +1,305 @@
+{
+    // every module of the bar, for both bars (config.jsonc)
+    "custom/mode": {
+        "exec": "mode --bar",
+        "return-type": "json",
+        "interval": "once",
+        "signal": 8,
+        "on-click": "mode",
+        "tooltip": false
+    },
+    "custom/focus": {
+        "exec": "focus --bar",
+        "return-type": "json",
+        "interval": 30,
+        "signal": 9,
+        "on-click": "focus stop",
+        "tooltip": false
+    },
+    // the study session that runs, else the next one of today (day)
+    "custom/session": {
+        "exec": "day session bar",
+        "return-type": "json",
+        "interval": 30,
+        "signal": 19,
+        "on-click": "day",
+        "on-click-right": "day plan",
+        "tooltip": false
+    },
+    "custom/learn": {
+        "exec": "learn due --bar",
+        "return-type": "json",
+        "interval": 300,
+        "signal": 15,
+        "on-click": "learn app review",
+        "on-click-right": "learn app"
+    },
+    "custom/drafts": {
+        "exec": "learn draftsbar",
+        "return-type": "json",
+        "interval": 60,
+        "signal": 15,
+        "on-click": "learn app draft"
+    },
+    // the next test, from a week before (look exams)
+    "custom/exam": {
+        "exec": "learn nexttest",
+        "return-type": "json",
+        "interval": 600,
+        "signal": 16,
+        "on-click": "learn app planner"
+    },
+    "custom/agenda": {
+        "exec": "khal list now 1d --format '{start-time} {title}' --day-format '' 2>/dev/null | head -1",
+        "interval": 300,
+        "max-length": 40,
+        "on-click": "pad agenda",
+        "tooltip": false
+    },
+    "custom/mail": {
+        "exec": "email --bar",
+        "interval": 300,
+        "on-click": "pad mail",
+        "tooltip-format": "unread mail"
+    },
+    // only while the vault is open (look vault); `vault open|close` refresh it
+    "custom/vault": {
+        "exec": "vault bar",
+        "return-type": "json",
+        "interval": 30,
+        "signal": 14,
+        "on-click": "vault close",
+        "tooltip": true
+    },
+    // tailnet machines; empty while tailscale is down
+    "custom/hosts": {
+        "exec": "hp --bar",
+        "interval": 30,
+        "on-click": "hp",
+        "tooltip": false
+    },
+    "custom/health": {
+        "exec": "health --bar",
+        "return-type": "json",
+        "interval": 60,
+        "signal": 17,
+        "on-click": "kitty --hold health"
+    },
+    "privacy": {
+        "icon-size": 12,
+        "icon-spacing": 4,
+        "modules": [
+            { "type": "screenshare", "tooltip": true },
+            { "type": "audio-in", "tooltip": true }
+        ]
+    },
+    "custom/notifs": {
+        "exec": "notifs bar",
+        "return-type": "json",
+        "interval": 5,
+        "signal": 10,
+        "on-click": "notifs",
+        "on-click-right": "notifs dnd"
+    },
+    "custom/quick": {
+        "exec": "quick bar",
+        "interval": 30,
+        "signal": 11,
+        "on-click": "quick",
+        "on-click-right": "settings",
+        "tooltip-format": "quick settings; right click: all settings"
+    },
+    "custom/vpn": {
+        "exec": "net --bar",
+        "return-type": "json",
+        "interval": 30,
+        "on-click": "kitty --hold net"
+    },
+    "sway/mode": {
+        "format": "[{}]"
+    },
+
+    "custom/dwt": {
+        "exec": "swaymsg -t get_inputs -r | jq -r '.[] | select(.type==\"touchpad\") | if .libinput.dwt==\"enabled\" then \"pad off\" else \"pad on\" end'",
+        "interval": 2,
+        "on-click": "~/.config/sway/scripts/toggle-dwt.sh",
+        "tooltip": true,
+        "tooltip-format": "Toggle trackpad-while-typing"
+    },
+    // only on its signal: `rec` sends it every second while it records
+    "custom/rec": {
+        "exec": "rec bar",
+        "return-type": "json",
+        "interval": "once",
+        "signal": 13,
+        "on-click": "rec",
+        "tooltip": false
+    },
+    "custom/computer": {
+        "exec": "computer bar",
+        "return-type": "json",
+        "interval": 30,
+        "signal": 18,
+        "on-click": "computer off",
+        "tooltip": false
+    },
+    "custom/awake": {
+        "exec": "quick awake",
+        "interval": 300,
+        "signal": 11,
+        "on-click": "quick do awake",
+        "tooltip": false
+    },
+
+    // look compact: one status button for the panel, cpu and the tray in drawers
+    "custom/status": {
+        "exec": "quick status",
+        "return-type": "json",
+        "interval": 60,
+        "signal": 11,
+        "on-click": "quick",
+        "on-click-right": "settings",
+        "on-scroll-up": "osd vol up",
+        "on-scroll-down": "osd vol down",
+        // a touchpad sends dozens of tiny scroll events per swipe: one step per
+        // 1.5 wheel notches' worth; reversed, because the touchpad scrolls
+        // naturally (config/sway/input.conf) and fingers up should mean louder
+        "smooth-scrolling-threshold": 1.5,
+        "reverse-scrolling": true,
+        "tooltip": false
+    },
+    "group/load": {
+        "orientation": "inherit",
+        "drawer": { "transition-duration": 250, "transition-left-to-right": false },
+        "modules": ["custom/load", "cpu", "memory", "temperature"]
+    },
+    "custom/load": {
+        "exec": "quick load",
+        "return-type": "json",
+        "interval": 15,
+        "on-click": "kitty -e btop",
+        "tooltip": false
+    },
+    "group/tray": {
+        "orientation": "inherit",
+        "drawer": { "click-to-reveal": true, "transition-duration": 250, "transition-left-to-right": false },
+        "modules": ["custom/trayarrow", "tray"]
+    },
+    "custom/trayarrow": {
+        "format": "\uf104",
+        "tooltip": false
+    },
+    "custom/hosts#down": {
+        "exec": "hp --bar | awk -F'[ /]' '$2 != $3'",
+        "interval": 30,
+        "on-click": "hp",
+        "tooltip": false
+    },
+    "custom/upd": {
+        "exec": "upd bar",
+        "return-type": "json",
+        "interval": 300,
+        "signal": 12,
+        "on-click": "upd run",
+        "on-click-right": "settings page system; settings",
+        "tooltip": false
+    },
+    "custom/media": {
+        "exec": "media bar",
+        "return-type": "json",
+        "escape": true,
+        "restart-interval": 5,
+        "on-click": "playerctl play-pause",
+        "tooltip": false
+    },
+
+    "clock#time": {
+        "format": "{:%H:%M:%S}",
+        "interval": 1,
+        "tooltip": false
+    },
+    "clock#date": {
+        "format": "{:%a %d %b}",
+        "interval": 60,
+        "on-click": "calendar",
+        "tooltip": false
+    },
+
+    "cpu": {
+        "format": "cpu {usage}%",
+        "interval": 2,
+        "on-click": "kitty -e btop",
+        "states": { "warning": 70, "critical": 90 },
+        "tooltip": false
+    },
+    "memory": {
+        "format": "mem {percentage}%",
+        "interval": 5,
+        "on-click": "kitty -e btop",
+        "states": { "warning": 70, "critical": 90 },
+        "tooltip": false
+    },
+    "temperature": {
+        "thermal-zone": 0,
+        "format": "{temperatureC}°C",
+        "critical-threshold": 80,
+        "interval": 5,
+        "tooltip": false
+    },
+    "pulseaudio": {
+        "format": "vol {volume}%",
+        "format-muted": "muted",
+        "on-click": "kitty -e wiremix",
+        "on-click-right": "osd vol mute",
+        "on-scroll-up": "osd vol up",
+        "on-scroll-down": "osd vol down",
+        "smooth-scrolling-threshold": 1.5,
+        "reverse-scrolling": true,
+        "tooltip": false
+    },
+    "bluetooth": {
+        "format": "bt off",
+        "format-on": "bt",
+        "format-disabled": "bt off",
+        "format-connected": "bt {device_alias}",
+        "format-connected-battery": "bt {device_alias} {device_battery_percentage}%",
+        "on-click": "kitty -e bluetui",
+        "tooltip": false
+    },
+    "network": {
+        "format-wifi": "wifi {signalStrength}%",
+        "format-ethernet": "eth",
+        "format-linked": "eth (no ip)",
+        "format-disconnected": "no net",
+        "interval": 5,
+        "on-click": "kitty -e impala",
+        "tooltip-format-wifi": "{essid}  {ipaddr}\n{frequency} GHz  ↓{bandwidthDownBytes} ↑{bandwidthUpBytes}",
+        "tooltip-format-ethernet": "{ifname}  {ipaddr}"
+    },
+    "custom/power-profile": {
+        "format": "pp {}",
+        "exec": "quick profile | sed 's/performance/perf/;s/balanced/bal/;s/power-saver/save/'",
+        "interval": 10,
+        "signal": 11,
+        "on-click": "~/.config/sway/scripts/power-profile-pick.sh",
+        "tooltip": false
+    },
+    "custom/energy": {
+        "exec": "energy --bar",
+        "return-type": "json",
+        "interval": 30,
+        "on-click": "kitty --app-id settings-term --hold energy",
+        "on-click-right": "kitty --app-id settings-term energy top"
+    },
+    "tray": {
+        "spacing": 8,
+        "show-passive-items": true
+    },
+
+    // (bars watch) the full bar on one screen, the small one on the others: nothing to show
+    "custom/bars": {
+        "exec": "bars watch",
+        "restart-interval": 5,
+        "tooltip": false
+    }
+}

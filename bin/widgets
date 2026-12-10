@@ -15,6 +15,8 @@
 #   widgets opt <name> <key> <value>|+|-           an option (days, max)
 #   widgets quote                the next quote (a click on the quote widget)
 #   widgets edit [fields]        the layout (or fields) file in the editor
+#   widgets check                does it fit the smallest screen? A line for each side that may not
+#                                (an estimate from what the widgets show now; the widgets app shows it)
 #   widgets show|hide            the whole dashboard
 #   widgets watch                (started by sway) open it on empty workspaces only
 # The layout is config/eww/widgets.conf: one widget per line, in order; "#!"
@@ -99,24 +101,35 @@ table() {
     /^(#!)?[a-z]+$/ { on = ($0 ~ /^#!/) ? "off" : "on"; n = $0; sub(/^#!/, "", n); print n "\t" on "\t" p "\t" r }' "$conf"
 }
 used() { table | awk -F'\t' '$2 == "on" { print $3 }' | awk '!seen[$0]++' | sort; }
-# the eww widgets of one place: a column of rows, each row its widgets side by side.
-# Only names that have a (defwidget w-<name>) in eww.yuck get through.
-layout() {
-  local halign
-  case $1 in *left) halign=start ;; *right) halign=end ;; *) halign=center ;; esac
-  table | awk -F'\t' -v p="$1" -v h="$halign" -v defs="$(sed -nE 's/^\(defwidget w-([a-z]+) .*/\1/p' "$yuck" | xargs)" '
-    BEGIN { split(defs, d, " "); for (i in d) ok[d[i]] = 1; printf "(box :orientation \"v\" :spacing 8 :space-evenly false :halign \"%s\"", h }
-    $2 == "on" && $3 == p && ($1 in ok) {
-      if ($4 != row || !open) { if (open) printf ")"; printf " (box :spacing 8 :space-evenly false :halign \"%s\"", h; open = 1; row = $4 }
-      printf " (w-%s)", $1 }
-    END { if (open) printf ")"; print ")" }'
+# the eww widgets of a place: a column of rows, each row its widgets side by side.
+# Only names that have a (defwidget w-<name>) in eww.yuck get through. One run of awk for all of
+# them (apply) or one place (layout): forks made the widgets app wait a second per click.
+layouts() { # layouts [<place>]: with no place also the show_<name> switches, as eww assignments
+  awk -v only="${1:-}" -v places="$places" -v defs="$(sed -nE 's/^\(defwidget w-([a-z]+) .*/\1/p' "$yuck" | xargs)" '
+    BEGIN { split(defs, d, " "); for (i in d) ok[d[i]] = 1; np = split(places, P, " "); p = "bottom"; r = 0 }
+    /^@[a-z-]+$/ { p = substr($0, 2); r = 0; next }
+    /^--$/ { r++; next }
+    /^(#!)?[a-z]+$/ { n = $0; sub(/^#!/, "", n); k++; N[k] = n; ON[k] = ($0 !~ /^#!/); PL[k] = p; R[k] = r }
+    END {
+      if (only == "") for (i = 1; i <= k; i++) print "show_" N[i] "=" (ON[i] ? "true" : "false")
+      for (j = 1; j <= np; j++) {
+        q = P[j]; if (only != "" && q != only) continue
+        h = (q ~ /left$/) ? "start" : (q ~ /right$/) ? "end" : "center"
+        s = sprintf("(box :orientation \"v\" :spacing 8 :space-evenly false :halign \"%s\"", h); open = 0; row = ""
+        for (i = 1; i <= k; i++) if (ON[i] && PL[i] == q && (N[i] in ok)) {
+          if (R[i] != row || !open) { if (open) s = s ")"; s = s sprintf(" (box :spacing 8 :space-evenly false :halign \"%s\"", h); open = 1; row = R[i] }
+          s = s sprintf(" (w-%s)", N[i]) }
+        if (open) s = s ")"
+        s = s ")"
+        if (only != "") print s; else { v = q; gsub(/-/, "_", v); print "dash_" v "=" s }
+      }
+    }' "$conf"
 }
-var() { printf 'dash_%s' "${1//-/_}"; } # the eww variable of a place
+layout() { layouts "$1"; }
 apply() { # push the file's state into the running eww
-  local args=() p
-  for n in $(names); do if is_on "$n"; then args+=("show_$n=true"); else args+=("show_$n=false"); fi; done
-  for p in $places; do args+=("$(var "$p")=$(layout "$p")"); done
-  eww update "${args[@]}" >/dev/null 2>&1 || true
+  local args
+  mapfile -t args < <(layouts)
+  timeout 5 eww update "${args[@]}" >/dev/null 2>&1 || true
   # another set of places: open their windows anew
   if [ "$(used | xargs)" != "$(cat "$state/widgets-places" 2>/dev/null)" ]; then touch "$state/widgets-reopen"; refresh; fi
 }
@@ -320,6 +333,7 @@ data() {
       jq -n --arg F "$F" --argjson cpu "$cpu" --argjson ram "$ram" --argjson swap "$swp" --argjson disk "$disk" --argjson temp "$temp" \
         --arg bat "$bat" --arg load "$load" --arg up "$upt" --arg health "$(cached 60 health)" --arg hosts "$(cached 60 hp --list)" '
         def lvl($v; $w; $c): if $v >= $c then "down" elif $v >= $w then "warn" else "" end;
+        def cut: if length > 44 then .[:43] + "…" else . end; # one long problem ran under the widget beside it
         {cpu: [{t: "cpu", c: "dim"}, {t: "\($cpu)%", c: lvl($cpu; 70; 90)}], ram: [{t: "ram", c: "dim"}, {t: "\($ram)%", c: lvl($ram; 70; 90)}],
          swap: [{t: "swap", c: "dim"}, {t: "\($swap)%", c: lvl($swap; 50; 80)}], disk: [{t: "disk", c: "dim"}, {t: "\($disk)%", c: lvl($disk; 80; 90)}],
          temp: [{t: "temp", c: "dim"}, {t: "\($temp)°", c: lvl($temp; 75; 90)}], load: [{t: "load", c: "dim"}, {t: $load}],
@@ -329,8 +343,8 @@ data() {
         | {rows: ([{f: true, c: [$f[] | $g[.] // empty | .[]]}] | map(select(.c | length > 0)))
             + (if ($f | index("uptime")) then [{f: true, c: [{t: "up", c: "dim"}, {t: $up}]}] else [] end)
             + (if ($f | index("health")) then (if $health == "" then [{f: true, c: [{t: "all well", c: "up"}]}]
-                else [$health | split("\n")[] | select(. != "") | {f: true, c: [{t: ., c: "down"}]}] end) else [] end)
-            + (if ($f | index("hosts")) then [$hosts | split("\n")[] | select(. != "") | {f: true, c: [{t: ., c: "dim"}]}] else [] end)}' ;;
+                else [$health | split("\n")[] | select(. != "") | {f: true, c: [{t: cut, c: "down"}]}] end) else [] end)
+            + (if ($f | index("hosts")) then [$hosts | split("\n")[] | select(. != "") | {f: true, c: [{t: cut, c: "dim"}]}] else [] end)}' ;;
     net)
       net 2>/dev/null | jq -Rn --arg F "$F" '[inputs | capture("^(?<k>\\S+)\\s+(?<v>.*)$")] | map({(.k): .v}) | add // {} | . as $n
         | {rows: [$F | split(" ")[] | select($n[.] != null) | {c: [{t: ., c: "dim"},
@@ -413,8 +427,24 @@ app_json() {
     '{widgets: .[0], fields: .[1], opts: .[2], sel: $sel, about: $about, hidden: $hidden, places: ($places | split(" "))}'
 }
 
+check() { # each side of the screen (left, middle, right) against the lowest screen's height
+  local h rows
+  h=$(timeout 2 swaymsg -t get_outputs -r 2>/dev/null | jq '[.[] | select(.active) | .rect.height] | min // empty')
+  [ -n "$h" ] || return 0
+  table | while IFS=$'\t' read -r n st p r; do
+    [ "$st" = on ] || continue
+    # a card: its title and padding, then a line per row; what it shows now, as eww has it
+    rows=$(timeout 2 eww get "d_$n" 2>/dev/null | jq '.rows | length' 2>/dev/null)
+    printf '%s\t%s\t%s\t%s\n' "$n" "$p" "$r" "$((40 + 19 * ${rows:-4}))"
+  done | awk -F'\t' -v h="$h" '
+    { side = ($2 ~ /left$/) ? "left" : ($2 ~ /right$/) ? "right" : "middle"; k = $2 SUBSEP $3; if ($4 > row[k]) row[k] = $4; sideof[k] = side }
+    END { for (k in row) need[sideof[k]] += row[k] + 8
+      for (s in need) if (need[s] + 80 > h) printf "the %s side may not fit a screen %d px high (about %d px): fewer rows or widgets there\n", s, h, need[s] }'
+}
+
 case ${1:-menu} in
   apply) apply ;;
+  check) check ;;
   is) is_on "${2:?}" && echo true || echo false ;; # for eww (show_<name>)
   layout) layout "${2:?usage: widgets layout <place>}" ;; # for eww (dash_<place>)
   data) data "${2:?usage: widgets data <name>}" ;;       # for eww (d_<name>)

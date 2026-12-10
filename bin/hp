@@ -35,12 +35,14 @@ mkdir -p "$state" "$HOME/.ssh/cm"
 
 # name<TAB>state<TAB>detail: tailnet peers (while tailscale runs), then every
 # literal name of a Host line (patterns like 192.168.0.* are not machines)
-ts_on() { [ "$(tailscale status --json 2>/dev/null | jq -r '.BackendState // empty')" = Running ]; }
+# tailscale's state, asked once per run where TS holds it (the bar), else each time; never stuck
+ts() { if [ -n "${TS+x}" ]; then printf '%s' "$TS"; else timeout 3 tailscale status --json 2>/dev/null; fi; }
+ts_on() { [ "$(ts | jq -r '.BackendState // empty' 2>/dev/null)" = Running ]; }
 hosts() {
   {
     if ts_on; then
       # remembered, so they stay in the list (and known to need it) while Tailscale is off
-      tailscale status --json 2>/dev/null | jq -r '.Peer[]?
+      ts | jq -r '.Peer[]?
         | "\(.HostName)\t\(if .Online then "online" else "offline" end)\t\(.OS // "")  \(.TailscaleIPs[0] // "")"' |
         tee >(cut -f1,3 | sed 's/\t/\t\t/' >"$tailnet.new" && [ -s "$tailnet.new" ] && mv "$tailnet.new" "$tailnet")
     elif [ -s "$tailnet" ]; then
@@ -103,7 +105,7 @@ info() {
   # while it is stopped, tailscale still reports the last state it saw: not now
   ts_on || t=x
   [ "${t:-}" != x ] || { t=""; ! cut -f1 "$tailnet" 2>/dev/null | grep -qx "$h" || echo "  tailnet   Tailscale is off"; }
-  ts_on && t=$(tailscale status --json 2>/dev/null | jq -r --arg h "$h" '.Peer[]? | select(.HostName == $h)
+  ts_on && t=$(ts | jq -r --arg h "$h" '.Peer[]? | select(.HostName == $h)
     | "  tailnet   \(if .Online then "online" else "offline, last seen \(.LastSeen[:16] | sub("T"; " "))" end)\n  system    \(.OS)\n  address   \(.TailscaleIPs | join("  "))"')
   [ -z "$t" ] || echo "$t"
   [ -z "$(mac_of "$h")" ] || echo "  wakes by $(mac_of "$h")"
@@ -213,8 +215,8 @@ case ${1:-} in
   files) shift; files "$@" ;;
   wake) shift; wake "$@" ;;
   # the bar and the system widget: tailnet machines only while Tailscale is on (off is not "down")
-  --bar) ts_on || exit 0; hosts | awk -F'\t' '$2 != "ssh" { n++; if ($2 == "online") up++ } END { if (n) printf "hosts %d/%d\n", up, n }' ;;
-  --list) ts_on || exit 0; hosts | awk -F'\t' '$2 != "ssh" { printf "%-14s %s\n", $1, $2 }' ;;
+  --bar) TS=$(ts); ts_on || exit 0; hosts | awk -F'\t' '$2 != "ssh" { n++; if ($2 == "online") up++ } END { if (n) printf "hosts %d/%d\n", up, n }' ;;
+  --list) TS=$(ts); ts_on || exit 0; hosts | awk -F'\t' '$2 != "ssh" { printf "%-14s %s\n", $1, $2 }' ;;
   info) info "${2:?usage: hp info <host>}" ;;
   add) shift; add "$@" ;;
   key) tailscale_for "${2:?usage: hp key <host>}"; used "$2"; exec ssh-copy-id -i "$HOME/.ssh/id_ed25519.pub" "$2" ;;

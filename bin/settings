@@ -14,7 +14,7 @@
 #   help     the docs (reference, keys, commands, guide), the setup steps still
 #            open (hub doctor), each with a Fix button
 #   settings            open the window (config/apps/settings.py, GTK; Escape closes it)
-#   settings json       its state as JSON
+#   settings json [tab] its state as JSON (only what that tab shows)
 #   settings do <cmd>   what a click runs: `theme|font|look|defaults|widgets|mode|energy|night ...`,
 #                       `dnd`, `lock`, `upd fetch|run`, `unmute <n>`, `charge`, `restore`, `apps|feature on|off <name>`, `fix <step>`, `term <cmd>`
 #   settings search <words>  the tab that has it (the find box; look search)
@@ -37,59 +37,81 @@ thumb() { # a 320x180 copy of a wallpaper, made once (not the full image on ever
   echo "$t"
 }
 
-json() {
-  local cur
-  cur=$(readlink "$pal/current" 2>/dev/null || echo dark)
-  printf '{"palettes":['
-  local sep=
-  for f in "$hub"/config/palette/* "$pal"/palettes/*; do
-    [ -f "$f" ] || continue
-    # shellcheck disable=SC2034 # read through the printf below
-    local name kind bg fg sel mute acc ok warn crit
-    name=$(basename "$f")
-    # shellcheck source=/dev/null
-    . "$f"
-    printf '%s{"name":"%s","bg":"%s","fg":"%s","acc":"%s","ok":"%s","crit":"%s","current":%s}' \
-      "$sep" "$name" "$bg" "$fg" "$acc" "$ok" "$crit" "$([ "$name" = "$cur" ] && echo true || echo false)"
-    sep=,
-  done
-  printf '],"widgets":['
-  sep=
-  while read -r st name place; do
-    printf '%s{"name":"%s","on":%s,"place":"%s"}' "$sep" "$name" "$([ "$st" = on ] && echo true || echo false)" "$place"
-    sep=,
-  done < <(widgets list)
-  printf '],"walls":%s' "$(find "$walls" -maxdepth 1 -type f -printf '%f\n' 2>/dev/null | sort |
-    while read -r w; do printf '%s\t%s\n' "$w" "$(thumb "$w")"; done |
-    jq -Rnc --arg dir "$walls" --arg cur "$(readlink "$walls/current" 2>/dev/null)" \
-      '[inputs | split("\t") | {name: .[0], thumb: .[1], current: ($dir + "/" + .[0] == $cur)}]')"
-  printf ',"look":%s' "$(look json)"
-  printf ',"wind":%s' "$(day wind json 2>/dev/null || echo '{}')"
-  printf ',"muted":%s' "$(notifs muted 2>/dev/null | jq -c 'to_entries | map({name: .value, i: .key})' || echo '[]')"
-  printf ',"charge":%s' "$(cat "${HUB_CHARGE_CAP:-/sys/class/power_supply/BAT0/charge_control_end_threshold}" 2>/dev/null || echo -1)" # as quick
-  printf ',"snaps":%s' "$([ -r /home/.snapshots ] && echo true || echo false)"
-  printf ',"upd":%s' "$(upd json 2>/dev/null || echo '{"text":"","checked":"never","pkgs":0,"fw":0}')"
-  printf ',"apps":%s' "$(apps list 2>/dev/null | jq -Rnc '[inputs | capture("^(?<st>\\S+)\\s+(?<name>\\S+)\\s+(?<desc>.*)$") | {name, desc, on: (.st == "on")}]')"
-  printf ',"features":%s' "$(feature list 2>/dev/null | jq -Rnc '[inputs | capture("^(?<st>\\S+)\\s+(?<name>\\S+)\\s+(?<desc>.*)$") | {name, desc, on: (.st == "on")}]')"
+cached() { # cached <name> <command...>: kept until something it reads changes (a switch, an app installed)
+  local c=$thumbs/../settings-$1.json
+  [ -s "$c" ] && [ -z "$(find /run/current-system "${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list" \
+    "${XDG_DATA_HOME:-$HOME/.local/share}/applications" "${XDG_DATA_HOME:-$HOME/.local/share}/fonts" -maxdepth 0 -newer "$c" 2>/dev/null)" ] ||
+    { mkdir -p "$(dirname "$c")"; "${@:2}" >"$c.new" && mv "$c.new" "$c"; }
+  cat "$c"
+}
+fonts() { jq -nc --argjson fonts "$(font list | jq -Rnc '[inputs]')" --argjson monos "$(font list --mono | jq -Rnc '[inputs]')" '{$fonts, $monos}'; }
+
+json() { # json [tab]: what that tab shows (all of it without one); look and the setup steps always
+  local want=${1:-all} cur
+  tab() { [ "$want" = all ] || [[ " $* " == *" $want "* ]]; }
+  printf '{"look":%s' "$(look json)"
   printf ',"setup":%s' "$(jq -Rnc '[inputs | split("\t") | select(.[0] == "todo") | {step: .[1], fix: .[2], run: (.[3] != "")}]' <"$state/doctor.tsv" 2>/dev/null || echo '[]')"
-  printf ',"pending":%s' "$([ -e "$state/apps-pending" ] && echo true || echo false)"
-  printf ',"hidden":%s' "$([ -e "$state/widgets-hidden" ] && echo true || echo false)"
-  printf ',"defaults":%s' "$(defaults json 2>/dev/null || echo '[]')"
-  printf ',"sys":%s}\n' "$(jq -nc --arg ui "$(font get ui)" --arg mono "$(font get mono)" \
-    --argjson fonts "$(font list | jq -Rnc '[inputs]')" --argjson monos "$(font list --mono | jq -Rnc '[inputs]')" \
-    --arg mode "$(cat "$state/mode" 2>/dev/null || true)" \
-    --argjson modes "$(find "$hub/config/mode" -name '*.sh' -printf '%f\n' | sed 's/\.sh$//' | sort | jq -Rnc '[inputs]')" \
-    --argjson modedesc "$(for f in "$hub"/config/mode/*.sh; do # the header comment, without "name — "
-      printf '%s\t%s\n' "$(basename "$f" .sh)" "$(sed -n '/^#/!q; s/^# \{0,1\}//p' "$f" | tr '\n' ' ' | sed 's/^[a-z]* — //; s/ *$//')"
-    done | jq -Rnc '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}')" \
-    --arg profile "$(powerprofilesctl get 2>/dev/null || true)" \
-    --argjson dnd "$(makoctl mode 2>/dev/null | grep -qx dnd && echo true || echo false)" \
-    --argjson night "$([ "$(night status 2>/dev/null)" = on ] && echo true || echo false)" \
-    --argjson nightok "$(command -v wlsunset >/dev/null && echo true || echo false)" \
-    '{$ui, $mono, $fonts, $monos, $mode, $modes, $modedesc, $profile, $dnd, $night, $nightok}')"
+  if tab look; then
+    cur=$(readlink "$pal/current" 2>/dev/null || echo dark)
+    printf ',"palettes":['
+    local sep=
+    for f in "$hub"/config/palette/* "$pal"/palettes/*; do
+      [ -f "$f" ] || continue
+      # shellcheck disable=SC2034 # read through the printf below
+      local name kind bg fg sel mute acc ok warn crit
+      name=$(basename "$f")
+      # shellcheck source=/dev/null
+      . "$f"
+      printf '%s{"name":"%s","bg":"%s","fg":"%s","acc":"%s","ok":"%s","crit":"%s","current":%s}' \
+        "$sep" "$name" "$bg" "$fg" "$acc" "$ok" "$crit" "$([ "$name" = "$cur" ] && echo true || echo false)"
+      sep=,
+    done
+    printf '],"walls":%s' "$(find "$walls" -maxdepth 1 -type f -printf '%f\n' 2>/dev/null | sort |
+      while read -r w; do printf '%s\t%s\n' "$w" "$(thumb "$w")"; done |
+      jq -Rnc --arg dir "$walls" --arg cur "$(readlink "$walls/current" 2>/dev/null)" \
+        '[inputs | split("\t") | {name: .[0], thumb: .[1], current: ($dir + "/" + .[0] == $cur)}]')"
+  fi
+  if tab system; then
+    printf ',"wind":%s' "$(day wind json 2>/dev/null || echo '{}')"
+    printf ',"charge":%s' "$(cat "${HUB_CHARGE_CAP:-/sys/class/power_supply/BAT0/charge_control_end_threshold}" 2>/dev/null || echo -1)" # as quick
+    printf ',"snaps":%s' "$([ -r /home/.snapshots ] && echo true || echo false)"
+    printf ',"upd":%s' "$(upd json 2>/dev/null || echo '{"text":"","checked":"never","pkgs":0,"fw":0}')"
+    printf ',"features":%s' "$(feature list 2>/dev/null | jq -Rnc '[inputs | capture("^(?<st>\\S+)\\s+(?<name>\\S+)\\s+(?<desc>.*)$") | {name, desc, on: (.st == "on")}]')"
+  fi
+  if tab desktop; then
+    printf ',"widgets":['
+    local sep='' st name place
+    while read -r st name place; do
+      printf '%s{"name":"%s","on":%s,"place":"%s"}' "$sep" "$name" "$([ "$st" = on ] && echo true || echo false)" "$place"
+      sep=,
+    done < <(widgets list)
+    printf ']'
+    printf ',"muted":%s' "$(notifs muted 2>/dev/null | jq -c 'to_entries | map({name: .value, i: .key})' || echo '[]')"
+    printf ',"hidden":%s' "$([ -e "$state/widgets-hidden" ] && echo true || echo false)"
+  fi
+  if tab apps; then
+    printf ',"apps":%s' "$(apps list 2>/dev/null | jq -Rnc '[inputs | capture("^(?<st>\\S+)\\s+(?<name>\\S+)\\s+(?<desc>.*)$") | {name, desc, on: (.st == "on")}]')"
+    printf ',"defaults":%s' "$(cached defaults defaults json 2>/dev/null || echo '[]')"
+  fi
+  tab apps system && printf ',"pending":%s' "$([ -e "$state/apps-pending" ] && echo true || echo false)"
+  if tab look system; then
+    printf ',"sys":%s' "$(jq -nc --arg ui "$(font get ui)" --arg mono "$(font get mono)" \
+      --argjson fonts "$(if tab look; then cached fonts fonts; else echo '{}'; fi)" \
+      --arg mode "$(cat "$state/mode" 2>/dev/null || true)" \
+      --argjson modes "$(find "$hub/config/mode" -name '*.sh' -printf '%f\n' | sed 's/\.sh$//' | sort | jq -Rnc '[inputs]')" \
+      --argjson modedesc "$(for f in "$hub"/config/mode/*.sh; do # the header comment, without "name — "
+        printf '%s\t%s\n' "$(basename "$f" .sh)" "$(sed -n '/^#/!q; s/^# \{0,1\}//p' "$f" | tr '\n' ' ' | sed 's/^[a-z]* — //; s/ *$//')"
+      done | jq -Rnc '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}')" \
+      --arg profile "$(quick profile)" \
+      --argjson dnd "$(timeout 1 makoctl mode 2>/dev/null | grep -qx dnd && echo true || echo false)" \
+      --argjson night "$(pgrep -f '^wlsunset .* -T ' >/dev/null && echo true || echo false)" \
+      --argjson nightok "$(command -v wlsunset >/dev/null && echo true || echo false)" \
+      '{$ui, $mono, fonts: ($fonts.fonts // []), monos: ($fonts.monos // []), $mode, $modes, $modedesc, $profile, $dnd, $night, $nightok}')"
+  fi
+  echo '}'
 }
 case ${1:-} in
-  json) json ;;
+  json) json "${2:-}" ;;
   page) # the tab it opens on (kept in a file; the window writes it too)
     mkdir -p "$state" && echo "$2" >"$state/settings-page"
     ;;
@@ -122,7 +144,7 @@ case ${1:-} in
 look palette theme colours colors dark light wallpaper background picture blur shadows dim corners rounded effects lock screen gtk qt toolkit fonts typeface
 apps default browser firefox chromium zen mail pdf images video audio music text files install apps programs
 system dnd disturb quiet day morning evening wind bedtime sleep hours time tracking nudges reminders study night light power profile saver performance battery energy mode features splash boot login update upgrade repo firmware health machine charge restore snapshot backup undo
-desktop bar compact tidy panel calendar overview windows media music player quick wifi bluetooth osd volume brightness notifications notif icons workspaces clipboard emoji pickers search widgets dashboard welcome position place layout markets columns fields mute muted
+desktop bar bars screens monitors onebar compact tidy panel calendar overview windows media music player quick wifi bluetooth osd volume brightness notifications notif icons workspaces clipboard emoji pickers search widgets dashboard welcome position place layout markets columns fields mute muted
 help docs reference keys bindings commands guide setup doctor fix help
 EOT
     ) || true
