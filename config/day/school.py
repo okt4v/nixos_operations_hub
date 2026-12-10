@@ -14,6 +14,18 @@ STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.
 LATE = 30  # minutes after the first lesson began, it is not offered any more
 
 
+def has_lessons(date):
+    """True if a lesson takes place that day, False if none does, None where the cache does not reach (or there is none)."""
+    try:
+        with open(CACHE, encoding="utf-8") as f:
+            c = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not c.get("periods") or not c.get("from", "9") <= date.isoformat() <= (c.get("to") or "0"):
+        return None
+    return any(p.get("date") == date.isoformat() and p.get("state") != "cancelled" for p in c["periods"])
+
+
 def due(periods, now):
     """The first lesson of today, while it is starting; else None."""
     today = [p for p in periods if p.get("date") == now.date().isoformat() and p.get("name") and p.get("state") != "cancelled"]

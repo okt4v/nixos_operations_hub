@@ -1,7 +1,8 @@
 """The wind-down: from a time you set until 05:00 the screen is warm, the focus sites are blocked
 and the evening page opens (`look wind`). `day watch` calls tick(); `day wind ...` changes the times.
 
-Times: ~/.config/hub/wind, "<nights before a school day> <Friday and Saturday>". State (is it on, what the
+Times: ~/.config/hub/wind, "<nights before a school day> <nights before a free day>". Whether the next day
+has school: its lessons in the WebUntis cache (school.py); without them Friday and Saturday are the free nights. State (is it on, what the
 night light was, put off until when): ~/.local/state/hub/wind.json, changed only inside state().
 """
 
@@ -70,10 +71,19 @@ def set_times(school=None, free=None):
         f.write(f"{a} {b}\n")
 
 
+def school_next(d):
+    """Is there school the day after d: True, False, or None where the WebUntis cache does not know."""
+    import school  # here: school.py takes switch() from this file
+
+    return school.has_lessons(d + dt.timedelta(days=1))
+
+
 def night(now):
     """(start, end) of the wind-down of the day `now` is in."""
     d = day_of(now)
-    h, m = map(int, times()[1 if d.weekday() in (4, 5) else 0].split(":"))
+    school = school_next(d)
+    free = d.weekday() in (4, 5) if school is None else not school
+    h, m = map(int, times()[1 if free else 0].split(":"))
     start = dt.datetime.combine(d + dt.timedelta(days=h < STARTS), dt.time(h, m))
     return start, dt.datetime.combine(d + dt.timedelta(days=1), dt.time(STARTS))
 
@@ -152,7 +162,7 @@ def watcher():
         with open(PID) as f:
             pid = int(f.read())
         with open(f"/proc/{pid}/cmdline") as f:
-            return pid if "day.py\0watch" in f.read() else 0
+            return pid if f.read().endswith("day.py\0watch\0") else 0
     except (OSError, ValueError):
         return 0
 

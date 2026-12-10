@@ -2,7 +2,7 @@
 
 A day runs from 05:00 to 05:00, so a late night belongs to the day it ends. What is kept
 (~/.local/share/hub/time/<day>.jsonl) is the time, the app, the category and one word (the project,
-the site a rule named): never a window's title, which may say anything.
+the site a rule named, else the website's domain): never a window's title, which may say anything.
 """
 
 import datetime as dt
@@ -70,19 +70,21 @@ def broken(path=RULES):
     return out
 
 
-def classify(app, title, project="", rs=None):
-    """(category, one word) of a window."""
+def classify(app, title, project="", rs=None, site=""):
+    """(category, one word) of a window. site: the domain of the page in a browser (screen.page), which the rules
+    match too: a YouTube video's title need not say YouTube."""
     web, term = re.search(WEB, app, re.I), re.search(TERM, app, re.I)
+    known = site if web and "." in site else ""  # not "other pages", "local files"
     for cat, _kind, a, t in rules() if rs is None else rs:
         if not a.search(app):
             continue
-        m = t.search(title) if t else None
+        m = (t.search(title) or (known and t.search(known))) if t else None
         if t and not m:
             continue
         if term:
             return cat, project or (m.group(0).strip().lower() if m else "terminal")
         return cat, m.group(0).strip(" /").lower() if m else app
-    return "other", "web" if web else project or app
+    return "other", (known or "web") if web else project or app
 
 
 def project_of(path):
@@ -162,9 +164,9 @@ def focused():
     return windows()[0]
 
 
-def look_at(w, rs=None):
+def look_at(w, rs=None, site=""):
     """What a window counts as: (category, word)."""
-    return classify(w["app"], w["title"], terminal_project(w["pid"]) if re.search(TERM, w["app"], re.I) else "", rs)
+    return classify(w["app"], w["title"], terminal_project(w["pid"]) if re.search(TERM, w["app"], re.I) else "", rs, site)
 
 
 # --------------------------------------------------------------- the files --

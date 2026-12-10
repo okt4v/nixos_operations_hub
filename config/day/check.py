@@ -17,7 +17,10 @@ open(f"{T}/taskrc", "w").close()
 
 import day as D  # noqa: E402
 import hours as H  # noqa: E402
+import school  # noqa: E402
 import wind as W  # noqa: E402
+
+school.CACHE = f"{T}/untis.json"  # none yet: the weekday decides
 
 fails = 0
 
@@ -46,6 +49,10 @@ for app, title, proj, want in (
         ("hub.learn", "Learn", "", ("study", "hub.learn")), ("steam_app_570", "Dota", "", ("distraction", "steam_app_570")),
         ("gimp", "x.png", "", ("other", "gimp"))):
     same(f"rule: {app}, {title[:24]}", H.classify(app, title, proj, rs), want)
+same("rule: the domain counts too", H.classify("zen-beta", "Some talk — Zen Browser", "", rs, "youtube.com"), ("distraction", "youtube"))
+same("rule: x.com", H.classify("zen-beta", "Home — Zen Browser", "", rs, "x.com"), ("distraction", "x.com"))
+same("rule: other web by its domain", H.classify("zen-beta", "Weather — Zen Browser", "", rs, "wetter.at"), ("other", "wetter.at"))
+same("rule: an unknown page stays web", H.classify("zen-beta", "Weather — Zen Browser", "", rs, "other pages"), ("other", "web"))
 same("rules file", H.broken(), [])
 same("a late night is the day before", str(H.day_of(at("2026-12-08T04:59"))), "2026-12-07")
 same("05:00 is a new day", str(H.day_of(at("2026-12-08T05:00"))), "2026-12-08")
@@ -72,6 +79,15 @@ same("Monday", W.night(at("2026-12-07T23:00")), (at("2026-12-07T22:30"), at("202
 same("Friday is free", W.night(at("2026-12-12T01:00"))[0], at("2026-12-11T23:30"))
 W.set_times("22:00", "00:30")
 same("after midnight", W.night(at("2026-12-11T20:00"))[0], at("2026-12-12T00:30"))
+with open(school.CACHE, "w") as f:  # Friday 11th has lessons, Monday 14th none (a holiday), Tuesday 15th has
+    json.dump({"from": "2026-12-07", "to": "2026-12-20", "periods": [{"date": "2026-12-11", "start": "08:00", "state": ""},
+               {"date": "2026-12-15", "start": "08:00", "state": ""}, {"date": "2026-12-16", "start": "08:00", "state": "cancelled"}]}, f)
+same("lessons tomorrow: school night", W.night(at("2026-12-10T20:00"))[0], at("2026-12-10T22:00"))
+same("no lessons tomorrow: a free night", W.night(at("2026-12-13T20:00"))[0], at("2026-12-14T00:30"))
+same("Monday night before lessons", W.night(at("2026-12-14T20:00"))[0], at("2026-12-14T22:00"))
+same("only cancelled ones: free", W.night(at("2026-12-15T20:00"))[0], at("2026-12-16T00:30"))
+same("past the cache: the weekday", W.night(at("2026-12-21T20:00"))[0], at("2026-12-21T22:00"))
+os.remove(school.CACHE)
 for bad in ("12:00", "25:00", "x"):
     try:
         W.set_times(bad)
@@ -174,7 +190,29 @@ same("quick: a day and hours", P.parse("englisch fri 17h 1h reading", now)[1] | 
 same("quick: a time gone by is tomorrow", P.parse("d 09:00", now)[1]["date"], "2026-12-08")
 same("quick: a reminder keeps its words", P.parse("remind 18:00 call mum at 5", now)[1]["text"], "call mum at 5")
 same("quick: in 20 minutes", P.parse("remind 20m tea", now)[1]["time"], "15:20")
-for bad in ("mathe", "mathe 03:00", ""):
+def quick(text, key=None):
+    kind, f = P.parse(text, now)
+    return f if key is None else f[key] if isinstance(key, str) else tuple(f[k] for k in key)
+
+
+same("quick: remind 5h is in five hours", quick("remind 5h tea", ("date", "time", "text")), ("2026-12-07", "20:00", "tea"))
+same("quick: remind 1h30", quick("remind 1h30 tea", "time"), "16:30")
+same("quick: a session of 5h", quick("mathe 16:00 5h", ("start", "minutes", "topic")), ("16:00", 300, ""))
+same("quick: 1h30 is a length, 17h30 a time", quick("mathe 17h30 1h30", ("start", "minutes")), ("17:30", 90))
+same("quick: so stays in the text", quick("englisch 17:30 so wie immer", ("date", "topic")), ("2026-12-07", "so wie immer"))
+same("quick: do and mi too", quick("mathe 16:00 do mi kapitel", ("date", "topic")), ("2026-12-07", "do mi kapitel"))
+same("quick: a short day right before the time", quick("englisch so 17:30 wie immer", ("date", "topic")), ("2026-12-13", "wie immer"))
+same("quick: a short day first", quick("fr mathe 16:00", ("date", "subject")), ("2026-12-11", "mathe"))
+same("quick: a short day last", quick("mathe 16:00 fr", "date"), "2026-12-11")
+same("quick: a number away from the time is text", quick("mathe 16:00 kapitel 3", ("minutes", "topic")), (45, "kapitel 3"))
+same("quick: a number beside the time is minutes", quick("mathe 30 16:00 kapitel 12", ("minutes", "topic")), (30, "kapitel 12"))
+same("quick: an exercise is no date", quick("mathe 16:00 2.18 2.19", ("date", "topic")), ("2026-12-07", "2.18 2.19"))
+same("quick: a reminder's text keeps its days", quick("remind 18:00 do homework so", ("date", "text")), ("2026-12-07", "do homework so"))
+same("quick: a reminder on a day", quick("remind fri 17:30 leave", ("date", "time", "text")), ("2026-12-11", "17:30", "leave"))
+same("quick: daily", quick("remind 07:00 daily vitamins", ("date", "repeat", "text")), ("2026-12-08", "daily", "vitamins"))
+same("quick: said in words", P.day_word(dt.date(2026, 12, 11), mon), "on Friday")
+same("quick: far away", P.day_word(dt.date(2026, 12, 18), mon), "on Friday, 18 December")
+for bad in ("mathe", "mathe 03:00", "", "mathe 5h 16:00 17:00"):
     try:
         P.parse(bad, now)
         same(f"quick: '{bad}' refused", False, True)
@@ -195,6 +233,46 @@ d = P.read()
 same("a series changed from one week on", [[o["start"] for o in P.occurrences(d, dt.date(2026, 12, n))] for n in (9, 16, 23)], [["18:00"], ["19:00"], ["19:00"]])
 with P.change() as d:
     d["sessions"] = [s for s in d["sessions"] if s["subject"] != "gym"]
+# changing a series: the weeks before stay as they were
+with P.change() as d:
+    w = P.add(d, "2026-12-01", "16:00", 30, "physik", repeat="weekly")
+    P.rate(d, w, "2026-12-01", "good")
+    P.mark(d, w, "2026-12-22", state="skipped")
+    P.edit(d, w, "2026-12-08", "2026-12-08", "16:00", 90, "physik", repeat="weekly")
+d = P.read()
+
+
+def mins_on(day):
+    return [(o["min"], o["state"]) for o in P.occurrences(d, dt.date.fromisoformat(day)) if o["subject"] == "physik"]
+
+
+same("from here on: the week before keeps 30 min", [mins_on(x) for x in ("2026-12-01", "2026-12-08", "2026-12-15", "2026-12-22")],
+     [[(30, "done")], [(90, "todo")], [(90, "todo")], [(90, "skipped")]])
+with P.change() as d:
+    w2 = next(s["id"] for s in d["sessions"] if s["subject"] == "physik" and s["date"] == "2026-12-08")
+    P.edit(d, w2, "2026-12-15", "2026-12-16", "17:00", 90, "physik", repeat="weekly", only=True)
+d = P.read()
+same("only this one", [mins_on(x) for x in ("2026-12-15", "2026-12-16", "2026-12-23", "2026-12-22")], [[], [(90, "todo")], [], [(90, "skipped")]])
+with P.change() as d:
+    P.edit(d, w2, "2026-12-29", "2026-12-29", "16:00", 90, "physik", repeat="")
+d = P.read()
+same("unticked weekly: the series ends there", [mins_on(x) for x in ("2026-12-22", "2026-12-29", "2027-01-05")], [[(90, "skipped")], [(90, "todo")], []])
+with P.change() as d:
+    one = P.add(d, "2026-12-09", "10:00", 45, "chemie")
+    P.rate(d, one, "2026-12-09", "ok")
+    same("a once one keeps its id when moved", P.edit(d, one, "2026-12-09", "2026-12-10", "11:00", 45, "chemie"), one)
+d = P.read()
+same("and its state", [(o["start"], o["state"], o["rating"]) for o in P.occurrences(d, dt.date(2026, 12, 10)) if o["subject"] == "chemie"], [("11:00", "done", "ok")])
+with P.change() as d:
+    P.reopen(d, one, "2026-12-10")
+    P.rate(d, one, "2026-12-10", P.NOT_SAID)
+same("done, not said how", [(o["state"], o["rating"]) for o in P.occurrences(P.read(), dt.date(2026, 12, 10)) if o["subject"] == "chemie"], [("done", "-")])
+with P.change() as d:
+    P.reopen(d, one, "2026-12-10")
+same("reopened", [(o["state"], o["rating"]) for o in P.occurrences(P.read(), dt.date(2026, 12, 10)) if o["subject"] == "chemie"], [("todo", "")])
+same("week counts no '-'", P.week(P.read(), dt.date(2026, 12, 10), mon)["subjects"][0]["subject"] != "", True)
+with P.change() as d:
+    d["sessions"] = [s for s in d["sessions"] if s["subject"] not in ("physik", "chemie")]
 same("gaps", P.gaps([(600, 660), (630, 700), (900, 960)], 540, 1000), [(540, 600), (700, 900), (960, 1000)])
 placed, left = P.place([{"min": 25}, {"min": 45}, {"min": 90}], [(840, 900), (960, 1030)])
 same("placed with pauses", ([p["start"] for p in placed], len(left)), (["14:00", "16:00"], 1))
@@ -205,9 +283,32 @@ P.tick(at("2026-12-07T16:00"))
 P.tick(at("2026-12-07T16:01"))
 same("said before it and at it, once each", asked, ["mathe at 16:00", "Time for mathe"])
 P.start(sid, "2026-12-07", now=at("2026-12-07T16:02"))
+for change in (lambda d: P.edit(d, sid, "2026-12-07", "2026-12-07", "16:30", 45, "mathe", repeat="weekly"),
+               lambda d: P.remove(d, sid, "2026-12-07"), lambda d: P.remove(d, sid)):
+    try:
+        with P.change() as d:
+            change(d)
+        same("the running one is not changed", True, False)
+    except ValueError as e:
+        same("the running one is not changed", str(e), "mathe is running: stop it first")
+with P.change() as d:
+    P.remove(d, sid, "2026-12-14")  # another week's is fine
 same("runs", (ran[-1], P.bar(at("2026-12-07T16:12"))["text"]), (("focus", "45"), "● mathe 35m"))
 P.tick(at("2026-12-07T16:48"))
 same("ends by itself", (P.read()["run"], P.occurrences(P.read(), mon)[0]["state"], asked[-1]), (None, "done", "mathe done"))
+with P.change() as d:  # a run whose session is gone (as old versions left it) must not jam the rest
+    d["run"] = {"id": 999, "date": "2026-12-07", "subject": "ghost", "started": at("2026-12-07T16:50").timestamp(), "end": at("2026-12-07T16:55").timestamp()}
+P.tick(at("2026-12-07T16:56"))
+same("a ghost run ends", (P.read()["run"], asked[-1]), (None, "ghost done"))
+with P.change() as d:
+    d["run"] = {"id": 999, "date": "2026-12-07", "subject": "ghost", "started": at("2026-12-07T16:00").timestamp(), "end": at("2026-12-07T18:55").timestamp()}
+P.stop(at("2026-12-07T16:57"))
+same("and stops", P.read()["run"], None)
+late = P.start(None, None, "", 25, now=at("2026-12-08T02:30"))
+same("after midnight: the night of the day before", [(o["start"], o["state"]) for o in P.occurrences(P.read(), mon) if o["subject"] == "focus"], [("02:30", "running")])
+same("and it comes last", P.occurrences(P.read(), mon)[-1]["subject"], "focus")
+P.stop(at("2026-12-08T02:31"))
+same("the day's minute after midnight", (P.mins("02:30"), P.minute(at("2026-12-08T02:30"))), (1590, 1590))
 with P.change() as d:
     P.remind(d, "2026-12-07", "17:00", "tea")
     P.remind(d, "2026-12-07", "17:00", "water", "daily")
@@ -217,6 +318,16 @@ same("held back in a meeting", asked, [])
 P.tick(at("2026-12-07T17:05"))
 P.tick(at("2026-12-07T17:06"))
 same("reminders come once, a one-off then goes", (asked, [r["text"] for r in P.read()["reminders"]]), (["Reminder", "Reminder"], ["water"]))
+water = P.read()["reminders"][0]["id"]
+with P.change() as d:
+    P.unremind(d, water, "2026-12-08")
+d = P.read()
+same("a daily one: only that day goes", [P.reminds_on(d["reminders"][0], dt.date(2026, 12, n)) for n in (7, 8, 9)], [True, False, True])
+with P.change() as d:
+    P.edit_reminder(d, water, "2026-12-07", "18:30", "more water", at("2026-12-07T18:00"))
+asked.clear()
+P.tick(at("2026-12-07T18:31"))
+same("a changed hour comes again that day", (asked, P.read()["reminders"][0]["text"]), (["Reminder"], "more water"))
 with P.change() as d:
     P.habit(d, "read")
     h = d["habits"][0]["id"]
@@ -227,6 +338,56 @@ w = P.week(P.read(), mon, mon)["subjects"][0]
 same("week", (w["subject"], w["planned"], w["done"]), ("mathe", 45, 45))
 pauses = P.Screen()
 same("break nudge", [pauses.add(True, 1500), pauses.add(False, 200), pauses.add(True, 1500), pauses.add(True, 1500)], [False, False, False, True])
+
+# one khal for a week: days by their headings, all-day ones without a time
+W.run = lambda *a: (True, "07.12.2026\n|| Holiday\n14:00|15:00|Physio\na second line of it\n09.12.2026\n19:00|03:00|Late | one\n")
+ev = P.events(mon, mon + dt.timedelta(days=6))
+same("events of a week", (len(ev), ev["2026-12-07"], ev["2026-12-08"], ev["2026-12-09"][0]["title"]),
+     (7, [{"start": "", "end": "", "title": " Holiday"}, {"start": "14:00", "end": "15:00", "title": "Physio"}], [], "Late | one"))
+
+# the commands
+import contextlib  # noqa: E402
+import io  # noqa: E402
+
+popen, subprocess.Popen = subprocess.Popen, lambda *a, **k: None  # the study window it opens
+D.session_cmd(["start", "mathe", "25"])
+subprocess.Popen = popen
+same("session start mathe 25", (P.read()["run"]["subject"], int(P.read()["run"]["end"] - P.read()["run"]["started"]) // 60), ("mathe", 25))
+D.session_cmd(["stop"])
+D.save_plan({"op": "habit", "name": "x"})
+said = D.save_plan({"op": "quick", "text": "englisch fri 17:00 weekly"})
+same("a quick line says what it became", said.split(" from ")[0], "englisch every Friday")
+
+# the watcher: a slow sway and a dead swayidle are no reason to stop; sway gone is
+os.makedirs(f"{T}/bin")
+with open(f"{T}/bin/swayidle", "w") as f:
+    f.write(f"#!/bin/sh\necho x >>{T}/idle\n")
+os.chmod(f"{T}/bin/swayidle", 0o755)
+os.environ["PATH"] = f"{T}/bin:" + os.environ["PATH"]
+os.environ["SWAYSOCK"] = f"{T}/sway.sock"
+open(os.environ["SWAYSOCK"], "w").close()
+rounds = []
+
+
+def windows():
+    rounds.append(1)
+    if len(rounds) in (2, 3):
+        raise TimeoutError("timed out")
+    if len(rounds) >= 6:
+        os.path.exists(os.environ["SWAYSOCK"]) and os.remove(os.environ["SWAYSOCK"])
+        raise FileNotFoundError("gone")
+    return {}, set()
+
+
+D.EVERY, D.H.windows, D.locked = 0.05, windows, lambda: False
+with contextlib.redirect_stderr(io.StringIO()):
+    D.watch()
+with open(f"{T}/idle") as f:
+    idles = len(f.read().split())
+same("watcher: went on after a slow sway, ended when it was gone", len(rounds), 5 + D.GONE)
+same("watcher: swayidle started again", idles > 1, True)
+r = subprocess.run([sys.executable, os.path.join(H.HUB, "config/day/day.py"), "watch", "running"], capture_output=True, text=True)
+same("watch running: not now", (r.returncode, r.stdout), (1, ""))
 
 print("all fine" if not fails else f"{fails} failed")
 sys.exit(bool(fails))

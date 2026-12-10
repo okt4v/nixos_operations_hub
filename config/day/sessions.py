@@ -3,10 +3,11 @@
 Everything is one file, plan.json next to the day files, changed only inside change(); it stays on this machine.
   sessions   {id, date, start, min, subject, topic, repeat: ""|"weekly", skip: [date], marks: {date: {...}}}
              a mark is what became of one occurrence: state (done|skipped), rating, start (put off), nudged
-  reminders  {id, date, time, text, repeat: ""|"daily"|"weekdays"|"weekly", fired: date}
+  reminders  {id, date, time, text, repeat: ""|"daily"|"weekdays"|"weekly", fired: date, skip: [date]}
   habits     {id, name}       ticks  {date: [habit id]}
   run        {id, date, subject, started, end} of the session that runs
-`day watch` calls tick(). Dates are the days of hours.day_of; a time is 05:00 to 23:59.
+`day watch` calls tick(). Dates are the days of hours.day_of, so a session at 02:30 is the late night of its
+date; a time you type is 05:00 to 23:59.
 """
 
 import contextlib
@@ -28,6 +29,7 @@ SOON = 10  # minutes before a session
 SCREEN = 50  # minutes at the screen without a pause, then the nudge
 WEEKDAYS = {w: i for i, ws in enumerate((("mon", "mo"), ("tue", "di"), ("wed", "mi"), ("thu", "do"), ("fri", "fr"), ("sat", "sa"), ("sun", "so"))) for w in ws}
 RATINGS = ("good", "ok", "hard")
+NOT_SAID = "-"  # a rating too: do not ask again
 
 
 def path():
@@ -65,17 +67,23 @@ def new_id(d):
 
 
 def mins(clock):
+    """Minutes since the midnight the day began with: 02:30 is late at night, not early."""
     h, m = clock.split(":")
-    return int(h) * 60 + int(m)
+    return int(h) * 60 + int(m) + (24 * 60 if int(h) < H.STARTS else 0)
+
+
+def minute(now):
+    return mins(f"{now:%H:%M}")
 
 
 def hm(m):
     return f"{m // 60:02d}:{m % 60:02d}"
 
 
-def clock(text):
+def clock(text, night=False):
+    """night: not typed but measured, so it may be after midnight."""
     m = re.fullmatch(r"(\d{1,2})(?::|h)(\d\d)?", text.strip())
-    if not m or not 5 <= int(m[1]) <= 23 or int(m[2] or 0) > 59:
+    if not m or not (0 if night else H.STARTS) <= int(m[1]) <= 23 or int(m[2] or 0) > 59:
         raise ValueError(f"'{text}': a time from 05:00 to 23:59, like 16:00")
     return f"{int(m[1]):02d}:{m[2] or '00'}"
 
@@ -97,7 +105,7 @@ def occurrences(d, date):
         out.append({"id": s["id"], "date": day, "start": mark.get("start") or s["start"], "min": s["min"], "subject": s["subject"],
                     "topic": s["topic"], "repeat": s["repeat"], "state": "running" if run else mark.get("state", "todo"),
                     "rating": mark.get("rating", "")})
-    return sorted(out, key=lambda o: o["start"])
+    return sorted(out, key=lambda o: mins(o["start"]))
 
 
 def find(d, sid):
@@ -107,25 +115,44 @@ def find(d, sid):
     return s
 
 
-def add(d, date, start, minutes, subject, topic="", repeat=""):
+def make(date, start, minutes, subject, topic="", repeat="", night=False):
+    """A session without an id; ValueError for what is none."""
     subject = " ".join(subject.split())
     if not subject:
         raise ValueError("what is it for?")
     if not 5 <= int(minutes) <= 480 or repeat not in ("", "weekly"):
         raise ValueError("a session is 5 to 480 minutes, once or weekly")
-    s = {"id": new_id(d), "date": dt.date.fromisoformat(date).isoformat(), "start": clock(start), "min": int(minutes),
-         "subject": subject, "topic": " ".join(topic.split()), "repeat": repeat, "skip": [], "marks": {}}
-    d["sessions"].append(s)
-    return s["id"]
+    return {"date": dt.date.fromisoformat(date).isoformat(), "start": clock(start, night), "min": int(minutes),
+            "subject": subject, "topic": " ".join(topic.split()), "repeat": repeat, "skip": [], "marks": {}}
+
+
+def add(d, date, start, minutes, subject, topic="", repeat="", night=False):
+    s = make(date, start, minutes, subject, topic, repeat, night)
+    d["sessions"].append({"id": new_id(d), **s})
+    return d["n"]
 
 
 def mark(d, sid, date, **new):
     find(d, sid)["marks"].setdefault(date, {}).update(new)
 
 
+def reopen(d, sid, date):
+    """Done or skipped by mistake: open again."""
+    for key in ("state", "rating"):
+        find(d, sid)["marks"].get(date, {}).pop(key, None)
+
+
+def not_running(d, s, date, later):
+    """The runner holds on to its session: that one stays as it is until it ends."""
+    run = d["run"]
+    if run and run["id"] == s["id"] and (not s["repeat"] or not date or run["date"] == date or (later and run["date"] > date)):
+        raise ValueError(f"{run['subject']} is running: stop it first")
+
+
 def remove(d, sid, date=None, later=False):
     """One occurrence of a weekly session (date), it and the later ones (later), else the whole of it."""
     s = find(d, sid)
+    not_running(d, s, date, later)
     if date and s["repeat"] and not later:
         s["skip"].append(date)
     elif date and s["repeat"] and date > s["date"]:
@@ -134,38 +161,60 @@ def remove(d, sid, date=None, later=False):
         d["sessions"].remove(s)
 
 
-def edit(d, sid, date, to, start, minutes, subject, topic="", repeat=""):
-    """Change the session as seen on `date`. A weekly one that stays weekly changes from there on; made once,
-    only that one changes."""
+def edit(d, sid, date, to, start, minutes, subject, topic="", repeat="", only=False):
+    """Change the session as seen on `date`; it keeps what became of it. Of a weekly one `only` this one, else it and the
+    later ones (no longer weekly: the series ends with it). The weeks before stay as they were."""
     s = find(d, sid)
-    new = add(d, to, start, minutes, subject, topic, repeat)  # refuses what is not a session, before anything goes
-    now = s["marks"].get(date, {}).get("start") or s["start"]
-    if (to, clock(start)) == (date, now) and repeat == s["repeat"]:  # only what it is: the same one still
-        n = d["sessions"].pop()
-        s.update(subject=n["subject"], topic=n["topic"], min=n["min"])
-        return sid
-    if s["repeat"] and not repeat:
-        remove(d, sid, date)
-    elif s["repeat"]:
-        remove(d, sid, date, later=True)
+    not_running(d, s, date, not only)
+    old = s["marks"].get(date, {})
+    was = old.get("start") or s["start"]
+    only = only and bool(s["repeat"])
+    n = make(to, start, minutes, subject, topic, "" if only else repeat, night=start == was)
+    if (n["date"], n["start"]) != (date, was):
+        old = {k: v for k, v in old.items() if k in ("state", "rating")}
+    elif n["repeat"] and s["repeat"]:
+        n["start"] = s["start"]  # put off this week, not for good
     else:
-        remove(d, sid)
-    return new
-
-
-def move(d, sid, date, to, start=None):
-    """One occurrence to another day or hour; of a weekly one only this one moves."""
-    s = find(d, sid)
-    start = clock(start or s["marks"].get(date, {}).get("start") or s["start"])
-    if s["repeat"]:
+        old = {k: v for k, v in old.items() if k != "start"}
+    if old:
+        n["marks"][n["date"]] = old
+    if only:
         s["skip"].append(date)
-        return add(d, to, start, s["min"], s["subject"], s["topic"])
-    s.update(date=dt.date.fromisoformat(to).isoformat(), start=start, marks={})
+        s["marks"].pop(date, None)
+    elif s["repeat"]:
+        if n["repeat"]:  # what was said about the weeks to come goes along
+            by = dt.date.fromisoformat(n["date"]) - dt.date.fromisoformat(date)
+
+            def along(day):
+                return (dt.date.fromisoformat(day) + by).isoformat()
+
+            n["skip"] = [along(x) for x in s["skip"] if x > date]
+            n["marks"].update({along(x): m for x, m in s["marks"].items() if x > date})
+            if "until" in s:
+                n["until"] = along(s["until"])
+        if date > s["date"]:
+            s["until"] = date
+            s["marks"] = {x: m for x, m in s["marks"].items() if x < date}
+    if only or (s["repeat"] and date > s["date"]):
+        d["sessions"].append({"id": new_id(d), **n})
+        return d["n"]
+    d["sessions"][d["sessions"].index(s)] = {"id": sid, **n}
     return sid
 
 
+def move(d, sid, date, to):
+    """One occurrence to another day; of a weekly one only this one moves."""
+    s = find(d, sid)
+    return edit(d, sid, date, to, s["marks"].get(date, {}).get("start") or s["start"], s["min"], s["subject"], s["topic"], s["repeat"], only=True)
+
+
+def missed(d, now):
+    """Today's sessions whose time is over and that nobody did."""
+    return [o for o in occurrences(d, H.day_of(now)) if o["state"] == "todo" and mins(o["start"]) + o["min"] <= minute(now)]
+
+
 def rate(d, sid, date, rating):
-    if rating not in RATINGS:
+    if rating not in (*RATINGS, NOT_SAID):
         raise ValueError("good, ok or hard")
     mark(d, sid, date, state="done", rating=rating)
 
@@ -190,11 +239,18 @@ def lessons(date):
                    for p in periods if p.get("date") == date.isoformat() and p.get("state") != "cancelled"), key=lambda p: p["start"])
 
 
-def events(date):
-    day = date.strftime("%d.%m.%Y")
-    ok, text = W.run("khal", "list", day, day, "--day-format", "", "--format", "{start-time}|{end-time}|{title}")
-    rows = [ln.split("|", 2) for ln in text.splitlines() if ln.count("|") >= 2] if ok else []
-    return [{"start": a, "end": b, "title": t} for a, b, t in rows]
+def events(first, last):
+    """{date: [{start, end, title}]} of the calendar, "" as the start of an all-day one. One khal for all days: it takes its time."""
+    out = {(first + dt.timedelta(days=i)).isoformat(): [] for i in range((last - first).days + 1)}
+    ok, text = W.run("khal", "list", f"{first:%d.%m.%Y}", f"{last:%d.%m.%Y}", "--day-format", "{date-long}", "--format", "{start-time}|{end-time}|{title}")
+    day = None
+    for ln in text.splitlines() if ok else []:
+        if ln.count("|") >= 2:
+            if day is not None:
+                day.append(dict(zip(("start", "end", "title"), ln.split("|", 2))))
+        elif m := re.fullmatch(r"(\d\d)\.(\d\d)\.(\d{4})|(\d{4})-(\d\d)-(\d\d)", ln.strip()):  # a title may have lines of its own
+            day = out.get(f"{m[3]}-{m[2]}-{m[1]}" if m[1] else m[0])
+    return out
 
 
 def gaps(busy, first, last):
@@ -212,14 +268,14 @@ def gaps(busy, first, last):
 def bedtime(date):
     """The minute of the day at which the wind-down starts."""
     start, _ = W.night(dt.datetime.combine(date, dt.time(12)))
-    return mins(f"{start:%H:%M}") + (24 * 60 if start.date() > date else 0)
+    return minute(start)
 
 
 def free(d, date, now, school_rows, calendar):
     """Where study fits: after school (an hour to get home) or from 10:00, until 21:30 or the wind-down."""
     first = mins(max(p["end"] for p in school_rows)) + 60 if school_rows else mins("10:00")
-    if date == now.date():
-        first = max(first, (now.hour * 60 + now.minute + 9) // 5 * 5)
+    if date == H.day_of(now):
+        first = max(first, (minute(now) + 9) // 5 * 5)
     busy = [(mins(e["start"]), mins(e["end"]) if e["end"] > e["start"] else 24 * 60) for e in calendar if e["start"] and e["end"]]  # past midnight: to the end
     busy += [(mins(o["start"]) - PAUSE, mins(o["start"]) + o["min"] + PAUSE) for o in occurrences(d, date) if o["state"] != "skipped"]
     return gaps(busy, first, min(mins("21:30"), bedtime(date)))
@@ -254,7 +310,7 @@ def wanted(date, today, plan, tests, have):
 
 # --------------------------------------------------------------- quick add --
 def when(word, today):
-    """A day said in a word: today, morgen, fri, 12.12. — or None."""
+    """A day said in a word: today, morgen, friday, fri, 12.12. — or None."""
     w = word.lower().rstrip(",")
     if w in ("today", "heute"):
         return today
@@ -265,12 +321,43 @@ def when(word, today):
     n = full.get(w, WEEKDAYS.get(w))
     if n is not None:
         return today + dt.timedelta(days=(n - today.weekday()) % 7 or 7)
-    if m := re.fullmatch(r"(\d{1,2})\.(\d{1,2})\.?", w):
-        d = dt.date(today.year, int(m[2]), int(m[1]))
-        return d if d >= today else d.replace(year=today.year + 1)
-    if re.fullmatch(r"\d{4}-\d\d-\d\d", w):
-        return dt.date.fromisoformat(w)
-    return None
+    try:
+        if m := re.fullmatch(r"(\d{1,2})\.(\d{1,2})\.?", w):
+            d = dt.date(today.year, int(m[2]), int(m[1]))
+            return d if d >= today else d.replace(year=today.year + 1)
+        return dt.date.fromisoformat(w) if re.fullmatch(r"\d{4}-\d\d-\d\d", w) else None
+    except ValueError:  # 2.18 is an exercise
+        return None
+
+
+def maybe_day(word):
+    """"so", "do", "mi", "sat", "2.11" may be a day or a word of the text."""
+    w = word.lower().rstrip(",")
+    return w in WEEKDAYS or bool(re.fullmatch(r"\d{1,2}\.\d{1,2}", w))
+
+
+def length(word):
+    """Minutes of 45m, 45min, 5h, 1h30, or None."""
+    m = re.fullmatch(r"(\d+)(?:m|min)|(\d+)h(\d\d)?", word.lower())
+    return int(m[1] or 0) + int(m[2] or 0) * 60 + int(m[3] or 0) if m else None
+
+
+def kind_of(word, reminder):
+    """What a word of a quick line can be: time, length, number, repeat, day or text."""
+    w = word.lower()
+    n = length(w)
+    # 16:00 and 17h30. 5h is a length; so is 17h in a reminder, but no session is that long
+    if re.fullmatch(r"\d{1,2}:\d\d", w) or (n is not None and "h" in w and not reminder and n > 480):
+        return "time"
+    if re.fullmatch(r"\d{1,2}h\d\d", w) and n >= H.STARTS * 60:  # 17h30; 1h30 is a length
+        return "time"
+    if n is not None:
+        return "length"
+    if not reminder and w.isdecimal() and 5 <= int(w) <= 480:
+        return "number"
+    if w in ("weekly", "wöchentlich") or (reminder and w in ("daily", "täglich", "weekdays")):
+        return "repeat"
+    return "text"
 
 
 def parse(text, now):
@@ -284,48 +371,87 @@ def parse(text, now):
         return "task", {"text": " ".join(words[1:])}
     if head == "habit":
         return "habit", {"name": " ".join(words[1:])}
-    kind = "reminder" if head in ("remind", "r") else "session"
-    words = words[kind == "reminder":]
+    reminder = head in ("remind", "r")
+    words = words[reminder:]
     today = H.day_of(now)
-    date, at, minutes, repeat, rest = None, None, None, "", []
-    for w in words:
-        low = w.lower()
-        if kind == "reminder" and rest:
-            rest.append(w)  # the text of a reminder is taken as it is
-        elif date is None and when(w, today):
-            date = when(w, today)
-        elif at is None and re.fullmatch(r"\d{1,2}:\d\d|\d{1,2}h(\d\d)?", low) and not (low.endswith("h") and int(low[:-1]) < 5):
-            at = clock(low)
-        elif kind == "reminder" and at is None and (m := re.fullmatch(r"(\d+)(m|min|h)", low)):
-            t = now + dt.timedelta(minutes=int(m[1]) * (60 if m[2] == "h" else 1))
-            at, date = f"{t:%H:%M}", t.date()
-        elif kind == "session" and minutes is None and (m := re.fullmatch(r"(\d+)(m|min|h)?", low)):
-            minutes = int(m[1]) * (60 if m[2] == "h" else 1)
-        elif low in ("weekly", "wöchentlich"):
-            repeat = "weekly"
-        elif kind == "reminder" and low in ("daily", "weekdays", "täglich"):
-            repeat = "daily" if low == "täglich" else low
-        else:
-            rest.append(w)
-    if at is None:
+    kinds = [kind_of(w, reminder) for w in words]
+    # a day: surely (friday, morgen, 12.12.), or a short word at the start, right before the time and its like, or the last one
+    day_at = next((i for i, w in enumerate(words) if when(w, today) and (not maybe_day(w) or i == 0 or all(k != "text" for k in kinds[i + 1:i + 2]))), None)
+    if reminder:  # its text is taken as it is, from the first word that says no time
+        ends = next((i for i, k in enumerate(kinds) if k == "text" and i != day_at), len(words))
+        kinds[ends:] = ["text"] * (len(words) - ends)
+        day_at = day_at if day_at is not None and day_at < ends else None
+    if day_at is not None:
+        kinds[day_at] = "day"
+    date = when(words[day_at], today) if day_at is not None else None
+    times, lengths = ([i for i, k in enumerate(kinds) if k == what] for what in ("time", "length"))
+    if len(times) > 1:
+        raise ValueError(f"two times, {words[times[0]]} and {words[times[1]]}: which one?")
+    if reminder and lengths and not times:
+        t = now + dt.timedelta(minutes=length(words[lengths[0]]))
+        at, date = f"{t:%H:%M}", t.date()
+    elif times:
+        at = clock(words[times[0]].lower())
+    else:
         raise ValueError("when? say a time, like 16:00")
     if date is None:
         date = today if moment(today.isoformat(), at) > now else today + dt.timedelta(days=1)
-    if kind == "reminder":
-        return kind, {"date": date.isoformat(), "time": at, "text": " ".join(rest), "repeat": repeat}
-    return kind, {"date": date.isoformat(), "start": at, "minutes": minutes or 45, "subject": " ".join(rest[:1]),
-                  "topic": " ".join(rest[1:]), "repeat": repeat}
+    repeat = next((w.lower() for w, k in zip(words, kinds) if k == "repeat"), "")
+    repeat = {"täglich": "daily", "wöchentlich": "weekly"}.get(repeat, repeat)
+    if reminder:
+        return "reminder", {"date": date.isoformat(), "time": at, "text": " ".join(w for w, k in zip(words, kinds) if k == "text"), "repeat": repeat}
+    minutes = length(words[lengths[0]]) if lengths else None
+    if minutes is None:  # a bare number beside the time (a day or "weekly" may stand between); elsewhere it is "chapter 12"
+        for step in (1, -1):
+            i = times[0] + step
+            while 0 <= i < len(words) and kinds[i] in ("day", "repeat"):
+                i += step
+            if 0 <= i < len(words) and kinds[i] == "number":
+                minutes, kinds[i] = int(words[i]), "length"
+                break
+    rest = [w for w, k in zip(words, kinds) if k in ("text", "number")]
+    return "session", {"date": date.isoformat(), "start": at, "minutes": minutes or 45, "subject": " ".join(rest[:1]),
+                       "topic": " ".join(rest[1:]), "repeat": repeat}
+
+
+def day_word(date, today):
+    """today, tomorrow, on Friday, on Friday, 18 December."""
+    n = (date - today).days
+    return "today" if n == 0 else "tomorrow" if n == 1 else f"on {date:%A}" if 1 < n < 7 else f"on {date:%A}, {date.day} {date:%B}"
 
 
 def remind(d, date, time, text, repeat=""):
     if not text.strip() or repeat not in ("", "daily", "weekdays", "weekly"):
         raise ValueError("remind <when> <text>")
-    d["reminders"].append({"id": new_id(d), "date": date, "time": time, "text": " ".join(text.split()), "repeat": repeat, "fired": ""})
+    d["reminders"].append({"id": new_id(d), "date": date, "time": time, "text": " ".join(text.split()), "repeat": repeat, "fired": "", "skip": []})
+
+
+def unremind(d, rid, date=None):
+    """The whole of it, or of one that repeats only the one on `date`."""
+    r = next((r for r in d["reminders"] if r["id"] == rid), None)
+    if r and r["repeat"] and date:
+        r.setdefault("skip", []).append(date)
+    elif r:
+        d["reminders"].remove(r)
+
+
+def edit_reminder(d, rid, to, time, text, now):
+    """Its text and hour (of one that repeats: each time), and the day of one that does not."""
+    r = next((r for r in d["reminders"] if r["id"] == rid), None)
+    if r is None or not text.strip():
+        raise ValueError("it is gone already" if r is None else "what is it about?")
+    if time != r["time"]:
+        r["time"] = clock(time)
+        today = H.day_of(now).isoformat()
+        r["fired"] = today if r["repeat"] and moment(today, r["time"]) <= now else ""  # not at once for an hour gone by
+    r["text"] = " ".join(text.split())
+    if not r["repeat"]:
+        r["date"] = dt.date.fromisoformat(to).isoformat()
 
 
 def reminds_on(r, date):
     first = dt.date.fromisoformat(r["date"])
-    if date < first:
+    if date < first or date.isoformat() in r.get("skip", []):
         return False
     return {"": date == first, "daily": True, "weekdays": date.weekday() < 5, "weekly": date.weekday() == first.weekday()}[r["repeat"]]
 
@@ -364,7 +490,7 @@ def start(sid=None, date=None, subject="", minutes=25, now=None):
         if d["run"]:
             raise ValueError(f"{d['run']['subject']} still runs: day session stop")
         if sid is None:
-            sid, date = add(d, today, clock(f"{max(now.hour, 5)}:{now.minute:02d}"), minutes, subject or "focus"), today
+            sid, date = add(d, today, f"{now:%H:%M}", minutes, subject or "focus", night=True), today
         s = find(d, sid)
         d["run"] = {"id": sid, "date": date or today, "subject": s["subject"], "started": now.timestamp(),
                     "end": now.timestamp() + s["min"] * 60}
@@ -372,6 +498,14 @@ def start(sid=None, date=None, subject="", minutes=25, now=None):
         run, length = d["run"], s["min"]
     W.hub("focus", str(length), run["subject"])
     return run
+
+
+def ended(d, run):
+    """Nothing runs any more; True if its session was still there to be marked done."""
+    d["run"] = None
+    if there := any(s["id"] == run["id"] for s in d["sessions"]):
+        mark(d, run["id"], run["date"], state="done")
+    return there
 
 
 def stop(now=None):
@@ -383,7 +517,7 @@ def stop(now=None):
             return None
         d["run"] = None
         if now.timestamp() - run["started"] >= 300:
-            mark(d, run["id"], run["date"], state="done")
+            ended(d, run)
     W.hub("focus", "stop")
     return run
 
@@ -406,15 +540,14 @@ def tick(now=None, here=True, held=False):
     """What the clock brings: the end of the session, the end of the break, the reminders, the next session."""
     now = now or dt.datetime.now()
     today = H.day_of(now)
-    day, minute = today.isoformat(), now.hour * 60 + now.minute
+    day, at = today.isoformat(), minute(now)
     say = []  # outside the lock
     with change() as d:
         run = d["run"]
         if run and now.timestamp() >= run["end"]:
-            d["run"] = None
-            mark(d, run["id"], run["date"], state="done")
+            there = ended(d, run)
             d["pause"] = now.timestamp() + PAUSE * 60
-            say.append((f"{run['subject']} done", f"{PAUSE} minutes of break. How did it go?", RATE, run["id"], run["date"]))
+            say.append((f"{run['subject']} done", f"{PAUSE} minutes of break." + " How did it go?" * there, RATE if there else (), run["id"], run["date"]))
         elif d.get("pause") and now.timestamp() >= d["pause"]:
             del d["pause"]
             if not held:
@@ -429,7 +562,6 @@ def tick(now=None, here=True, held=False):
                     if not r["repeat"]:
                         d["reminders"].remove(r)
         if here and not held and not d["run"] and W.switch("sessions"):
-            missed = []
             for o in occurrences(d, today):
                 if o["state"] != "todo":
                     continue
@@ -437,17 +569,16 @@ def tick(now=None, here=True, held=False):
                 nudged = find(d, o["id"])["marks"].get(day, {}).get("nudged", "")
                 what = f"{o['subject']} {o['topic']}".strip()
                 acts = (("start", "Start"), ("later", "+10 min"), ("skip", "Skip"))
-                if begin <= minute < begin + 15 and nudged != f"now {o['start']}":
+                if begin <= at < begin + 15 and nudged != f"now {o['start']}":
                     mark(d, o["id"], day, nudged=f"now {o['start']}")
                     say.append((f"Time for {what}", f"{o['min']} minutes", acts, o["id"], day))
-                elif begin - SOON <= minute < begin and not nudged.endswith(o["start"]):
+                elif begin - SOON <= at < begin and not nudged.endswith(o["start"]):
                     mark(d, o["id"], day, nudged=f"soon {o['start']}")
-                    say.append((f"{what} at {o['start']}", f"in {begin - minute} minutes", acts[1:], o["id"], day))
-                elif minute >= begin + o["min"]:
-                    missed.append(o)
-            if missed and now.hour >= 18 and d.get("missed") != day:
+                    say.append((f"{what} at {o['start']}", f"in {begin - at} minutes", acts[1:], o["id"], day))
+            gone = missed(d, now)
+            if gone and now.hour >= 18 and d.get("missed") != day:
                 d["missed"] = day
-                say.append((f"{len(missed)} session{'s' * (len(missed) > 1)} missed", ", ".join(o["subject"] for o in missed),
+                say.append((f"{len(gone)} session{'s' * (len(gone) > 1)} missed", ", ".join(o["subject"] for o in gone),
                             (("tomorrow", "Move to tomorrow"),), 0, day))
     for s in say:
         ask(*s)
@@ -480,8 +611,7 @@ def bar(now=None):
     d = read()
     if run := d["run"]:
         return {"text": f"● {run['subject']} {max(0, int(run['end'] - now.timestamp() + 59) // 60)}m", "class": "on"}
-    minute = now.hour * 60 + now.minute
-    o = next((o for o in occurrences(d, H.day_of(now)) if o["state"] == "todo" and mins(o["start"]) + 15 > minute), None)
+    o = next((o for o in occurrences(d, H.day_of(now)) if o["state"] == "todo" and mins(o["start"]) + 15 > minute(now)), None)
     return {"text": f"{o['subject']} {o['start']}", "class": "next"} if o else {"text": "", "class": "off"}
 
 
@@ -495,7 +625,7 @@ def week(d, date, today):
             s = subjects.setdefault(o["subject"], {"subject": o["subject"], "planned": 0, "done": 0, "good": 0, "ok": 0, "hard": 0})
             s["planned"] += o["min"] if o["state"] != "skipped" else 0
             s["done"] += o["min"] if o["state"] == "done" else 0
-            if o["rating"]:
+            if o["rating"] in RATINGS:
                 s[o["rating"]] += 1
     return {"monday": monday.isoformat(), "days": [x.isoformat() for x in days],
             "subjects": sorted(subjects.values(), key=lambda s: -s["planned"]),
