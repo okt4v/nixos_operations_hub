@@ -207,5 +207,11 @@ L.log("reviews", {"id": one_, "g": 3}, L.NOW)
 code, out, err = learn("json", "next", "mathe/fällig")
 same("and is shown when nothing else is left", (json.loads(out)["card"] or {}).get("id"), two_)
 
+# L26: vectors, matrices, cases and roots in plain text
+same("a vector", L.pretty(r"$\begin{pmatrix}1\\2\end{pmatrix}$"), "(1 | 2)")
+same("a matrix", L.pretty(r"$\begin{bmatrix}1&2\\3&4\end{bmatrix}$"), "[1; 2 | 3; 4]")
+same("cases", L.pretty(r"$\begin{cases}x & x>0\\-x & \text{sonst}\end{cases}$"), "{ x, x>0 ; -x, sonst")
+same("roots and arrows", L.pretty(r"$\sqrt[3]{x}$, $\overrightarrow{AB}$"), "³√x, AB\u20d7")
+
 print(f"{fails} failed" if fails else "learn: all good")
 sys.exit(1 if fails else 0)
