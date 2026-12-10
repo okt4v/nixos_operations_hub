@@ -256,9 +256,16 @@ def parse_lines(lines, subject, topic, path=""):
     return cards
 
 
+_parsed = {}  # path -> (size, mtime, its cards): a command asks for the cards several times, the phone page all day
+
+
 def parse_file(path, subject, topic):
-    with open(path, encoding="utf-8") as f:
-        return parse_lines(f.read().splitlines(), subject, topic, path)
+    st = os.stat(path)
+    key = (st.st_size, st.st_mtime_ns, subject, topic)
+    if _parsed.get(path, (None,))[0] != key:
+        with open(path, encoding="utf-8") as f:
+            _parsed[path] = (key, parse_lines(f.read().splitlines(), subject, topic, path))
+    return _parsed[path][1]
 
 
 PROBLEMS = []  # files of yours that could not be read this run ("mathe/x.md: not UTF-8"): skipped, and said where it can be said
@@ -395,26 +402,47 @@ def log(kind, rec, t=None):
     return rec
 
 
+_logs = {}  # kind -> (the names, sizes and times of its files, the records): read once per change, not 40 times a command
+
+
 def read_log(kind):
-    out = []
+    """Every device's records of a kind, oldest first. The same list is handed out again while the files are unchanged:
+    callers must not change it or its records."""
     if not os.path.isdir(LOG):
-        return out
-    for f in os.listdir(LOG):
-        if f.startswith(kind + "-") and f.endswith(".jsonl"):
+        return []
+    files = sorted((e.name, e.stat().st_size, e.stat().st_mtime_ns) for e in os.scandir(LOG)
+                   if e.name.startswith(kind + "-") and e.name.endswith(".jsonl"))
+    if _logs.get(kind, (None,))[0] != files:
+        _logs[kind] = (files, _read_log(kind, [f for f, _s, _t in files]))
+    return _logs[kind][1]
+
+
+def _read_log(kind, names):
+    out = []
+    for f in names:
+        try:
             with open(os.path.join(LOG, f), encoding="utf-8", errors="replace") as fh:  # a broken byte costs its line, not the log
-                for line in fh:
-                    try:
-                        r = json.loads(line)
-                    except ValueError:
-                        continue
-                    if isinstance(r, dict):
-                        if "score" in r:  # lines written before score() was there
-                            r["score"] = score(r["score"])
-                        out.append(r)
-    if kind == "reviews":  # a grade taken back (learn unrate) counts nowhere
-        gone = {(r.get("id"), r["undo"]) for r in out if r.get("undo")}
-        if gone:
-            out = [r for r in out if not r.get("undo") and (r.get("id"), r.get("t")) not in gone]
+                lines = fh.readlines()
+        except OSError:
+            continue
+        for line in lines:
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(r, dict):
+                if "score" in r:  # lines written before score() was there
+                    r["score"] = score(r["score"])
+                out.append(r)
+    if kind == "reviews":
+        gone = {(r.get("id"), r["undo"]) for r in out if r.get("undo")}  # a grade taken back (learn unrate) counts nowhere
+        seen, keep = set(), []
+        for r in out:  # the same grade sent twice (the phone page, before it knew better) counts once
+            k = (r.get("id"), r.get("t"), r.get("undo"))
+            if k not in seen and not r.get("undo") and (r.get("id"), r.get("t")) not in gone:
+                keep.append(r)
+            seen.add(k)
+        out = keep
     return sorted(out, key=lambda r: r.get("t", 0))
 
 
@@ -426,19 +454,15 @@ def in_space(subject, space):
     return not space or (bool(subject) and (subject in QUANT) == (space == "quant"))
 
 
-_subject_of = {}
-
-
 def reviews(space=""):
     """The review log, each with its subject; of one space."""
-    if not _subject_of:
-        _subject_of.update({c["id"]: c["subject"] for c in all_cards()})
+    subject_of = {c["id"]: c["subject"] for c in all_cards()}
     out = []
     for r in read_log("reviews"):
         if r.get("id") and r.get("g") in (1, 2, 3, 4):
-            r["sub"] = _subject_of.get(r["id"]) or r.get("sub") or ""  # a card that is gone: what was noted with the grade
-            if in_space(r["sub"], space):
-                out.append(r)
+            sub_ = subject_of.get(r["id"]) or r.get("sub") or ""  # a card that is gone: what was noted with the grade
+            if in_space(sub_, space):
+                out.append(r if r.get("sub") == sub_ else {**r, "sub": sub_})
     return out
 
 
@@ -528,14 +552,21 @@ def step(st, g, t, r_want, w=None):
             "reps": (st or {}).get("reps", 0) + 1, "first": (st or {}).get("first", t), "g": g}
 
 
+_states = {}
+
+
 def states():
-    """Card id -> state, from every device's review log."""
+    """Card id -> state, from every device's review log (replayed once per change of the log)."""
     r_want = float(conf()["retention"])
-    st = {}
-    for rv in read_log("reviews"):
-        if rv.get("id") and rv.get("g") in (1, 2, 3, 4):
-            st[rv["id"]] = step(st.get(rv["id"]), rv["g"], rv["t"], r_want)
-    return st
+    revs = read_log("reviews")
+    key = (id(revs), r_want, tuple(W))
+    if _states.get("key") != key:
+        st = {}
+        for rv in revs:
+            if rv.get("id") and rv.get("g") in (1, 2, 3, 4):
+                st[rv["id"]] = step(st.get(rv["id"]), rv["g"], rv["t"], r_want)
+        _states.update(key=key, st=st)
+    return dict(_states["st"])
 
 
 def day_start(t=None):
@@ -698,17 +729,15 @@ def topic_due():
 def by_hour(space=""):
     """When in the day you remember best: per 3-hour slot, reviews of cards seen a day or more before and how many
     you knew (last 60 days). [{h: 6, n, ok}] for 6-9, 9-12, ... A slot needs about 30 reviews to mean anything."""
-    r_want = float(conf()["retention"])
-    st2, slots = {}, {}
+    last, slots = {}, {}  # only the time of the card's review before is needed, no replay
     for rv in reviews(space):
-        prev = st2.get(rv["id"])
-        if prev and rv["t"] - prev["last"] > 0.5 * DAY and rv["t"] > NOW - 60 * DAY:
+        prev = last.get(rv["id"])
+        if prev and rv["t"] - prev > 0.5 * DAY and rv["t"] > NOW - 60 * DAY:
             h = dt.datetime.fromtimestamp(rv["t"]).hour // 3 * 3
             e = slots.setdefault(h, [0, 0])
             e[0] += 1
             e[1] += rv["g"] > 1
-        if rv.get("g") in (1, 2, 3, 4):
-            st2[rv["id"]] = step(prev, rv["g"], rv["t"], r_want)
+        last[rv["id"]] = rv["t"]
     return [{"h": h, "n": slots.get(h, [0, 0])[0], "ok": round(100 * slots[h][1] / slots[h][0]) if slots.get(h, [0])[0] else None}
             for h in range(0, 24, 3)]
 
@@ -735,21 +764,18 @@ def history(days=90, space=""):
     base = day_start() - (days - 1) * DAY
     out = [{"day": dt.date.fromtimestamp(base + i * DAY + 3600).isoformat(), "n": 0, "ok": 0, "checked": 0, "secs": 0}
            for i in range(days)]
-    r_want = float(conf()["retention"])
-    st = {}
+    last = {}
     for rv in reviews(space):
-        if rv.get("g") not in (1, 2, 3, 4):
-            continue
-        prev = st.get(rv["id"])
+        prev = last.get(rv["id"])
         i = int((rv["t"] - base) // DAY)
         if 0 <= i < days:
             e = out[i]
             e["n"] += 1
             e["secs"] += min(rv.get("s") or 0, 300)
-            if prev and rv["t"] - prev["last"] > 0.5 * DAY:
+            if prev and rv["t"] - prev > 0.5 * DAY:
                 e["checked"] += 1
                 e["ok"] += rv["g"] > 1
-        st[rv["id"]] = step(prev, rv["g"], rv["t"], r_want)
+        last[rv["id"]] = rv["t"]
     for e in out:
         e["ret"] = round(100 * e["ok"] / e["checked"]) if e["checked"] else None
         e["min"] = round(e["secs"] / 60)
@@ -1014,16 +1040,15 @@ def progress(space=""):
 
 def retention_stats(st=None, space=""):
     """How often you remembered a card that was due after a day or more (last 30 days), and reviews a day ahead."""
-    r_want = float(conf()["retention"])
-    st2, ok, n = {}, 0, 0
+    last, ok, n = {}, 0, 0
     for rv in reviews(space):
-        prev = st2.get(rv["id"])
-        if prev and rv["t"] - prev["last"] > 0.5 * DAY and rv["t"] > NOW - 30 * DAY:
+        prev = last.get(rv["id"])
+        if prev and rv["t"] - prev > 0.5 * DAY and rv["t"] > NOW - 30 * DAY:
             n += 1
             ok += rv["g"] > 1
-        if rv.get("g") in (1, 2, 3, 4):
-            st2[rv["id"]] = step(prev, rv["g"], rv["t"], r_want)
-    st = st if st is not None else st2
+        last[rv["id"]] = rv["t"]
+    if st is None:
+        st = {k: v for k, v in states().items() if k in last}
     fc = [0] * 7
     base = day_start()
     for v in st.values():
