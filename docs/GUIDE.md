@@ -14,8 +14,8 @@ has a copy button. New here? Start with the [tutorial](TUTORIAL.md).
 move it, resize it, tile it; Escape or `Super+Shift+W` again closes it) does most of it by click, in tabs: *look*
 (palette, wallpaper, effects, lock screen, fonts), *apps* (default apps, optional apps), *system*
 (updates, do not disturb, night light, power profile, mode, features, energy, health), *desktop* (bar, side panel, calendar, overview, pickers, the wallpaper widgets), *help* (the
-docs, the open setup steps). The **find** box
-at the top jumps to the tab for a word (`blur`, `browser`, `wifi`, `keys`...). Each click is the
+docs, the open setup steps); `Ctrl+1`…`Ctrl+5` or `Ctrl+Page Up/Down` switch tabs. The **find** box
+(`Ctrl+F`) jumps to the tab for a word (`blur`, `browser`, `wifi`, `keys`...). Each click is the
 same as a command, named at the bottom of its tab.
 
 **The bar** has the workspaces, mode, focus, cards due, drafted cards that wait, the next test (from a week before; `look exams off`) and the next calendar event on the left, and only
@@ -96,7 +96,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | go to bed earlier | `day wind at 22:30 23:30` (the second: Friday and Saturday), or the settings window, *system*. Not yet: `day wind later`; not tonight: `day wind skip` |
 | add a calendar event | in your calendar app (phone, Thunderbird): with the feature `calendar`, iCloud calendars sync here (`vdirsyncer sync`); or `khal new 2026-12-10 14:00 15:00 Dentist`. The *agenda* widget and the bar show what is next |
 | switch to a mode (work, school, game…) | `Super+O`, or the settings window, *system* (each mode's tooltip says what it does) |
-| arrange the wallpaper widgets | the widgets app (`Super+Ctrl+W`): on/off, place, order, what each shows |
+| arrange the wallpaper widgets | the widgets app (`Super+Ctrl+W`): on/off, place, order, what each shows; it says when a side of the screen gets too full (`widgets check`) |
 | change the quote on the wallpaper | click it (or `widgets quote`). How often it changes by itself: the widgets app, *quote*, or `widgets opt quote every 60` (minutes; 0 = only on a click). Your own quotes: a line in `config/quotes/quotes` |
 | connect to one of my machines | `Super+Ctrl+S` or `hub ssh`; add one with `hub ssh add <name> <user@address>` |
 | watch a homelab service | a line `name url` in `config/homelab/services`: the *services* widget and the bar's health show when it is down |
