@@ -268,5 +268,11 @@ code, out, err = learn("test", "rm", f"{later}|Chemie Test")
 same("and removed", (code, os.path.exists(f"{cal}/t1.ics")), (0, False))
 put(os.environ["KHAL_OUT"], "")
 
+# L32: the bar's drafts count, without Python
+if shutil.which("jq"):
+    put(f"{home.name}/.cache/learn/drafts.json", json.dumps([{"cards": ["a :: b", "c :: d"]}, {"cards": ["e :: f"]}]))
+    bar = subprocess.run([os.path.join(L.HUB, "bin", "learn"), "draftsbar"], capture_output=True, text=True).stdout
+    same("drafts in the bar", json.loads(bar)["text"], "drafts 3")
+
 print(f"{fails} failed" if fails else "learn: all good")
 sys.exit(1 if fails else 0)

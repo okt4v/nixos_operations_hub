@@ -84,15 +84,20 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import learn as L  # noqa: E402
 
-import more as M  # noqa: E402
-import practice as P  # noqa: E402
-import planner  # noqa: E402
-import stats as T  # noqa: E402
-import school as S  # noqa: E402
-import books as B  # noqa: E402
-import classroom as C  # noqa: E402
-import aba  # noqa: E402
-import matura  # noqa: E402
+
+
+class Later:
+    """A module loaded when something of it is first used: rate, next and due need none of these (half of a start)."""
+
+    def __init__(self, name):
+        self._name = name
+
+    def __getattr__(self, k):
+        import importlib
+        return getattr(importlib.import_module(self._name), k)
+
+
+M, P, planner, T, S, B, C, aba, matura = (Later(n) for n in ("more", "practice", "planner", "stats", "school", "books", "classroom", "aba", "matura"))
 from ui import TTY, acc, bad, bold, busy, dim, die, editor, key, known, need_root, ok, sent, wrap, where_arg, written  # noqa: E402
 
 

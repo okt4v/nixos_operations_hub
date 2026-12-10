@@ -6,6 +6,13 @@
 #   learn matura     which subjects to take, the dates     learn aba    your abschließende Arbeit: what is next
 #   learn help       everything. Files: ~/doc/learn. The program: config/learn/cli.py
 set -eu
+if [ "${1:-}" = draftsbar ]; then # the bar asks every minute: counted with jq, not a whole Python start (6 ms instead of 115)
+  n=$(jq '[.[].cards | length] | add // 0' "$HOME/.cache/learn/drafts.json" 2>/dev/null) || n=0
+  case $n in '' | *[!0-9]*) n=0 ;; esac
+  if [ "$n" -gt 0 ]; then text="drafts $n" class=on; else text="" class=off; fi
+  printf '{"text": "%s", "class": "%s", "tooltip": "%s drafted cards wait: keep the good ones, then they are reviewed"}\n' "$text" "$class" "$n"
+  exit 0
+fi
 hub=$(dirname "$(dirname "$(readlink -f "$0")")")
 py=$(command -v learn-python || command -v python3) || { echo "learn: python3 is missing (hub switch installs it)" >&2; exit 1; }
 exec "$py" "$hub/config/learn/cli.py" "$@"

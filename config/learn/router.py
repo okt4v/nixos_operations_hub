@@ -10,7 +10,6 @@ import shutil
 import subprocess
 import tempfile
 import time
-import urllib.request
 
 GATEWAY = os.environ.get("LEARN_GATEWAY", "http://127.0.0.1:20128/v1")
 HARD = "mathe physik chemie latein"  # a wrong card costs more here than Claude does (learn.conf: hard = ...)
@@ -29,6 +28,7 @@ def note(who, ok, why=""):
 
 def gateway(prompt, kind):
     """OmniRoute picks the provider and model itself: quality first for structured work, speed for a short answer."""
+    import urllib.request  # here: it costs every start of learn 16 ms
     model = "auto/smart" if kind == "json" or len(prompt) > 2000 else "auto/fast"
     body = {"model": model, "stream": False, "messages": [{"role": "user", "content": prompt}]}
     head = {"Content-Type": "application/json"}
