@@ -471,6 +471,7 @@ class ListPage:
             return
         now = {k: v for k, v in new.items() if v != self.was[k]}
         self.was = new
+        self.remember([self.cur["id"]], *now)  # typed text can be taken back too
         self.store.edit(self.cur["id"], **now)
         self.say("saved")
         GLib.idle_add(lambda: (self.changed(), False)[1])

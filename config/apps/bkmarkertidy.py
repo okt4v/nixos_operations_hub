@@ -444,9 +444,14 @@ class TidyPages:
             row.append(CategoryButton(lambda: self.store.categories(), lambda c: self.file_under(r, c)))
         else:
             e = Gtk.Entry(placeholder_text="tags", width_chars=14)
-            e.connect("activate", lambda e: (self.store.edit(r["id"], tags=e.get_text()), self.changed()))
+            e.connect("activate", lambda e: self.tag_row(r, e.get_text()))
             row.append(e)
         return row
+
+    def tag_row(self, r, text):
+        self.remember([r["id"]], "tags")
+        self.store.edit(r["id"], tags=text)
+        self.changed()
 
     def file_under(self, r, c):
         self.remember([r["id"]], "category")
@@ -534,6 +539,11 @@ class TidyPages:
         if what == "double":
             for g in doubles[:SHOWN]:
                 self.up_list.append(self.upkeep_row(g, [("join", lambda g=g: self.join([g]), "keep the first, with everything you wrote")], ""))
+            titles = self.store.same_title()  # only a guess: no button for all of them
+            if titles:
+                self.up_list.append(label("same title: often different pages of one site, look before you join", "dim"))
+            for g in titles[:SHOWN]:
+                self.up_list.append(self.upkeep_row(g, [("join", lambda g=g: self.join([g]), "keep the first, with everything you wrote")], "same title"))
         if not self.up_list.get_first_child():
             self.up_list.append(label("nothing here", "dim"))
 
