@@ -40,8 +40,9 @@ bt() {
   done | jq -sc .
 }
 audio() {
-  pactl -f json list sinks 2>/dev/null | jq -c --arg def "$(pactl get-default-sink 2>/dev/null)" \
-    '[.[] | {id: .name, label: .description, on: (.name == $def), sub: (if .name == $def then "playing here" else "" end)}] // []'
+  # -s: no sound server gives no input at all, and still a list
+  timeout 3 pactl -f json list sinks 2>/dev/null | jq -sc --arg def "$(timeout 3 pactl get-default-sink 2>/dev/null)" \
+    '[(.[0] // [])[] | {id: .name, label: .description, on: (.name == $def), sub: (if .name == $def then "playing here" else "" end)}]'
 }
 json() { case $1 in wifi) wifi ;; bt) bt ;; audio) audio ;; *) echo '[]' ;; esac; }
 show() { # the open list into the panel, numbered
