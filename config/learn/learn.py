@@ -21,6 +21,7 @@ machines merge by copying files. Card state is the replay of the review log
 through FSRS-5 (the scheduler Anki uses), worked out each run.
 """
 
+import contextlib
 import datetime as dt
 import hashlib
 import json
@@ -95,7 +96,23 @@ def conf():
                     c[k.strip()] = v.strip()
     except OSError:
         pass
+    for k in ("goal", "block", "new", "cap", "retention"):  # a number that is none would stop everything: the default, said once
+        v = c[k].replace(",", ".")
+        try:
+            good = 0.5 <= float(v) < 1 if k == "retention" else int(v) >= (1 if k == "block" else 0)
+        except ValueError:
+            good = False
+        if good:
+            c[k] = v
+        else:
+            if k not in _said:
+                _said.add(k)
+                print(f"learn: {k} = {c[k]} in learn.conf is not a number that works; {DEFAULTS[k]} for now", file=sys.stderr)
+            c[k] = DEFAULTS[k]
     return c
+
+
+_said = set()
 
 
 def set_conf(key, value):
@@ -135,40 +152,70 @@ def plain(s):
 
 
 # ------------------------------------------------------------------- cards --
-CLOZE = re.compile(r"\{\{(?:c\d+::)?(.+?)\}\}")
+OCCLUDE = re.compile(r"\[\[occlude (\S.*?) ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)\]\]\s*::\s*(.+)")  # the name may have spaces
+BULLET = re.compile(r"^\s*(?:[-*+]\s+|•\s*)")  # a list's mark; never a number ("1. Weltkrieg") or a minus ("-5 °C")
+MATHS = re.compile(r"\$\$.+?\$\$|(?<![\\$])\$(?!\s)(?:[^$\\]|\\.)+?(?<!\s)\$(?!\d)")
+
+
+def gaps(line):
+    """The {{gaps}} of a cloze line: [(start, end, the text in it)]. Braces inside a gap count ({{$e^{x^{2}}$}}),
+    and inside a formula only a {{ that stands alone is a gap: \\frac{{1}}{2} is LaTeX."""
+    maths = [m.span() for m in MATHS.finditer(line)]
+    out, i = [], 0
+    while (i := line.find("{{", i)) >= 0:
+        inside = next((a for a, b in maths if a < i < b), None)
+        if inside is not None and (line[i - 1].isalpha() or line[i - 1] in "^_}"):  # an argument: \\frac{{1}}, x^{{2}}
+            i += 2
+            continue
+        depth, j = 0, i
+        while j < len(line):
+            if line[j] == "\\":
+                j += 2
+                continue
+            depth += (line[j] == "{") - (line[j] == "}")
+            j += 1
+            if depth == 0:
+                break
+        body = line[i + 2:j - 2]
+        if depth or line[j - 2:j] != "}}" or not body.strip():
+            i += 2
+            continue
+        out.append((i, j, re.sub(r"^c\d+::", "", body)))
+        i = j
+    return out
 
 
 def card_id(subject, topic, kind, front):
     return hashlib.sha1(f"{subject}/{topic}|{kind}|{front}".encode()).hexdigest()[:12]
 
 
-def parse_file(path, subject, topic):
+def parse_lines(lines, subject, topic, path=""):
+    """The cards in the lines of a topic file. A card's "line" is where it begins."""
     cards, section, fence = [], "", False
-    with open(path, encoding="utf-8") as f:
-        lines = f.read().splitlines()
     i = 0
     while i < len(lines):
         raw = lines[i]
         line = raw.strip()
         i += 1
+        start = i
         if line.startswith("```"):
             fence = not fence
             continue
         if fence or not line or line.startswith("<!--"):
             continue
-        if line.startswith("#"):
+        if re.match(r"#{1,6}(\s|$)", line):  # a heading; "#include :: …" is a card
             section = line.lstrip("#").strip() if line.startswith("##") else ""
             continue
-        line = re.sub(r"^[-*+]\s+|^\d+\.\s+", "", line)
+        line = BULLET.sub("", line)
 
         def add(kind, front, back, n=0):
             cards.append({"id": card_id(subject, topic, kind, front if not n else f"{front}#{n}"), "subject": subject,
                           "topic": topic, "section": section, "kind": kind, "front": front, "back": back,
-                          "file": path, "line": i})
+                          "file": path, "line": start})
 
         if line.startswith("Q:"):
             front, back, into = [line[2:].strip()], [], "q"
-            while i < len(lines) and lines[i].strip():
+            while i < len(lines) and lines[i].strip() and not lines[i].strip().startswith("Q:"):  # the next Q: begins the next card
                 l2 = lines[i].strip()
                 if l2.startswith("A:"):
                     into = "a"
@@ -178,7 +225,7 @@ def parse_file(path, subject, topic):
             if back:
                 add("basic", "\n".join(front), "\n".join(back))
             continue
-        m = re.match(r"\[\[occlude (\S+) ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)\]\]\s*::\s*(.+)", line)
+        m = OCCLUDE.match(line)
         if m:
             img = os.path.normpath(os.path.join(os.path.dirname(path), m.group(1)))
             box = [float(m.group(k)) for k in (2, 3, 4, 5)]
@@ -198,20 +245,50 @@ def parse_file(path, subject, topic):
         elif " :: " in line:
             front, back = line.split(" :: ", 1)
             add("basic", front.strip(), back.strip())
-        elif CLOZE.search(line):
-            gaps = CLOZE.findall(line)
-            for n, gap in enumerate(gaps, 1):
-                k = [0]
-
-                def blank(m, n=n, k=k):
-                    k[0] += 1
-                    return "[…]" if k[0] == n else m.group(1)
-
-                add("cloze", CLOZE.sub(blank, line), gap, n)
+        else:
+            found = gaps(line)
+            for n, (a, b, text) in enumerate(found, 1):
+                front, at = "", 0
+                for k, (a2, b2, t2) in enumerate(found, 1):
+                    front += line[at:a2] + ("[…]" if k == n else t2)
+                    at = b2
+                inside = any(x < a < y for x, y in (m.span() for m in MATHS.finditer(line)))
+                add("cloze", front + line[at:], f"${text}$" if inside else text, n)  # a gap in a formula is maths too
     return cards
 
 
+_parsed = {}  # path -> (size, mtime, its cards): a command asks for the cards several times, the phone page all day
+
+
+def parse_file(path, subject, topic):
+    st = os.stat(path)
+    key = (st.st_size, st.st_mtime_ns, subject, topic)
+    if _parsed.get(path, (None,))[0] != key:
+        with open(path, encoding="utf-8") as f:
+            _parsed[path] = (key, parse_lines(f.read().splitlines(), subject, topic, path))
+    return _parsed[path][1]
+
+
+PROBLEMS = []  # files of yours that could not be read this run ("mathe/x.md: not UTF-8"): skipped, and said where it can be said
+
+
+def problem(path, e):
+    why = "not UTF-8 text" if isinstance(e, UnicodeDecodeError) else getattr(e, "strerror", None) or str(e)
+    msg = f"{os.path.relpath(path, ROOT) if path.startswith(ROOT) else path}: {why}"
+    if msg not in PROBLEMS:
+        PROBLEMS.append(msg)
+
+
 NOT_SUBJECTS = {"coach", "books"}  # folders in ~/doc/learn that hold something else
+
+
+def parse_safe(path, subject, topic):
+    """One file that cannot be read must not stop the others."""
+    try:
+        return parse_file(path, subject, topic)
+    except (OSError, UnicodeDecodeError) as e:
+        problem(path, e)
+        return []
 
 
 def subjects(every=False):
@@ -231,10 +308,10 @@ def all_cards():
             dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("sheets", "blurts")]
             for f in sorted(files):
                 if f.endswith(".md") and f not in ("topics.md", "resources.md"):
-                    out += parse_file(os.path.join(dirpath, f), s, f[:-3])
+                    out += parse_safe(os.path.join(dirpath, f), s, f[:-3])
     inbox = os.path.join(ROOT, "inbox.md")
     if os.path.exists(inbox):
-        out += parse_file(inbox, "inbox", "inbox")
+        out += parse_safe(inbox, "inbox", "inbox")
     seen, uniq = set(), []
     for c in out:
         if c["id"] not in seen:
@@ -265,8 +342,10 @@ def topics(subject):
                     matura = "[matura]" in name
                     name = name.replace("[matura]", "").strip()
                     out.append({"name": name, "slug": slug(name), "matura": matura, "cls": CLASS.get(m.group(1) or " ", "")})
-    except OSError:
+    except FileNotFoundError:
         pass
+    except (OSError, UnicodeDecodeError) as e:
+        problem(os.path.join(ROOT, subject, "topics.md"), e)
     return out
 
 
@@ -302,30 +381,75 @@ def set_class(subject, topic, state):
 
 
 # ------------------------------------------------------------------- logs --
+def score(x):
+    """A score as a number 0-100, or None: Claude sometimes writes "85", "85%" or "85/100"."""
+    if isinstance(x, bool):
+        return None
+    if isinstance(x, str):
+        m = re.fullmatch(r"\s*(-?\d+(?:[.,]\d+)?)\s*(?:%|/\s*100)?\s*", x)
+        x = float(m.group(1).replace(",", ".")) if m else None
+    if not isinstance(x, (int, float)) or x != x:  # x != x: NaN
+        return None
+    return min(100, max(0, round(x)))
+
+
 def log(kind, rec, t=None):
     os.makedirs(LOG, exist_ok=True)
     rec = {"t": round(t or time.time(), 1), **rec}
-    with open(os.path.join(LOG, f"{kind}-{DEVICE}.jsonl"), "a", encoding="utf-8") as f:
-        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    if "score" in rec:
+        rec["score"] = score(rec["score"])
+    path = os.path.join(LOG, f"{kind}-{DEVICE}.jsonl")
+    with open(path, "ab") as f:
+        if f.tell():
+            with open(path, "rb") as r:
+                r.seek(-1, 2)
+                if r.read(1) != b"\n":  # a line cut off (power lost): it must not swallow this one
+                    f.write(b"\n")
+        f.write((json.dumps(rec, ensure_ascii=False) + "\n").encode())
     return rec
 
 
+_logs = {}  # kind -> (the names, sizes and times of its files, the records): read once per change, not 40 times a command
+
+
 def read_log(kind):
-    out = []
+    """Every device's records of a kind, oldest first. The same list is handed out again while the files are unchanged:
+    callers must not change it or its records."""
     if not os.path.isdir(LOG):
-        return out
-    for f in os.listdir(LOG):
-        if f.startswith(kind + "-") and f.endswith(".jsonl"):
-            with open(os.path.join(LOG, f), encoding="utf-8") as fh:
-                for line in fh:
-                    try:
-                        out.append(json.loads(line))
-                    except ValueError:
-                        pass
-    if kind == "reviews":  # a grade taken back (learn unrate) counts nowhere
-        gone = {(r.get("id"), r["undo"]) for r in out if r.get("undo")}
-        if gone:
-            out = [r for r in out if not r.get("undo") and (r.get("id"), r.get("t")) not in gone]
+        return []
+    files = sorted((e.name, e.stat().st_size, e.stat().st_mtime_ns) for e in os.scandir(LOG)
+                   if e.name.startswith(kind + "-") and e.name.endswith(".jsonl"))
+    if _logs.get(kind, (None,))[0] != files:
+        _logs[kind] = (files, _read_log(kind, [f for f, _s, _t in files]))
+    return _logs[kind][1]
+
+
+def _read_log(kind, names):
+    out = []
+    for f in names:
+        try:
+            with open(os.path.join(LOG, f), encoding="utf-8", errors="replace") as fh:  # a broken byte costs its line, not the log
+                lines = fh.readlines()
+        except OSError:
+            continue
+        for line in lines:
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(r, dict):
+                if "score" in r:  # lines written before score() was there
+                    r["score"] = score(r["score"])
+                out.append(r)
+    if kind == "reviews":
+        gone = {(r.get("id"), r["undo"]) for r in out if r.get("undo")}  # a grade taken back (learn unrate) counts nowhere
+        seen, keep = set(), []
+        for r in out:  # the same grade sent twice (the phone page, before it knew better) counts once
+            k = (r.get("id"), r.get("t"), r.get("undo"))
+            if k not in seen and not r.get("undo") and (r.get("id"), r.get("t")) not in gone:
+                keep.append(r)
+            seen.add(k)
+        out = keep
     return sorted(out, key=lambda r: r.get("t", 0))
 
 
@@ -337,19 +461,15 @@ def in_space(subject, space):
     return not space or (bool(subject) and (subject in QUANT) == (space == "quant"))
 
 
-_subject_of = {}
-
-
 def reviews(space=""):
     """The review log, each with its subject; of one space."""
-    if not _subject_of:
-        _subject_of.update({c["id"]: c["subject"] for c in all_cards()})
+    subject_of = {c["id"]: c["subject"] for c in all_cards()}
     out = []
     for r in read_log("reviews"):
         if r.get("id") and r.get("g") in (1, 2, 3, 4):
-            r["sub"] = _subject_of.get(r["id"]) or r.get("sub") or ""  # a card that is gone: what was noted with the grade
-            if in_space(r["sub"], space):
-                out.append(r)
+            sub_ = subject_of.get(r["id"]) or r.get("sub") or ""  # a card that is gone: what was noted with the grade
+            if in_space(sub_, space):
+                out.append(r if r.get("sub") == sub_ else {**r, "sub": sub_})
     return out
 
 
@@ -360,10 +480,13 @@ def events(space=""):
 def unrate(cid):
     """Take back this device's last grade of a card (the log is append-only: a line that names it). True if there was one."""
     mine = os.path.join(LOG, f"reviews-{DEVICE}.jsonl")
+    times = set()
     try:
-        with open(mine, encoding="utf-8") as f:
-            times = {json.loads(ln).get("t") for ln in f if ln.strip()}
-    except (OSError, ValueError):
+        with open(mine, encoding="utf-8", errors="replace") as f:
+            for ln in f:
+                with contextlib.suppress(ValueError, AttributeError):  # a broken line is skipped, as read_log does
+                    times.add(json.loads(ln).get("t"))
+    except OSError:
         return False
     last = next((r for r in reversed(read_log("reviews")) if r.get("id") == cid and r["t"] in times), None)
     if last:
@@ -375,6 +498,7 @@ def unrate(cid):
 W_DEFAULT = [0.40255, 1.18385, 3.173, 15.69105, 7.1949, 0.5345, 1.4604, 0.0046, 1.54575, 0.1192, 1.01925,
              1.9395, 0.11, 0.29605, 2.2698, 0.2315, 2.9898, 0.51655, 0.6621]
 DECAY, FACTOR = -0.5, 19 / 81
+FORMULA = "fsrs5"  # what fsrs.json was fitted to
 LEECH = 4  # forgotten this often: the card itself is the problem
 
 
@@ -382,8 +506,9 @@ def load_w():
     """The scheduler's 19 weights: fitted to your reviews (learn optimize -> fsrs.json) or FSRS-5's defaults."""
     try:
         with open(os.path.join(ROOT, "fsrs.json")) as f:
-            w = json.load(f)["w"]
-        if len(w) == 19:
+            d = json.load(f)
+        w = d["w"]
+        if len(w) == 19 and d.get("formula") == FORMULA:  # weights fitted before the damping (L12) fit another formula
             return [float(x) for x in w]
     except (OSError, ValueError, KeyError, TypeError):
         pass
@@ -425,7 +550,7 @@ def step(st, g, t, r_want, w=None):
             else:
                 s = s * (1 + math.exp(W[8]) * (11 - d) * s ** -W[9] * (math.exp(W[10] * (1 - r)) - 1)
                          * (W[15] if g == 2 else 1) * (W[16] if g == 4 else 1))
-        d = d - W[6] * (g - 3)
+        d = d - W[6] * (g - 3) * (10 - d) / 9  # FSRS-5's linear damping: near 10 it moves less
         d = W[7] * d0(4, W) + (1 - W[7]) * d
         d = min(10, max(1, d))
     s = max(s, 0.01)
@@ -437,19 +562,37 @@ def step(st, g, t, r_want, w=None):
             "reps": (st or {}).get("reps", 0) + 1, "first": (st or {}).get("first", t), "g": g}
 
 
+_states = {}
+
+
 def states():
-    """Card id -> state, from every device's review log."""
+    """Card id -> state, from every device's review log (replayed once per change of the log)."""
     r_want = float(conf()["retention"])
-    st = {}
-    for rv in read_log("reviews"):
-        if rv.get("id") and rv.get("g") in (1, 2, 3, 4):
-            st[rv["id"]] = step(st.get(rv["id"]), rv["g"], rv["t"], r_want)
-    return st
+    revs = read_log("reviews")
+    key = (id(revs), r_want, tuple(W))
+    if _states.get("key") != key:
+        st = {}
+        for rv in revs:
+            if rv.get("id") and rv.get("g") in (1, 2, 3, 4):
+                st[rv["id"]] = step(st.get(rv["id"]), rv["g"], rv["t"], r_want)
+        _states.update(key=key, st=st)
+    return dict(_states["st"])
 
 
 def day_start(t=None):
     d = dt.datetime.fromtimestamp(t or NOW)
     return dt.datetime(d.year, d.month, d.day, 4).timestamp() - (DAY if d.hour < 4 else 0)  # a day ends at 4 am
+
+
+def is_due(s):
+    """A card graded again is due when its minutes are up; any other on the whole day it falls on (a day from 4 to 4),
+    not only from the hour of its last review: else what was studied in the evening is missing in the afternoon."""
+    return s["due"] <= NOW if s.get("g") == 1 else s["due"] < day_start() + DAY
+
+
+def due_at(s):
+    """When a card is due, as is_due counts it."""
+    return s["due"] if s.get("g") == 1 else day_start(s["due"])
 
 
 def queue(where="", cards=None, st=None, limit_new=True, cram=False):
@@ -460,10 +603,10 @@ def queue(where="", cards=None, st=None, limit_new=True, cram=False):
     off = suspended()
     pick = [c for c in cards if match(c, where) and c["id"] not in off]
     if cram:
-        seen = sorted((c for c in pick if c["id"] in st and st[c["id"]]["last"] < NOW - 1800),  # not the ones just done
+        seen = sorted((c for c in pick if c["id"] in st and (st[c["id"]]["last"] < NOW - 1800 or st[c["id"]]["g"] == 1)),  # not the ones just done well
                       key=lambda c: retrievability((NOW - st[c["id"]]["last"]) / DAY, st[c["id"]]["s"]))
         return seen, [c for c in pick if c["id"] not in st]
-    due = sorted((c for c in pick if c["id"] in st and st[c["id"]]["due"] <= NOW), key=lambda c: st[c["id"]]["due"])
+    due = sorted((c for c in pick if c["id"] in st and is_due(st[c["id"]])), key=lambda c: due_at(st[c["id"]]))
     new = [c for c in pick if c["id"] not in st]
     if limit_new:
         new = new[:new_allowance(st)]
@@ -477,7 +620,7 @@ def new_allowance(st=None):
     today = day_start()
     started = sum(1 for v in st.values() if v["first"] >= today)
     off = suspended()
-    due = sum(1 for k, v in st.items() if v["due"] <= NOW and k not in off)
+    due = sum(1 for k, v in st.items() if is_due(v) and k not in off)
     room = int(c["cap"]) - due
     return max(0, min(int(c["new"]) - started, room // 4))
 
@@ -503,6 +646,21 @@ def human_days(d):
     if d < 365:
         return f"{d / 30:.1f}mo".replace(".0mo", "mo")
     return f"{d / 365:.1f}y"
+
+
+def next_up(where="", cram=False):
+    """What review shows next: (the queue, due, new). When nothing else is left, the cards just graded "again" whose minutes
+    are nearly up come back (as Anki does): else the last ones failed are never answered."""
+    cards, st = all_cards(), states()
+    due, new = queue(where, cards, st, cram=cram)
+    q = due + new
+    if cram:  # the ones just failed last, the rest first
+        q.sort(key=lambda c: st.get(c["id"], {}).get("g") == 1 and st[c["id"]]["last"] >= NOW - 1800)
+    else:
+        off, have = suspended(), {c["id"] for c in q}
+        q += sorted((c for c in cards if match(c, where) and c["id"] not in off and c["id"] not in have and c["id"] in st
+                     and st[c["id"]]["g"] == 1 and st[c["id"]]["due"] <= NOW + 1200), key=lambda c: st[c["id"]]["due"])
+    return q, due, new
 
 
 def preview(card_id, st=None):
@@ -538,15 +696,19 @@ def mastery(cards=None, st=None):
         if s:
             e["seen"] += 1
             e["rs"].append(retrievability((NOW - s["last"]) / DAY, s["s"]))
-            if s["due"] <= NOW:
+            if is_due(s):
                 e["due"] += 1
+    streak = {}
     for ev in read_log("events"):
         if ev.get("score") is None or not ev.get("subject"):
             continue
         k = (ev["subject"], ev.get("topic") or "")
         e = out.setdefault(k, {"cards": 0, "seen": 0, "due": 0, "rs": [], "scores": []})
-        age = (NOW - ev["t"]) / DAY
-        e["scores"].append((ev["score"], math.exp(-age / 30)))
+        age = max(0, (NOW - ev["t"]) / DAY)
+        streak[k] = streak.get(k, 0) + 1 if ev["score"] >= 70 else 0
+        # what was known then fades like a card, as fast as topic_due brings it back; the weight only says how much it
+        # counts beside newer work, and never reaches 0: a topic once done is never "not started" again
+        e["scores"].append((ev["score"] * retrievability(age, spacing(ev["score"], streak[k])), max(math.exp(-age / 30), 0.02)))
     for e in out.values():
         parts, weights = [], []
         if e["rs"]:
@@ -555,13 +717,19 @@ def mastery(cards=None, st=None):
         for sc, w in e["scores"][-3:]:
             parts.append(sc * w)
             weights.append(w)
-        e["m"] = round(sum(parts) / sum(weights)) if weights and sum(weights) > 0.05 else None
+        e["m"] = round(sum(parts) / sum(weights)) if weights else None
         e["score"] = e["scores"][-1][0] if e["scores"] else None
         del e["rs"], e["scores"]
     return out
 
 
 SCORED = ("blurt", "feynman", "sheet", "exam", "pretest", "essay", "translate")
+
+
+def spacing(sc, n):
+    """Days until a topic with this score (n good ones in a row) is due again: a weak one in 2 days, a good one in a week or
+    two, doubling while you keep it up."""
+    return (2 if sc < 50 else 4 if sc < 70 else 7 if sc < 85 else 12) * 2 ** min(max(n - 1, 0), 4)
 
 
 def topic_due():
@@ -573,25 +741,22 @@ def topic_due():
             e = out.setdefault((ev["subject"], ev["topic"]), {"n": 0})
             sc = ev["score"]
             e["n"] = e["n"] + 1 if sc >= 70 else 0
-            base = 2 if sc < 50 else 4 if sc < 70 else 7 if sc < 85 else 12
-            e.update(score=sc, last=ev["t"], due=ev["t"] + base * 2 ** min(max(e["n"] - 1, 0), 4) * DAY)
+            e.update(score=sc, last=ev["t"], due=day_start(ev["t"] + spacing(sc, e["n"]) * DAY))  # the whole day, as cards
     return out
 
 
 def by_hour(space=""):
     """When in the day you remember best: per 3-hour slot, reviews of cards seen a day or more before and how many
     you knew (last 60 days). [{h: 6, n, ok}] for 6-9, 9-12, ... A slot needs about 30 reviews to mean anything."""
-    r_want = float(conf()["retention"])
-    st2, slots = {}, {}
+    last, slots = {}, {}  # only the time of the card's review before is needed, no replay
     for rv in reviews(space):
-        prev = st2.get(rv["id"])
-        if prev and rv["t"] - prev["last"] > 0.5 * DAY and rv["t"] > NOW - 60 * DAY:
+        prev = last.get(rv["id"])
+        if prev and rv["t"] - prev > 0.5 * DAY and rv["t"] > NOW - 60 * DAY:
             h = dt.datetime.fromtimestamp(rv["t"]).hour // 3 * 3
             e = slots.setdefault(h, [0, 0])
             e[0] += 1
             e[1] += rv["g"] > 1
-        if rv.get("g") in (1, 2, 3, 4):
-            st2[rv["id"]] = step(prev, rv["g"], rv["t"], r_want)
+        last[rv["id"]] = rv["t"]
     return [{"h": h, "n": slots.get(h, [0, 0])[0], "ok": round(100 * slots[h][1] / slots[h][0]) if slots.get(h, [0])[0] else None}
             for h in range(0, 24, 3)]
 
@@ -618,21 +783,18 @@ def history(days=90, space=""):
     base = day_start() - (days - 1) * DAY
     out = [{"day": dt.date.fromtimestamp(base + i * DAY + 3600).isoformat(), "n": 0, "ok": 0, "checked": 0, "secs": 0}
            for i in range(days)]
-    r_want = float(conf()["retention"])
-    st = {}
+    last = {}
     for rv in reviews(space):
-        if rv.get("g") not in (1, 2, 3, 4):
-            continue
-        prev = st.get(rv["id"])
+        prev = last.get(rv["id"])
         i = int((rv["t"] - base) // DAY)
         if 0 <= i < days:
             e = out[i]
             e["n"] += 1
             e["secs"] += min(rv.get("s") or 0, 300)
-            if prev and rv["t"] - prev["last"] > 0.5 * DAY:
+            if prev and rv["t"] - prev > 0.5 * DAY:
                 e["checked"] += 1
                 e["ok"] += rv["g"] > 1
-        st[rv["id"]] = step(prev, rv["g"], rv["t"], r_want)
+        last[rv["id"]] = rv["t"]
     for e in out:
         e["ret"] = round(100 * e["ok"] / e["checked"]) if e["checked"] else None
         e["min"] = round(e["secs"] / 60)
@@ -760,6 +922,8 @@ def add_test(date, subject, topics_text="", kind="SA"):
         return False, "no calendar (khal printcalendars)"
     title = f"{subject.capitalize() if subject != 'mathe' else 'Mathe'} {kind}"
     d = dt.date.fromisoformat(date)
+    if any(e["date"] == date and e["title"].casefold() == title.casefold() for e in calendar_events(max(60, (d - dt.date.today()).days), fresh=True)):
+        return False, f"{title} on {d:%d.%m.%Y} is in the calendar already"
     p = None
     for fmt in ("%d.%m.%Y", "%Y-%m-%d", "%m/%d/%Y", "%d/%m/%Y"):  # khal reads dates in its configured format
         args = ["khal", "new", "-a", cal, d.strftime(fmt), title] + (["::", topics_text] if topics_text else [])
@@ -840,7 +1004,7 @@ def optimize(log_=print, passes=30):
     res = {"ok": best < start, "n": n, "before": round(start, 4), "after": round(best, 4), "w": [round(x, 5) for x in w]}
     if best < start:
         with open(os.path.join(ROOT, "fsrs.json"), "w") as f:
-            json.dump({"w": res["w"], "fitted": dt.date.today().isoformat(), "reviews": n,
+            json.dump({"w": res["w"], "formula": FORMULA, "fitted": dt.date.today().isoformat(), "reviews": n,
                        "logloss": {"default_or_old": res["before"], "now": res["after"]}}, f, indent=1)
     return res
 
@@ -897,16 +1061,15 @@ def progress(space=""):
 
 def retention_stats(st=None, space=""):
     """How often you remembered a card that was due after a day or more (last 30 days), and reviews a day ahead."""
-    r_want = float(conf()["retention"])
-    st2, ok, n = {}, 0, 0
+    last, ok, n = {}, 0, 0
     for rv in reviews(space):
-        prev = st2.get(rv["id"])
-        if prev and rv["t"] - prev["last"] > 0.5 * DAY and rv["t"] > NOW - 30 * DAY:
+        prev = last.get(rv["id"])
+        if prev and rv["t"] - prev > 0.5 * DAY and rv["t"] > NOW - 30 * DAY:
             n += 1
             ok += rv["g"] > 1
-        if rv.get("g") in (1, 2, 3, 4):
-            st2[rv["id"]] = step(prev, rv["g"], rv["t"], r_want)
-    st = st if st is not None else st2
+        last[rv["id"]] = rv["t"]
+    if st is None:
+        st = {k: v for k, v in states().items() if k in last}
     fc = [0] * 7
     base = day_start()
     for v in st.values():
@@ -948,35 +1111,105 @@ def add_error(what, why="", subject="", topic="", source="you"):
 
 
 # -------------------------------------------------------------- calendar --
-TESTWORDS = re.compile(r"schularbeit|\bsa\b|test|prüfung|pruefung|klausur|quiz|wiederholung|matura|exam|ssa|\bpü\b", re.I)
+# a test: "Schularbeit", "SA", "Mathetest", but not "Protest", "latest" or "Attest"
+TESTWORDS = re.compile(r"schularbeit|\bsa\b|\b(?!(?:pro|at|la|con|grea|de)tests?\b)\w*tests?\b|prüfung|pruefung|klausur|quiz|wiederholung|matura"
+                       r"|\bexams?\b|ssa|\bpü\b", re.I)
+KHAL = os.path.expanduser("~/.cache/learn/khal.json")
+
+
+def subject_of(title, text=""):
+    """Which subject a calendar entry is: its title first, long names before short ones; in the description only long ones
+    ("Kapitel 3 d und e" is no Deutsch test). A long name may begin a word: "Matheschularbeit"."""
+    names = [(n, s_) for s_, (_l, ns) in SUBJECTS.items() for n in ns.split()]
+
+    def find(where, pick):
+        where = where.lower()
+        for n, s_ in pick:
+            if re.search(rf"(?<![a-zäöüß]){re.escape(n)}(?![a-zäöüß])", where) or (
+                    len(n) > 3 and re.search(rf"(?<![a-zäöüß]){re.escape(n)}(?=schularbeit|test|prüfung|wiederholung|klausur|quiz)", where)):
+                return s_
+        return ""
+    long_ = [x for x in names if len(x[0]) > 2]
+    return find(title, long_) or find(title, [x for x in names if len(x[0]) <= 2]) or find(text, long_)
+
+
+def khal_dirs():
+    """The folders khal reads its calendars from (its config's path = lines), or [] if that cannot be told."""
+    import glob
+    cfg = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "khal", "config")
+    try:
+        with open(cfg, encoding="utf-8") as f:
+            paths = re.findall(r"(?m)^\s*path\s*=\s*(.+?)\s*$", f.read())
+    except OSError:
+        return []
+    return sorted(d for p in paths for d in glob.glob(os.path.expanduser(p)) if os.path.isdir(d))
+
+
+def khal_sig(dirs):
+    """What changes when an event is added, changed or deleted in those folders."""
+    out = []
+    for d in dirs:
+        try:
+            es = list(os.scandir(d))
+            out.append([d, os.stat(d).st_mtime_ns, len(es), max((e.stat().st_mtime_ns for e in es), default=0)])
+        except OSError:
+            out.append([d, 0, 0, 0])
+    return out
+
+
+def calendar_events(days=60, fresh=False):
+    """[{date, title, description, uid, calendar}] of khal from today on. khal takes about 0.4 s: the list is kept in
+    ~/.cache/learn/khal.json for the day, while the calendar folders are unchanged."""
+    today, dirs = dt.date.today().isoformat(), khal_dirs()
+    sig = khal_sig(dirs) if dirs else None
+    want = max(days, 60)
+    if sig and not fresh:
+        try:
+            with open(KHAL, encoding="utf-8") as f:
+                c = json.load(f)
+            if c["day"] == today and c["sig"] == sig and c["days"] >= days:
+                return [e for e in c["events"] if (dt.date.fromisoformat(e["date"]) - dt.date.today()).days <= days]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    try:
+        out = subprocess.run(["khal", "list", "--once", "today", f"{want}d"] + [x for k in ("uid", "start-date-long", "title", "description", "calendar")
+                                                                                for x in ("--json", k)],
+                             capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    events = []
+    for line in out.splitlines():  # one JSON list per day; a description's lines stay inside it
+        try:
+            day = json.loads(line)
+        except ValueError:
+            continue
+        for e in day if isinstance(day, list) else []:
+            when = parse_date(str(e.get("start-date-long") or ""))
+            if when:
+                events.append({"date": when.isoformat(), "title": str(e.get("title") or "").strip(), "description": str(e.get("description") or ""),
+                               "uid": str(e.get("uid") or ""), "calendar": str(e.get("calendar") or "")})
+    if sig:
+        with contextlib.suppress(OSError):
+            os.makedirs(os.path.dirname(KHAL), exist_ok=True)
+            with open(KHAL + ".new", "w", encoding="utf-8") as f:
+                json.dump({"day": today, "sig": sig, "days": want, "events": events}, f, ensure_ascii=False)
+            os.replace(KHAL + ".new", KHAL)
+    return [e for e in events if (dt.date.fromisoformat(e["date"]) - dt.date.today()).days <= days]
 
 
 def tests(days=21):
-    """Upcoming tests from khal and WebUntis: [{date, days, title, subject, topics}]."""
+    """Upcoming tests from khal and WebUntis: [{date, days, title, subject, topics, key, own}]. own: an entry of your calendar
+    (learn test rm|move change it), not one of WebUntis."""
     import planner
-    try:
-        out = subprocess.run(["khal", "list", "today", f"{days}d", "--day-format", "",
-                              "--format", "{start-date-long}\t{title}\t{description}"],
-                             capture_output=True, text=True, timeout=10).stdout
-    except (OSError, subprocess.SubprocessError):
-        out = ""
     res = []
-    for line in out.splitlines():
-        parts = line.split("\t")
-        if len(parts) < 2 or not TESTWORDS.search(parts[1]):
+    for e in calendar_events(days):
+        if not TESTWORDS.search(e["title"]):
             continue
-        when = parse_date(parts[0])
-        if not when:
-            continue
-        text = " ".join(parts[1:]).lower()
-        subj = ""
-        for s, (_, names) in SUBJECTS.items():
-            if any(re.search(rf"(?<![a-zäöü]){re.escape(n)}(?![a-zäöü])", text) for n in names.split()):
-                subj = s
-                break
+        when = dt.date.fromisoformat(e["date"])
+        subj = subject_of(e["title"], e["description"])
+        text = f"{e['title']} {e['description']}".lower()
         tps = [t["slug"] for t in topics(subj) if t["name"].lower() in text] if subj else []
-        res.append({"date": when.isoformat(), "days": (when - dt.date.today()).days, "title": parts[1].strip(),
-                    "subject": subj, "topics": tps})
+        res.append({"date": e["date"], "days": (when - dt.date.today()).days, "title": e["title"], "subject": subj, "topics": tps, "own": True})
     for t in planner.school_tests(days):
         text = t.pop("text")
         tps = [x["slug"] for x in topics(t["subject"]) if x["name"].lower() in text.lower()] if t["subject"] else []
@@ -985,17 +1218,89 @@ def tests(days=21):
             same["topics"] = same["topics"] or tps
             same.update(note=t["note"], src=t["src"])
         else:
-            res.append({**t, "topics": tps})
+            res.append({**t, "topics": tps, "own": False})
     res.sort(key=lambda t: t["date"])
     chosen = planner.load()["tests"]  # topics picked on the Planner page
     seen, uniq = set(), []
     for t in res:
-        if planner.key(t) in chosen:
-            t["topics"] = chosen[planner.key(t)]["topics"]
+        t["key"] = planner.key(t)
+        if t["key"] in chosen:
+            t["topics"] = chosen[t["key"]].get("topics") or t["topics"]
         if (t["date"], t["title"]) not in seen:
             seen.add((t["date"], t["title"]))
             uniq.append(t)
     return uniq
+
+
+def own_test(key):
+    """The calendar file of one of your tests (by its key): (path, its text), or a reason why it cannot be changed here."""
+    e = next((e for e in calendar_events(400, fresh=True) if f"{e['date']}|{e['title']}" == key and TESTWORDS.search(e["title"])), None)
+    if not e:
+        return None, "no such test in your calendar (one of WebUntis is changed there)"
+    for d in khal_dirs():
+        if os.path.basename(d.rstrip("/")) != e["calendar"]:
+            continue
+        for f in sorted(os.listdir(d)):
+            path = os.path.join(d, f)
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    text = fh.read()
+            except (OSError, UnicodeDecodeError):
+                continue
+            if re.search(rf"(?m)^UID:{re.escape(e['uid'])}\r?$", text.replace("\r\n ", "").replace("\n ", "")):
+                if re.search(r"(?m)^(RRULE|RECURRENCE-ID)[:;]", text) or text.count("BEGIN:VEVENT") > 1:
+                    return None, "it repeats: change it in the calendar itself"
+                return path, text
+    return None, "its calendar file was not found"
+
+
+def move_test(key, day):
+    """One of your tests to another day: the calendar file changed (its times stay), and the topics chosen for it go along."""
+    import planner
+    path, text = own_test(key)
+    if not path:
+        return False, text
+    old = dt.date.fromisoformat(key[:10])
+    shift = (day - old).days
+    now = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    out, inside, seq = [], False, False
+    for ln in text.splitlines():
+        if ln.startswith("BEGIN:VEVENT"):
+            inside = True
+        elif ln.startswith("END:VEVENT"):
+            if not seq:
+                out.append("SEQUENCE:1")
+            inside = False
+        elif inside:  # only the event: a time zone has its own DTSTART
+            m = re.match(r"(DTSTART|DTEND)([^:]*):(\d{8})(.*)$", ln)
+            if m:
+                d = dt.datetime.strptime(m.group(3), "%Y%m%d").date() + dt.timedelta(days=shift)
+                ln = f"{m.group(1)}{m.group(2)}:{d:%Y%m%d}{m.group(4)}"
+            elif re.match(r"(DTSTAMP|LAST-MODIFIED)[:;]", ln):
+                ln = ln.split(":", 1)[0] + ":" + now
+            elif ln.startswith("SEQUENCE:"):
+                seq = True
+                ln = f"SEQUENCE:{int(ln[9:].strip() or 0) + 1}"
+        out.append(ln)
+    with open(path + ".new", "w", encoding="utf-8", newline="") as f:
+        f.write("\r\n".join(out) + "\r\n")
+    os.replace(path + ".new", path)
+    new = f"{day.isoformat()}|{key[11:]}"
+    with planner.change() as d:
+        if key in d["tests"]:
+            d["tests"][new] = d["tests"].pop(key)
+    return True, f"{key[11:]} is on {day:%d.%m.%Y} now"
+
+
+def remove_test(key):
+    import planner
+    path, why = own_test(key)
+    if not path:
+        return False, why
+    os.unlink(path)
+    with planner.change() as d:
+        d["tests"].pop(key, None)
+    return True, f"{key[11:]} on {dt.date.fromisoformat(key[:10]):%d.%m.%Y} is gone from the calendar"
 
 
 def parse_date(s):
@@ -1127,11 +1432,17 @@ def make_plan():
         seen.add((b["subject"], b["topic"]))
         uniq.append(b)
     blocks = uniq
-    keep, total = [], 0
-    for b in blocks:
-        if total + b["min"] <= goal + block // 2 or b["kind"] in ("review", "homework"):
-            keep.append(b)
+    # cut to the goal. Never cut: the cards, homework due by tomorrow, the steps of a test in two days or less;
+    # what is left fills the rest in order (homework for the day after tomorrow too, only if it fits)
+    def must(b):
+        return b["kind"] == "review" or (b["kind"] == "homework" and b.get("days", 0) <= 1) or (b["kind"] in ("test", "cram") and b.get("days", 9) <= 2)
+    total = sum(b["min"] for b in blocks if must(b))
+    taken = set()
+    for i, b in enumerate(blocks):
+        if not must(b) and total + b["min"] <= goal + block // 2:
+            taken.add(i)
             total += b["min"]
+    keep = [b for i, b in enumerate(blocks) if must(b) or i in taken]
     order, rest = [], keep[1:] if keep and keep[0]["kind"] == "review" else keep[:]
     if keep and keep[0]["kind"] == "review":
         order.append(keep[0])
@@ -1148,22 +1459,68 @@ def plan_path(day=None):
     return os.path.join(LOG, f"plan-{day or dt.date.fromtimestamp(day_start() + 3600).isoformat()}-{DEVICE}.json")
 
 
-def plan(fresh=False):
-    p = plan_path()
-    if not fresh and os.path.exists(p):
-        with open(p) as f:
-            return json.load(f)
-    blocks = make_plan()
-    save_plan(blocks)
+@contextlib.contextmanager
+def _plan_lock():
+    import fcntl
+    os.makedirs(LOG, exist_ok=True)
+    with open(os.path.join(LOG, "plan.lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def _read_plan():
+    """Today's plan from its file, every block with an id ("b3"), or None when there is none or it cannot be read
+    (power lost while it was written): then a new one is made."""
+    try:
+        with open(plan_path(), encoding="utf-8") as f:
+            blocks = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(blocks, list) or not all(isinstance(b, dict) for b in blocks):
+        return None
+    _ids(blocks)
     return blocks
 
 
-def save_plan(blocks):
-    os.makedirs(LOG, exist_ok=True)
+def _ids(blocks):
+    """A block is named by its id, not its place, which another change may move (files of older versions: by their place)."""
+    top = max((int(b["id"][1:]) for b in blocks if re.fullmatch(r"b\d+", str(b.get("id")))), default=0)
+    for b in blocks:
+        if not re.fullmatch(r"b\d+", str(b.get("id"))):
+            top += 1
+            b["id"] = f"b{top}"
+
+
+def _write_plan(blocks):
+    _ids(blocks)
     for i, b in enumerate(blocks):
         b["n"] = i + 1
-    with open(plan_path(), "w") as f:
+    with open(plan_path() + ".new", "w", encoding="utf-8") as f:
         json.dump(blocks, f, ensure_ascii=False, indent=1)
+    os.replace(plan_path() + ".new", plan_path())
+
+
+def plan(fresh=False):
+    if not fresh and (blocks := _read_plan()) is not None:
+        return blocks
+    with _plan_lock():
+        if not fresh and (blocks := _read_plan()) is not None:  # another process made it meanwhile
+            return blocks
+        blocks = make_plan()
+        _write_plan(blocks)
+        return blocks
+
+
+@contextlib.contextmanager
+def change_plan():
+    """with change_plan() as blocks: today's plan read, changed and written by one process at a time (the window starts
+    several learn at once, the WebUntis timer adds homework). Never call plan() inside it."""
+    with _plan_lock():
+        blocks = _read_plan()
+        if blocks is None:
+            blocks = make_plan()
+        yield blocks
+        _write_plan(blocks)
 
 
 # --------------------------------------------------------------------- AI --
@@ -1203,8 +1560,65 @@ def claude(prompt, tools=(), files=(), timeout=600, free=None):
     return p.stdout.strip()
 
 
-# \frac, \text … in JSON without the second backslash: JSON would read \f and \t as control characters
-TEX = re.compile(r"(?<!\\)\\(?=frac|text|times|theta|tau|tfrac|tan|to\b|triangle|beta|bar|binom|big|begin|boxed|rho|right|neq|nabla|forall)")
+# \frac, \text … in JSON without the second backslash: JSON would read \f, \t, \n, \b, \r and \u as escapes. \b, \f and \r before a
+# letter are never meant as such; \n and \t only before these names (\ne) is not "\n" + "e)", a list's item); \u without four hex digits is no escape
+TEX = re.compile(r"(?<!\\)\\(?=[bfr][A-Za-z]|u(?![0-9a-fA-F]{4})|n(?:abla|otin|ot|eq|eg|u|e|i)(?![A-Za-z).])"
+                 r"|t(?:frac|ext|imes|heta|au|an|riangle|ilde)|to\b|top\b|forall)")
+JSONISH = re.compile(r'\{\s*["}]|\[\s*[\[{"\d\-\]]')  # where a JSON value may begin
+
+
+def json_from(text, shape=dict):
+    """The first JSON value of that type in Claude's text (an object by default), or None. LaTeX whose backslashes are
+    not doubled is repaired; text around it, a fence, another value after it do not matter."""
+    raw = TEX.sub(r"\\\\", text or "")
+    dec = json.JSONDecoder(strict=False)
+    for x in (raw, re.sub(r'(?<!\\)\\(?![\\"/bfnrtu])', r"\\\\", raw)):  # then any lone backslash (\approx)
+        i = 0
+        while m := JSONISH.search(x, i):
+            try:
+                v, end = dec.raw_decode(x, m.start())
+            except ValueError:
+                if x[m.start()] == "{":  # an object that is broken: never take a piece of it instead
+                    break
+                i = m.start() + 1
+                continue
+            if shape is dict and isinstance(v, list) and len(v) == 1 and isinstance(v[0], dict):
+                v = v[0]
+            if isinstance(v, shape):
+                return v
+            i = end
+    return None
+
+
+def fit(x, shape):
+    """Claude's answer in the shape the code reads: {key: str | int | bool | "score" | [shape] | {..}}. Missing parts are
+    empty, a wrong type becomes the right one (a text where a list of objects was asked is the first field of one)."""
+    if isinstance(shape, dict):
+        if not isinstance(x, dict):
+            x = {next(iter(shape)): x} if shape and isinstance(x, (str, int, float)) and not isinstance(x, bool) else {}
+        return {**x, **{k: fit(x.get(k), sh) for k, sh in shape.items()}}
+    if isinstance(shape, list):
+        xs = x if isinstance(x, list) else [] if x in (None, "") else [x]
+        return [fit(e, shape[0]) for e in xs if e not in (None, "")]
+    if shape == "score":
+        return score(x)
+    if shape is int:
+        n = score(x) if isinstance(x, (int, float, str)) and not isinstance(x, bool) else None
+        return n if n is None else int(n)
+    if shape is bool:
+        return x is True or (isinstance(x, str) and x.lower() in ("true", "yes", "ja"))
+    if x is None:
+        return ""
+    return x if isinstance(x, str) else json.dumps(x, ensure_ascii=False) if isinstance(x, (dict, list)) else str(x)
+
+
+def ask(shape, prompt, *args, **kw):
+    """Claude's JSON answer to a prompt, in that shape (fit). An answer that cannot be read is asked once more;
+    then the shape comes back empty, which every caller can show."""
+    res = json_from(claude(prompt, *args, **kw))
+    if res is None:
+        res = json_from(claude(prompt + "\n\nYour last answer could not be read as JSON. Reply with the JSON object only.", *args, **kw))
+    return fit(res or {}, shape)
 
 
 def talk(msg, system, sid="", tools=(), dirs=(), live=None, deny=()):
@@ -1233,7 +1647,10 @@ def talk(msg, system, sid="", tools=(), dirs=(), live=None, deny=()):
         sys.exit("learn: claude did not answer")
     except ValueError:
         sys.exit("learn: claude failed: " + (p.stderr or p.stdout).strip()[:300])
-    if live and (not r or r.get("is_error")):
+    if isinstance(r, list):  # some versions print every message: the result is the last one
+        r = next((x for x in reversed(r) if isinstance(x, dict) and x.get("type") == "result"), None)
+    # not logged in, a limit reached: claude says so as its result, which must never pass for an answer
+    if not isinstance(r, dict) or r.get("is_error") or r.get("subtype", "success") != "success":
         sys.exit("learn: claude failed: " + str((r or {}).get("result") or (r or {}).get("errors") or err or "no answer").strip()[:300])
     return r.get("result", ""), r.get("session_id", sid)
 
@@ -1268,18 +1685,6 @@ def talk_live(cmd, cwd, live):
                 p.kill()
         errf.seek(0)
         return res, errf.read()
-
-
-def json_from(text):
-    m = re.search(r"```(?:json)?\s*(\{.*?\}|\[.*?\])\s*```", text, re.S)
-    raw = m.group(1) if m else text[text.find("{"):text.rfind("}") + 1] if "{" in text else text
-    raw = TEX.sub(r"\\\\", raw)
-    for x in (raw, re.sub(r'(?<!\\)\\(?![\\"/bfnrtu])', r"\\\\", raw)):  # LaTeX whose backslashes are not doubled (\approx)
-        try:
-            return json.loads(x, strict=False)
-        except ValueError:
-            pass
-    return None
 
 
 def material(subject, topic):
@@ -1321,10 +1726,23 @@ def append_cards(subject, topic, lines, heading):
 
 
 def clean_card(line):
-    line = line.strip().lstrip("-*• ").strip()
-    if any(f" {sep} " in line for sep in ("::", "::?", ":::", "::=")) or CLOZE.search(line):
-        return line.replace("\n", " ")
+    """A line that is a card, as it goes into a topic file (one line, no list mark), or None."""
+    line = BULLET.sub("", line.replace("\n", " ")).strip()
+    if any(f" {sep} " in line for sep in ("::", "::?", ":::", "::=")) or gaps(line):
+        return line
     return None
+
+
+def fresh(subject, topic, lines):
+    """Which card lines are new to a topic: (new, have). A line whose cards all exist (the same id) is had;
+    a line that is in the list twice counts once."""
+    ids = {c["id"] for c in all_cards()}
+    new, have = [], []
+    for ln in lines:
+        mine = {c["id"] for c in parse_lines([ln], subject, slug(topic))}
+        (have if mine and mine <= ids else new).append(ln)
+        ids |= mine
+    return new, have
 
 
 # ------------------------------------------------------------------- init --

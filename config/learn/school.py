@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import edu as E  # noqa: E402
 import learn as L  # noqa: E402
 import untis as U  # noqa: E402
-from ui import acc, bad, bold, busy, dim, die, editor, known, ok, wrap, where_arg  # noqa: E402
+from ui import acc, bad, bold, busy, dim, die, editor, known, ok, sent, wrap, where_arg, written  # noqa: E402
 
 FORMS = """Write ONLY the cards, one per line, each in one of these forms:
 front :: back
@@ -150,7 +150,7 @@ def lesson(args, text_file=None, as_json=False):
     s = where_arg(args[0], False)[0]
     if text_file:
         with open(text_file, encoding="utf-8") as f:
-            tools, files, body = [], [], f.read()
+            tools, files, body = [], [], written(f.read())
     elif len(args) > 1 and " " in " ".join(args[1:]) and not any(os.path.exists(a) or "://" in a for a in args[1:]):
         tools, files, body = [], [], " ".join(args[1:])  # said right on the command line
     elif len(args) > 1:
@@ -158,13 +158,13 @@ def lesson(args, text_file=None, as_json=False):
     else:
         tools, files = [], []
         body, _ = editor(f"%% Today's lesson in {s}: what did you do? Keywords are enough, Claude fills in.\n"
-                         "%% Save and quit when done. Lines starting with %% are ignored.\n\n")
+                         "%% Save and quit when done. Lines starting with %% are ignored.\n\n", again=f"learn lesson {s} --text-file={{path}}")
     if len(body.strip()) < 4 and not files:
         die("nothing to work with")
     rows = L.topics(s)
     listing = "\n".join(f"- {r['slug']}: {r['name']}" + (" (in class now)" if r["cls"] == "now" else "") for r in rows)
     busy("Claude is sorting the lesson…")
-    res = L.json_from(L.claude(f"""{L.TUTOR}
+    res = L.ask({"topic": str, "new": bool, "title": str, "notes": str, "fixed": [str], "cards": [str], "test": [str]}, f"""{L.TUTOR}
 This is what a student did in today's {s} lesson (their notes, or photos of the board, the book or a worksheet).
 1. Which topic of their list is it? Pick the slug; only if none fits, name a new topic.
 2. Write clean study notes in Markdown: the content of the lesson, complete and correct (fill gaps the notes leave,
@@ -181,7 +181,7 @@ a few words", "notes": "markdown", "fixed": ["mistakes in the notes you correcte
 "test": ["only what the notes say will be on a test, or has to be known for one; usually empty"]}}
 
 === the lesson ===
-{body}""", tools, files, free=s)) or {}
+{body}""", tools, files, free=s)
     if not res.get("topic"):
         die("no answer I could read")
     t = L.slug(res["topic"])
@@ -198,6 +198,7 @@ a few words", "notes": "markdown", "fixed": ["mistakes in the notes you correcte
         L.append_cards(s, t, cards, heading(s, "Karten aus der Stunde", "Cards from the lesson"))
     L.log("events", {"kind": "lesson", "subject": s, "topic": t, "n": len(cards), "title": res.get("title") or "",
                      "said": "" if files else body.strip()[:600], "test": [str(x) for x in res.get("test") or []]})
+    sent(text_file)
     if as_json:
         return print(json.dumps({**res, "topic": t, "file": path, "cards": cards}, ensure_ascii=False))
     print(bold(f"{s}/{t}") + (acc("  (new topic)") if res.get("new") else "") + dim(f"  -> {path}"))
@@ -277,10 +278,10 @@ def translate_task(s, focus=""):
     if s not in TRANSLATE:
         die("learn translate <latein|französisch|englisch> [focus, e.g. 'Ovid' or 'subjonctif']")
     way, what = TRANSLATE[s]
-    task = L.json_from(L.claude(f"""{L.TUTOR}
+    task = L.ask({"title": str, "text": str, "notes": [str], "points": str}, f"""{L.TUTOR}
 Write {what}.{f' Focus: {focus}.' if focus else ''} Not a famous passage they can look up word for word.
 Reply with JSON only: {{"title": "...", "text": "the text to translate", "notes": ["Angaben: word = meaning"],
-"points": "what the text tests, in a few words"}}""", free=s)) or {}
+"points": "what the text tests, in a few words"}}""", free=s)
     if not task.get("text"):
         die("no text came back")
     return {**task, "way": way}
@@ -291,7 +292,7 @@ def translate_mark(s, task, text, secs):
     if len(text) < 10:
         die("nothing translated")
     way = task["way"]
-    res = L.json_from(L.claude(f"""{L.TUTOR}
+    res = L.ask({"score": "score", "feedback": str, "errors": [{"said": str, "correct": str, "why": str, "kind": str}], "model": str, "cards": [str]}, f"""{L.TUTOR}
 Mark this translation ({way}) like an Austrian teacher: go through it sense unit by sense unit, find every error
 (grammar, vocabulary, missing or added meaning, style), and say why it is wrong. {L.speak("deutsch")}
 Reply with JSON only: {{"score": 0-100, "feedback": "two or three sentences", "errors": [{{"said": "their words",
@@ -304,7 +305,7 @@ must produce as  front ::= answer ); at most 8"]}}
 {chr(10).join(task.get('notes') or [])}
 
 === their translation ({round(secs / 60)} minutes) ===
-{text}""")) or {}
+{text}""")
     if res.get("score") is None:
         die("no marking I could read")
     out_dir = os.path.join(L.ROOT, s, "blurts")
@@ -339,6 +340,7 @@ def translate(args):
     text, secs = editor(head + "%% ---\n\n")
     busy("Claude is marking it…")
     res = translate_mark(s, task, text, secs)
+    sent()
     path, cards = res["file"], res["cards"]
     print(f"\n{bold('translation')} {acc(str(res['score']) + '/100')}  " + dim(path))
     print(wrap(res.get("feedback", "")))
@@ -376,7 +378,7 @@ def lint_cards(where=""):
             out.append((c, f"long answer ({words} words): split it, or make it a ::? card"))
         elif c["kind"] == "basic" and (back.count(",") >= 3 or back.count(";") >= 2) and "$" not in back:
             out.append((c, "a list as the answer: one card per item, or a cloze per item"))
-        elif c["kind"] == "cloze" and len(L.CLOZE.findall(open_line(c))) > 4:
+        elif c["kind"] == "cloze" and len(L.gaps(open_line(c))) > 4:
             if c["file"] + str(c["line"]) not in seen_rev:
                 seen_rev.add(c["file"] + str(c["line"]))
                 out.append((c, "more than four gaps in one sentence: they give each other away"))
@@ -425,7 +427,7 @@ def lint(args):
         with open(c["file"], encoding="utf-8") as f:
             lines = f.read().split("\n")
         i = c["line"] - 1
-        if i >= len(lines) or c["back"].split("\n")[0][:20] not in lines[i]:
+        if i >= len(lines) or c["back"].strip("$").split("\n")[0][:20] not in lines[i]:
             print(dim(f"skipped (several lines or moved): {c['front'][:60]}"))
             continue
         busy("Claude is rewriting it…")

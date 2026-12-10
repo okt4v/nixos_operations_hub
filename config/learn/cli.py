@@ -59,7 +59,7 @@ Cards: typed answers (front ::= answer), image cards (learn occlude <image> <sub
   learn optimize (fit the scheduler to your reviews, after about 1000). Before the answer: j unsure k fairly l sure.
 Phone and Anki:
   learn export [file]        cards for Anki (File > Import; updates cards imported before)
-  learn sync                 swap with the phone page's server (server = in learn.conf)
+  learn sync [folder]        swap with the phone page's server (server = in learn.conf; also by itself every 4 hours)
 School: learn marks [add <subject> <1-5> [what] [weight] | need <subject> <target>]   your marks and averages
   learn tests | learn test add <date> <subject> ["topics"] [SA|Test]   tests in the calendar (they shape the plan)
   learn suspend|unsuspend <card id>   set a card aside;  learn chat <subject>[/<topic>]   one tutor turn (the window)
@@ -84,26 +84,27 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import learn as L  # noqa: E402
 
-import more as M  # noqa: E402
-import practice as P  # noqa: E402
-import planner  # noqa: E402
-import stats as T  # noqa: E402
-import school as S  # noqa: E402
-import books as B  # noqa: E402
-import classroom as C  # noqa: E402
-import aba  # noqa: E402
-import matura  # noqa: E402
-from ui import TTY, acc, bad, bold, busy, dim, die, editor, key, known, need_root, ok, wrap, where_arg  # noqa: E402
+
+
+class Later:
+    """A module loaded when something of it is first used: rate, next and due need none of these (half of a start)."""
+
+    def __init__(self, name):
+        self._name = name
+
+    def __getattr__(self, k):
+        import importlib
+        return getattr(importlib.import_module(self._name), k)
+
+
+M, P, planner, T, S, B, C, aba, matura = (Later(n) for n in ("more", "practice", "planner", "stats", "school", "books", "classroom", "aba", "matura"))
+from ui import TTY, acc, bad, bold, busy, dim, die, editor, key, known, need_root, ok, sent, wrap, where_arg, written  # noqa: E402
 
 
 # ------------------------------------------------------------------ today --
 def show_today(fresh=False):
     need_root()
-    if L.conf()["server"] and not os.path.exists(L.plan_path()):  # the day's first look: the phone's reviews first
-        try:
-            sync(quiet=True)
-        except SystemExit:
-            print(dim("(could not reach the phone page's server; learn sync later)"))
+    auto_sync()  # the phone's reviews first
     blocks = L.plan(fresh)
     pr = L.progress()
     due, new = L.queue()
@@ -129,43 +130,49 @@ def show_today(fresh=False):
 
 
 def do_plan(args):
-    blocks = L.plan()
     if not args:
         return show_today()
     cmd = args[0]
     if cmd == "redo":
-        done = [b for b in blocks if b["state"] != "todo"]
-        what = lambda b: (b["kind"], b["subject"], b["topic"], b.get("hw"))  # noqa: E731
-        gone = {what(b) for b in done}
-        L.save_plan(done + [b for b in L.make_plan() if what(b) not in gone])
+        with L.change_plan() as blocks:
+            done = [b for b in blocks if b["state"] != "todo"]
+            what = lambda b: (b["kind"], b["subject"], b["topic"], b.get("hw"))  # noqa: E731
+            gone = {what(b) for b in done}
+            blocks[:] = done + [b for b in L.make_plan() if what(b) not in gone]
         return show_today()
     if cmd == "add":
         if len(args) < 3:
             die("learn plan add <review|test|weak|new|code|quant|blurt|sheet|feynman> <subject>[/<topic>] [minutes]")
         s, t = where_arg(args[2], need_topic=False)
-        blocks.append({"kind": args[1], "subject": s, "topic": t or "", "state": "todo",
-                       "min": int(args[3]) if len(args) > 3 else int(L.conf()["block"]), "why": "added by you"})
-        L.save_plan(blocks)
+        with L.change_plan() as blocks:
+            blocks.append({"kind": args[1], "subject": s, "topic": t or "", "state": "todo",
+                           "min": int(args[3]) if len(args) > 3 and args[3].isdigit() else int(L.conf()["block"]), "why": "added by you"})
         return show_today()
-    if len(args) < 2 or not args[1].isdigit() or not 1 <= int(args[1]) <= len(blocks):
-        die(f"learn plan {cmd} <block number 1-{len(blocks)}>")
-    i = int(args[1]) - 1
-    if blocks[i].get("hw") and cmd in ("done", "todo"):
-        planner.tick(blocks[i]["hw"], cmd == "done")
-    if cmd in ("skip", "done", "todo"):
-        blocks[i]["state"] = {"skip": "skipped", "done": "done", "todo": "todo"}[cmd]
-        if cmd == "done":
-            L.log("events", {"kind": "block", "subject": blocks[i]["subject"], "topic": blocks[i]["topic"], "why": blocks[i].get("why", "")})
-    elif cmd == "up" and len(args) > 2 and args[2].isdigit() and 1 <= int(args[2]) <= i:  # learn plan up <n> <m>: to where m is
-        blocks.insert(int(args[2]) - 1, blocks.pop(i))
-    elif cmd in ("up", "down"):
-        js = range(i - 1, -1, -1) if cmd == "up" else range(i + 1, len(blocks))
-        j = next((j for j in js if blocks[j]["state"] == "todo"), None)  # past the done ones: a swap with those changes nothing
-        if j is not None:
-            blocks[i], blocks[j] = blocks[j], blocks[i]
-    else:
-        die(f"learn plan: no '{cmd}'")
-    L.save_plan(blocks)
+    hw = None
+    with L.change_plan() as blocks:
+        # a block by its number, or by its id (b3), which stays the same when another change moves it
+        i = next((k for k, b in enumerate(blocks) if len(args) > 1 and b["id"] == args[1]), None)
+        if i is None and len(args) > 1 and args[1].isdigit() and 1 <= int(args[1]) <= len(blocks):
+            i = int(args[1]) - 1
+        if i is None:
+            die(f"learn plan {cmd} <block number 1-{len(blocks)}, or its id>")
+        if cmd in ("skip", "done", "todo"):
+            blocks[i]["state"] = {"skip": "skipped", "done": "done", "todo": "todo"}[cmd]
+            if cmd == "done":
+                L.log("events", {"kind": "block", "subject": blocks[i]["subject"], "topic": blocks[i]["topic"], "why": blocks[i].get("why", "")})
+        elif cmd == "up" and len(args) > 2 and args[2].isdigit() and 1 <= int(args[2]) <= i:  # learn plan up <n> <m>: to where m is
+            blocks.insert(int(args[2]) - 1, blocks.pop(i))
+        elif cmd in ("up", "down"):
+            js = range(i - 1, -1, -1) if cmd == "up" else range(i + 1, len(blocks))
+            j = next((j for j in js if blocks[j]["state"] == "todo"), None)  # past the done ones: a swap with those changes nothing
+            if j is not None:
+                blocks[i], blocks[j] = blocks[j], blocks[i]
+        else:
+            die(f"learn plan: no '{cmd}'")
+        if blocks[i].get("hw") and cmd in ("done", "todo"):
+            hw = blocks[i]["hw"]
+    if hw:  # after the change: tick changes the plan file too
+        planner.tick([hw], cmd == "done")
     show_today()
 
 
@@ -243,10 +250,12 @@ def go(args):
         input("Enter when you are done with it ")
     elif k in ("blurt", "feynman", "sheet"):
         {"blurt": blurt, "feynman": feynman, "sheet": lambda w: sheet([w])}[k](where)
-    b["state"] = "done"
-    L.save_plan(blocks)
+    with L.change_plan() as now:  # the plan as it is now: it may have changed in the 25 minutes
+        for x in now:
+            if x["id"] == b["id"]:
+                x["state"] = "done"
     if b.get("hw"):
-        planner.tick(b["hw"], True)
+        planner.tick([b["hw"]], True)
     L.log("events", {"kind": "block", "subject": b["subject"], "topic": b["topic"], "why": b.get("why", "")})
     print(ok(f"block {b['n']} done."))
     M.reflect(b)
@@ -266,7 +275,7 @@ def review(where="", cram=False):
     if cram:
         print(acc(f"cram {where}: ") + dim("every card once, the ones you are least sure of first (spacing still counts it)"))
     if not due and not new:
-        nxt = min((v["due"] for v in st.values()), default=None)
+        nxt = min((L.due_at(v) for v in st.values()), default=None)
         return print("nothing due" + (f" (next: {dt.datetime.fromtimestamp(nxt):%a %H:%M})" if nxt else
                                       ". Write cards into a topic file: learn edit <subject>/<topic>"))
     # interleave: a new card after every three due ones, subjects mixed
@@ -376,6 +385,11 @@ def add(args):
     good = [ln for ln in (L.clean_card(x) for x in lines) if ln]
     if not good:
         die("no card in that: front :: back, front ::: back, question ::? model answer, or {{cloze}}")
+    good, have = L.fresh(s, t, good)
+    for x in have:
+        print(dim(f"you have it already: {x}"))
+    if not good:
+        return
     path = L.topic_file(s, t)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     new = not os.path.exists(path)
@@ -414,7 +428,7 @@ def show_topics(args):
             bar = dim("·" * 10) if m is None else (ok if m >= 80 else acc if m >= 50 else bad)("█" * round(m / 10)) + dim("·" * (10 - round(m / 10)))
             cards = f"{r['cards'] or 0} cards" + (f", {r['due']} due" if r["due"] else "")
             td = tdue.get((s, r["slug"]))
-            again = (acc("  blurt again now") if td["due"] <= L.NOW else dim(f"  again {dt.date.fromtimestamp(td['due']):%d.%m}")) if td else ""
+            again = (acc("  blurt again now") if td["due"] < L.day_start() + L.DAY else dim(f"  again {dt.date.fromtimestamp(td['due']):%d.%m}")) if td else ""
             print(f"  {acc('M') if r['matura'] else ' '} {bar} {('–' if m is None else str(m) + '%'):>4}  {r['slug']:<44} {dim(cards)}{again}")
         print()
 
@@ -494,7 +508,8 @@ def grade(args):
     if not args:
         die('learn grade "<question>" [answer|-]')
     q = args[0]
-    ans = sys.stdin.read() if len(args) > 1 and args[1] == "-" else " ".join(args[1:]) if len(args) > 1 else editor(f"%% {q}\n%% your answer below; lines starting with %% are ignored\n\n")[0]
+    ans = sys.stdin.read() if len(args) > 1 and args[1] == "-" else " ".join(args[1:]) if len(args) > 1 else editor(f"%% {q}\n%% your answer below; lines starting with %% are ignored\n\n",
+                                                                                                         again=f'learn grade "{q}" - <{{path}}')[0]
     res = P.grade_answer(q, ans, "", "deutsch" if re.search(r"[äöüß]|\b(der|die|das|und|ist)\b", q, re.I) else "coding")
     print(acc(f"{res.get('score', '?')}/100") + "  " + wrap(L.pretty(res.get("feedback", ""))))
     for m in res.get("missing", []):
@@ -502,9 +517,10 @@ def grade(args):
     for w in res.get("wrong", []):
         print(bad("  wrong: ") + w)
     L.log("events", {"kind": "grade", "score": res.get("score")})
+    sent()
 
 
-def check_text(kind, where, text, secs, yes=False, as_json=False):
+def check_text(kind, where, text, secs, yes=False, as_json=False, text_file=None):
     """The shared end of blurt and feynman: send, show, log, offer cards for the gaps."""
     s, t = where
     mat = L.material(s, t)
@@ -532,7 +548,9 @@ missing, most important first"], "wrong": [{{"said": "what they wrote", "correct
 "cards": ["flashcards for the missing and wrong points, in the form  front :: back  (or  question ::? model answer
 for things to explain); at most 8"]}}"""
     busy("Claude is reading it…")
-    res = L.json_from(L.claude(prompt)) or {"feedback": "(no answer I could read)", "score": None}
+    res = L.ask({"score": "score", "right": [str], "missing": [str], "wrong": [{"said": str, "correct": str}], "feedback": str, "cards": [str]}, prompt)
+    if res["score"] is None and not res["feedback"]:
+        res["feedback"] = "(no answer I could read)"
     out_dir = os.path.join(L.ROOT, s, "blurts")
     os.makedirs(out_dir, exist_ok=True)
     path = os.path.join(out_dir, f"{t}-{kind}-{dt.datetime.now():%Y-%m-%d-%H%M}.md")
@@ -544,6 +562,7 @@ for things to explain); at most 8"]}}"""
         if res.get("wrong"):
             f.write("### wrong\n" + "".join(f"- {w.get('said')} → {w.get('correct')}\n" for w in res["wrong"]) + "\n")
     L.log("events", {"kind": kind, "subject": s, "topic": t, "score": res.get("score"), "file": path})
+    sent(text_file)
     for w in res.get("wrong") or []:
         L.add_error(f"{w.get('said')} → {w.get('correct')}", "concept", s, t, kind)
     cards = [x for x in (L.clean_card(x) for x in res.get("cards") or []) if x]
@@ -572,26 +591,27 @@ def blurt(where, text_file=None, yes=False, as_json=False):
     s, t = where_arg(where) if isinstance(where, str) else where
     if text_file:
         with open(text_file, encoding="utf-8") as f:
-            text, secs = f.read(), 0
+            text, secs = written(f.read()), 0
     else:
         text, secs = editor(f"%% Blurt: {t} ({s})\n%% Write down EVERYTHING you know about it, without looking: facts, "
-                            "formulas, examples, connections.\n%% Save and quit when done. Lines starting with %% are ignored.\n\n")
+                            "formulas, examples, connections.\n%% Save and quit when done. Lines starting with %% are ignored.\n\n",
+                            again=f"learn blurt {s}/{t} --text-file={{path}}")
     if len(text) < 20:
         die("too little to check (nothing written?)")
-    check_text("blurt", (s, t), text, secs, yes, as_json)
+    check_text("blurt", (s, t), text, secs, yes, as_json, text_file)
 
 
 def feynman(where, text_file=None, yes=False, as_json=False):
     s, t = where_arg(where) if isinstance(where, str) else where
     if text_file:
         with open(text_file, encoding="utf-8") as f:
-            text, secs = f.read(), 0
+            text, secs = written(f.read()), 0
     else:
         text, secs = editor(f"%% Feynman: {t} ({s})\n%% Explain it as you would to a 12-year-old: simple words, no jargon, "
-                            "an example. Where you get stuck is what to study.\n\n")
+                            "an example. Where you get stuck is what to study.\n\n", again=f"learn feynman {s}/{t} --text-file={{path}}")
     if len(text) < 20:
         die("too little to check")
-    check_text("feynman", (s, t), text, secs, yes, as_json)
+    check_text("feynman", (s, t), text, secs, yes, as_json, text_file)
 
 
 def is_media(p):
@@ -721,7 +741,8 @@ def sheet_check(args, as_json=False):
     if not os.path.exists(ans):
         die(f"no such file: {ans}")
     d = os.path.join(L.ROOT, s, "sheets")
-    sheets = sorted(f for f in os.listdir(d) if f.startswith(t + "-") and f.endswith(".md")) if os.path.isdir(d) else []
+    # <topic>-<date>-<time>.md: "vektoren" must not find the sheets of "vektoren-in-der-ebene"
+    sheets = sorted(f for f in os.listdir(d) if re.fullmatch(re.escape(t) + r"-\d{4}-\d\d-\d\d-\d{4}.*\.md", f)) if os.path.isdir(d) else []
     sh = args[2] if len(args) > 2 else (os.path.join(d, sheets[-1]) if sheets else None)
     if not sh:
         die(f"no sheet for {s}/{t} yet: learn sheet {s}/{t}")
@@ -734,7 +755,7 @@ Reply with JSON only: {{"score": 0-100, "tasks": [{{"task": "1", "points": "3/4"
 "mistakes": [{{"what": "...", "why": "concept|method|careless|memory"}}], "feedback": "what to practise next",
 "cards": ["front :: back cards for the mistakes, at most 5"]}}"""
     busy("Claude is marking…")
-    res = L.json_from(L.claude(prompt, ["Read"], [sh, ans])) or {}
+    res = L.ask({"score": "score", "tasks": [{"task": str, "points": str, "comment": str}], "mistakes": [{"what": str, "why": str}], "feedback": str, "cards": [str]}, prompt, ["Read"], [sh, ans])
     L.log("events", {"kind": "sheet", "subject": s, "topic": t, "score": res.get("score"), "file": sh})
     for m in res.get("mistakes") or []:
         L.add_error(m.get("what", ""), m.get("why", ""), s, t, "sheet")
@@ -877,26 +898,61 @@ def export(args):
     print(f"{len(cards)} cards -> {path}\n" + dim("Anki: File > Import, pick the file (cards imported before are updated, not doubled)"))
 
 
-def sync(quiet=False):
-    srv = L.conf()["server"]
+WEB_FILES = ("learn.py", "formulas.py", "router.py", "planner.py", "untis.py", "edu.py", "web.py")  # what web.py imports, and what they import
+
+
+def own_logs():
+    """This device's own files in .log: its logs and plans. The exact names: "hub" must not take "dev-hub"'s."""
+    return sorted(f for f in (os.listdir(L.LOG) if os.path.isdir(L.LOG) else [])
+                  if re.fullmatch(rf"(?:[a-z]+|plan-\d{{4}}-\d\d-\d\d)-{re.escape(L.DEVICE)}\.jsonl?", f))
+
+
+def sync(quiet=False, srv=None):
+    """Swap with the phone page's server (or a folder: srv). Each side sends only its own files, so a newer copy is never
+    replaced by an older one: first the others' logs come here (not this device's, unless it has lost its own), then this
+    device's go there, logs only by appending (a longer copy there is left alone)."""
+    srv = srv or L.conf()["server"]
     if not srv:
         die("no server: set  server = user@host:path  in learn.conf (learn conf), or learn deploy <user@host>")
     if not shutil.which("rsync"):
         die("rsync is missing")
-    root = L.ROOT.rstrip("/") + "/"
+    root, dst = L.ROOT.rstrip("/") + "/", srv.rstrip("/") + "/"
+    remote = ":" in srv.split("/")[0]
     ssh = ["ssh", "-o", "ConnectTimeout=5", "-o", "BatchMode=yes"]
-    rs = ["rsync", "-az", "-e", " ".join(ssh)]
-    steps = [rs + ["--delete", "--exclude", ".log", "--exclude", "*.pdf", root, srv.rstrip("/") + "/"],
-             rs + [root + ".log/", srv.rstrip("/") + "/.log/"],
-             rs + [srv.rstrip("/") + "/.log/", root + ".log/"]]
-    if subprocess.run(ssh + [srv.split(":")[0], "mkdir", "-p", srv.split(":", 1)[1] + "/.log"],
-                      capture_output=True).returncode != 0:
-        die(f"cannot reach {srv.split(':')[0]}")
-    for cmd in steps:
-        if subprocess.run(cmd).returncode != 0:
+    rs = ["rsync", "-a", "-z"] + (["-e", " ".join(ssh)] if remote else [])
+    if remote:
+        if subprocess.run(ssh + [srv.split(":")[0], "mkdir", "-p", srv.split(":", 1)[1] + "/.log"], capture_output=True).returncode != 0:
+            die(f"cannot reach {srv.split(':')[0]}")
+    else:
+        os.makedirs(dst + ".log", exist_ok=True)
+    os.makedirs(L.LOG, exist_ok=True)
+    mine = own_logs()
+    steps = [(rs + ["--delete", "--exclude", ".log", "--exclude", "*.pdf", root, dst], None),
+             (rs + [x for f in mine for x in ("--exclude", f)] + ["--include", "*.jsonl", "--exclude", "*", dst + ".log/", root + ".log/"], None),
+             (rs + ["--append-verify", "--files-from=-", root + ".log/", dst + ".log/"], "\n".join(f for f in mine if f.endswith(".jsonl"))),
+             (rs + ["--files-from=-", root + ".log/", dst + ".log/"], "\n".join(f for f in mine if f.endswith(".json")))]
+    for cmd, given in steps:
+        if subprocess.run(cmd, input=given, text=True, stdout=subprocess.DEVNULL).returncode != 0:
             die("sync failed: " + " ".join(cmd))
+    with open(os.path.join(L.LOG, "synced"), "w") as f:
+        f.write(dt.datetime.now().isoformat())
     if not quiet:
         print(f"synced with {srv}")
+
+
+def auto_sync(hours=4):
+    """The phone's reviews come over by themselves: from learn and the WebUntis timer, when the last sync is that old."""
+    if not L.conf()["server"]:
+        return
+    try:
+        if time.time() - os.path.getmtime(os.path.join(L.LOG, "synced")) < hours * 3600:
+            return
+    except OSError:
+        pass
+    try:
+        sync(quiet=True)
+    except SystemExit:
+        print(dim("(could not reach the phone page's server; learn sync later)"), file=sys.stderr)
 
 
 def deploy(args):
@@ -919,7 +975,7 @@ Restart=on-failure
 WantedBy=default.target
 """
     subprocess.run(["ssh", host, f"mkdir -p {app} learn/.log .config/systemd/user"], check=True)
-    subprocess.run(["rsync", "-az", os.path.join(here, "learn.py"), os.path.join(here, "formulas.py"), os.path.join(here, "planner.py"), os.path.join(here, "untis.py"), os.path.join(here, "web.py"), f"{host}:{app}/"], check=True)
+    subprocess.run(["rsync", "-az", *(os.path.join(here, f) for f in WEB_FILES), f"{host}:{app}/"], check=True)
     subprocess.run(["ssh", host, "cat > .config/systemd/user/learn-web.service"], input=unit, text=True, check=True)
     cf = os.path.join(L.ROOT, "learn.conf")
     with open(cf, encoding="utf-8") as f:
@@ -935,6 +991,12 @@ WantedBy=default.target
     print(r.stdout.strip() or r.stderr.strip())
     if "Linger=no" in r.stdout:
         print(acc("it stops when you log out of the server: ") + f"ssh {host} sudo loginctl enable-linger $USER")
+    # does it answer? (a missing file only shows when it starts: it would restart over and over)
+    probe = ("import time,urllib.request\nfor i in range(10):\n try:\n  urllib.request.urlopen('http://127.0.0.1:%s/manifest.json',timeout=2);print('ok');break\n"
+             " except Exception:\n  time.sleep(1)" % port)
+    if "ok" not in subprocess.run(["ssh", host, "python3", "-c", f'"{probe}"'], capture_output=True, text=True).stdout:
+        log = subprocess.run(["ssh", host, "journalctl --user -u learn-web -n 8 --no-pager"], capture_output=True, text=True).stdout
+        die(f"the page does not answer on {host}:{port}. The service says:\n{log.strip()}")
     name = host.split("@")[-1]
     print(f"phone page: http://{name}:{port}/?k={token}\n" + dim("open it on the phone (over Tailscale), add to home screen; "
           "learn sync swaps cards and reviews.\nReviews work offline once the cards are loaded. For the page itself to open "
@@ -965,6 +1027,28 @@ def drafts_bar():
            "tooltip": f"{n} drafted cards wait: keep the good ones, then they are reviewed"})
 
 
+DRAFTS = os.path.expanduser("~/.cache/learn/drafts.json")
+
+
+def drafts():
+    """[{subject, topic, heading, cards: [{line, have}]}]: drafts.json as the window keeps it (cards as plain lines)."""
+    try:
+        with open(DRAFTS, encoding="utf-8") as f:
+            ds = json.load(f)
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError) as e:
+        die(f"{DRAFTS} cannot be read: {e}")
+    out = []
+    for d in ds if isinstance(ds, list) else []:
+        if not isinstance(d, dict) or not isinstance(d.get("cards"), list):
+            continue
+        lines = [str(x) for x in d["cards"]]
+        _new, have = L.fresh(d.get("subject") or "", d.get("topic") or "", lines) if d.get("subject") and d.get("topic") else (lines, [])
+        out.append({**d, "cards": [{"line": x, "have": x in have} for x in lines]})
+    return out
+
+
 def jdump(x):
     print(json.dumps(x, ensure_ascii=False))
 
@@ -979,12 +1063,13 @@ def json_cmd(args, space=""):
                "level": pr["level"], "xp": pr["xp"], "matura": L.matura_days(), "tests": L.tests(14)})
     elif what == "next":
         where = args[1] if len(args) > 1 else ""
-        due, new = L.queue(where, cram="cram" in args[2:])
-        q = due + new
+        q, due, new = L.next_up(where, cram="cram" in args[2:])
         card = dict(q[0], pfront=L.pretty(q[0]["front"]), pback=L.pretty(q[0]["back"]), ivl=L.preview(q[0]["id"])) if q else None
-        jdump({"left": len(q), "due": len(due), "new": len(new), "card": card})
+        jdump({"left": len(q), "due": len(due), "new": len(new), "card": card, "problems": L.PROBLEMS})
     elif what == "stats":
         stats(as_json=True)
+    elif what == "drafts":  # the drafted cards waiting in drafts.json, each line with whether you have that card already
+        jdump(drafts())
     elif what == "topics":
         mast = L.mastery()
         tdue = L.topic_due()
@@ -1004,7 +1089,8 @@ def json_cmd(args, space=""):
             die("no such card")
         jdump(P.grade_answer(cd["front"], sys.stdin.read(), cd["back"], cd["subject"], quiet=True))
     elif what == "dashboard":
-        jdump(T.dashboard(space))
+        d = T.dashboard(space)
+        jdump({**d, "problems": L.PROBLEMS})
     elif what == "homework":
         jdump(planner.homework_page())
     elif what == "aba":
@@ -1023,7 +1109,7 @@ def json_cmd(args, space=""):
         for c in (x for x in L.all_cards() if L.in_space(x["subject"], space)):
             v = st.get(c["id"])
             out.append({k: c.get(k) for k in ("id", "subject", "topic", "section", "kind", "front", "back", "file", "line")}
-                       | {"due": v["due"] if v else None, "reps": v["reps"] if v else 0, "lapses": v["lapses"] if v else 0,
+                       | {"due": L.due_at(v) if v else None, "reps": v["reps"] if v else 0, "lapses": v["lapses"] if v else 0,
                           "stab": round(v["s"], 1) if v else None, "susp": c["id"] in off,
                           "pfront": L.pretty(c["front"]), "pback": L.pretty(c["back"])})
         jdump(out)
@@ -1093,7 +1179,9 @@ def widget(fields):
     print(json.dumps({"rows": rows, "empty": "learn init"}, ensure_ascii=False))
 
 
-def rate(args):
+def rate(args, nxt=None):
+    """learn rate <id> <1-4> [seconds] [confidence] [subject] [--next [where [cram]]]: with --next it prints what
+    `learn json next <where> [cram]` would print then, in the same process (the window waits for one start, not two)."""
     if len(args) < 2 or args[1] not in "1234":
         die("learn rate <card id> <1-4> [seconds] [confidence 1-3]")
     rec = {"id": args[0], "g": int(args[1]), "s": int(args[2]) if len(args) > 2 else 0}
@@ -1102,7 +1190,10 @@ def rate(args):
     if len(args) > 3 and args[3] in ("1", "2", "3"):
         rec["conf"] = int(args[3])  # how sure before the answer
     L.log("reviews", rec)
-    subprocess.run(["pkill", "-RTMIN+15", "waybar"], stderr=subprocess.DEVNULL)
+    subprocess.Popen(["pkill", "-RTMIN+15", "waybar"], stderr=subprocess.DEVNULL)  # the bar's count, not waited for
+    if nxt is not None:
+        L.NOW = time.time()
+        json_cmd(["next", *nxt])
 
 
 # ------------------------------------------------------------ school marks --
@@ -1146,7 +1237,19 @@ def marks_cmd(args):
 
 
 def test_cmd(args):
-    """learn tests: the next 3 weeks;  learn test add <date> <subject> ["topics"] [SA|Test|PÜ]"""
+    """learn tests: the next 3 weeks;  learn test add <date> <subject> ["topics"] [SA|Test|PÜ];  learn test rm <key>;
+    learn test move <key> <YYYY-MM-DD> (key: date|title, as learn json planner gives it; only your own calendar's tests)"""
+    if args and args[0] in ("rm", "move"):
+        if len(args) < (2 if args[0] == "rm" else 3):
+            die("learn test rm <key>   or   learn test move <key> <YYYY-MM-DD>   (key: 2026-12-15|Mathe SA)")
+        if args[0] == "move":
+            day = L.parse_date(args[2])
+            if not day:
+                die(f"not a date: {args[2]} (2027-01-14 or 14.01.2027)")
+            good, msg = L.move_test(args[1], day)
+        else:
+            good, msg = L.remove_test(args[1])
+        return print(msg) if good else die(msg)
     if not args or args[0] != "add":
         ts = L.tests(int(args[0]) if args and args[0].isdigit() else 21)
         if not ts:
@@ -1161,7 +1264,7 @@ def test_cmd(args):
         die(f"not a date: {args[1]} (2027-01-14 or 14.01.2027)")
     s_ = where_arg(args[2], need_topic=False)[0]
     good, msg = L.add_test(date.isoformat(), s_, args[3] if len(args) > 3 else "", args[4] if len(args) > 4 else "SA")
-    print(msg if good else "learn: " + msg)
+    print(msg) if good else die(msg)
 
 
 def chat(args, opt):
@@ -1201,6 +1304,9 @@ def next_test_bar():
 
 
 def main(argv):
+    if argv[:1] == ["rate"] and "--next" in argv:  # what follows --next are next's own words, "" among them
+        i = argv.index("--next")
+        return rate(argv[1:i], argv[i + 1:])
     cmd, args = (argv[0], argv[1:]) if argv else ("today", [])
     flags = {a for a in args if a.startswith("--")}
     args = [a for a in args if not a.startswith("--")]
@@ -1228,7 +1334,11 @@ def main(argv):
         need_root()
         S.class_cmd(args)
     elif cmd == "untis":
-        S.untis(args, flags, as_json)
+        try:
+            S.untis(args, flags, as_json)
+        finally:
+            if args[:1] == ["sync"] and "--quiet" in flags:  # the timer, every half hour: the phone's reviews come along
+                auto_sync()
     elif cmd == "follow":
         need_root()
         C.follow_cmd(args, as_json)
@@ -1347,7 +1457,7 @@ def main(argv):
     elif cmd == "export":
         export(args)
     elif cmd == "sync":
-        sync()
+        sync(srv=args[0] if args else None)
     elif cmd == "serve":
         os.execvp(sys.executable, [sys.executable, os.path.join(os.path.dirname(os.path.realpath(__file__)), "web.py")] + args)
     elif cmd == "deploy":
@@ -1380,9 +1490,29 @@ def main(argv):
         sys.exit(1)
 
 
+def crashed(e):
+    """One readable line instead of a traceback (the window shows stderr); the traceback goes to crash.log."""
+    import traceback
+    log = os.path.expanduser("~/.cache/learn/crash.log")
+    try:
+        os.makedirs(os.path.dirname(log), exist_ok=True)
+        with open(log, "a", encoding="utf-8") as f:
+            f.write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')} learn {' '.join(sys.argv[1:])[:300]}\n{traceback.format_exc()}")
+    except OSError:
+        pass
+    where = getattr(e, "filename", None) or ""
+    what = "a file of yours is not UTF-8 text" if isinstance(e, UnicodeDecodeError) else str(e) or type(e).__name__
+    print(f"learn: {what}{f' ({where})' if where else ''} (the details: {log})", file=sys.stderr)
+    sys.exit(1)
+
+
 if __name__ == "__main__":
     try:
         main(sys.argv[1:])
     except KeyboardInterrupt:
         print()
         sys.exit(130)
+    except Exception as e:  # noqa: BLE001
+        if os.environ.get("LEARN_DEBUG"):
+            raise
+        crashed(e)

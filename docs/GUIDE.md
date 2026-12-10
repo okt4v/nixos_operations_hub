@@ -149,7 +149,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | get my courses and assignments from eduvidual | the learn window › *eduvidual* (`Ctrl+U`) › *sign in in the browser* (or `learn edu login`). See *eduvidual* |
 | make cards from a file on eduvidual | the learn window › *eduvidual* › the file's `cards`; `ask` talks about it with the tutor |
 | see tomorrow's lessons or my homework | *Today* in the learn window, `learn untis`, `learn untis week 1`, `learn homework`; on the wallpaper: `widgets fields study due plan lessons homework` |
-| put a Schularbeit in the calendar | *Today* › `+ test`, or `learn test add 2027-01-14 mathe "Integrale, Ableitungen"` (`learn tests` lists them) |
+| put a Schularbeit in the calendar | *Today* › `+ test`, or `learn test add 2027-01-14 mathe "Integrale, Ableitungen"` (`learn tests` lists them; the same one twice is refused). Moved or cancelled: `learn test move "2027-01-14\|Mathe SA" 2027-01-21`, `learn test rm "2027-01-14\|Mathe SA"` (only tests of your calendar; WebUntis ones change there) |
 | set a card aside | *suspend* in review or on the *Cards* page (`learn suspend <id>`) |
 | pick which AI answers | the *Claude model* list in the window's sidebar (also on Books): Fable, Opus, Sonnet, Haiku (always that one) or Auto (free models for easy tasks), for every AI tool in the window; in the terminal `model = …` in `learn conf`, or `LEARN_MODEL=haiku learn …` |
 | change the topic lists or my daily goal | `learn edit <subject>` (its `topics.md`, `[matura]` marks the Matura pool); `learn conf` (goal, block length, new cards a day, the review cap, Matura date, the folder of your ABA) |
@@ -662,13 +662,19 @@ Your material lives in `~/doc/learn`, as plain Markdown next to your notes:
 | `front :: back` | a card |
 | `front ::: back` | two cards, one each way (vocabulary) |
 | `question ::? model answer` | an *explain* card: you answer in words, and Claude marks your answer |
-| `a sentence with a {{gap}}` | a cloze card for each `{{gap}}` |
-| `Q:` then `A:` lines, up to a blank line | a card with several lines |
+| `a sentence with a {{gap}}` | a cloze card for each `{{gap}}` (braces inside are fine: `{{$e^{x^2}$}}`; in a formula a gap stands alone: `$E = {{mc^2}}$`) |
+| `Q:` then `A:` lines, up to a blank line or the next `Q:` | a card with several lines |
 | `aller, nous, présent ::= allons` | a *typed* card: you type the answer, spelling counts (accents only: "almost"). Several right answers: `a / b` |
 | `[[occlude images/zelle.png x y w h]] :: Mitochondrium` | an *image* card: every box on the picture is covered, you name the orange one. Draw the boxes in the window (*Cards* › `image cards…`) (`learn occlude <image> <subject>/<topic>`), don't type them |
 
+A line is taken as written: `1. Weltkrieg` and `-5 °C` keep their number and minus; only a list's
+`- ` in front goes. A card you have already (the same question in the same topic) is not added twice:
+`learn add` and the drafts say so.
+
 They are scheduled with **FSRS**, the spaced-repetition algorithm modern Anki uses. A card you
-know comes back after 3 days, then 11, 35, 100; a card you forgot comes back in a few minutes.
+know comes back after 3 days, then 11, 35, 100, and counts as due for that whole day (from 4 in the
+morning), not only from the hour you last saw it; a card you forgot comes back in a few minutes,
+also at the end of a session.
 `learn review` (or the *Review* tab) goes through what is due, mixing subjects (interleaving):
 Space shows the answer, then 1 again, 2 hard, 3 good, 4 easy. `e` edits the card, `a` reads it aloud
 (French, English, German, Latin; `learn voices` fetches natural voices, otherwise espeak). Changing a
@@ -713,7 +719,8 @@ subject twice in a row. `learn go` starts the next block: a `focus` block with t
 subject, so the time is tracked, plus the block's activity. Change the plan with
 `learn plan skip|done|up <n>`, `learn plan add <kind> <subject>/<topic>`, or `learn plan redo`.
 
-**With AI** (Claude, `claude -p`, or a free model for the easy ones: *Which AI answers* above; school subjects in German, the rest in English):
+**With AI** (Claude, `claude -p`, or a free model for the easy ones: *Which AI answers* above; school subjects in German, the rest in English). What you type in the editor (blurt, Feynman, essay, translation, lesson) is kept in
+`~/.cache/learn/unsent/` until Claude's answer is stored; when Claude fails, `learn` says where it is and the command that sends it again):
 
 | | What it does |
 |---|---|
@@ -868,8 +875,10 @@ phone over Tailscale and add it to the home screen.
 - **Opening it offline.** For the page itself to open without a connection, serve it over HTTPS:
   `tailscale serve --bg 8765` on the server.
 - **Image cards, typed answers and the confidence buttons** work there too.
-- **Syncing.** `learn sync` swaps cards and reviews, and the day's first `learn` does it by itself.
-  Each device writes its own log, so nothing collides.
+- **Syncing.** `learn sync` swaps cards and reviews; `learn` and the WebUntis timer do it by
+  themselves when the last one is 4 hours old. Each device writes and sends only its own log, so
+  nothing collides, and a longer copy is never cut.
+- **Undo.** `↶` (or `u`) takes the last grade back, also when it is already sent.
 - **On this machine.** `learn serve` runs the same page here.
 
 **Anki.** `learn export` writes `~/doc/learn/anki-export.txt`. In Anki, use File → Import; cards

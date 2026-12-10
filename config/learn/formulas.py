@@ -45,12 +45,66 @@ def _paren(x):
     return x if re.fullmatch(r"[\w.·√" + SUPS + "]+", x) else f"({x})"
 
 
+def _split(t, sep):
+    """t cut at sep where no brace or environment is open."""
+    out, depth, cur, i = [], 0, "", 0
+    while i < len(t):
+        if t.startswith("\\begin", i):
+            depth += 1
+        elif t.startswith("\\end", i):
+            depth -= 1
+        if depth == 0 and t.startswith(sep, i):
+            out.append(cur)
+            cur, i = "", i + len(sep)
+            continue
+        if t[i] == "\\" and i + 1 < len(t) and not t.startswith(sep, i):
+            cur += t[i:i + 2]
+            i += 2
+            continue
+        depth += (t[i] == "{") - (t[i] == "}")
+        cur += t[i]
+        i += 1
+    return out + [cur]
+
+
+WRAP = {"pmatrix": "()", "bmatrix": "[]", "Bmatrix": "{}", "vmatrix": "||", "Vmatrix": "‖‖"}
+
+
+def _env(name, body, rich):
+    """An environment as one line: a vector (1 | 2 | 3), a matrix (1; 2 | 3; 4), cases { a, if x ; b, else }."""
+    rows = [r for r in (re.sub(r"^\s*\[[^]]*\]", "", x).replace("\\hline", "").strip() for x in _split(body, "\\\\")) if r]
+    cells = [[_conv(c, rich).strip() for c in _split(r, "&")] for r in rows]
+    if name == "cases":
+        return "{ " + " ; ".join(", ".join(c for c in r if c) for r in cells)
+    if name.rstrip("*") in ("align", "aligned", "gather", "gathered", "split", "eqnarray", "multline"):
+        return "; ".join(" ".join(r) for r in cells)
+    a, b = WRAP.get(name, "  ")
+    return (a + " | ".join("; ".join(r) for r in cells) + b).strip()
+
+
 def _conv(t, rich=False):
     out, i = [], 0
     while i < len(t):
         ch = t[i]
         m = re.match(r"\\[dt]?frac(?![a-z])", t[i:])
-        if m:
+        env = re.match(r"\\begin\{(\w+\*?)\}", t[i:])
+        if env:
+            name, j, depth = env.group(1), i + len(env.group(0)), 1
+            if name == "array":  # its column letters: {cc}
+                _a, j = _group(t, j)
+            k = j
+            while depth and k < len(t):
+                if t.startswith("\\begin{", k):
+                    depth += 1
+                elif t.startswith("\\end{", k):
+                    depth -= 1
+                    if not depth:
+                        break
+                k += 1
+            out.append(_env(name, t[j:k], rich))
+            end = re.match(r"\\end\{[^}]*\}", t[k:])
+            i = k + (len(end.group(0)) if end else 0)
+        elif m:
             a, i = _group(t, i + len(m.group(0)))
             b, i = _group(t, i)
             a, b = _conv(a, rich), _conv(b, rich)
@@ -59,14 +113,21 @@ def _conv(t, rich=False):
             else:
                 x = f"{_paren(a)}/{_paren(b)}"
                 out.append(f"({x})" if re.match(r"\s*([A-Za-z(]|\\(pi|alpha|beta|lambda|mu|sigma|sqrt|left))", t[i:]) else x)  # (4/3)π
+        elif (m := re.match(r"\\sqrt\s*\[([^]]*)\]", t[i:])):  # \sqrt[3]{x}: ³√x
+            n = _conv(m.group(1), rich)
+            a, i = _group(t, i + len(m.group(0)))
+            small = n.translate(SUP)
+            idx = f"{UP}{n}{END}" if rich else small if all(c in SUPS for c in small) else f"({n})"
+            out.append(f"{idx}√{_paren(_conv(a, rich))}")
         elif t.startswith("\\sqrt", i):
             a, i = _group(t, i + 5)
             a = _conv(a, rich)
             out.append(f"√{_paren(a)}")
-        elif (m := re.match(r"\\(bar|overline|vec|hat|tilde)(?![a-z])\s*", t[i:])):
+        elif (m := re.match(r"\\(bar|overline|vec|hat|tilde|overrightarrow)(?![a-z])\s*", t[i:])):
             a, i = _group(t, i + len(m.group(0)))
             a = _conv(a, rich)
-            out.append(a + OVER[m.group(1)] if len(a) == 1 else a)
+            arrow = m.group(1) in ("vec", "overrightarrow")
+            out.append(a + OVER["vec" if arrow else m.group(1)] if len(a) == 1 or (arrow and re.fullmatch(r"\w{2,3}", a)) else a)  # AB⃗
         elif (m := re.match(r"\\[dt]?binom(?![a-z])", t[i:])):
             a, i = _group(t, i + len(m.group(0)))
             b, i = _group(t, i)

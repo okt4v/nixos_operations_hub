@@ -22,7 +22,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import learn as L  # noqa: E402
-from ui import TTY, acc, bad, bold, busy, dim, die, editor, known, ok, wrap, where_arg  # noqa: E402
+from ui import TTY, acc, bad, bold, busy, dim, die, editor, known, ok, sent, wrap, where_arg, written  # noqa: E402
 
 CACHE = os.path.expanduser("~/.cache/learn")
 
@@ -91,6 +91,7 @@ def show_image(cd):
 def free_name(d, img):
     """Where an image goes in d: its own name, or name-2 … when another picture has it (older cards point there)."""
     base, ext = os.path.splitext(os.path.basename(img))
+    base = re.sub(r"\s+", "-", base.strip())  # a card line names it: no spaces in it
     dest, n = os.path.join(d, base + ext), 2
     while os.path.exists(dest) and not filecmp.cmp(img, dest, shallow=False):
         dest, n = os.path.join(d, f"{base}-{n}{ext}"), n + 1
@@ -201,9 +202,10 @@ FORM_SUBJECT = {"fr": "französisch", "la": "latein", "en": "englisch", "de": "d
 def forms(lang, focus=""):
     """12 forms to type: [{q, a}]."""
     name = {"fr": "French", "la": "Latin", "en": "English irregular", "de": "German"}[lang]
-    items = (L.json_from(L.claude(f"""Make 12 conjugation/declension prompts for {name} at AHS (Austrian Gymnasium,
+    items = (L.ask({"items": [{"q": str, "a": str}]}, f"""Make 12 conjugation/declension prompts for {name} at AHS (Austrian Gymnasium,
 year 7) level{', focus: ' + focus if focus else ' (mixed tenses, irregular verbs first)'}. Each asks for exactly one form.
-Reply with JSON only: {{"items": [{{"q": "aller — subjonctif présent — nous", "a": "allions"}}]}}""", free=lang)) or {}).get("items") or []
+Reply with JSON only: {{"items": [{{"q": "aller — subjonctif présent — nous", "a": "allions"}}]}}""", free=FORM_SUBJECT[lang]))["items"]
+    items = [x for x in items if x["q"] and x["a"]]
     if not items:
         die("nothing came back")
     return items
@@ -246,11 +248,15 @@ def leeches(args):
         for c in lc:
             print(f"  {bad(str(c['lapses']) + '×')} {c['subject']}/{c['topic']}  {wrap(L.pretty(c['front']))}")
         return print(dim(f"{len(lc)} leeches. learn leeches fix: Claude rewrites them (you confirm each)"))
-    for c in lc:
+    seen = set()
+    for c in sorted(lc, key=lambda c: (c["file"], -c["line"])):  # bottom up: the line numbers above stay right
+        if (c["file"], c["line"]) in seen:  # the other card of the same line (both ways, another gap)
+            continue
+        seen.add((c["file"], c["line"]))
         with open(c["file"], encoding="utf-8") as f:
             lines = f.read().split("\n")
         i = c["line"] - 1
-        if i >= len(lines) or c["front"].split("\n")[0][:20] not in lines[i]:
+        if i >= len(lines) or c["back"].strip("$").split("\n")[0][:20] not in lines[i] or lines[i].lstrip().startswith("Q:"):
             print(dim(f"skipped (several lines or moved): {c['front'][:60]}"))
             continue
         busy("Claude is rewriting it…")
@@ -276,10 +282,11 @@ Topic: {c['subject']}/{c['topic']}""", free=c["subject"])
 
 # --------------------------------------------------------------- pretest --
 def pretest_questions(s, t):
-    qs = (L.json_from(L.claude(f"""{L.TUTOR}
+    qs = (L.ask({"questions": [{"q": str, "a": str}]}, f"""{L.TUTOR}
 The student is about to learn "{t}" ({s}) and has NOT studied it yet. Ask 5 short questions that the topic answers,
 the central ideas, from easy to hard, answerable in a few words. {L.speak(s)}
-Reply with JSON only: {{"questions": [{{"q": "...", "a": "the short right answer"}}]}}""", free=s)) or {}).get("questions") or []
+Reply with JSON only: {{"questions": [{{"q": "...", "a": "the short right answer"}}]}}""", free=s))["questions"]
+    qs = [x for x in qs if x["q"] and x["a"]]
     if not qs:
         die("no questions came back")
     return qs[:5]
@@ -426,14 +433,14 @@ def exam_mark(s, work, ex=None):
         if not exams:
             die(f"no mock exam for {s} yet: learn exam {s}")
         ex = os.path.join(d, exams[-1])
-    res = L.json_from(L.claude(f"""{L.TUTOR}
+    res = L.ask({"score": "score", "grade": str, "tasks": [{"task": str, "points": str, "topic": str, "comment": str}], "topics": {}, "mistakes": [{"what": str, "why": str}], "feedback": str, "cards": [str]}, f"""{L.TUTOR}
 Mark the student's mock Matura. The exam with solutions, marking points and topics: {ex}. Their work (read every
 file; photos of handwriting): {', '.join(work)}. {L.speak(s)} Mark strictly by the marking points, like a Matura
 examiner. Reply with JSON only:
 {{"score": 0-100, "grade": "1-5 (Austrian Note, by the exam's key)", "tasks": [{{"task": "...", "points": "x/y",
 "topic": "slug", "comment": "..."}}], "topics": {{"slug": 0-100}}, "mistakes": [{{"what": "...", "why":
 "concept|method|careless|memory|time"}}], "feedback": "what to work on before the real Matura",
-"cards": ["front :: back for the mistakes, at most 8"]}}""", ["Read"], [ex] + work, timeout=1200)) or {}
+"cards": ["front :: back for the mistakes, at most 8"]}}""", ["Read"], [ex] + work, timeout=1200)
     if res.get("score") is None:
         die("no marking I could read")
     for slug_, sc in (res.get("topics") or {}).items():
@@ -498,18 +505,19 @@ def essay(args, text_file=None, as_json=False, yes_=False):
     src = text_file or (args[1] if len(args) > 1 else None)
     if src:
         with open(src, encoding="utf-8") as f:
-            text = f.read()
+            raw = f.read()
     else:
-        text, _ = editor(f"%% Essay ({s}). First line(s) starting with %% task: … are the task; then your text.\n%% task: {task}\n\n")
-        m = re.search(r"^%% task:(.*)$", text, re.M)
-        task = task or (m.group(1).strip() if m else "")
-    text = "\n".join(ln for ln in text.splitlines() if not ln.startswith("%%")).strip()
+        _t, _s, raw = editor(f"%% Essay ({s}). First line(s) starting with %% task: … are the task; then your text.\n%% task: {task}\n\n",
+                             again=f"learn essay {s} {{path}}", raw=True)
+    # the task is in the %% lines, which written() leaves out: read it from the file as it was
+    task = task or " ".join(m.strip() for m in re.findall(r"^%% task:(.*)$", raw, re.M)).strip()
+    text = written(raw)
     if len(text.split()) < 40:
         die("that is too short to mark (40 words at least)")
     lang_, rubric = RUBRIC[s]
     feedback_lang = "Deutsch" if s in ("deutsch", "französisch") else "English"
     busy("Claude is marking the essay…")
-    res = L.json_from(L.claude(f"""{L.TUTOR}
+    res = L.ask({"criteria": [{"name": str, "level": str, "comment": str}], "grade": str, "score": "score", "errors": [{"wrong": str, "right": str, "type": str, "why": str}], "better": str, "tips": [str], "cards": [str]}, f"""{L.TUTOR}
 Mark this {'Matura writing task' if task else 'text'} as an Austrian Matura examiner would, with {rubric}.
 Write the feedback in {feedback_lang}. Task: {task or '(not given: judge it as the text type it is)'}
 Words: {len(text.split())}.
@@ -523,7 +531,7 @@ B2 band)", "comment": "two sentences"}}], "grade": "1-5", "score": 0-100,
 "errors": [{{"wrong": "exact words from the text", "right": "the correction", "type": "grammar|spelling|punctuation|
 vocabulary|style|structure|content", "why": "the rule, short"}}],
 "better": "the whole text, revised: the same ideas, corrected and improved", "tips": ["the three things to work on"],
-"cards": ["front :: back for the recurring language mistakes, at most 6"]}}""")) or {}
+"cards": ["front :: back for the recurring language mistakes, at most 6"]}}""")
     d = os.path.join(L.ROOT, s, "essays")
     os.makedirs(d, exist_ok=True)
     path = os.path.join(d, f"{dt.datetime.now():%Y-%m-%d-%H%M}.md")
@@ -534,6 +542,7 @@ vocabulary|style|structure|content", "why": "the rule, short"}}],
         f.write("\n## Fehler\n\n" + "".join(f"- {e.get('wrong')} → {e.get('right')} ({e.get('type')}: {e.get('why')})\n"
                                            for e in res.get("errors") or []))
         f.write("\n## Überarbeitet\n\n" + (res.get("better") or "") + "\n\n## Tipps\n\n" + "".join(f"- {t}\n" for t in res.get("tips") or []))
+    sent(src)
     L.log("events", {"kind": "essay", "subject": s, "topic": "schreiben", "score": res.get("score"), "file": path})
     for e in res.get("errors") or []:
         L.add_error(f"{e.get('wrong')} → {e.get('right')} ({e.get('why')})",
@@ -897,13 +906,13 @@ def move_pick(sym=None):
 def move_check(q, text):
     if len(text) < 15:
         die("write a few sentences")
-    res = L.json_from(L.claude(f"""{L.TUTOR}
+    res = L.ask({"score": "score", "reason": str, "feedback": str, "concept": str, "card": str}, f"""{L.TUTOR}
 {q['sym']} ({q['name']}) moved {q.get('1d') or 0:+.2f}% today ({dt.date.today()}). Search the news for the actual reason.
 The student's explanation: {text}
 Reply with JSON only: {{"score": 0-100, "reason": "what actually happened, 2-3 sentences, with the source",
 "feedback": "what they got right or missed", "concept": "the finance concept behind it (e.g. guidance vs. earnings,
 rate expectations, sector rotation), explained in 3 sentences", "card": "front :: back for that concept"}}""",
-                               ["WebSearch", "WebFetch"])) or {}
+                               ["WebSearch", "WebFetch"])
     if res.get("score") is None:
         die("no marking I could read")
     L.log("events", {"kind": "move", "subject": "quant", "topic": "markets", "score": res.get("score"), "sym": q["sym"]})
@@ -946,15 +955,20 @@ def report():
     plans = []
     for f in sorted(os.listdir(L.LOG)) if os.path.isdir(L.LOG) else []:
         if f.startswith("plan-") and f[5:15] >= dt.date.fromtimestamp(since).isoformat():
-            with open(os.path.join(L.LOG, f)) as fh:
-                for b in json.load(fh):
-                    plans.append({"kind": b["kind"], "subject": b["subject"], "state": b["state"], "day": f[5:15]})
+            try:
+                with open(os.path.join(L.LOG, f)) as fh:
+                    day = json.load(fh)
+            except (OSError, ValueError):  # a plan file cut off: that day is not counted
+                continue
+            for b in day if isinstance(day, list) else []:
+                plans.append({"kind": b.get("kind"), "subject": b.get("subject"), "state": b.get("state"), "day": f[5:15]})
     mast = L.mastery()
     weak = sorted(((f"{s}/{t}", e["m"]) for (s, t), e in mast.items() if e["m"] is not None), key=lambda x: x[1])[:8]
     facts = {"reviews": len(revs), "remembered_by_time_of_day": {k: f"{round(100 * v[1] / v[0])}% of {v[0]}" for k, v in hours.items() if v[0]},
              "events": [{k: e.get(k) for k in ("kind", "subject", "topic", "score")} for e in evs][-80:],
              "errors": [{k: e.get(k) for k in ("what", "why", "subject")} for e in errs][-40:],
-             "plan_blocks": plans[-120:], "weakest": weak, "confidence": L.calibration(), "settings": L.conf(),
+             "plan_blocks": plans[-120:], "weakest": weak, "confidence": L.calibration(),
+             "settings": {k: L.conf()[k] for k in ("goal", "block", "new", "cap", "retention")},  # not all of learn.conf: it holds the phone page's token
              "time_per_subject_this_week_min": L.tracked(7), "streak": L.progress()["streak"], "matura_days": L.matura_days(),
              "tests": L.tests(21)}
     week = T.overview(7)
@@ -963,7 +977,7 @@ def report():
     facts["goals"] = [{k: g.get(k) for k in ("unit", "of", "now", "target", "should", "by", "state")} for g in planner.goals()]
     facts["tests"] = [{k: t[k] for k in ("title", "days", "ready")} for t in planner.tests(21)]
     last = next(iter(reports(1)), None)
-    res = L.json_from(L.claude(f"""{L.TUTOR}
+    res = L.ask({"summary": str, "good": [str], "slipped": [str], "patterns": [str], "last": str, "do": [str], "settings": {}, "why_settings": str}, f"""{L.TUTOR}
 You are the student's learning coach and write the weekly report. The facts of the last two weeks of their study system
 (spaced repetition, plan blocks done or skipped, scores, the error log, confidence before answers, goals, tests):
 {json.dumps(facts, ensure_ascii=False)[:32000]}
@@ -973,7 +987,7 @@ neglected compared with tests and the Matura). With few facts say so and do not 
 Reply with JSON only: {{"summary": "3 sentences on the week", "good": ["what went well"], "slipped": ["what slipped"],
 "patterns": ["..."], "last": "one sentence: did they do what you asked last time (empty the first time)",
 "do": ["exactly 3 things for next week, each doable and checkable"],
-"settings": {{"goal": minutes per day, "block": minutes, "new": new cards per day}}, "why_settings": "one sentence"}}""")) or {}
+"settings": {{"goal": minutes per day, "block": minutes, "new": new cards per day}}, "why_settings": "one sentence"}}""")
     if not res.get("summary"):
         die("no report came back")
     cur = L.conf()

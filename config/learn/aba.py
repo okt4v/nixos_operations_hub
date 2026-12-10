@@ -546,14 +546,14 @@ def form_check():
     if not any((form.get(i) or "").strip() for i, *_ in FORM):
         sys.exit("learn: write something into the fields first")
     parts = "\n\n".join(f"## {i}: {name}{f' (at most {most} characters)' if most else ''}\nWhat belongs there: {hint}\nThey wrote:\n{form.get(i) or '(nothing)'}" for i, name, most, _m, hint in FORM)
-    res = L.json_from(L.claude(STYLE.format(folder=folder()) + f"""
+    res = L.ask({"fields": {}, "say": str}, STYLE.format(folder=folder()) + f"""
 
 This is the topic as they want to submit it in the ABA portal; supervisor and headteacher approve or reject it by this text. Do not read files, judge only this text. For each
 field that needs work: what is unclear, too broad, missing or contradicts another field, as at most three short points or questions. Leave out fields that are fine.
 
 {parts}
 
-Reply with JSON only: {{"fields": {{"<field id>": "points, one a line, each starting with - "}}, "say": "two sentences: could it be approved like this, and what matters most"}}""")) or {}
+Reply with JSON only: {{"fields": {{"<field id>": "points, one a line, each starting with - "}}, "say": "two sentences: could it be approved like this, and what matters most"}}""")
     if not res.get("say"):
         sys.exit("learn: Claude's answer could not be read, try again")
     ai_add("Feedback on the Erwartungshorizont (questions and gaps, no text)")

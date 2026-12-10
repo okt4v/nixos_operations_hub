@@ -1,10 +1,11 @@
 """ui: what learn's terminal commands share: colours, the "Claude is …" line, keys, the editor, topic names."""
 
+import atexit
+import contextlib
 import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import termios
 import time
 import tty
@@ -111,17 +112,47 @@ def key():
     return ch
 
 
-def editor(text="", suffix=".md"):
-    with tempfile.NamedTemporaryFile("w+", suffix=suffix, delete=False, encoding="utf-8") as f:
+UNSENT = os.path.expanduser("~/.cache/learn/unsent")  # what you wrote, until what Claude made of it is stored
+_unsent = []
+
+
+def _still_unsent():
+    for path, again in _unsent:
+        if os.path.exists(path):
+            print(f"learn: what you wrote is kept in {path}" + (f"; again: {again.format(path=path)}" if again else ""), file=sys.stderr)
+
+
+atexit.register(_still_unsent)
+
+
+def written(text):
+    """What was typed into an editor's file: without the %% lines."""
+    return "\n".join(ln for ln in text.splitlines() if not ln.startswith("%%")).strip()
+
+
+def editor(text="", suffix=".md", again="", raw=False):
+    """Your text from $EDITOR: (text, seconds), with raw also the file as it was. The file stays in UNSENT until sent() is called:
+    when Claude fails or the program stops, nothing typed is lost (again: the command that takes it, with {path})."""
+    os.makedirs(UNSENT, exist_ok=True)
+    path = os.path.join(UNSENT, f"{time.strftime('%Y-%m-%d-%H%M%S')}-{os.getpid()}{suffix}")
+    with open(path, "w", encoding="utf-8") as f:
         f.write(text)
-        path = f.name
     t0 = time.time()
     subprocess.run([os.environ.get("EDITOR", "nvim"), path])
     with open(path, encoding="utf-8") as f:
         out = f.read()
-    os.unlink(path)
-    lines = [ln for ln in out.splitlines() if not ln.startswith("%%")]
-    return "\n".join(lines).strip(), time.time() - t0
+    if written(out) == written(text):  # nothing typed: nothing to keep
+        os.unlink(path)
+    else:
+        _unsent.append((path, again))
+    return (written(out), time.time() - t0) + ((out,) if raw else ())
+
+
+def sent(*paths):
+    """What was written is stored with its result: the kept copies go (also a file of UNSENT given again)."""
+    for p in [p for p, _a in _unsent] + [p for p in paths if p and os.path.dirname(os.path.abspath(p)) == UNSENT]:
+        with contextlib.suppress(OSError):
+            os.unlink(p)
 
 
 def wrap(s, width=None):

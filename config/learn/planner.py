@@ -9,6 +9,7 @@ import fcntl
 import json
 import os
 import re
+import sys
 
 import edu as E
 import learn as L
@@ -23,14 +24,24 @@ GOALS = {  # kind: (what is counted, per week or by a date)
 }
 
 
-def load():
+def load(strict=False):
+    """strict: a file that cannot be read stops (change() must never write over it); else it is said and taken as empty."""
+    path = os.path.join(L.ROOT, "planner.json")
     try:
-        with open(os.path.join(L.ROOT, "planner.json"), encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             d = json.load(f)
-    except (OSError, ValueError):
+        if not isinstance(d, dict):
+            raise ValueError("not a JSON object")
+    except FileNotFoundError:
+        d = {}
+    except (OSError, ValueError) as e:
+        if strict:
+            sys.exit(f"learn: {path} cannot be read: {e}")
+        L.problem(path, e)
         d = {}
     return {"timetable": d.get("timetable") or {}, "tests": d.get("tests") or {}, "goals": d.get("goals") or [],
-            "homework": d.get("homework") or {},  # homework you ticked off (WebUntis, eduvidual): its id, the day
+            # one-character keys: an old bug ticked the digits of an id one by one
+            "homework": {k: v for k, v in (d.get("homework") or {}).items() if len(k) > 1},  # homework you ticked off (WebUntis, eduvidual): its id, the day
             "names": d.get("names") or {}}  # WebUntis subject, or edu:<course>: yours ("": none of them), where the guess is wrong
 
 
@@ -41,7 +52,7 @@ def change():
     os.makedirs(L.LOG, exist_ok=True)
     with open(os.path.join(L.LOG, "planner.lock"), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        d = load()
+        d = load(strict=True)
         yield d
         with open(path + ".new", "w", encoding="utf-8") as f:
             json.dump(d, f, ensure_ascii=False, indent=1)
@@ -121,7 +132,7 @@ def test_blocks(mast, block):
         for st in t["steps"]:
             if st["in"] == 0:
                 cram = st["do"] == "cram"
-                out.append({"kind": "cram" if cram else "test", "subject": t["subject"], "topic": st["topic"], "min": 15 if cram else block, "do": st["do"],
+                out.append({"kind": "cram" if cram else "test", "subject": t["subject"], "topic": st["topic"], "min": 15 if cram else block, "do": st["do"], "days": t["days"],
                             "why": f"{t['title']} {when}: {st['say']}"})
     return out
 
@@ -242,17 +253,18 @@ def open_homework():
 
 def tick(which, done):
     """Homework ticked off or not, by their ids (one that is in both places counts in both)."""
+    if isinstance(which, str):  # one id, not its characters
+        which = [which]
     which = list(which) + [w for h in homework() if h["id"] in which for w in h["with"]]
     with change() as d:
         d["homework"].update({i: today().isoformat() if done else "" for i in which})
         un, ed = [{h["id"] for h in x} for x in (U.cached().get("homework") or [], E.cached().get("tasks") or [])]
         d["homework"] = {k: v for k, v in d["homework"].items() if k in which or k in un or k in ed or not (ed if k.startswith("edu-") else un)}
     if os.path.exists(L.plan_path()):
-        blocks = L.plan()
-        for b in blocks:
-            if b.get("hw") in which and b["state"] != "skipped":
-                b["state"] = "done" if done else "todo"
-        L.save_plan(blocks)
+        with L.change_plan() as blocks:
+            for b in blocks:
+                if b.get("hw") in which and b["state"] != "skipped":
+                    b["state"] = "done" if done else "todo"
 
 
 def homework_blocks():
@@ -261,7 +273,7 @@ def homework_blocks():
     for h in open_homework():
         if 0 <= h["days"] <= 2 and len(out) < 4:
             when = ("today", "tomorrow", "in 2 days")[h["days"]]
-            out.append({"kind": "homework", "subject": h["subject"] or L.slug(h["show"]) or "school", "topic": "", "min": 20, "hw": h["id"],
+            out.append({"kind": "homework", "subject": h["subject"] or L.slug(h["show"]) or "school", "topic": "", "min": 20, "hw": h["id"], "days": h["days"],
                         "why": f"due {when}{' ' + h['time'] if h['time'] else ''}: {what(h)[:160]}"})
     return out
 
@@ -281,18 +293,17 @@ def follow(old, new):
 def plan_homework():
     """Today's plan takes in new homework; what was handed in on eduvidual is done there too."""
     if os.path.exists(L.plan_path()):
-        blocks = L.plan()
-        have = {b.get("hw") for b in blocks}
-        rows = homework()
-        sent = {i for h in rows if h["done"] for i in (h["id"], *h["with"])}
-        have |= {h["id"] for h in rows if have & set(h["with"])}  # planned before its assignment appeared
-        done = [b for b in blocks if b.get("hw") in sent and b["state"] == "todo"]
-        for b in done:
-            b["state"] = "done"
-        more = [{**b, "state": "todo"} for b in homework_blocks() if b["hw"] not in have]
-        if more or done:
+        rows, new = homework(), homework_blocks()
+        with L.change_plan() as blocks:
+            have = {b.get("hw") for b in blocks}
+            sent = {i for h in rows if h["done"] for i in (h["id"], *h["with"])}
+            have |= {h["id"] for h in rows if have & set(h["with"])}  # planned before its assignment appeared
+            for b in blocks:
+                if b.get("hw") in sent and b["state"] == "todo":
+                    b["state"] = "done"
+            more = [{**b, "state": "todo"} for b in new if b["hw"] not in have]
             at = next((i for i, b in enumerate(blocks) if b["state"] == "todo" and b["kind"] != "review"), len(blocks))
-            L.save_plan(blocks[:at] + more + blocks[at:])
+            blocks[at:at] = more
 
 
 def exam_row(e, mine):
