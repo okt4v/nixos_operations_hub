@@ -40,12 +40,12 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 gi.require_version("GdkPixbuf", "2.0")
-from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
-from hubgtk import Sidebar, button, clear, escape, fit, grounds, hbox, label, on_width, start_css, vbox  # noqa: E402
+from hubgtk import Sidebar, button, clear, escape, fit, grounds, hbox, label, on_width, run_async, start_css, vbox  # noqa: E402
 from learnbooks import BooksPage  # noqa: E402
 from learncharts import P, chart, draw_bars, draw_ring, mix, rgb, text_at  # noqa: E402
-from learnkit import (LEARN, SPACE, complaint, edit_file, edit_term, edited, ell, fold, json_async, learn_async, in_space, learn_json, menu_button, padded,  # noqa: E402
+from learnkit import (LEARN, SPACE, complaint, edit_file, edit_term, edited, ell, fold, json_async, learn_async, in_space, menu_button, padded,  # noqa: E402
                       pick, picked, pill, rich, scrolled, section, set_rich, set_strings, space_flag, step_async, term, text_view, tile, topic_dropdown, tv_text)
 from learnaba import AbaPage  # noqa: E402
 from learndraft import DraftPage  # noqa: E402
@@ -120,6 +120,9 @@ def app_css(p):
     tile_bg, line, side = grounds(p)
     return f"""
     .spaces {{ margin: 4px 4px 4px 4px; }}
+    listview {{ background: transparent; color: {p['fg']}; }}
+    listview > row {{ padding: 3px 6px; border-radius: 8px; }}
+    listview > row:selected {{ background: {p['sel']}; }}
     .spaces button {{ padding: 3px 2px; min-height: 0; font-size: 12px; }}
     .spaces button:checked {{ background: {p['acc']}; border-color: {p['acc']}; }}
     .spaces button:checked label {{ color: {p['bg']}; }}
@@ -291,7 +294,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.go(page)
         if self.stack.get_visible_child_name() != "today":
             self.load_today()  # the sidebar's numbers
-        GLib.timeout_add_seconds(15, self.tick)
+        GLib.timeout_add_seconds(60, self.tick)
         GLib.timeout_add_seconds(1, self.tick_focus)
 
     # --------------------------------------------------- school or quant --
@@ -385,16 +388,17 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             self.track_save()
         return True
 
-    def track_save(self, wait=False):
+    def track_save(self, wait=False, then=None):
+        """Write down the time counted; then() when it is written (Stats wants the last minutes too)."""
         rows = [{"subject": s_, "page": p, "s": round(v)} for (s_, p), v in self.tr.items() if v >= 5]
         self.tr_saved = time.time()
         if not rows:
-            return
+            return then and then()
         self.tr = {k: v for k, v in self.tr.items() if v < 5}
-        if wait:
+        if wait:  # the window is closing: there is no later
             subprocess.run([LEARN, "practice", "track"], input=json.dumps({"times": rows}), text=True, capture_output=True, timeout=10)
         else:
-            step_async(["track"], {"times": rows}, lambda _r: None, self.say)
+            step_async(["track"], {"times": rows}, lambda _r: then and then(), lambda m: (self.say(m), then and then()))
 
     # --------------------------------------------------------------- model --
     def model_picker(self):
@@ -464,7 +468,9 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
          "planner": self.load_planner, "draft": self.load_draft, "homework": self.load_homework, "courses": self.load_courses, "aba": self.load_aba, "matura": self.load_matura}[pid]()
 
     def on_active(self, *_):
-        """Back from the editor: read the page's data again."""
+        """Back from the editor: read the page's data again; Today too when it is old."""
+        if self.is_active() and not edited[0] and self.stack.get_visible_child_name() == "today" and time.time() - self.dash_at > 50:
+            self.load_today()
         if self.is_active() and edited[0]:
             edited[0] = False
             page = self.stack.get_visible_child_name()
@@ -472,9 +478,12 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
                 self.show_page(page)
 
     def tick(self):
-        if self.stack.get_visible_child_name() == "today":
-            json_async(["dashboard"], self.fill_today)
+        """Today anew now and then, only while you look at it: the dashboard costs a second of work."""
+        if self.stack.get_visible_child_name() == "today" and self.is_active() and time.time() - self.dash_at > 50:
+            self.load_today()
         return True
+
+    dash_at = 0
 
     def tick_focus(self):
         if self.focus_end and self.stack.get_visible_child_name() == "today":
@@ -572,16 +581,34 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             return True
         return False
 
-    def run_then(self, args, then=None):
-        p = subprocess.run([LEARN, *args], capture_output=True, text=True)
-        if p.returncode != 0:
-            self.say((p.stderr or p.stdout).strip()[:200])
-        elif args[0] == "plan":
-            self.say("")  # it prints the plan for a terminal; the page shows it
-        elif p.stdout.strip():
-            self.say(p.stdout.strip().splitlines()[-1][:200])
-        if then:
-            then()
+    jobs = []  # `learn` commands that change something: one after the other (the plan is one file), off the main loop
+
+    def run_then(self, args, then=None, failed=None, stdin=None):
+        """Run a learn command that changes something, then then(); failed(what learn said) instead when it fails
+        (without failed, then() runs anyway and the status line says it)."""
+        self.jobs.append((args, then, failed, stdin))
+        if len(self.jobs) == 1:
+            self.next_job()
+
+    def next_job(self):
+        args, then, failed, stdin = self.jobs[0]
+
+        def done(ok, out, err):
+            self.jobs.pop(0)
+            if self.jobs:
+                self.next_job()
+            if not ok:
+                self.say(complaint(out, err))
+                if failed:
+                    return failed(complaint(out, err))
+            elif args[0] == "plan":
+                self.say("")  # it prints the plan for a terminal; the page shows it
+            elif out.strip():
+                self.say(out.strip().splitlines()[-1][:200])
+            if then:
+                then()
+
+        learn_async(args, done, stdin)
 
     def bg(self, args, msg, then=None):
         self.say(msg)
@@ -767,7 +794,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.t_focus_go.append(button("25 min", lambda: self.focus(25), "a focus block: notifications held, sites blocked, time logged"))
         self.t_focus_go.append(button("50 min", lambda: self.focus(50), "a long one"))
         ring_box.append(self.t_focus_go)
-        self.t_focus_stop = button("stop", lambda: (subprocess.run(["focus", "stop"], capture_output=True), self.load_today()), "end the block now")
+        self.t_focus_stop = button("stop", lambda: run_async(["focus", "stop"], lambda *_: self.load_today()), "end the block now")
         ring_box.append(self.t_focus_stop)
         right.append(ring_box)
         self.t_weak_box = vbox(4)
@@ -803,6 +830,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         n = sum(len(d["cards"]) for d in self.drafts())
         self.t_drafts.set_label(f"{n} drafted cards to check")
         self.t_drafts.set_visible(n > 0)
+        self.dash_at = time.time()
         json_async(["dashboard"], self.fill_today)
 
     def fill_today(self, d):
@@ -963,7 +991,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             b.append(w)
 
         def refresh(*_):
-            set_strings(subj, list((learn_json("topics") or {}).keys()))
+            self.with_topics(lambda: set_strings(subj, list(self.topics)))
 
         def add():
             s_ = picked(subj)
@@ -983,10 +1011,24 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         """A block of the plan, on the page it belongs to; it is done when the work there is (worked)."""
         if not n:  # the next one of what is shown
             n = next((str(x["n"]) for x in self.dash.get("plan") or [] if x["state"] == "todo"), "0")
-        d = learn_json("today") or {"plan": []}
-        b = next((x for x in d["plan"] if str(x["n"]) == n and x["state"] == "todo"), None)
-        if not b:
-            return self.say("all done for today: Practice, or ⋯ › plan again")
+        if self.starting:
+            return
+        self.starting = True
+        self.t_start.set_sensitive(False)
+
+        def got(d):
+            self.starting = False
+            self.t_start.set_sensitive(True)
+            b = next((x for x in d["plan"] if str(x["n"]) == n and x["state"] == "todo"), None)
+            if not b:
+                return self.say("all done for today: Practice, or ⋯ › plan again")
+            self.start_block(b)
+
+        json_async(["today"], got, lambda m: (setattr(self, "starting", False), self.t_start.set_sensitive(True), self.say(m)))
+
+    starting = False
+
+    def start_block(self, b):
         k, s_, t_ = b["kind"], b["subject"], b["topic"]
         where = f"{s_}/{t_}" if t_ else s_
         if k == "homework":
@@ -1019,12 +1061,16 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             page = "sheet"
             self.bg(["sheet", where], "Claude is writing the sheet (it opens as a PDF)…", lambda: self.worked("sheet"))
         else:
-            row = next((r for r in (learn_json("topics") or {}).get(s_, []) if r["slug"] == t_), {})
-            if k == "new" or b.get("do") == "learn" or (k == "matura" and not row.get("cards") and not row.get("cls")):
-                page = "practice"
-                self.practice("pretest", where)  # nothing to remember yet: guess first, then read
-            else:
-                self.goto_write(where, 1 if k == "feynman" else 0)
+            def go():
+                row = next((r for r in self.topics.get(s_, []) if r["slug"] == t_), {})
+                if k == "new" or b.get("do") == "learn" or (k == "matura" and not row.get("cards") and not row.get("cls")):
+                    self.practice("pretest", where)  # nothing to remember yet: guess first, then read
+                    self.block, self.block_page = block, "practice"
+                else:
+                    self.goto_write(where, 1 if k == "feynman" else 0)
+                    self.block, self.block_page = block, "write"
+
+            return self.with_topics(go, False)
         self.block, self.block_page = block, page
 
     block_page = None
@@ -1035,11 +1081,24 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             self.finish_block()
 
     def finish_block(self):
-        if SPACE[0] and self.block == ("review", "", "") and self.left_of(""):
-            self.block = None
-            return self.say(f"the {SPACE[0]} cards are done ✓ (the other cards of that block are still waiting)")
         want, self.block = self.block, None
-        d = learn_json("today") or {"plan": []}
+        if SPACE[0] and want == ("review", "", ""):  # the block is all cards: are the other space's done too?
+            def left(ok, out, _err):
+                try:
+                    n = json.loads(out)["left"] if ok else 1
+                except (ValueError, KeyError, TypeError):
+                    n = 1
+                if n:
+                    return self.say(f"the {SPACE[0]} cards are done ✓ (the other cards of that block are still waiting)")
+                self.block_done(want)
+
+            return learn_async(["json", "next", ""], left)
+        self.block_done(want)
+
+    def block_done(self, want):
+        json_async(["today"], lambda d: self.block_done_in(want, d), self.say)
+
+    def block_done_in(self, want, d):
         b = next((x for x in d["plan"] if x["state"] == "todo" and (x["kind"], x["subject"], x["topic"]) == want), None)
         if b:
             self.run_then(["plan", "done", str(b["n"])], lambda: self.say("that block of the plan is done ✓ (Today has the next)"))
@@ -1055,13 +1114,6 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
                    lambda _r: self.say("noted"), self.say)
         self.t_learned.set_text("")
         self.t_unclear.set_text("")
-
-    def left_of(self, where):
-        p = subprocess.run([LEARN, "json", "next", where], capture_output=True, text=True)
-        try:
-            return json.loads(p.stdout)["left"]
-        except (ValueError, KeyError):
-            return 1
 
     def start_review(self, where, cram=False, block=None):
         self.need_space(where)
@@ -1089,7 +1141,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.lesson_subject, self.lesson_text = subj, tv
 
         def refresh(*_):
-            set_strings(subj, [s_ for s_ in (learn_json("topics") or {}) if s_ not in ("coding", "quant")])
+            self.with_topics(lambda: set_strings(subj, [s_ for s_ in self.topics if s_ not in ("coding", "quant")]))
 
         def pick_files():
             dlg = Gtk.FileDialog(title="photos of the board, the book, a worksheet (or a PDF)")
@@ -1219,13 +1271,15 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
 
     def open_review(self):
         """The subject list (with the topic being reviewed, if it is one), then the first card."""
-        self.topics = learn_json("topics") or {}
+        self.with_topics(self.fill_review_where)
+        self.next_card()
+
+    def fill_review_where(self):
         self.rv_filling = True
         items = ["all subjects"] + list(self.topics) + ([self.where] if "/" in self.where else [])
         set_strings(self.rv_where, items, [self.name_of(x) if "/" in x else x for x in items])
         pick(self.rv_where, self.where or "all subjects")
         self.rv_filling = False
-        self.next_card()
 
     def next_args(self):
         """What follows `learn json next` for the cards being reviewed."""
@@ -1265,6 +1319,9 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.say(msg)
 
     def show_next(self, d):
+        if self.rv_key == Gdk.KEY_u:
+            self.rv_key = None
+            GLib.idle_add(lambda: (self.undo_rate(), False)[1])
         self.card = d.get("card")
         self.rv_feedback.remove_css_class("warn")
         self.conf = None
@@ -1308,9 +1365,8 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.rv_say_box.set_visible(c["kind"] == "explain")
         self.rv_img.set_visible(c["kind"] == "image")
         if c["kind"] == "image":
-            m = learn_json("masked", c["id"]) or {}
-            if m.get("png"):
-                self.rv_img.set_filename(m["png"])
+            self.rv_img.set_paintable(None)
+            json_async(["masked", c["id"]], lambda m: m and m.get("png") and self.card is c and not self.rv_back.get_text() and self.rv_img.set_filename(m["png"]), self.say)
         self.rv_typed.set_visible(c["kind"] == "typed")
         self.rv_typed.set_text("")
         if c["kind"] == "typed":
@@ -1392,6 +1448,9 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         learn_async(["rate", c["id"], str(g), str(round(time.time() - self.t0)), str(self.conf or ""), c["subject"], "--next", *self.next_args(), *space_flag()], done)
 
     def undo_rate(self):
+        if self.rv_busy and self.stack.get_visible_child_name() == "review":
+            self.rv_key = Gdk.KEY_u  # u u: two grades back
+            return
         if not self.rated or self.rv_busy:
             return
         cid, g = self.rated[-1]
@@ -1789,9 +1848,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         return box
 
     def load_images(self):
-        self.topics = learn_json("topics") or {}
-        set_strings(self.im_subject, list(self.topics))
-        self.fill_topics(self.im_subject, self.im_topic)
+        self.load_pickers()
         try:
             with open(OCC_NEXT) as f:
                 nxt = json.load(f)
@@ -1894,13 +1951,15 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         s_, t_ = picked(self.im_subject), picked(self.im_topic)
         if not self.im_path or not self.im_boxes or not s_ or not t_ or t_.startswith("("):
             return self.say("open an image, draw boxes and pick a subject and topic first")
-        p = subprocess.run([LEARN, "occlusions", self.im_path, f"{s_}/{t_}"], input=json.dumps(self.im_boxes), capture_output=True, text=True)
-        if p.returncode == 0:
-            self.say(f"{p.stdout.strip()} image cards -> {s_}/{t_}")
-            self.im_boxes = []
-            self.im_area.queue_draw()
-        else:
-            self.say(p.stderr.strip()[:200])
+        boxes = self.im_boxes
+
+        def saved():
+            self.say(f"{len(boxes)} image cards -> {s_}/{t_}")
+            if self.im_boxes is boxes:
+                self.im_boxes = []
+                self.im_area.queue_draw()
+
+        self.run_then(["occlusions", self.im_path, f"{s_}/{t_}"], saved, lambda _m: None, json.dumps(boxes))
 
     # -------------------------------------------------------------- topics --
     def page_topics(self):
@@ -1938,7 +1997,11 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         return paned
 
     def load_topics(self):
-        self.topics = learn_json("topics") or {}
+        self.with_topics(self.fill_subjects)
+
+    def fill_subjects(self):
+        if self.stack.get_visible_child_name() != "topics" and self.tp_subjects.get_first_child():
+            return
         at = self.tp_scroll.get_vadjustment().get_value()
         clear(self.tp_subjects)
         sel = None
@@ -2089,8 +2152,14 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         bar.append(self.new_card_button())
         bar.append(button("image cards…", lambda: self.go("images"), "boxes over a diagram's labels become cards"))
         left.append(bar)
-        self.cb_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
-        self.cb_list.connect("row-selected", lambda _lb, row: row and self.show_card(row.card))
+        # a list view: rows are made only for what is on screen, so every card can be in it
+        self.cb_store = Gio.ListStore(item_type=CardItem)
+        self.cb_sel = Gtk.SingleSelection(model=self.cb_store, autoselect=False, can_unselect=True)
+        self.cb_sel.connect("notify::selected-item", lambda sel, _p: not self.cb_filling and sel.get_selected_item() and self.show_card(sel.get_selected_item().card))
+        fac = Gtk.SignalListItemFactory()
+        fac.connect("setup", self.card_row_setup)
+        fac.connect("bind", self.card_row_bind)
+        self.cb_list = Gtk.ListView(model=self.cb_sel, factory=fac)
         left.append(scrolled(self.cb_list))
         paned.set_start_child(left)
         self.cb_detail = vbox(10)
@@ -2119,14 +2188,16 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             f, k = self.nc_front.get_text().strip(), back.get_text().strip()
             if not where or "/" not in where or not f or not k:
                 return self.say("a topic, a front and a back")
-            p = subprocess.run([LEARN, "add", where, f"{f} {kinds[kind.get_selected()][1]} {k}"], capture_output=True, text=True)
-            if p.returncode:
-                return self.say(p.stderr.strip()[:200])
-            self.say(f"added to {self.name_of(where)}: the next one, or Esc")
-            self.nc_front.set_text("")
-            back.set_text("")
-            self.nc_front.grab_focus()
-            self.load_cards()
+            def added():
+                self.say(f"added to {self.name_of(where)}: the next one, or Esc")
+                if self.nc_front.get_text().strip() == f and back.get_text().strip() == k:
+                    self.nc_front.set_text("")
+                    back.set_text("")
+                self.nc_front.grab_focus()
+                if self.stack.get_visible_child_name() == "cards":
+                    self.load_cards()
+
+            self.run_then(["add", where, f"{f} {kinds[kind.get_selected()][1]} {k}"], added, lambda _m: None)
 
         self.nc_front.connect("activate", lambda *_: back.grab_focus())
         back.connect("activate", add)
@@ -2145,9 +2216,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
 
     def load_cards(self):
         self.draft_button()
-        self.topics = learn_json("topics") or {}
-        set_strings(self.nc_subject, list(self.topics))
-        self.fill_topics(self.nc_subject, self.nc_topic)
+        self.load_pickers()
 
         def done(d):
             self.cb_all = d or []
@@ -2175,33 +2244,55 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
                 continue
             if f in ("explain", "typed", "image") and c["kind"] != f:
                 continue
-            if q and q not in fold(c["front"] + c["back"] + c["topic"]):
+            if q and q not in c.setdefault("_q", fold(c["front"] + c["back"] + c["topic"])):
                 continue
             sel.append(c)
-        self.cb_count.set_text(f"{len(sel)} of {len(self.cb_all)} cards" + (" (first 400 shown)" if len(sel) > 400 else ""))
-        clear(self.cb_list)
-        for c in sel[:400]:
-            row = Gtk.ListBoxRow()
-            row.card = c
-            b = hbox(8)
-            if c["susp"]:
-                b.append(pill("off"))
-            elif not c["reps"]:
-                b.append(pill("new", "acc"))
-            elif c["due"] <= now:
-                b.append(pill("due", "warn"))
-            else:
-                b.append(pill(time.strftime("%d.%m", time.localtime(c["due"]))))
-            if c["lapses"] >= 4:
-                b.append(pill("leech", "down"))
-            info = vbox(0, hexpand=True)
-            info.append(ell(label(c["pfront"] if c["kind"] != "image" else "[image] " + c["back"])))
-            info.append(ell(label(f"{c['subject']} › {c['topic']}  ·  {c['kind']}", "dim")))
-            b.append(info)
-            row.set_child(b)
-            self.cb_list.append(row)
-            if c["id"] == self.cb_shown:
-                self.cb_list.select_row(row)  # its details again, as they are now
+        self.cb_count.set_text(f"{len(sel)} of {len(self.cb_all)} cards")
+        self.cb_filling = True
+        self.cb_store.splice(0, self.cb_store.get_n_items(), [CardItem(c) for c in sel])
+        at = next((i for i, c in enumerate(sel) if c["id"] == self.cb_shown), Gtk.INVALID_LIST_POSITION)
+        self.cb_sel.set_selected(at)
+        self.cb_filling = False
+        if at != Gtk.INVALID_LIST_POSITION:
+            self.show_card(sel[at])  # its details again, as they are now
+
+    cb_filling = False
+
+    def card_row_setup(self, _f, item):
+        b = hbox(8)
+        state, leech = pill(""), pill("leech", "down")
+        state.set_size_request(54, -1)  # every row's text starts in the same place
+        state.set_xalign(0.5)
+        info = vbox(0, hexpand=True)
+        front, where = ell(label("")), ell(label("", "dim"))
+        front.set_margin_top(2)
+        info.append(front)
+        info.append(where)
+        for w in (state, leech, info):
+            b.append(w)
+        item.set_child(b)
+
+    def card_row_bind(self, _f, item):
+        c, state = item.get_item().card, item.get_child().get_first_child()
+        leech = state.get_next_sibling()
+        front = leech.get_next_sibling().get_first_child()
+        where = front.get_next_sibling()
+        for cls in ("acc", "warn"):
+            state.remove_css_class(cls)
+        if c["susp"]:
+            text, cls = "off", ""
+        elif not c["reps"]:
+            text, cls = "new", "acc"
+        elif c["due"] <= time.time():
+            text, cls = "due", "warn"
+        else:
+            text, cls = time.strftime("%d.%m", time.localtime(c["due"])), ""
+        state.set_text(text)
+        if cls:
+            state.add_css_class(cls)
+        leech.set_visible(c["lapses"] >= 4)
+        front.set_text(c["pfront"] if c["kind"] != "image" else "[image] " + c["back"])
+        where.set_text(f"{c['subject']} › {c['topic']}  ·  {c['kind']}")
 
     cb_shown = None
 
@@ -2277,7 +2368,9 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         return box
 
     def load_grades(self):
-        d = learn_json("marks") or {"marks": {}, "subjects": []}
+        json_async(["marks"], self.fill_grades, self.say)
+
+    def fill_grades(self, d):
         self.marks = d["marks"]
         set_strings(self.gr_subject, d["subjects"])
         set_strings(self.gr_nsubject, list(self.marks) or ["(no marks yet)"])
@@ -2389,6 +2482,14 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             self.lb_list.append(row)
         if not n:
             self.lb_list.append(label("nothing matches" if self.lb_all else "nothing yet: sheets, mock exams, essays and blurts land here", "dim"))
+
+
+class CardItem(GObject.Object):
+    """A card in the Cards page's list."""
+
+    def __init__(self, card):
+        super().__init__()
+        self.card = card
 
 
 class App(Gtk.Application):

@@ -9,7 +9,7 @@ import subprocess
 from gi.repository import GLib, Gtk
 
 from hubgtk import button, clear, hbox, label, vbox
-from learnkit import SPACE, ell, json_async, learn_async, learn_json, padded, picked, pill, scrolled, section, set_strings, step_async
+from learnkit import SPACE, ell, json_async, learn_async, padded, picked, pill, scrolled, section, set_strings, step_async
 
 DAYS = [("mon", "Monday"), ("tue", "Tuesday"), ("wed", "Wednesday"), ("thu", "Thursday"), ("fri", "Friday"), ("sat", "Saturday")]
 SAY = {"time": "study time a week (minutes)", "reviews": "cards reviewed a week", "work": "exercises a week", "questions": "interview questions a week",
@@ -259,10 +259,13 @@ class PlannerPage:
         checks = {}
 
         def fill(*_):
+            self.with_topics(fill_now, False)
+
+        def fill_now():
             clear(box)
             checks.clear()
             lst = vbox(2)
-            for r in (learn_json("topics") or {}).get(t["subject"], []):
+            for r in self.topics.get(t["subject"], []):
                 c = Gtk.CheckButton(label=r["name"], active=r["slug"] in ([] if t["guess"] else [x["slug"] for x in t["rows"]]))
                 checks[r["slug"]] = c
                 lst.append(c)
@@ -289,7 +292,9 @@ class PlannerPage:
         self.pl_body.append(label("Or by hand: your subjects per day, in any order. After school Today asks what you did in each, and the plan prepares what comes next.",
                                   "dim", wrap=True))
         tt = self.pl["timetable"]
-        subjects = [s for s in (learn_json("topics") or {}) if s not in ("quant", "coding")]
+        if not self.topics:  # the subjects first: it comes again then
+            return self.with_topics(lambda: self.pl_tab == "timetable" and self.fill_planner(), False)
+        subjects = [s for s in self.topics if s not in ("quant", "coding")]
         cols = Gtk.Box(spacing=10, homogeneous=True)
         for did, name in DAYS:
             day = vbox(4)
@@ -322,7 +327,9 @@ class PlannerPage:
         kinds = [k for k in SAY if not (SPACE[0] == "school" and k in ("questions", "problems")) and not (SPACE[0] == "quant" and k == "begun")]
         kind = Gtk.DropDown.new_from_strings([SAY[k] for k in kinds])
         of = Gtk.DropDown.new_from_strings(["…"])
-        names = list(learn_json("topics") or {})
+        if not self.topics:
+            return self.with_topics(lambda: self.pl_tab == "goals" and self.fill_planner(), False)
+        names = list(self.topics)
         set_strings(of, ([""] if not SPACE[0] else []) + [x for x in ("school", "quant") if SPACE[0] in ("", x)] + [n for n in names if n != "quant"],
                     (["everything"] if not SPACE[0] else []) + [{"school": "all school", "quant": "quant and coding"}[x] for x in ("school", "quant") if SPACE[0] in ("", x)]
                     + [n for n in names if n != "quant"])
