@@ -135,5 +135,13 @@ same("a text score breaks nothing", (code, err), (0, ""))
 same("and counts as a number", L.read_log("events")[-1]["score"], 90)
 os.unlink(f"{L.LOG}/events-old.jsonl")
 
+# L18: an error of claude (not logged in, a limit) is no answer: nothing is logged, the window gets exit 1
+n = len(L.read_log("events"))
+code, out, err = learn("chat", "mathe/vektoren", stdin="Was ist ein Vektor?",
+                       answer='{"type": "result", "subtype": "success", "is_error": true, "result": "Not logged in", "session_id": "x"}')
+same("a claude error is no tutor answer", (code, out, "Not logged in" in err, len(L.read_log("events"))), (1, "", True, n))
+code, out, err = learn("chat", "mathe/vektoren", stdin="Was ist ein Vektor?", answer='{"type": "result", "subtype": "success", "result": "Eine Pfeilklasse.", "session_id": "s1"}')
+same("a real answer is one", (code, json.loads(out)["reply"], len(L.read_log("events"))), (0, "Eine Pfeilklasse.", n + 1))
+
 print(f"{fails} failed" if fails else "learn: all good")
 sys.exit(1 if fails else 0)

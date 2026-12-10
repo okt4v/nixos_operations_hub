@@ -1251,7 +1251,10 @@ def talk(msg, system, sid="", tools=(), dirs=(), live=None, deny=()):
         sys.exit("learn: claude did not answer")
     except ValueError:
         sys.exit("learn: claude failed: " + (p.stderr or p.stdout).strip()[:300])
-    if live and (not r or r.get("is_error")):
+    if isinstance(r, list):  # some versions print every message: the result is the last one
+        r = next((x for x in reversed(r) if isinstance(x, dict) and x.get("type") == "result"), None)
+    # not logged in, a limit reached: claude says so as its result, which must never pass for an answer
+    if not isinstance(r, dict) or r.get("is_error") or r.get("subtype", "success") != "success":
         sys.exit("learn: claude failed: " + str((r or {}).get("result") or (r or {}).get("errors") or err or "no answer").strip()[:300])
     return r.get("result", ""), r.get("session_id", sid)
 
