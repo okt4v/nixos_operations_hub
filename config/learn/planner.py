@@ -9,6 +9,7 @@ import fcntl
 import json
 import os
 import re
+import sys
 
 import edu as E
 import learn as L
@@ -23,11 +24,20 @@ GOALS = {  # kind: (what is counted, per week or by a date)
 }
 
 
-def load():
+def load(strict=False):
+    """strict: a file that cannot be read stops (change() must never write over it); else it is said and taken as empty."""
+    path = os.path.join(L.ROOT, "planner.json")
     try:
-        with open(os.path.join(L.ROOT, "planner.json"), encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             d = json.load(f)
-    except (OSError, ValueError):
+        if not isinstance(d, dict):
+            raise ValueError("not a JSON object")
+    except FileNotFoundError:
+        d = {}
+    except (OSError, ValueError) as e:
+        if strict:
+            sys.exit(f"learn: {path} cannot be read: {e}")
+        L.problem(path, e)
         d = {}
     return {"timetable": d.get("timetable") or {}, "tests": d.get("tests") or {}, "goals": d.get("goals") or [],
             # one-character keys: an old bug ticked the digits of an id one by one
@@ -42,7 +52,7 @@ def change():
     os.makedirs(L.LOG, exist_ok=True)
     with open(os.path.join(L.LOG, "planner.lock"), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        d = load()
+        d = load(strict=True)
         yield d
         with open(path + ".new", "w", encoding="utf-8") as f:
             json.dump(d, f, ensure_ascii=False, indent=1)

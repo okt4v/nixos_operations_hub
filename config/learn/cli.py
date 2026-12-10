@@ -1015,7 +1015,7 @@ def json_cmd(args, space=""):
         where = args[1] if len(args) > 1 else ""
         q, due, new = L.next_up(where, cram="cram" in args[2:])
         card = dict(q[0], pfront=L.pretty(q[0]["front"]), pback=L.pretty(q[0]["back"]), ivl=L.preview(q[0]["id"])) if q else None
-        jdump({"left": len(q), "due": len(due), "new": len(new), "card": card})
+        jdump({"left": len(q), "due": len(due), "new": len(new), "card": card, "problems": L.PROBLEMS})
     elif what == "stats":
         stats(as_json=True)
     elif what == "drafts":  # the drafted cards waiting in drafts.json, each line with whether you have that card already
@@ -1039,7 +1039,8 @@ def json_cmd(args, space=""):
             die("no such card")
         jdump(P.grade_answer(cd["front"], sys.stdin.read(), cd["back"], cd["subject"], quiet=True))
     elif what == "dashboard":
-        jdump(T.dashboard(space))
+        d = T.dashboard(space)
+        jdump({**d, "problems": L.PROBLEMS})
     elif what == "homework":
         jdump(planner.homework_page())
     elif what == "aba":
@@ -1415,9 +1416,29 @@ def main(argv):
         sys.exit(1)
 
 
+def crashed(e):
+    """One readable line instead of a traceback (the window shows stderr); the traceback goes to crash.log."""
+    import traceback
+    log = os.path.expanduser("~/.cache/learn/crash.log")
+    try:
+        os.makedirs(os.path.dirname(log), exist_ok=True)
+        with open(log, "a", encoding="utf-8") as f:
+            f.write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')} learn {' '.join(sys.argv[1:])[:300]}\n{traceback.format_exc()}")
+    except OSError:
+        pass
+    where = getattr(e, "filename", None) or ""
+    what = "a file of yours is not UTF-8 text" if isinstance(e, UnicodeDecodeError) else str(e) or type(e).__name__
+    print(f"learn: {what}{f' ({where})' if where else ''} (the details: {log})", file=sys.stderr)
+    sys.exit(1)
+
+
 if __name__ == "__main__":
     try:
         main(sys.argv[1:])
     except KeyboardInterrupt:
         print()
         sys.exit(130)
+    except Exception as e:  # noqa: BLE001
+        if os.environ.get("LEARN_DEBUG"):
+            raise
+        crashed(e)

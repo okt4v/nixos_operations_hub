@@ -220,5 +220,20 @@ for name, answer in (("a list", '[{"score": 70, "wrong": ["falsch: x"], "feedbac
     same(f"an answer as {name}", (code, "Traceback" in err), (0, False))
 same("its LaTeX read", json.loads(out)["feedback"], "$\\underline{x} \\notin \\nu$")
 
+# interface of the window: a file that cannot be read is skipped and named; a crash is one line and exit 1
+with open(f"{tmp.name}/mathe/kaputt.md", "wb") as f:
+    f.write(b"- a :: \xff\xfe\n")
+code, out, err = learn("json", "next")
+same("an unreadable card file is skipped and named", (code, json.loads(out)["problems"]), (0, ["mathe/kaputt.md: not UTF-8 text"]))
+code, out, err = learn("json", "dashboard")
+same("also on the dashboard", (code, json.loads(out)["problems"]), (0, ["mathe/kaputt.md: not UTF-8 text"]))
+os.unlink(f"{tmp.name}/mathe/kaputt.md")
+was = open(f"{tmp.name}/planner.json").read()
+put(f"{tmp.name}/planner.json", "{kaputt")
+code, out, err = learn("practice", "topics", stdin='{"key": "2026-12-12|Mathe SA", "topics": []}')
+same("a broken planner.json is never written over", (code, err.count("\n"), "planner.json" in err, open(f"{tmp.name}/planner.json").read()),
+     (1, 1, True, "{kaputt"))
+put(f"{tmp.name}/planner.json", was)
+
 print(f"{fails} failed" if fails else "learn: all good")
 sys.exit(1 if fails else 0)

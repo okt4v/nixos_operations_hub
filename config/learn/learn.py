@@ -261,7 +261,26 @@ def parse_file(path, subject, topic):
         return parse_lines(f.read().splitlines(), subject, topic, path)
 
 
+PROBLEMS = []  # files of yours that could not be read this run ("mathe/x.md: not UTF-8"): skipped, and said where it can be said
+
+
+def problem(path, e):
+    why = "not UTF-8 text" if isinstance(e, UnicodeDecodeError) else getattr(e, "strerror", None) or str(e)
+    msg = f"{os.path.relpath(path, ROOT) if path.startswith(ROOT) else path}: {why}"
+    if msg not in PROBLEMS:
+        PROBLEMS.append(msg)
+
+
 NOT_SUBJECTS = {"coach", "books"}  # folders in ~/doc/learn that hold something else
+
+
+def parse_safe(path, subject, topic):
+    """One file that cannot be read must not stop the others."""
+    try:
+        return parse_file(path, subject, topic)
+    except (OSError, UnicodeDecodeError) as e:
+        problem(path, e)
+        return []
 
 
 def subjects(every=False):
@@ -281,10 +300,10 @@ def all_cards():
             dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("sheets", "blurts")]
             for f in sorted(files):
                 if f.endswith(".md") and f not in ("topics.md", "resources.md"):
-                    out += parse_file(os.path.join(dirpath, f), s, f[:-3])
+                    out += parse_safe(os.path.join(dirpath, f), s, f[:-3])
     inbox = os.path.join(ROOT, "inbox.md")
     if os.path.exists(inbox):
-        out += parse_file(inbox, "inbox", "inbox")
+        out += parse_safe(inbox, "inbox", "inbox")
     seen, uniq = set(), []
     for c in out:
         if c["id"] not in seen:
@@ -315,8 +334,10 @@ def topics(subject):
                     matura = "[matura]" in name
                     name = name.replace("[matura]", "").strip()
                     out.append({"name": name, "slug": slug(name), "matura": matura, "cls": CLASS.get(m.group(1) or " ", "")})
-    except OSError:
+    except FileNotFoundError:
         pass
+    except (OSError, UnicodeDecodeError) as e:
+        problem(os.path.join(ROOT, subject, "topics.md"), e)
     return out
 
 
@@ -380,7 +401,7 @@ def read_log(kind):
         return out
     for f in os.listdir(LOG):
         if f.startswith(kind + "-") and f.endswith(".jsonl"):
-            with open(os.path.join(LOG, f), encoding="utf-8") as fh:
+            with open(os.path.join(LOG, f), encoding="utf-8", errors="replace") as fh:  # a broken byte costs its line, not the log
                 for line in fh:
                     try:
                         r = json.loads(line)
