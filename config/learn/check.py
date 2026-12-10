@@ -274,5 +274,10 @@ if shutil.which("jq"):
     bar = subprocess.run([os.path.join(L.HUB, "bin", "learn"), "draftsbar"], capture_output=True, text=True).stdout
     same("drafts in the bar", json.loads(bar)["text"], "drafts 3")
 
+# L33: a grade and the next card in one start
+code, out, err = learn("rate", one_, "3", "4", "", "mathe", "--next", "mathe/fällig", "")
+same("rate --next is json next after the grade", (code, json.loads(out)["card"]["id"] if code == 0 else err), (0, two_))
+same("and the grade is kept", max(r["t"] for r in L.read_log("reviews") if r["id"] == one_) > L.NOW, True)
+
 print(f"{fails} failed" if fails else "learn: all good")
 sys.exit(1 if fails else 0)

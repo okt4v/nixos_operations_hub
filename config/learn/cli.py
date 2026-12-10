@@ -1134,7 +1134,9 @@ def widget(fields):
     print(json.dumps({"rows": rows, "empty": "learn init"}, ensure_ascii=False))
 
 
-def rate(args):
+def rate(args, nxt=None):
+    """learn rate <id> <1-4> [seconds] [confidence] [subject] [--next [where [cram]]]: with --next it prints what
+    `learn json next <where> [cram]` would print then, in the same process (the window waits for one start, not two)."""
     if len(args) < 2 or args[1] not in "1234":
         die("learn rate <card id> <1-4> [seconds] [confidence 1-3]")
     rec = {"id": args[0], "g": int(args[1]), "s": int(args[2]) if len(args) > 2 else 0}
@@ -1143,7 +1145,10 @@ def rate(args):
     if len(args) > 3 and args[3] in ("1", "2", "3"):
         rec["conf"] = int(args[3])  # how sure before the answer
     L.log("reviews", rec)
-    subprocess.run(["pkill", "-RTMIN+15", "waybar"], stderr=subprocess.DEVNULL)
+    subprocess.Popen(["pkill", "-RTMIN+15", "waybar"], stderr=subprocess.DEVNULL)  # the bar's count, not waited for
+    if nxt is not None:
+        L.NOW = time.time()
+        json_cmd(["next", *nxt])
 
 
 # ------------------------------------------------------------ school marks --
@@ -1254,6 +1259,9 @@ def next_test_bar():
 
 
 def main(argv):
+    if argv[:1] == ["rate"] and "--next" in argv:  # what follows --next are next's own words, "" among them
+        i = argv.index("--next")
+        return rate(argv[1:i], argv[i + 1:])
     cmd, args = (argv[0], argv[1:]) if argv else ("today", [])
     flags = {a for a in args if a.startswith("--")}
     args = [a for a in args if not a.startswith("--")]
