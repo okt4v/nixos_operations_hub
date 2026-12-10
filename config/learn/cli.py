@@ -1182,7 +1182,19 @@ def marks_cmd(args):
 
 
 def test_cmd(args):
-    """learn tests: the next 3 weeks;  learn test add <date> <subject> ["topics"] [SA|Test|PÜ]"""
+    """learn tests: the next 3 weeks;  learn test add <date> <subject> ["topics"] [SA|Test|PÜ];  learn test rm <key>;
+    learn test move <key> <YYYY-MM-DD> (key: date|title, as learn json planner gives it; only your own calendar's tests)"""
+    if args and args[0] in ("rm", "move"):
+        if len(args) < (2 if args[0] == "rm" else 3):
+            die("learn test rm <key>   or   learn test move <key> <YYYY-MM-DD>   (key: 2026-12-15|Mathe SA)")
+        if args[0] == "move":
+            day = L.parse_date(args[2])
+            if not day:
+                die(f"not a date: {args[2]} (2027-01-14 or 14.01.2027)")
+            good, msg = L.move_test(args[1], day)
+        else:
+            good, msg = L.remove_test(args[1])
+        return print(msg) if good else die(msg)
     if not args or args[0] != "add":
         ts = L.tests(int(args[0]) if args and args[0].isdigit() else 21)
         if not ts:
@@ -1197,7 +1209,7 @@ def test_cmd(args):
         die(f"not a date: {args[1]} (2027-01-14 or 14.01.2027)")
     s_ = where_arg(args[2], need_topic=False)[0]
     good, msg = L.add_test(date.isoformat(), s_, args[3] if len(args) > 3 else "", args[4] if len(args) > 4 else "SA")
-    print(msg if good else "learn: " + msg)
+    print(msg) if good else die(msg)
 
 
 def chat(args, opt):

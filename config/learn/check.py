@@ -15,7 +15,7 @@ fake = os.path.join(home.name, "bin")
 os.makedirs(fake)
 STUBS = {  # FAKE_OUT: what claude answers, FAKE_CODE: how it ends; KHAL_OUT: what khal lists; EDIT_TEXT: what you "type"
     "claude": 'printf "%s\\n" "$@" >"$HOME/prompt"; cat "$FAKE_OUT" 2>/dev/null; exit "${FAKE_CODE:-0}"',
-    "khal": 'if [ "$1" = list ]; then cat "$KHAL_OUT" 2>/dev/null; fi',
+    "khal": 'case "$1" in list) cat "$KHAL_OUT" 2>/dev/null;; printcalendars) echo home;; esac',
     "edit": 'cat "$EDIT_TEXT" >>"$1"',
     "pkill": "exit 0", "notify-send": "exit 0", "look": "exit 1", "focus": "exit 0", "xdg-open": "exit 0",
 }
@@ -234,6 +234,39 @@ code, out, err = learn("practice", "topics", stdin='{"key": "2026-12-12|Mathe SA
 same("a broken planner.json is never written over", (code, err.count("\n"), "planner.json" in err, open(f"{tmp.name}/planner.json").read()),
      (1, 1, True, "{kaputt"))
 put(f"{tmp.name}/planner.json", was)
+
+# L13, L14, L31, S8: tests from the calendar: the subject from the title, every line of the description, khal once
+# while the calendar is unchanged; your own can be moved and removed, the same one is not added twice
+import datetime as dt  # noqa: E402
+
+same("the subject from the title", [L.subject_of(t, d) for t, d in (("Geschichte Test", "Kapitel 3 d und e"), ("Physik Test", "S. 4-9, M3"),
+                                                                      ("Test", "Kapitel 3 d und e"), ("Matheschularbeit", ""), ("D SA", ""))],
+     ["geschichte", "physik", "", "mathe", "deutsch"])
+same("what is a test", [bool(L.TESTWORDS.search(x)) for x in ("Protestmarsch", "latest news", "Attest holen", "Vokabeltest", "Mathe SA", "Exam")],
+     [False, False, False, True, True, True])
+cal = f"{home.name}/cal/home"
+put(f"{home.name}/.config/khal/config", f"[calendars]\n[[cal]]\npath = {home.name}/cal/*\ntype = discover\n")
+day = dt.date.today() + dt.timedelta(days=5)
+put(f"{cal}/t1.ics", f"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:t1\r\nDTSTART;VALUE=DATE:{day:%Y%m%d}\r\nDTEND;VALUE=DATE:{day + dt.timedelta(days=1):%Y%m%d}\r\n"
+    "SUMMARY:Chemie Test\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+put(f"{tmp.name}/chemie/topics.md", "- Atombau und Periodensystem\n- Chemische Bindung\n- Säuren\n")
+put(os.environ["KHAL_OUT"], json.dumps([{"start-date-long": f"{day:%d.%m.%Y}", "title": "Chemie Test", "uid": "t1", "calendar": "home",
+                                         "description": "Stoff:\nAtombau und Periodensystem\nChemische Bindung"}]) + "\n")
+t = next((x for x in L.tests(21) if x["title"] == "Chemie Test"), {})
+same("every line of the description", (t.get("subject"), t.get("topics"), t.get("own"), t.get("key")),
+     ("chemie", ["atombau-und-periodensystem", "chemische-bindung"], True, f"{day}|Chemie Test"))
+put(os.environ["KHAL_OUT"], "")
+same("khal once while the calendar is unchanged", [x["title"] for x in L.tests(21)], ["Chemie Test"])
+put(os.environ["KHAL_OUT"], json.dumps([{"start-date-long": f"{day:%d.%m.%Y}", "title": "Chemie Test", "uid": "t1", "calendar": "home", "description": ""}]) + "\n")
+code, out, err = learn("test", "add", day.isoformat(), "chemie", "", "Test")
+same("the same test twice is refused", (code, "already" in err), (1, True))
+later = day + dt.timedelta(days=2)
+code, out, err = learn("test", "move", f"{day}|Chemie Test", later.isoformat())
+same("a test moved", (code, f"DTSTART;VALUE=DATE:{later:%Y%m%d}" in open(f"{cal}/t1.ics").read()), (0, True))
+put(os.environ["KHAL_OUT"], json.dumps([{"start-date-long": f"{later:%d.%m.%Y}", "title": "Chemie Test", "uid": "t1", "calendar": "home", "description": ""}]) + "\n")
+code, out, err = learn("test", "rm", f"{later}|Chemie Test")
+same("and removed", (code, os.path.exists(f"{cal}/t1.ics")), (0, False))
+put(os.environ["KHAL_OUT"], "")
 
 print(f"{fails} failed" if fails else "learn: all good")
 sys.exit(1 if fails else 0)

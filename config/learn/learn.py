@@ -21,6 +21,7 @@ machines merge by copying files. Card state is the replay of the review log
 through FSRS-5 (the scheduler Anki uses), worked out each run.
 """
 
+import contextlib
 import datetime as dt
 import hashlib
 import json
@@ -903,6 +904,8 @@ def add_test(date, subject, topics_text="", kind="SA"):
         return False, "no calendar (khal printcalendars)"
     title = f"{subject.capitalize() if subject != 'mathe' else 'Mathe'} {kind}"
     d = dt.date.fromisoformat(date)
+    if any(e["date"] == date and e["title"].casefold() == title.casefold() for e in calendar_events(max(60, (d - dt.date.today()).days), fresh=True)):
+        return False, f"{title} on {d:%d.%m.%Y} is in the calendar already"
     p = None
     for fmt in ("%d.%m.%Y", "%Y-%m-%d", "%m/%d/%Y", "%d/%m/%Y"):  # khal reads dates in its configured format
         args = ["khal", "new", "-a", cal, d.strftime(fmt), title] + (["::", topics_text] if topics_text else [])
@@ -1090,35 +1093,105 @@ def add_error(what, why="", subject="", topic="", source="you"):
 
 
 # -------------------------------------------------------------- calendar --
-TESTWORDS = re.compile(r"schularbeit|\bsa\b|test|prüfung|pruefung|klausur|quiz|wiederholung|matura|exam|ssa|\bpü\b", re.I)
+# a test: "Schularbeit", "SA", "Mathetest", but not "Protest", "latest" or "Attest"
+TESTWORDS = re.compile(r"schularbeit|\bsa\b|\b(?!(?:pro|at|la|con|grea|de)tests?\b)\w*tests?\b|prüfung|pruefung|klausur|quiz|wiederholung|matura"
+                       r"|\bexams?\b|ssa|\bpü\b", re.I)
+KHAL = os.path.expanduser("~/.cache/learn/khal.json")
+
+
+def subject_of(title, text=""):
+    """Which subject a calendar entry is: its title first, long names before short ones; in the description only long ones
+    ("Kapitel 3 d und e" is no Deutsch test). A long name may begin a word: "Matheschularbeit"."""
+    names = [(n, s_) for s_, (_l, ns) in SUBJECTS.items() for n in ns.split()]
+
+    def find(where, pick):
+        where = where.lower()
+        for n, s_ in pick:
+            if re.search(rf"(?<![a-zäöüß]){re.escape(n)}(?![a-zäöüß])", where) or (
+                    len(n) > 3 and re.search(rf"(?<![a-zäöüß]){re.escape(n)}(?=schularbeit|test|prüfung|wiederholung|klausur|quiz)", where)):
+                return s_
+        return ""
+    long_ = [x for x in names if len(x[0]) > 2]
+    return find(title, long_) or find(title, [x for x in names if len(x[0]) <= 2]) or find(text, long_)
+
+
+def khal_dirs():
+    """The folders khal reads its calendars from (its config's path = lines), or [] if that cannot be told."""
+    import glob
+    cfg = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "khal", "config")
+    try:
+        with open(cfg, encoding="utf-8") as f:
+            paths = re.findall(r"(?m)^\s*path\s*=\s*(.+?)\s*$", f.read())
+    except OSError:
+        return []
+    return sorted(d for p in paths for d in glob.glob(os.path.expanduser(p)) if os.path.isdir(d))
+
+
+def khal_sig(dirs):
+    """What changes when an event is added, changed or deleted in those folders."""
+    out = []
+    for d in dirs:
+        try:
+            es = list(os.scandir(d))
+            out.append([d, os.stat(d).st_mtime_ns, len(es), max((e.stat().st_mtime_ns for e in es), default=0)])
+        except OSError:
+            out.append([d, 0, 0, 0])
+    return out
+
+
+def calendar_events(days=60, fresh=False):
+    """[{date, title, description, uid, calendar}] of khal from today on. khal takes about 0.4 s: the list is kept in
+    ~/.cache/learn/khal.json for the day, while the calendar folders are unchanged."""
+    today, dirs = dt.date.today().isoformat(), khal_dirs()
+    sig = khal_sig(dirs) if dirs else None
+    want = max(days, 60)
+    if sig and not fresh:
+        try:
+            with open(KHAL, encoding="utf-8") as f:
+                c = json.load(f)
+            if c["day"] == today and c["sig"] == sig and c["days"] >= days:
+                return [e for e in c["events"] if (dt.date.fromisoformat(e["date"]) - dt.date.today()).days <= days]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    try:
+        out = subprocess.run(["khal", "list", "--once", "today", f"{want}d"] + [x for k in ("uid", "start-date-long", "title", "description", "calendar")
+                                                                                for x in ("--json", k)],
+                             capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    events = []
+    for line in out.splitlines():  # one JSON list per day; a description's lines stay inside it
+        try:
+            day = json.loads(line)
+        except ValueError:
+            continue
+        for e in day if isinstance(day, list) else []:
+            when = parse_date(str(e.get("start-date-long") or ""))
+            if when:
+                events.append({"date": when.isoformat(), "title": str(e.get("title") or "").strip(), "description": str(e.get("description") or ""),
+                               "uid": str(e.get("uid") or ""), "calendar": str(e.get("calendar") or "")})
+    if sig:
+        with contextlib.suppress(OSError):
+            os.makedirs(os.path.dirname(KHAL), exist_ok=True)
+            with open(KHAL + ".new", "w", encoding="utf-8") as f:
+                json.dump({"day": today, "sig": sig, "days": want, "events": events}, f, ensure_ascii=False)
+            os.replace(KHAL + ".new", KHAL)
+    return [e for e in events if (dt.date.fromisoformat(e["date"]) - dt.date.today()).days <= days]
 
 
 def tests(days=21):
-    """Upcoming tests from khal and WebUntis: [{date, days, title, subject, topics}]."""
+    """Upcoming tests from khal and WebUntis: [{date, days, title, subject, topics, key, own}]. own: an entry of your calendar
+    (learn test rm|move change it), not one of WebUntis."""
     import planner
-    try:
-        out = subprocess.run(["khal", "list", "today", f"{days}d", "--day-format", "",
-                              "--format", "{start-date-long}\t{title}\t{description}"],
-                             capture_output=True, text=True, timeout=10).stdout
-    except (OSError, subprocess.SubprocessError):
-        out = ""
     res = []
-    for line in out.splitlines():
-        parts = line.split("\t")
-        if len(parts) < 2 or not TESTWORDS.search(parts[1]):
+    for e in calendar_events(days):
+        if not TESTWORDS.search(e["title"]):
             continue
-        when = parse_date(parts[0])
-        if not when:
-            continue
-        text = " ".join(parts[1:]).lower()
-        subj = ""
-        for s, (_, names) in SUBJECTS.items():
-            if any(re.search(rf"(?<![a-zäöü]){re.escape(n)}(?![a-zäöü])", text) for n in names.split()):
-                subj = s
-                break
+        when = dt.date.fromisoformat(e["date"])
+        subj = subject_of(e["title"], e["description"])
+        text = f"{e['title']} {e['description']}".lower()
         tps = [t["slug"] for t in topics(subj) if t["name"].lower() in text] if subj else []
-        res.append({"date": when.isoformat(), "days": (when - dt.date.today()).days, "title": parts[1].strip(),
-                    "subject": subj, "topics": tps})
+        res.append({"date": e["date"], "days": (when - dt.date.today()).days, "title": e["title"], "subject": subj, "topics": tps, "own": True})
     for t in planner.school_tests(days):
         text = t.pop("text")
         tps = [x["slug"] for x in topics(t["subject"]) if x["name"].lower() in text.lower()] if t["subject"] else []
@@ -1127,17 +1200,89 @@ def tests(days=21):
             same["topics"] = same["topics"] or tps
             same.update(note=t["note"], src=t["src"])
         else:
-            res.append({**t, "topics": tps})
+            res.append({**t, "topics": tps, "own": False})
     res.sort(key=lambda t: t["date"])
     chosen = planner.load()["tests"]  # topics picked on the Planner page
     seen, uniq = set(), []
     for t in res:
-        if planner.key(t) in chosen:
-            t["topics"] = chosen[planner.key(t)]["topics"]
+        t["key"] = planner.key(t)
+        if t["key"] in chosen:
+            t["topics"] = chosen[t["key"]].get("topics") or t["topics"]
         if (t["date"], t["title"]) not in seen:
             seen.add((t["date"], t["title"]))
             uniq.append(t)
     return uniq
+
+
+def own_test(key):
+    """The calendar file of one of your tests (by its key): (path, its text), or a reason why it cannot be changed here."""
+    e = next((e for e in calendar_events(400, fresh=True) if f"{e['date']}|{e['title']}" == key and TESTWORDS.search(e["title"])), None)
+    if not e:
+        return None, "no such test in your calendar (one of WebUntis is changed there)"
+    for d in khal_dirs():
+        if os.path.basename(d.rstrip("/")) != e["calendar"]:
+            continue
+        for f in sorted(os.listdir(d)):
+            path = os.path.join(d, f)
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    text = fh.read()
+            except (OSError, UnicodeDecodeError):
+                continue
+            if re.search(rf"(?m)^UID:{re.escape(e['uid'])}\r?$", text.replace("\r\n ", "").replace("\n ", "")):
+                if re.search(r"(?m)^(RRULE|RECURRENCE-ID)[:;]", text) or text.count("BEGIN:VEVENT") > 1:
+                    return None, "it repeats: change it in the calendar itself"
+                return path, text
+    return None, "its calendar file was not found"
+
+
+def move_test(key, day):
+    """One of your tests to another day: the calendar file changed (its times stay), and the topics chosen for it go along."""
+    import planner
+    path, text = own_test(key)
+    if not path:
+        return False, text
+    old = dt.date.fromisoformat(key[:10])
+    shift = (day - old).days
+    now = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    out, inside, seq = [], False, False
+    for ln in text.splitlines():
+        if ln.startswith("BEGIN:VEVENT"):
+            inside = True
+        elif ln.startswith("END:VEVENT"):
+            if not seq:
+                out.append("SEQUENCE:1")
+            inside = False
+        elif inside:  # only the event: a time zone has its own DTSTART
+            m = re.match(r"(DTSTART|DTEND)([^:]*):(\d{8})(.*)$", ln)
+            if m:
+                d = dt.datetime.strptime(m.group(3), "%Y%m%d").date() + dt.timedelta(days=shift)
+                ln = f"{m.group(1)}{m.group(2)}:{d:%Y%m%d}{m.group(4)}"
+            elif re.match(r"(DTSTAMP|LAST-MODIFIED)[:;]", ln):
+                ln = ln.split(":", 1)[0] + ":" + now
+            elif ln.startswith("SEQUENCE:"):
+                seq = True
+                ln = f"SEQUENCE:{int(ln[9:].strip() or 0) + 1}"
+        out.append(ln)
+    with open(path + ".new", "w", encoding="utf-8", newline="") as f:
+        f.write("\r\n".join(out) + "\r\n")
+    os.replace(path + ".new", path)
+    new = f"{day.isoformat()}|{key[11:]}"
+    with planner.change() as d:
+        if key in d["tests"]:
+            d["tests"][new] = d["tests"].pop(key)
+    return True, f"{key[11:]} is on {day:%d.%m.%Y} now"
+
+
+def remove_test(key):
+    import planner
+    path, why = own_test(key)
+    if not path:
+        return False, why
+    os.unlink(path)
+    with planner.change() as d:
+        d["tests"].pop(key, None)
+    return True, f"{key[11:]} on {dt.date.fromisoformat(key[:10]):%d.%m.%Y} is gone from the calendar"
 
 
 def parse_date(s):
