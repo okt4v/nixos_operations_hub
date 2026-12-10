@@ -72,5 +72,7 @@ same("the log is only added to", sum(1 for _ in open(f"{L.LOG}/reviews-b.jsonl")
 good = L.step(None, 3, t, 0.9)
 same("easier waits longer", L.step(good, 4, good["due"], 0.9)["due"] > L.step(good, 2, good["due"], 0.9)["due"], True)
 
+__import__("check_material").run(same)  # books, PDFs, tables
+
 print(f"{fails} failed" if fails else "learn: all good")
 sys.exit(1 if fails else 0)

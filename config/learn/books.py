@@ -14,6 +14,8 @@ The login (email, password) is kept encrypted with your age key (~/.config/sops/
 again; learn book login sets it."""
 
 import base64
+import contextlib
+import fcntl
 import getpass
 import glob
 import hashlib
@@ -577,10 +579,22 @@ def load_marks(key):
 
 def save_marks(key, m):
     os.makedirs(BOOKS, exist_ok=True)
-    tmp = marks_path(key) + ".tmp"
+    tmp = f"{marks_path(key)}.{os.getpid()}.tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(m, f, ensure_ascii=False, indent=1)
     os.replace(tmp, marks_path(key))
+
+
+@contextlib.contextmanager
+def changing(key):
+    """with changing(key) as m: a book's marks read, changed and written by one process at a time (the window marks
+    while a sync runs). Nothing slow inside: no request to digi4school."""
+    os.makedirs(BOOKS, exist_ok=True)
+    with open(os.path.join(BOOKS, f".{key}.lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        m = load_marks(key)
+        yield m
+        save_marks(key, m)
 
 
 # digi4school's viewer reads text boxes, notes and stamps with patterns that expect the keys in this order
@@ -641,9 +655,14 @@ def claude_native(marks):
     return sketch, texts
 
 
-def add_native(key, b, n, sketch, texts, m=None):
-    """Append strokes and text boxes to a page's digi4school marks (to be synced)."""
-    m = m or load_marks(key)
+def add_native(key, b, n, sketch, texts):
+    """Append strokes and text boxes to a page's digi4school marks (to be synced); the marks as they are now."""
+    with changing(key) as m:
+        add_items(m, b, n, sketch, texts)
+    return m
+
+
+def add_items(m, b, n, sketch, texts):
     for kind, items in (("sketch", sketch), ("text", texts)):
         if not items:
             continue
@@ -655,16 +674,15 @@ def add_native(key, b, n, sketch, texts, m=None):
             cur = []
         m["para"][name] = {"val": json.dumps(cur + items, ensure_ascii=False, separators=(",", ":")), "t": time.time() * 1000,
                            "dirty": True, "server_t": prev.get("server_t", 0)}
-    save_marks(key, m)
-    return m
 
 
 def page_marks(key, b, n, m=None):
     """Everything on page n: {sketch, notes, text, stamps} in digi4school's own form (Claude's among them, "by": "claude")."""
     m = m or load_marks(key)
     if m["claude"].get(str(n)):  # Claude's marks from before they went to digi4school: there now
-        sk, tx = claude_native(m["claude"].pop(str(n)))
-        m = add_native(key, b, n, sk, tx, m)
+        with changing(key) as m:
+            if m["claude"].get(str(n)):
+                add_items(m, b, n, *claude_native(m["claude"].pop(str(n))))
     out = {}
     for k in KINDS:
         v = m["para"].get(f"{b.get('para_id')}pg{n}{k}")
@@ -683,7 +701,11 @@ def page_marks(key, b, n, m=None):
 def set_mark(key, n, kind, items):
     """Replace one kind of mark on a page (the window sends the whole list), to be synced."""
     b = registry()[key]
-    m = load_marks(key)
+    with changing(key) as m:
+        change_mark(m, b, n, kind, items)
+
+
+def change_mark(m, b, n, kind, items):
     items = [in_order(kind, {k: v for k, v in x.items() if k != "plain" and not k.startswith("_")}) for x in items]
     name = f"{b.get('para_id')}pg{n}{'' if kind == 'sketch' else kind}"
     if kind == "claude":  # "remove Claude's marks": his strokes and text boxes off the page
@@ -705,7 +727,6 @@ def set_mark(key, n, kind, items):
         prev = m["para"].get(name, {})
         m["para"][name] = {"val": json.dumps(items, ensure_ascii=False, separators=(",", ":")), "t": time.time() * 1000,
                            "dirty": True, "server_t": prev.get("server_t", 0)}
-    save_marks(key, m)
 
 
 def para_call(web, b, what, data=None):
@@ -737,30 +758,34 @@ def sync(key, web=None, quiet=False):
         except ValueError:
             die(f"digi4school did not hand over your marks ({st})")
     para_call(web, b, "code_request")  # the viewer asks this first; set_para wants it
-    m = load_marks(key)
     pulled = pushed = 0
-    for it in server:
-        name = it.get("name", "")
-        if "pg" not in name:
-            continue
-        t = float(it.get("timestamp") or 0)
-        mine = m["para"].get(name)
-        if mine and mine.get("dirty") and mine["t"] >= t:
-            continue  # ours is newer: pushed below
-        if not mine or t > mine.get("server_t", 0) or mine.get("dirty"):
-            m["para"][name] = {"val": urllib.parse.unquote(it.get("val", "")), "t": t, "server_t": t, "dirty": False}
-            pulled += 1
-    for name, mine in m["para"].items():
-        if not mine.get("dirty"):
-            continue
-        st, out = para_call(web, b, "set_para", {"name": name, "val": enc(enc(mine["val"]))})
+    with changing(key) as m:
+        for it in server:
+            name = it.get("name", "")
+            if "pg" not in name:
+                continue
+            t = float(it.get("timestamp") or 0)
+            mine = m["para"].get(name)
+            if mine and mine.get("dirty") and mine["t"] >= t:
+                continue  # ours is newer: pushed below
+            if not mine or t > mine.get("server_t", 0) or mine.get("dirty"):
+                m["para"][name] = {"val": urllib.parse.unquote(it.get("val", "")), "t": t, "server_t": t, "dirty": False}
+                pulled += 1
+        out = {name: dict(mine) for name, mine in m["para"].items() if mine.get("dirty")}
+    sent = {}
+    for name, mine in out.items():  # the requests take a while: meanwhile a mark may change again
+        st, said = para_call(web, b, "set_para", {"name": name, "val": enc(enc(mine["val"]))})
         if st == 200:
-            mine.update(dirty=False, server_t=time.time() * 1000)
-            pushed += 1
+            sent[name] = mine["t"]
         elif not quiet:
-            print(f"could not save {name} ({st}: {out[:80]})", file=sys.stderr)
-    m["synced"] = time.time()
-    save_marks(key, m)
+            print(f"could not save {name} ({st}: {said[:80]})", file=sys.stderr)
+    with changing(key) as m:
+        for name, t in sent.items():
+            now = m["para"].get(name)
+            if now and now.get("t") == t:  # still what was sent; a newer one stays to be sent
+                now.update(dirty=False, server_t=time.time() * 1000)
+            pushed += 1
+        m["synced"] = time.time()
     return pulled, pushed
 
 
