@@ -148,10 +148,11 @@
         "tooltip": true,
         "tooltip-format": "Toggle trackpad-while-typing"
     },
+    // only on its signal: `rec` sends it every second while it records
     "custom/rec": {
         "exec": "rec bar",
         "return-type": "json",
-        "interval": 1,
+        "interval": "once",
         "signal": 13,
         "on-click": "rec",
         "tooltip": false
