@@ -93,7 +93,7 @@ import books as B  # noqa: E402
 import classroom as C  # noqa: E402
 import aba  # noqa: E402
 import matura  # noqa: E402
-from ui import TTY, acc, bad, bold, busy, dim, die, editor, key, known, need_root, ok, wrap, where_arg  # noqa: E402
+from ui import TTY, acc, bad, bold, busy, dim, die, editor, key, known, need_root, ok, sent, wrap, where_arg, written  # noqa: E402
 
 
 # ------------------------------------------------------------------ today --
@@ -494,7 +494,8 @@ def grade(args):
     if not args:
         die('learn grade "<question>" [answer|-]')
     q = args[0]
-    ans = sys.stdin.read() if len(args) > 1 and args[1] == "-" else " ".join(args[1:]) if len(args) > 1 else editor(f"%% {q}\n%% your answer below; lines starting with %% are ignored\n\n")[0]
+    ans = sys.stdin.read() if len(args) > 1 and args[1] == "-" else " ".join(args[1:]) if len(args) > 1 else editor(f"%% {q}\n%% your answer below; lines starting with %% are ignored\n\n",
+                                                                                                         again=f'learn grade "{q}" - <{{path}}')[0]
     res = P.grade_answer(q, ans, "", "deutsch" if re.search(r"[äöüß]|\b(der|die|das|und|ist)\b", q, re.I) else "coding")
     print(acc(f"{res.get('score', '?')}/100") + "  " + wrap(L.pretty(res.get("feedback", ""))))
     for m in res.get("missing", []):
@@ -502,9 +503,10 @@ def grade(args):
     for w in res.get("wrong", []):
         print(bad("  wrong: ") + w)
     L.log("events", {"kind": "grade", "score": res.get("score")})
+    sent()
 
 
-def check_text(kind, where, text, secs, yes=False, as_json=False):
+def check_text(kind, where, text, secs, yes=False, as_json=False, text_file=None):
     """The shared end of blurt and feynman: send, show, log, offer cards for the gaps."""
     s, t = where
     mat = L.material(s, t)
@@ -544,6 +546,7 @@ for things to explain); at most 8"]}}"""
         if res.get("wrong"):
             f.write("### wrong\n" + "".join(f"- {w.get('said')} → {w.get('correct')}\n" for w in res["wrong"]) + "\n")
     L.log("events", {"kind": kind, "subject": s, "topic": t, "score": res.get("score"), "file": path})
+    sent(text_file)
     for w in res.get("wrong") or []:
         L.add_error(f"{w.get('said')} → {w.get('correct')}", "concept", s, t, kind)
     cards = [x for x in (L.clean_card(x) for x in res.get("cards") or []) if x]
@@ -572,26 +575,27 @@ def blurt(where, text_file=None, yes=False, as_json=False):
     s, t = where_arg(where) if isinstance(where, str) else where
     if text_file:
         with open(text_file, encoding="utf-8") as f:
-            text, secs = f.read(), 0
+            text, secs = written(f.read()), 0
     else:
         text, secs = editor(f"%% Blurt: {t} ({s})\n%% Write down EVERYTHING you know about it, without looking: facts, "
-                            "formulas, examples, connections.\n%% Save and quit when done. Lines starting with %% are ignored.\n\n")
+                            "formulas, examples, connections.\n%% Save and quit when done. Lines starting with %% are ignored.\n\n",
+                            again=f"learn blurt {s}/{t} --text-file={{path}}")
     if len(text) < 20:
         die("too little to check (nothing written?)")
-    check_text("blurt", (s, t), text, secs, yes, as_json)
+    check_text("blurt", (s, t), text, secs, yes, as_json, text_file)
 
 
 def feynman(where, text_file=None, yes=False, as_json=False):
     s, t = where_arg(where) if isinstance(where, str) else where
     if text_file:
         with open(text_file, encoding="utf-8") as f:
-            text, secs = f.read(), 0
+            text, secs = written(f.read()), 0
     else:
         text, secs = editor(f"%% Feynman: {t} ({s})\n%% Explain it as you would to a 12-year-old: simple words, no jargon, "
-                            "an example. Where you get stuck is what to study.\n\n")
+                            "an example. Where you get stuck is what to study.\n\n", again=f"learn feynman {s}/{t} --text-file={{path}}")
     if len(text) < 20:
         die("too little to check")
-    check_text("feynman", (s, t), text, secs, yes, as_json)
+    check_text("feynman", (s, t), text, secs, yes, as_json, text_file)
 
 
 def is_media(p):

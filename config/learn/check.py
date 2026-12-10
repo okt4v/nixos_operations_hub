@@ -14,7 +14,7 @@ home = tempfile.TemporaryDirectory()
 fake = os.path.join(home.name, "bin")
 os.makedirs(fake)
 STUBS = {  # FAKE_OUT: what claude answers, FAKE_CODE: how it ends; KHAL_OUT: what khal lists; EDIT_TEXT: what you "type"
-    "claude": 'cat "$FAKE_OUT" 2>/dev/null; exit "${FAKE_CODE:-0}"',
+    "claude": 'printf "%s\\n" "$@" >"$HOME/prompt"; cat "$FAKE_OUT" 2>/dev/null; exit "${FAKE_CODE:-0}"',
     "khal": 'if [ "$1" = list ]; then cat "$KHAL_OUT" 2>/dev/null; fi',
     "edit": 'cat "$EDIT_TEXT" >>"$1"',
     "pkill": "exit 0", "notify-send": "exit 0", "look": "exit 1", "focus": "exit 0", "xdg-open": "exit 0",
@@ -142,6 +142,15 @@ code, out, err = learn("chat", "mathe/vektoren", stdin="Was ist ein Vektor?",
 same("a claude error is no tutor answer", (code, out, "Not logged in" in err, len(L.read_log("events"))), (1, "", True, n))
 code, out, err = learn("chat", "mathe/vektoren", stdin="Was ist ein Vektor?", answer='{"type": "result", "subtype": "success", "result": "Eine Pfeilklasse.", "session_id": "s1"}')
 same("a real answer is one", (code, json.loads(out)["reply"], len(L.read_log("events"))), (0, "Eine Pfeilklasse.", n + 1))
+
+# L16, L17: an essay typed in the editor survives a failing claude, and its task reaches claude
+essay = "%% task: Leserbrief zum Handyverbot\n" + "Ein Handyverbot an Schulen ist sinnvoll, weil wir uns besser konzentrieren. " * 6
+code, out, err = learn("essay", "deutsch", typed=essay, code=1)
+kept = os.listdir(f"{home.name}/.cache/learn/unsent")
+same("a failed essay is kept", (code, len(kept), "learn essay deutsch" in err), (1, 1, True))
+code, out, err = learn("essay", "deutsch", f"{home.name}/.cache/learn/unsent/{kept[0]}", answer='{"grade": "2", "score": 80}')
+same("its task goes to claude", "Task: Leserbrief zum Handyverbot" in open(f"{home.name}/prompt").read(), True)
+same("and once stored, the copy goes", (code, os.listdir(f"{home.name}/.cache/learn/unsent")), (0, []))
 
 print(f"{fails} failed" if fails else "learn: all good")
 sys.exit(1 if fails else 0)

@@ -22,7 +22,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import learn as L  # noqa: E402
-from ui import TTY, acc, bad, bold, busy, dim, die, editor, known, ok, wrap, where_arg  # noqa: E402
+from ui import TTY, acc, bad, bold, busy, dim, die, editor, known, ok, sent, wrap, where_arg, written  # noqa: E402
 
 CACHE = os.path.expanduser("~/.cache/learn")
 
@@ -498,12 +498,13 @@ def essay(args, text_file=None, as_json=False, yes_=False):
     src = text_file or (args[1] if len(args) > 1 else None)
     if src:
         with open(src, encoding="utf-8") as f:
-            text = f.read()
+            raw = f.read()
     else:
-        text, _ = editor(f"%% Essay ({s}). First line(s) starting with %% task: … are the task; then your text.\n%% task: {task}\n\n")
-        m = re.search(r"^%% task:(.*)$", text, re.M)
-        task = task or (m.group(1).strip() if m else "")
-    text = "\n".join(ln for ln in text.splitlines() if not ln.startswith("%%")).strip()
+        _t, _s, raw = editor(f"%% Essay ({s}). First line(s) starting with %% task: … are the task; then your text.\n%% task: {task}\n\n",
+                             again=f"learn essay {s} {{path}}", raw=True)
+    # the task is in the %% lines, which written() leaves out: read it from the file as it was
+    task = task or " ".join(m.strip() for m in re.findall(r"^%% task:(.*)$", raw, re.M)).strip()
+    text = written(raw)
     if len(text.split()) < 40:
         die("that is too short to mark (40 words at least)")
     lang_, rubric = RUBRIC[s]
@@ -534,6 +535,7 @@ vocabulary|style|structure|content", "why": "the rule, short"}}],
         f.write("\n## Fehler\n\n" + "".join(f"- {e.get('wrong')} → {e.get('right')} ({e.get('type')}: {e.get('why')})\n"
                                            for e in res.get("errors") or []))
         f.write("\n## Überarbeitet\n\n" + (res.get("better") or "") + "\n\n## Tipps\n\n" + "".join(f"- {t}\n" for t in res.get("tips") or []))
+    sent(src)
     L.log("events", {"kind": "essay", "subject": s, "topic": "schreiben", "score": res.get("score"), "file": path})
     for e in res.get("errors") or []:
         L.add_error(f"{e.get('wrong')} → {e.get('right')} ({e.get('why')})",

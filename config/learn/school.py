@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import edu as E  # noqa: E402
 import learn as L  # noqa: E402
 import untis as U  # noqa: E402
-from ui import acc, bad, bold, busy, dim, die, editor, known, ok, wrap, where_arg  # noqa: E402
+from ui import acc, bad, bold, busy, dim, die, editor, known, ok, sent, wrap, where_arg, written  # noqa: E402
 
 FORMS = """Write ONLY the cards, one per line, each in one of these forms:
 front :: back
@@ -150,7 +150,7 @@ def lesson(args, text_file=None, as_json=False):
     s = where_arg(args[0], False)[0]
     if text_file:
         with open(text_file, encoding="utf-8") as f:
-            tools, files, body = [], [], f.read()
+            tools, files, body = [], [], written(f.read())
     elif len(args) > 1 and " " in " ".join(args[1:]) and not any(os.path.exists(a) or "://" in a for a in args[1:]):
         tools, files, body = [], [], " ".join(args[1:])  # said right on the command line
     elif len(args) > 1:
@@ -158,7 +158,7 @@ def lesson(args, text_file=None, as_json=False):
     else:
         tools, files = [], []
         body, _ = editor(f"%% Today's lesson in {s}: what did you do? Keywords are enough, Claude fills in.\n"
-                         "%% Save and quit when done. Lines starting with %% are ignored.\n\n")
+                         "%% Save and quit when done. Lines starting with %% are ignored.\n\n", again=f"learn lesson {s} --text-file={{path}}")
     if len(body.strip()) < 4 and not files:
         die("nothing to work with")
     rows = L.topics(s)
@@ -198,6 +198,7 @@ a few words", "notes": "markdown", "fixed": ["mistakes in the notes you correcte
         L.append_cards(s, t, cards, heading(s, "Karten aus der Stunde", "Cards from the lesson"))
     L.log("events", {"kind": "lesson", "subject": s, "topic": t, "n": len(cards), "title": res.get("title") or "",
                      "said": "" if files else body.strip()[:600], "test": [str(x) for x in res.get("test") or []]})
+    sent(text_file)
     if as_json:
         return print(json.dumps({**res, "topic": t, "file": path, "cards": cards}, ensure_ascii=False))
     print(bold(f"{s}/{t}") + (acc("  (new topic)") if res.get("new") else "") + dim(f"  -> {path}"))
@@ -339,6 +340,7 @@ def translate(args):
     text, secs = editor(head + "%% ---\n\n")
     busy("Claude is marking it…")
     res = translate_mark(s, task, text, secs)
+    sent()
     path, cards = res["file"], res["cards"]
     print(f"\n{bold('translation')} {acc(str(res['score']) + '/100')}  " + dim(path))
     print(wrap(res.get("feedback", "")))
