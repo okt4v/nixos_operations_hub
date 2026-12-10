@@ -152,5 +152,38 @@ code, out, err = learn("essay", "deutsch", f"{home.name}/.cache/learn/unsent/{ke
 same("its task goes to claude", "Task: Leserbrief zum Handyverbot" in open(f"{home.name}/prompt").read(), True)
 same("and once stored, the copy goes", (code, os.listdir(f"{home.name}/.cache/learn/unsent")), (0, []))
 
+# L6-L9, L29: how a line is read
+def one(line):
+    return [(c["kind"], c["front"], c["back"]) for c in L.parse_lines([line], "geschichte", "t", "/x/t.md")]
+
+
+same("a number is part of the front", one("1. Weltkrieg :: 1914–1918") + one("2. Weltkrieg :: 1939–1945"),
+     [("basic", "1. Weltkrieg", "1914–1918"), ("basic", "2. Weltkrieg", "1939–1945")])
+same("a list mark is not", one("- Betrag :: Länge"), [("basic", "Betrag", "Länge")])
+same("a minus stays", L.clean_card("-5 °C in Kelvin :: 268,15 K"), "-5 °C in Kelvin :: 268,15 K")
+same("bold stays", L.clean_card("- **Photosynthese** :: Licht zu Zucker"), "**Photosynthese** :: Licht zu Zucker")
+same("a gap with braces in it", one("Die Ableitung ist {{$e^{x^{2}}$}} hier"), [("cloze", "Die Ableitung ist […] hier", "$e^{x^{2}}$")])
+same("LaTeX braces are no gap", one("$\\frac{{1}}{2}$ ist ein Bruch"), [])
+same("a gap in a formula", one("$E = {{mc^2}}$"), [("cloze", "$E = […]$", "$mc^2$")])
+same("a gap and Anki's numbers", one("{{c1::Wien}} ist die Hauptstadt"), [("cloze", "[…] ist die Hauptstadt", "Wien")])
+same("an image with a space in its name", one("[[occlude images/mein bild.png 0.1 0.2 0.3 0.4]] :: Herz")[0][:2],
+     ("image", "images/mein bild.png#0.1,0.2,0.3,0.4"))
+same("#include is a card, # Title a heading", one("#include <x> :: bindet ein") + one("# Titel"), [("basic", "#include <x>", "bindet ein")])
+qa = [(c["front"], c["back"], c["line"]) for c in L.parse_lines(["Q: eins", "A: 1", "Q: zwei", "A: 2"], "s", "t")]
+same("Q:/A: without a blank line", qa, [("eins", "1", 1), ("zwei", "2", 3)])
+put(f"{tmp.name}/latein/wörter.md", "- anfangen ::: begin\n")
+same("a card you have is said", L.fresh("latein", "wörter", ["anfangen ::: begin", "anfangen ::: start", "gehen :: ire", "gehen :: ire"]),
+     (["anfangen ::: start", "gehen :: ire"], ["anfangen ::: begin", "gehen :: ire"]))
+# S5: keeping drafts skips the cards you have; the drafts show them
+put(f"{home.name}/.cache/learn/drafts.json", json.dumps([{"subject": "latein", "topic": "wörter", "heading": "x", "cards": ["anfangen ::: begin", "laufen :: currere"]}]))
+code, out, err = learn("json", "drafts")
+same("drafts know what you have", [c["have"] for c in json.loads(out)[0]["cards"]], [True, False])
+code, out, err = learn("practice", "keep", stdin=json.dumps({"subject": "latein", "topic": "wörter", "cards": ["anfangen ::: begin", "laufen :: currere"]}))
+same("keep skips them", {k: v for k, v in json.loads(out).items() if k != "file"}, {"n": 1, "skipped": 1})
+put(f"{tmp.name}/learn.conf", "ai = claude\nnew = viele\n")
+code, out, err = learn("due")
+same("a setting that is no number", (code, "new = viele" in err), (0, True))
+put(f"{tmp.name}/learn.conf", "ai = claude\n")
+
 print(f"{fails} failed" if fails else "learn: all good")
 sys.exit(1 if fails else 0)

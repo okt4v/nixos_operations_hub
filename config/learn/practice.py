@@ -265,7 +265,8 @@ def main(args):
         good = [c for c in (L.clean_card(" ".join(x.split())) for x in g("cards") or []) if c]
         if not good:
             die("no card in that")
-        out = {"n": len(good), "file": L.append_cards(g("subject"), g("topic"), good, g("heading") or "Practice")}
+        good, have = L.fresh(g("subject"), g("topic"), good)  # the same card twice would only be dropped later, without a word
+        out = {"n": len(good), "skipped": len(have), "file": L.append_cards(g("subject"), g("topic"), good, g("heading") or "Practice") if good else ""}
     elif step == "dsa":
         solved = M.solved_problems()
         out = {cat: [{"name": p, "state": "new" if p not in solved else "ok" if solved[p] >= 100 else "tried"} for p in ps.split()]

@@ -95,7 +95,23 @@ def conf():
                     c[k.strip()] = v.strip()
     except OSError:
         pass
+    for k in ("goal", "block", "new", "cap", "retention"):  # a number that is none would stop everything: the default, said once
+        v = c[k].replace(",", ".")
+        try:
+            good = 0.5 <= float(v) < 1 if k == "retention" else int(v) >= (1 if k == "block" else 0)
+        except ValueError:
+            good = False
+        if good:
+            c[k] = v
+        else:
+            if k not in _said:
+                _said.add(k)
+                print(f"learn: {k} = {c[k]} in learn.conf is not a number that works; {DEFAULTS[k]} for now", file=sys.stderr)
+            c[k] = DEFAULTS[k]
     return c
+
+
+_said = set()
 
 
 def set_conf(key, value):
@@ -135,40 +151,70 @@ def plain(s):
 
 
 # ------------------------------------------------------------------- cards --
-CLOZE = re.compile(r"\{\{(?:c\d+::)?(.+?)\}\}")
+OCCLUDE = re.compile(r"\[\[occlude (\S.*?) ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)\]\]\s*::\s*(.+)")  # the name may have spaces
+BULLET = re.compile(r"^\s*(?:[-*+]\s+|•\s*)")  # a list's mark; never a number ("1. Weltkrieg") or a minus ("-5 °C")
+MATHS = re.compile(r"\$\$.+?\$\$|(?<![\\$])\$(?!\s)(?:[^$\\]|\\.)+?(?<!\s)\$(?!\d)")
+
+
+def gaps(line):
+    """The {{gaps}} of a cloze line: [(start, end, the text in it)]. Braces inside a gap count ({{$e^{x^{2}}$}}),
+    and inside a formula only a {{ that stands alone is a gap: \\frac{{1}}{2} is LaTeX."""
+    maths = [m.span() for m in MATHS.finditer(line)]
+    out, i = [], 0
+    while (i := line.find("{{", i)) >= 0:
+        inside = next((a for a, b in maths if a < i < b), None)
+        if inside is not None and (line[i - 1].isalpha() or line[i - 1] in "^_}"):  # an argument: \\frac{{1}}, x^{{2}}
+            i += 2
+            continue
+        depth, j = 0, i
+        while j < len(line):
+            if line[j] == "\\":
+                j += 2
+                continue
+            depth += (line[j] == "{") - (line[j] == "}")
+            j += 1
+            if depth == 0:
+                break
+        body = line[i + 2:j - 2]
+        if depth or line[j - 2:j] != "}}" or not body.strip():
+            i += 2
+            continue
+        out.append((i, j, re.sub(r"^c\d+::", "", body)))
+        i = j
+    return out
 
 
 def card_id(subject, topic, kind, front):
     return hashlib.sha1(f"{subject}/{topic}|{kind}|{front}".encode()).hexdigest()[:12]
 
 
-def parse_file(path, subject, topic):
+def parse_lines(lines, subject, topic, path=""):
+    """The cards in the lines of a topic file. A card's "line" is where it begins."""
     cards, section, fence = [], "", False
-    with open(path, encoding="utf-8") as f:
-        lines = f.read().splitlines()
     i = 0
     while i < len(lines):
         raw = lines[i]
         line = raw.strip()
         i += 1
+        start = i
         if line.startswith("```"):
             fence = not fence
             continue
         if fence or not line or line.startswith("<!--"):
             continue
-        if line.startswith("#"):
+        if re.match(r"#{1,6}(\s|$)", line):  # a heading; "#include :: …" is a card
             section = line.lstrip("#").strip() if line.startswith("##") else ""
             continue
-        line = re.sub(r"^[-*+]\s+|^\d+\.\s+", "", line)
+        line = BULLET.sub("", line)
 
         def add(kind, front, back, n=0):
             cards.append({"id": card_id(subject, topic, kind, front if not n else f"{front}#{n}"), "subject": subject,
                           "topic": topic, "section": section, "kind": kind, "front": front, "back": back,
-                          "file": path, "line": i})
+                          "file": path, "line": start})
 
         if line.startswith("Q:"):
             front, back, into = [line[2:].strip()], [], "q"
-            while i < len(lines) and lines[i].strip():
+            while i < len(lines) and lines[i].strip() and not lines[i].strip().startswith("Q:"):  # the next Q: begins the next card
                 l2 = lines[i].strip()
                 if l2.startswith("A:"):
                     into = "a"
@@ -178,7 +224,7 @@ def parse_file(path, subject, topic):
             if back:
                 add("basic", "\n".join(front), "\n".join(back))
             continue
-        m = re.match(r"\[\[occlude (\S+) ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)\]\]\s*::\s*(.+)", line)
+        m = OCCLUDE.match(line)
         if m:
             img = os.path.normpath(os.path.join(os.path.dirname(path), m.group(1)))
             box = [float(m.group(k)) for k in (2, 3, 4, 5)]
@@ -198,17 +244,21 @@ def parse_file(path, subject, topic):
         elif " :: " in line:
             front, back = line.split(" :: ", 1)
             add("basic", front.strip(), back.strip())
-        elif CLOZE.search(line):
-            gaps = CLOZE.findall(line)
-            for n, gap in enumerate(gaps, 1):
-                k = [0]
-
-                def blank(m, n=n, k=k):
-                    k[0] += 1
-                    return "[…]" if k[0] == n else m.group(1)
-
-                add("cloze", CLOZE.sub(blank, line), gap, n)
+        else:
+            found = gaps(line)
+            for n, (a, b, text) in enumerate(found, 1):
+                front, at = "", 0
+                for k, (a2, b2, t2) in enumerate(found, 1):
+                    front += line[at:a2] + ("[…]" if k == n else t2)
+                    at = b2
+                inside = any(x < a < y for x, y in (m.span() for m in MATHS.finditer(line)))
+                add("cloze", front + line[at:], f"${text}$" if inside else text, n)  # a gap in a formula is maths too
     return cards
+
+
+def parse_file(path, subject, topic):
+    with open(path, encoding="utf-8") as f:
+        return parse_lines(f.read().splitlines(), subject, topic, path)
 
 
 NOT_SUBJECTS = {"coach", "books"}  # folders in ~/doc/learn that hold something else
@@ -1342,10 +1392,23 @@ def append_cards(subject, topic, lines, heading):
 
 
 def clean_card(line):
-    line = line.strip().lstrip("-*• ").strip()
-    if any(f" {sep} " in line for sep in ("::", "::?", ":::", "::=")) or CLOZE.search(line):
-        return line.replace("\n", " ")
+    """A line that is a card, as it goes into a topic file (one line, no list mark), or None."""
+    line = BULLET.sub("", line.replace("\n", " ")).strip()
+    if any(f" {sep} " in line for sep in ("::", "::?", ":::", "::=")) or gaps(line):
+        return line
     return None
+
+
+def fresh(subject, topic, lines):
+    """Which card lines are new to a topic: (new, have). A line whose cards all exist (the same id) is had;
+    a line that is in the list twice counts once."""
+    ids = {c["id"] for c in all_cards()}
+    new, have = [], []
+    for ln in lines:
+        mine = {c["id"] for c in parse_lines([ln], subject, slug(topic))}
+        (have if mine and mine <= ids else new).append(ln)
+        ids |= mine
+    return new, have
 
 
 # ------------------------------------------------------------------- init --

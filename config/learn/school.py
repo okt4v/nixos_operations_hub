@@ -378,7 +378,7 @@ def lint_cards(where=""):
             out.append((c, f"long answer ({words} words): split it, or make it a ::? card"))
         elif c["kind"] == "basic" and (back.count(",") >= 3 or back.count(";") >= 2) and "$" not in back:
             out.append((c, "a list as the answer: one card per item, or a cloze per item"))
-        elif c["kind"] == "cloze" and len(L.CLOZE.findall(open_line(c))) > 4:
+        elif c["kind"] == "cloze" and len(L.gaps(open_line(c))) > 4:
             if c["file"] + str(c["line"]) not in seen_rev:
                 seen_rev.add(c["file"] + str(c["line"]))
                 out.append((c, "more than four gaps in one sentence: they give each other away"))
@@ -427,7 +427,7 @@ def lint(args):
         with open(c["file"], encoding="utf-8") as f:
             lines = f.read().split("\n")
         i = c["line"] - 1
-        if i >= len(lines) or c["back"].split("\n")[0][:20] not in lines[i]:
+        if i >= len(lines) or c["back"].strip("$").split("\n")[0][:20] not in lines[i]:
             print(dim(f"skipped (several lines or moved): {c['front'][:60]}"))
             continue
         busy("Claude is rewriting it…")

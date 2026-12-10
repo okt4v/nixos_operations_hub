@@ -91,6 +91,7 @@ def show_image(cd):
 def free_name(d, img):
     """Where an image goes in d: its own name, or name-2 … when another picture has it (older cards point there)."""
     base, ext = os.path.splitext(os.path.basename(img))
+    base = re.sub(r"\s+", "-", base.strip())  # a card line names it: no spaces in it
     dest, n = os.path.join(d, base + ext), 2
     while os.path.exists(dest) and not filecmp.cmp(img, dest, shallow=False):
         dest, n = os.path.join(d, f"{base}-{n}{ext}"), n + 1
@@ -246,11 +247,15 @@ def leeches(args):
         for c in lc:
             print(f"  {bad(str(c['lapses']) + '×')} {c['subject']}/{c['topic']}  {wrap(L.pretty(c['front']))}")
         return print(dim(f"{len(lc)} leeches. learn leeches fix: Claude rewrites them (you confirm each)"))
-    for c in lc:
+    seen = set()
+    for c in sorted(lc, key=lambda c: (c["file"], -c["line"])):  # bottom up: the line numbers above stay right
+        if (c["file"], c["line"]) in seen:  # the other card of the same line (both ways, another gap)
+            continue
+        seen.add((c["file"], c["line"]))
         with open(c["file"], encoding="utf-8") as f:
             lines = f.read().split("\n")
         i = c["line"] - 1
-        if i >= len(lines) or c["front"].split("\n")[0][:20] not in lines[i]:
+        if i >= len(lines) or c["back"].strip("$").split("\n")[0][:20] not in lines[i] or lines[i].lstrip().startswith("Q:"):
             print(dim(f"skipped (several lines or moved): {c['front'][:60]}"))
             continue
         busy("Claude is rewriting it…")

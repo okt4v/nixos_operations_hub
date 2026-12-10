@@ -376,6 +376,11 @@ def add(args):
     good = [ln for ln in (L.clean_card(x) for x in lines) if ln]
     if not good:
         die("no card in that: front :: back, front ::: back, question ::? model answer, or {{cloze}}")
+    good, have = L.fresh(s, t, good)
+    for x in have:
+        print(dim(f"you have it already: {x}"))
+    if not good:
+        return
     path = L.topic_file(s, t)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     new = not os.path.exists(path)
@@ -725,7 +730,8 @@ def sheet_check(args, as_json=False):
     if not os.path.exists(ans):
         die(f"no such file: {ans}")
     d = os.path.join(L.ROOT, s, "sheets")
-    sheets = sorted(f for f in os.listdir(d) if f.startswith(t + "-") and f.endswith(".md")) if os.path.isdir(d) else []
+    # <topic>-<date>-<time>.md: "vektoren" must not find the sheets of "vektoren-in-der-ebene"
+    sheets = sorted(f for f in os.listdir(d) if re.fullmatch(re.escape(t) + r"-\d{4}-\d\d-\d\d-\d{4}.*\.md", f)) if os.path.isdir(d) else []
     sh = args[2] if len(args) > 2 else (os.path.join(d, sheets[-1]) if sheets else None)
     if not sh:
         die(f"no sheet for {s}/{t} yet: learn sheet {s}/{t}")
@@ -969,6 +975,28 @@ def drafts_bar():
            "tooltip": f"{n} drafted cards wait: keep the good ones, then they are reviewed"})
 
 
+DRAFTS = os.path.expanduser("~/.cache/learn/drafts.json")
+
+
+def drafts():
+    """[{subject, topic, heading, cards: [{line, have}]}]: drafts.json as the window keeps it (cards as plain lines)."""
+    try:
+        with open(DRAFTS, encoding="utf-8") as f:
+            ds = json.load(f)
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError) as e:
+        die(f"{DRAFTS} cannot be read: {e}")
+    out = []
+    for d in ds if isinstance(ds, list) else []:
+        if not isinstance(d, dict) or not isinstance(d.get("cards"), list):
+            continue
+        lines = [str(x) for x in d["cards"]]
+        _new, have = L.fresh(d.get("subject") or "", d.get("topic") or "", lines) if d.get("subject") and d.get("topic") else (lines, [])
+        out.append({**d, "cards": [{"line": x, "have": x in have} for x in lines]})
+    return out
+
+
 def jdump(x):
     print(json.dumps(x, ensure_ascii=False))
 
@@ -989,6 +1017,8 @@ def json_cmd(args, space=""):
         jdump({"left": len(q), "due": len(due), "new": len(new), "card": card})
     elif what == "stats":
         stats(as_json=True)
+    elif what == "drafts":  # the drafted cards waiting in drafts.json, each line with whether you have that card already
+        jdump(drafts())
     elif what == "topics":
         mast = L.mastery()
         tdue = L.topic_due()
