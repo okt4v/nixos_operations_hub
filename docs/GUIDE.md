@@ -90,7 +90,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | start the day | it opens by itself at the first use of a day; `Super+Ctrl+T` or `day morning`. Pick up to three things: they are at the top of the *tasks* widget |
 | close the day | it opens with the wind-down; `hub shutdown` or `day close`: done, tomorrow or later, the inbox, one line into today's note |
 | see where my hours went | `Super+Ctrl+T` › *Time*, `day time`, `day time week`, the *time* widget. Something counted wrong: `day now`, then a line in `config/day/rules` |
-| go to bed earlier | `day wind at 22:30 23:30` (the second: Friday and Saturday), or the settings window, *system*. Not yet: `day wind later`; not tonight: `day wind skip` |
+| go to bed earlier | `day wind at 22:30 23:30` (the second: before a day without school), or the settings window, *system*. Not yet: `day wind later`; not tonight: `day wind skip` |
 | add a calendar event | in your calendar app (phone, Thunderbird): with the feature `calendar`, iCloud calendars sync here (`vdirsyncer sync`); or `khal new 2026-12-10 14:00 15:00 Dentist`. The *agenda* widget and the bar show what is next |
 | switch to a mode (work, school, game…) | `Super+O`, or the settings window, *system* (each mode's tooltip says what it does) |
 | arrange the wallpaper widgets | the widgets app (`Super+Ctrl+W`): on/off, place, order, what each shows |
@@ -523,13 +523,27 @@ most commands (carapace) in a fuzzy menu. `ls` is plain lsd; `ll`/`la` the long 
 ### The day
 
 `day` (`Super+Ctrl+T`) is the window that guides through the day. A day runs from 05:00 to 05:00, so a late
-night still belongs to the day before.
+night still belongs to the day before. Its pages are down the left side, `Ctrl+1` to `Ctrl+6` (`Ctrl+Page Up/Down`
+the one beside); `Ctrl+F` is the line on *Now*. Escape first leaves a field, then closes the form under the week, and
+closes the window last; typed text in *Morning* or *Evening* it names first (a second Escape closes).
 
-- **Now** is what it opens: one card saying what to do (the lesson, the running or next session, "free until
-  16:00") with a button for it, a line to type into, today by the hour (lessons, calendar, sessions,
-  reminders), the three things, tests, homework, habits, and buttons for the other apps and the modes.
-- **Plan** is the week. `+` adds a session on a day, a click on one changes, moves, skips or deletes it;
-  *every week* repeats it (changing a weekly one changes it from that day on). `plan` under a day proposes
+- **Now** is what it opens: on top what to do now (the lesson, the running or next session, "free until
+  16:00") with a button for it and what comes next; the line to type into, which says what it understood
+  ("mathe on Friday, 16:00, 45 min"); today by the hour (school as one row, calendar, sessions, reminders);
+  the three things, which you can tick off there; tests, homework; tomorrow, open tasks and habits; small at
+  the bottom the other apps and a *mode* menu. A session past its time says *missed* and offers *tomorrow*;
+  one that runs into the wind-down says *past 22:30*. Done or skipped by mistake: click the word, it is open
+  again. "How did it go?" has a `–` for "do not ask".
+- **The line** takes `mathe 16:00 45`, `englisch fri 17:30 1h weekly`, `remind 18:00 call mum`, `remind 5h tea`
+  (in five hours), `remind 07:00 daily vitamins`, `habit read`, `t buy paper`. A bare number is the length
+  only right beside the time (`mathe 16:00 kapitel 3` has the topic "kapitel 3"); short day words (`fr`,
+  `so`, `do`) count right before the time or at the end, elsewhere they are words of the topic.
+- **Plan** is the week: all-day events as a thin line over the days they span, then each day with school,
+  calendar, sessions and reminders in their own colours, the topic on a second line. `+` adds a session on a
+  day, a click on one opens the form under the week: change, move, skip, done, delete. *every week* repeats
+  it; for a weekly one *Save this one* (Enter) changes only that week, *Save from here on* that week and the
+  later ones, never the weeks before; unticking *every week* there ends the series. A click on a reminder
+  opens it the same way (a daily one: delete only that day, or all). `plan` under a day proposes
   sessions in the free time: today from the study plan of `learn`, other days from the steps up to your tests.
   Free time starts an hour after school (without school at 10:00) and ends at 21:30 or the wind-down.
 - **Sessions.** A notification 10 minutes before and at the start offers *Start*, *+10 min*, *Skip*. Starting
@@ -547,22 +561,26 @@ night still belongs to the day before.
   plan and your open tasks. Pick up to three things, typed or with `+`. They become tasks with the tag
   `next`, which puts them at the top of the *tasks* widget. What was not done yesterday is filled in already.
 - **Evening** (`day close`, `hub shutdown`) opens with the wind-down, unless you closed the day before.
+  It shows the day's sessions (missed ones go to tomorrow with one button) and the habits to tick.
   Each of the three is *done*, *tomorrow* or *later* (it stays a task, off the list); the inbox line by line
   (task, note, delete, keep); one line about the day. It is written into `~/doc/notes/daily/<day>.md`.
 - **Time** is the focused window, looked at every 10 seconds, as study, code, talk, distraction or other.
   It stops after 3 minutes without a key or the pointer and while the screen is locked. The rules are
-  `config/day/rules` (`day now` says what a window counts as, `day rules` checks the file). Kept are the app,
+  `config/day/rules` (`day now` says what a window counts as, `day rules` checks the file; for a browser a rule
+matches the page's domain too, and a page no rule names counts by its domain). Kept are the app,
   the category and the project or site, in `~/.local/share/hub/time`, on this machine only; never a
   window's title. `hub review` has the week.
 
-**The wind-down** starts at 22:30 (Friday and Saturday 23:30) and ends at 05:00: a reminder 15 minutes
+**The wind-down** starts at 22:30 (23:30 before a day without lessons, as WebUntis says: weekends,
+holidays, a day off; without the WebUntis cache, Friday and Saturday) and ends at 05:00: a reminder 15 minutes
 before, then a warm screen (feature `nightlight`), the sites of `hub.focus.sites` blocked as in a focus
 block, and the evening page. `day wind at 22:00 00:30` sets the times, `day wind later` gives 30 more
 minutes, `day wind skip` leaves tonight out. When it ends, the night light goes back to what it was before (off, unless
 you had switched it on or to `night auto`).
 
 Each can be switched off: `look day off`, `look track off`, `look wind off`, or the settings window,
-*system*. In the modes present, meet and game no page opens. `day watch`, started by sway, does all this.
+*system*. In the modes present, meet and game no page opens. `day watch`, started by sway, does all this; a
+slow sway or a dead swayidle does not stop it, and `hub health` says when it is not running (`day watch running`).
 
 ## Learning
 
