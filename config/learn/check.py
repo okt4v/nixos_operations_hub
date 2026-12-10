@@ -185,5 +185,27 @@ code, out, err = learn("due")
 same("a setting that is no number", (code, "new = viele" in err), (0, True))
 put(f"{tmp.name}/learn.conf", "ai = claude\n")
 
+# L12: FSRS-5 with its damping: a card forgotten twice gets back to long intervals
+st, ivl = None, []
+for g in (3, 3, 1, 3, 3, 1, 3, 3, 3, 3, 3):
+    t = st["due"] if st else 0
+    st = L.step(st, g, t, 0.9, L.W_DEFAULT)
+    ivl.append(round((st["due"] - t) / L.DAY))
+same("FSRS-5 intervals", (ivl, round(st["d"], 1)), ([3, 11, 0, 3, 9, 0, 3, 7, 16, 35, 73], 7.7))
+
+# L10, L11: due on its whole day; graded "again" at the end, it comes back
+put(f"{tmp.name}/mathe/fällig.md", "- eins :: 1\n- zwei :: 2\n")
+one_, two_ = (c["id"] for c in L.parse_file(f"{tmp.name}/mathe/fällig.md", "mathe", "fällig"))
+late = {"g": 3, "due": L.day_start() + L.DAY - 3600}  # due at 3 at night, at the end of this day
+same("due the whole day it falls on", (L.is_due(late), L.is_due({**late, "due": L.day_start() + L.DAY + 60})), (True, False))
+same("again: when its minutes are up", L.is_due({"g": 1, "due": L.NOW + 60}), False)
+L.log("reviews", {"id": two_, "g": 1}, L.NOW - 60)
+code, out, err = learn("json", "next", "mathe/fällig")
+left = json.loads(out)
+same("an 'again' comes back at the end", (left["card"]["id"] if left["card"] else None, left["left"] >= 1), (one_, True))
+L.log("reviews", {"id": one_, "g": 3}, L.NOW)
+code, out, err = learn("json", "next", "mathe/fällig")
+same("and is shown when nothing else is left", (json.loads(out)["card"] or {}).get("id"), two_)
+
 print(f"{fails} failed" if fails else "learn: all good")
 sys.exit(1 if fails else 0)

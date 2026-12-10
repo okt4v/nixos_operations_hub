@@ -266,7 +266,7 @@ def review(where="", cram=False):
     if cram:
         print(acc(f"cram {where}: ") + dim("every card once, the ones you are least sure of first (spacing still counts it)"))
     if not due and not new:
-        nxt = min((v["due"] for v in st.values()), default=None)
+        nxt = min((L.due_at(v) for v in st.values()), default=None)
         return print("nothing due" + (f" (next: {dt.datetime.fromtimestamp(nxt):%a %H:%M})" if nxt else
                                       ". Write cards into a topic file: learn edit <subject>/<topic>"))
     # interleave: a new card after every three due ones, subjects mixed
@@ -419,7 +419,7 @@ def show_topics(args):
             bar = dim("·" * 10) if m is None else (ok if m >= 80 else acc if m >= 50 else bad)("█" * round(m / 10)) + dim("·" * (10 - round(m / 10)))
             cards = f"{r['cards'] or 0} cards" + (f", {r['due']} due" if r["due"] else "")
             td = tdue.get((s, r["slug"]))
-            again = (acc("  blurt again now") if td["due"] <= L.NOW else dim(f"  again {dt.date.fromtimestamp(td['due']):%d.%m}")) if td else ""
+            again = (acc("  blurt again now") if td["due"] < L.day_start() + L.DAY else dim(f"  again {dt.date.fromtimestamp(td['due']):%d.%m}")) if td else ""
             print(f"  {acc('M') if r['matura'] else ' '} {bar} {('–' if m is None else str(m) + '%'):>4}  {r['slug']:<44} {dim(cards)}{again}")
         print()
 
@@ -1011,8 +1011,7 @@ def json_cmd(args, space=""):
                "level": pr["level"], "xp": pr["xp"], "matura": L.matura_days(), "tests": L.tests(14)})
     elif what == "next":
         where = args[1] if len(args) > 1 else ""
-        due, new = L.queue(where, cram="cram" in args[2:])
-        q = due + new
+        q, due, new = L.next_up(where, cram="cram" in args[2:])
         card = dict(q[0], pfront=L.pretty(q[0]["front"]), pback=L.pretty(q[0]["back"]), ivl=L.preview(q[0]["id"])) if q else None
         jdump({"left": len(q), "due": len(due), "new": len(new), "card": card})
     elif what == "stats":
@@ -1057,7 +1056,7 @@ def json_cmd(args, space=""):
         for c in (x for x in L.all_cards() if L.in_space(x["subject"], space)):
             v = st.get(c["id"])
             out.append({k: c.get(k) for k in ("id", "subject", "topic", "section", "kind", "front", "back", "file", "line")}
-                       | {"due": v["due"] if v else None, "reps": v["reps"] if v else 0, "lapses": v["lapses"] if v else 0,
+                       | {"due": L.due_at(v) if v else None, "reps": v["reps"] if v else 0, "lapses": v["lapses"] if v else 0,
                           "stab": round(v["s"], 1) if v else None, "susp": c["id"] in off,
                           "pfront": L.pretty(c["front"]), "pback": L.pretty(c["back"])})
         jdump(out)

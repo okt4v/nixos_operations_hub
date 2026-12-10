@@ -443,6 +443,7 @@ def unrate(cid):
 W_DEFAULT = [0.40255, 1.18385, 3.173, 15.69105, 7.1949, 0.5345, 1.4604, 0.0046, 1.54575, 0.1192, 1.01925,
              1.9395, 0.11, 0.29605, 2.2698, 0.2315, 2.9898, 0.51655, 0.6621]
 DECAY, FACTOR = -0.5, 19 / 81
+FORMULA = "fsrs5"  # what fsrs.json was fitted to
 LEECH = 4  # forgotten this often: the card itself is the problem
 
 
@@ -450,8 +451,9 @@ def load_w():
     """The scheduler's 19 weights: fitted to your reviews (learn optimize -> fsrs.json) or FSRS-5's defaults."""
     try:
         with open(os.path.join(ROOT, "fsrs.json")) as f:
-            w = json.load(f)["w"]
-        if len(w) == 19:
+            d = json.load(f)
+        w = d["w"]
+        if len(w) == 19 and d.get("formula") == FORMULA:  # weights fitted before the damping (L12) fit another formula
             return [float(x) for x in w]
     except (OSError, ValueError, KeyError, TypeError):
         pass
@@ -493,7 +495,7 @@ def step(st, g, t, r_want, w=None):
             else:
                 s = s * (1 + math.exp(W[8]) * (11 - d) * s ** -W[9] * (math.exp(W[10] * (1 - r)) - 1)
                          * (W[15] if g == 2 else 1) * (W[16] if g == 4 else 1))
-        d = d - W[6] * (g - 3)
+        d = d - W[6] * (g - 3) * (10 - d) / 9  # FSRS-5's linear damping: near 10 it moves less
         d = W[7] * d0(4, W) + (1 - W[7]) * d
         d = min(10, max(1, d))
     s = max(s, 0.01)
@@ -520,6 +522,17 @@ def day_start(t=None):
     return dt.datetime(d.year, d.month, d.day, 4).timestamp() - (DAY if d.hour < 4 else 0)  # a day ends at 4 am
 
 
+def is_due(s):
+    """A card graded again is due when its minutes are up; any other on the whole day it falls on (a day from 4 to 4),
+    not only from the hour of its last review: else what was studied in the evening is missing in the afternoon."""
+    return s["due"] <= NOW if s.get("g") == 1 else s["due"] < day_start() + DAY
+
+
+def due_at(s):
+    """When a card is due, as is_due counts it."""
+    return s["due"] if s.get("g") == 1 else day_start(s["due"])
+
+
 def queue(where="", cards=None, st=None, limit_new=True, cram=False):
     """Cards to review now: due ones (most overdue first), then new ones up to today's allowance.
     The allowance shrinks while many cards are due (cap). cram: every card of `where`, the least sure first (before a test)."""
@@ -528,10 +541,10 @@ def queue(where="", cards=None, st=None, limit_new=True, cram=False):
     off = suspended()
     pick = [c for c in cards if match(c, where) and c["id"] not in off]
     if cram:
-        seen = sorted((c for c in pick if c["id"] in st and st[c["id"]]["last"] < NOW - 1800),  # not the ones just done
+        seen = sorted((c for c in pick if c["id"] in st and (st[c["id"]]["last"] < NOW - 1800 or st[c["id"]]["g"] == 1)),  # not the ones just done well
                       key=lambda c: retrievability((NOW - st[c["id"]]["last"]) / DAY, st[c["id"]]["s"]))
         return seen, [c for c in pick if c["id"] not in st]
-    due = sorted((c for c in pick if c["id"] in st and st[c["id"]]["due"] <= NOW), key=lambda c: st[c["id"]]["due"])
+    due = sorted((c for c in pick if c["id"] in st and is_due(st[c["id"]])), key=lambda c: due_at(st[c["id"]]))
     new = [c for c in pick if c["id"] not in st]
     if limit_new:
         new = new[:new_allowance(st)]
@@ -545,7 +558,7 @@ def new_allowance(st=None):
     today = day_start()
     started = sum(1 for v in st.values() if v["first"] >= today)
     off = suspended()
-    due = sum(1 for k, v in st.items() if v["due"] <= NOW and k not in off)
+    due = sum(1 for k, v in st.items() if is_due(v) and k not in off)
     room = int(c["cap"]) - due
     return max(0, min(int(c["new"]) - started, room // 4))
 
@@ -571,6 +584,21 @@ def human_days(d):
     if d < 365:
         return f"{d / 30:.1f}mo".replace(".0mo", "mo")
     return f"{d / 365:.1f}y"
+
+
+def next_up(where="", cram=False):
+    """What review shows next: (the queue, due, new). When nothing else is left, the cards just graded "again" whose minutes
+    are nearly up come back (as Anki does): else the last ones failed are never answered."""
+    cards, st = all_cards(), states()
+    due, new = queue(where, cards, st, cram=cram)
+    q = due + new
+    if cram:  # the ones just failed last, the rest first
+        q.sort(key=lambda c: st.get(c["id"], {}).get("g") == 1 and st[c["id"]]["last"] >= NOW - 1800)
+    else:
+        off, have = suspended(), {c["id"] for c in q}
+        q += sorted((c for c in cards if match(c, where) and c["id"] not in off and c["id"] not in have and c["id"] in st
+                     and st[c["id"]]["g"] == 1 and st[c["id"]]["due"] <= NOW + 1200), key=lambda c: st[c["id"]]["due"])
+    return q, due, new
 
 
 def preview(card_id, st=None):
@@ -606,7 +634,7 @@ def mastery(cards=None, st=None):
         if s:
             e["seen"] += 1
             e["rs"].append(retrievability((NOW - s["last"]) / DAY, s["s"]))
-            if s["due"] <= NOW:
+            if is_due(s):
                 e["due"] += 1
     for ev in read_log("events"):
         if ev.get("score") is None or not ev.get("subject"):
@@ -642,7 +670,7 @@ def topic_due():
             sc = ev["score"]
             e["n"] = e["n"] + 1 if sc >= 70 else 0
             base = 2 if sc < 50 else 4 if sc < 70 else 7 if sc < 85 else 12
-            e.update(score=sc, last=ev["t"], due=ev["t"] + base * 2 ** min(max(e["n"] - 1, 0), 4) * DAY)
+            e.update(score=sc, last=ev["t"], due=day_start(ev["t"] + base * 2 ** min(max(e["n"] - 1, 0), 4) * DAY))  # the whole day, as cards
     return out
 
 
@@ -908,7 +936,7 @@ def optimize(log_=print, passes=30):
     res = {"ok": best < start, "n": n, "before": round(start, 4), "after": round(best, 4), "w": [round(x, 5) for x in w]}
     if best < start:
         with open(os.path.join(ROOT, "fsrs.json"), "w") as f:
-            json.dump({"w": res["w"], "fitted": dt.date.today().isoformat(), "reviews": n,
+            json.dump({"w": res["w"], "formula": FORMULA, "fitted": dt.date.today().isoformat(), "reviews": n,
                        "logloss": {"default_or_old": res["before"], "now": res["after"]}}, f, indent=1)
     return res
 
