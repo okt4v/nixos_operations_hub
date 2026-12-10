@@ -97,6 +97,9 @@ class PlannerPage:
             n = ell(label(t["note"].replace("\n", " "), "dim"), 40)
             n.set_tooltip_text(f"{t['src']}: {t['note']}")
             head.append(n)
+        if t.get("own") and t.get("key"):
+            head.append(Gtk.Box(hexpand=True))
+            head.append(self.pl_test_menu(t))
         if not t["subject"]:
             return self.panel("", head, label("no subject of yours is in its name, so there is nothing to prepare here", "dim"))
         kids = [head]
@@ -145,6 +148,36 @@ class PlannerPage:
         kids.append(cols)
         kids.append(self.pl_kit(t))
         return self.panel("", *kids)
+
+    def pl_test_menu(self, t):
+        """A test you put in yourself: another day, or away with it (WebUntis' own are changed there)."""
+        mb = Gtk.MenuButton(label="⋯", tooltip_text="another day, or remove it")
+        pop = Gtk.Popover()
+        box = padded(vbox(6))
+        box.append(label("another day", "b"))
+        day = Gtk.Entry(text=t["date"], placeholder_text="2027-01-14 or 14.01.2027", width_chars=16)
+        msg = label("", "warn", wrap=True)
+        msg.set_max_width_chars(30)
+
+        def move(*_):
+            if not day.get_text().strip():
+                return
+            self.run_then(["test", "move", t["key"], day.get_text().strip()], lambda: (pop.popdown(), self.load_planner()), msg.set_text)
+
+        def rm():
+            if gone.get_label() != "really remove it?":
+                return gone.set_label("really remove it?")
+            pop.popdown()
+            self.run_then(["test", "rm", t["key"]], self.load_planner)
+
+        day.connect("activate", move)
+        gone = button("remove this test", rm, "out of the calendar and the plan", "destructive")
+        for w in (day, button("move it", move, None, "go"), msg, Gtk.Separator(), gone):
+            box.append(w)
+        pop.set_child(box)
+        pop.connect("show", lambda *_: (gone.set_label("remove this test"), msg.set_text(""), day.grab_focus()))
+        mb.set_popover(pop)
+        return mb
 
     # -------------------------------------------------- what a test needs --
     def pl_kit(self, t):

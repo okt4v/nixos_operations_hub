@@ -145,10 +145,32 @@ class PracticePage:
          "dsa": self.dsa_load, "exam": self.exam_open, "mock": self.iv_open}["forms" if did == "pretest" else DRILLS[did][3]]()
 
     def practice_escape(self):
+        """Escape in a drill: back to all practice; when something would be lost, only after a second Escape."""
         if self.pr_id is None:
             return False
+        lost = self.practice_unsaved()
+        if lost and time.monotonic() - self.pr_warned > 4:
+            self.pr_warned = time.monotonic()
+            self.say(f"{lost} would be lost: Escape again goes back to all practice")
+            return True
+        if self.pr_id == "mock" and self.iv_log:
+            self.say("the interview is kept: Mock interview goes on from there")
         self.practice_home()
         return True
+
+    pr_warned = -9
+
+    def practice_unsaved(self):
+        """What leaving the drill now would lose, in a few words (or None)."""
+        if self.pr_id is None:
+            return None
+        for name in ("pr_ans", "pr_text", "iv_entry"):  # the mock exam keeps its own text
+            w = getattr(self, name, None)
+            if w is not None and w.get_root() is not None and w.is_ancestor(self.pr_room) and tv_text(w).strip():
+                return "what you wrote"
+        if self.pr_ticking and self.pr_id in DRILLS and DRILLS[self.pr_id][3] in ("maths", "forms"):
+            return "this run"
+        return None
 
     def practice_key(self, kv, state):
         if self.pr_id is None or kv not in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) or not self.pr_enter:
@@ -193,8 +215,11 @@ class PracticePage:
             b = vbox(10, vexpand=True, valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER)
             b.append(label("That did not work", "b", xalign=0.5))
             b.append(label(msg, "dim", xalign=0.5, wrap=True))
-            b.append(button("try again", again, None, "go big"))
+            btn = button("try again  ⏎", again, None, "go big")
+            b.append(btn)
             self.pr_room.append(b)
+            self.pr_enter = again
+            btn.grab_focus()
 
         step_async(args, given, lambda r: live() and done(r), fail)
 

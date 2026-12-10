@@ -90,6 +90,7 @@ SPACES = [("", "All", "school and quant together"), ("school", "School", "only s
           ("quant", "Quant", "only quant and coding: interview questions, maths, markets, problems")]
 ONLY = {"books": "school", "grades": "school", "homework": "school", "courses": "school", "aba": "school", "matura": "school"}  # pages that one space has and the other does not
 SPACE_FILE = os.path.expanduser("~/.cache/learn/space")
+TUTOR = os.path.expanduser("~/.cache/learn/tutor.json")  # the tutor's conversations
 try:
     with open(SPACE_FILE) as _f:
         _s = _f.read().strip()
@@ -449,7 +450,23 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         if page in SUB:
             self.go(SUB[page][1])
             return True
+        if page == "review" and self.card and self.session["done"]:  # in the middle of a review: out of it, not out of the window
+            self.go("today")
+            return True
         return False
+
+    def unsaved(self):
+        """What closing the window now would lose (Escape asks first)."""
+        fields = [(self.w_text, "your text on Write"), (self.c_entry, "your message to the tutor"), (self.lesson_text, "the lesson you were putting in"),
+                  (self.nc_front, "the card you were writing")]
+        lost = [what for w, what in fields if (tv_text(w) if isinstance(w, Gtk.TextView) else w.get_text()).strip()]
+        if self.im_boxes:
+            lost.append("the image boxes")
+        if self.practice_unsaved():
+            lost.append(self.practice_unsaved())
+        if self.chat_busy or self.dr_busy or self.jobs:
+            lost.append("what is still on its way")
+        return ", ".join(lost)
 
     def on_nav(self, pid):
         self.show_page(pid)
@@ -462,7 +479,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         name, what = next(((n, w) for p, _g, n, _gr, w in PAGES if p == pid), None) or (SUB[pid][0], SUB[pid][2])
         self.title.set_text(name)
         self.subtitle.set_text(time.strftime("%A, %d %B") if pid == "today" else what)
-        {"today": self.load_today, "review": self.open_review, "write": self.load_pickers, "tutor": self.load_pickers,
+        {"today": self.load_today, "review": self.open_review, "write": self.load_pickers, "tutor": self.load_tutor,
          "images": self.load_images, "topics": self.load_topics, "cards": self.load_cards, "grades": self.load_grades,
          "library": self.load_library, "stats": self.load_stats, "books": self.load_books, "practice": self.load_practice,
          "planner": self.load_planner, "draft": self.load_draft, "homework": self.load_homework, "courses": self.load_courses, "aba": self.load_aba, "matura": self.load_matura}[pid]()
@@ -570,7 +587,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             if self.book_key(kv, state):
                 return True
         if kv == Gdk.KEY_Escape:
-            return escape(self, self.back, None, self.say)
+            return escape(self, self.back, self.unsaved, self.say)
         page = self.stack.get_visible_child_name()
         if page == "practice":
             return self.practice_key(kv, state)
@@ -993,17 +1010,29 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         def refresh(*_):
             self.with_topics(lambda: set_strings(subj, list(self.topics)))
 
-        def add():
+        msg = label("", "warn", wrap=True)
+        msg.set_max_width_chars(36)
+
+        def added():
+            pop.popdown()
+            date.set_text("")  # the next one starts empty
+            tops.set_text("")
+            (then or self.load_today)()
+
+        def add(*_):
             s_ = picked(subj)
             if not s_ or not date.get_text().strip():
-                return self.say("a date and a subject")
-            pop.popdown()
+                return msg.set_text("a date and a subject")
+            msg.set_text("")
             self.run_then(["test", "add", date.get_text().strip(), s_, tops.get_text().strip(),
-                           ["SA", "Test", "PÜ", "Matura"][kind.get_selected()]], then or self.load_today)
+                           ["SA", "Test", "PÜ", "Matura"][kind.get_selected()]], added, msg.set_text)  # a double is refused: it says so here
 
+        date.connect("activate", add)
+        tops.connect("activate", add)
+        b.append(msg)
         b.append(button("add", add, None, "go"))
         pop.set_child(b)
-        pop.connect("show", refresh)
+        pop.connect("show", lambda *_: (refresh(), msg.set_text(""), date.grab_focus()))
         mb.set_popover(pop)
         return mb
 
@@ -1686,11 +1715,13 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         box = vbox(8)
         top = hbox(8)
         self.c_subject = Gtk.DropDown.new_from_strings(["…"])
-        self.c_subject.connect("notify::selected", lambda *_: self.fill_topics(self.c_subject, self.c_topic, True))
+        self.c_subject.connect("notify::selected", lambda *_: (self.fill_topics(self.c_subject, self.c_topic, True), self.chat_later()))
         top.append(self.c_subject)
         self.c_topic = topic_dropdown()
         top.append(self.c_topic)
         self.c_mode = Gtk.DropDown.new_from_strings(["Socratic: leads me there", "explain, then check", "quiz me"])
+        self.c_topic.connect("notify::selected", lambda *_: self.chat_later())
+        self.c_mode.connect("notify::selected", lambda *_: self.chat_later())
         top.append(self.c_mode)
         top.append(button("new chat", self.new_chat, "forget this conversation"))
         top.append(button("cards from it", self.chat_cards, "Claude turns the conversation into cards for the topic"))
@@ -1737,12 +1768,91 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.scroll_chat()
         return lb
 
-    def new_chat(self):
+    # every topic and manner has its own conversation, kept in a file: it goes on after the window was closed
+    def chats(self):
+        try:
+            with open(TUTOR, encoding="utf-8") as f:
+                d = json.load(f)
+        except (OSError, ValueError):
+            return {}
+        return {k: v for k, v in d.items() if isinstance(v, dict) and time.time() - v.get("t", 0) < 14 * 86400}  # Claude forgets older sessions
+
+    def chat_keep(self, about, sid, log):
+        d = self.chats()
+        key = "|".join(about)
+        if log:
+            d[key] = {"where": about[0], "mode": about[1], "sid": sid, "log": log, "t": time.time(),
+                      "file": self.chat_file if self.chat_about == about else d.get(key, {}).get("file"),
+                      "name": self.c_about.get_text().removeprefix("about: ") if self.chat_about == about else d.get(key, {}).get("name", "")}
+        else:
+            d.pop(key, None)
+        d = dict(sorted(d.items(), key=lambda kv: -kv[1]["t"])[:30])
+        os.makedirs(os.path.dirname(TUTOR), exist_ok=True)
+        with open(TUTOR + ".new", "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False)
+        os.replace(TUTOR + ".new", TUTOR)
+
+    chat_shown = None  # (where, mode) of what is on the page
+    chat_pending = False
+
+    def chat_later(self):
+        """After the lists changed (several signals at once): the conversation of what they show now."""
+        if not self.chat_pending:
+            self.chat_pending = True
+            GLib.idle_add(self.chat_follow)
+
+    def chat_follow(self):
+        self.chat_pending = False
+        where = self.where_of(self.c_subject, self.c_topic)
+        if not where:
+            return False
+        about = (where, ["socratic", "explain", "quiz"][self.c_mode.get_selected()])
+        if about == self.chat_shown:
+            return False
+        if self.chat_file and not self.chat_log:  # a new conversation about a file was just begun
+            self.chat_shown = about
+            return False
+        old = self.chats().get("|".join(about))
+        self.chat_shown = about
         self.forget_chat()
+        clear(self.c_list)
+        self.chat_with((old or {}).get("file"), (old or {}).get("name", ""))
+        if not old:
+            self.c_ideas.set_visible(True)
+            self.bubble("ai", f"{self.name_of(where)}: ask anything, or say \"quiz me\". In Socratic mode I answer with questions that lead "
+                        "you there; school subjects in German.")
+            return False
+        self.chat_sid, self.chat_log, self.chat_about = old["sid"], [tuple(x) for x in old["log"]], about
+        self.c_ideas.set_visible(False)
+        for who, text in self.chat_log:
+            lb = self.bubble(who, text)
+            if who == "ai":
+                set_rich(lb, text)
+        self.c_list.prepend(label(f"— where you left it, {ago(old['t'])} —", "dim", xalign=0.5))
+        return False
+
+    def new_chat(self):
+        if self.chat_about:
+            self.chat_keep(self.chat_about, None, [])
+        self.forget_chat()
+        where = self.where_of(self.c_subject, self.c_topic)
+        self.chat_shown = (where, ["socratic", "explain", "quiz"][self.c_mode.get_selected()]) if where else None
         self.chat_with(None)
         clear(self.c_list)
         self.c_ideas.set_visible(True)
         self.bubble("ai", "New conversation. What shall we look at?")
+
+    def load_tutor(self):
+        """The pickers; the first time, the conversation you had last."""
+        self.load_pickers()
+        if self.chat_shown is None and not self.chat_log and not self.tutor_aimed:
+            last = max(self.chats().values(), key=lambda v: v["t"], default=None)
+            if last and in_space(last["where"].split("/")[0]):
+                self.c_mode.set_selected(["socratic", "explain", "quiz"].index(last["mode"]) if last["mode"] in ("socratic", "explain", "quiz") else 0)
+                self.set_where(last["where"], self.c_subject, self.c_topic, True)
+        self.tutor_aimed = False
+
+    tutor_aimed = False
 
     def forget_chat(self):
         self.chat_sid = None
@@ -1780,9 +1890,17 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.c_send.set_sensitive(False)
         args = ["chat", where, f"--mode={mode}"] + ([f"--session={self.chat_sid}"] if self.chat_sid else []) + ([f"--file={self.chat_file}"] if self.chat_file else [])
 
+        about = self.chat_about
+
         def done(ok, out, err):
-            if log is not self.chat_log:
-                return  # another conversation has begun
+            if log is not self.chat_log:  # another conversation is on the page: this one is kept with its answer
+                try:
+                    r = json.loads(out) if ok else None
+                except ValueError:
+                    r = None
+                if r and r.get("reply"):
+                    self.chat_keep(about, r.get("session"), [*log, ("ai", r["reply"])])
+                return
             self.chat_busy = False
             self.c_send.set_sensitive(True)
             try:
@@ -1791,7 +1909,10 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
                 r = None
             if not r or not r.get("reply"):
                 # nothing of it counts: the question goes back into the field, to send again
-                waiting.set_text(f"(no answer: {complaint(out, err)}) Your message is back in the field: Ctrl+Enter sends it again.")
+                why = complaint(out, err)
+                if self.chat_sid and ("no conversation" in why.lower() or "session" in why.lower()):
+                    self.chat_sid = None  # Claude has forgotten the old one: the next message begins anew
+                waiting.set_text(f"(no answer: {why}) Your message is back in the field: Ctrl+Enter sends it again.")
                 if log and log[-1] == ("me", msg):
                     log.pop()
                 now = tv_text(self.c_entry).strip()
@@ -1801,6 +1922,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             self.chat_sid = r.get("session") or self.chat_sid
             set_rich(waiting, r.get("reply", ""))
             log.append(("ai", r.get("reply", "")))
+            self.chat_keep(about, self.chat_sid, log)
             self.worked("tutor", where)
             self.scroll_chat()
 
@@ -2109,10 +2231,9 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
 
     def goto_tutor(self, where):
         self.need_space(where)
+        self.tutor_aimed = True  # this topic, not the last conversation
         self.go("tutor")
         self.set_where(where, self.c_subject, self.c_topic, True)
-        if self.chat_about and self.chat_about[0] != where:
-            self.new_chat()
         self.c_entry.grab_focus()
 
     def cards_from_file(self, where):

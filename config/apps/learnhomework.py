@@ -4,7 +4,7 @@ eduvidual in one list, by when it is due; and the same rows on Today. The data i
 import datetime as dt
 import subprocess
 
-from gi.repository import Gtk, Pango
+from gi.repository import GLib, Gtk, Pango
 
 from hubgtk import button, clear, hbox, label, vbox
 from learnkit import ell, json_async, pill, scrolled, section, step_async
@@ -48,7 +48,8 @@ class HomeworkPage:
         bar.append(button("↻", self.hw_fetch, "fetch it now (it does that itself every half hour)"))
         outer.append(bar)
         self.hw_body = vbox(12)
-        outer.append(scrolled(self.hw_body))
+        self.hw_scroll = scrolled(self.hw_body)
+        outer.append(self.hw_scroll)
         return outer
 
     def load_homework(self):
@@ -73,6 +74,9 @@ class HomeworkPage:
     def fill_homework(self):
         if not self.hw:
             return
+        adj = self.hw_scroll.get_vadjustment()
+        at = adj.get_value()
+        GLib.timeout_add(50, lambda: (adj.set_value(at), False)[1])  # a tick does not send you back to the top
         clear(self.hw_body)
         info = []
         for name, s_, form in (("WebUntis", self.hw["school"], self.un_connect), ("eduvidual", self.hw["edu"], self.ed_connect)):
@@ -113,13 +117,19 @@ class HomeworkPage:
                 ex.set_child(self.panel("", *kids))
                 self.hw_body.append(ex)
 
-    def hw_tick(self, h, on, full):
-        step_async(["homework"], {"id": h["id"], "done": on}, lambda _r: self.load_homework() if full else self.load_today(), self.say)
+    def hw_tick(self, h, on, full, check):
+        def failed(msg):
+            self.say(msg)
+            check.handler_block(check.hw_toggled)  # it is not ticked after all
+            check.set_active(not on)
+            check.handler_unblock(check.hw_toggled)
+
+        step_async(["homework"], {"id": h["id"], "done": on}, lambda _r: self.load_homework() if full else self.load_today(), failed)
 
     def hw_row(self, h, full=False):
         r = hbox(8)
         c = Gtk.CheckButton(active=h["done"], valign=Gtk.Align.START, tooltip_text=f"done (only here: {h['src']} is not changed)")
-        c.connect("toggled", lambda c: self.hw_tick(h, c.get_active(), full))
+        c.hw_toggled = c.connect("toggled", lambda c: self.hw_tick(h, c.get_active(), full, c))
         r.append(c)
         v = vbox(2, hexpand=True)
         top = hbox(8)

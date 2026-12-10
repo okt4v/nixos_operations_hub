@@ -13,6 +13,7 @@ from hubgtk import button, hbox, label, vbox
 from learnkit import pill, rich, scrolled, set_rich, set_strings, picked, step_async, text_view, tile, tv_text
 
 RUNNING = os.path.expanduser("~/.cache/learn/exam.json")
+TALK = os.path.expanduser("~/.cache/learn/interview.json")  # a mock interview that was left: it goes on from there
 INTERVIEW = 30  # minutes
 
 
@@ -193,14 +194,48 @@ class ExamPage:
         b.append(label(f"{INTERVIEW} minutes with an interviewer", "title", xalign=0.5))
         b.append(label("Probability, games, estimates and quick sums at your level, one after the other. Think aloud in writing: say your assumptions, "
                        "check your answer. They push back like in a real one. Afterwards you get a written debrief.", "dim", xalign=0.5, wrap=True))
-        b.append(button("join the call  ⏎", self.iv_start, None, "go big"))
+        old = self.iv_kept()
+        if old:
+            mins = max(1, round(INTERVIEW - old["used"] / 60))
+            b.append(button(f"go on where you left it  ⏎  ({mins} min left)", lambda: self.iv_start(old), None, "go big"))
+            b.append(button("a new interview", self.iv_start))
+            self.pr_enter = lambda: self.iv_start(old)
+        else:
+            b.append(button("join the call  ⏎", self.iv_start, None, "go big"))
+            self.pr_enter = self.iv_start
         self.pr_room.append(b)
-        self.pr_enter = self.iv_start
         self.set_focus(None)
 
-    def iv_start(self):
+    def iv_kept(self):
+        try:
+            with open(TALK, encoding="utf-8") as f:
+                d = json.load(f)
+            if d["log"] and time.time() - d["t"] < 14 * 86400 and d["used"] < INTERVIEW * 60:
+                return d
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        return None
+
+    def iv_used(self):
+        return round(self.iv_before + time.time() - self.pr_t0)
+
+    def iv_keep(self, gone=False):
+        """After every turn: the talk so far, its session and the minutes used."""
+        if gone or not self.iv_log:
+            if os.path.exists(TALK):
+                os.unlink(TALK)
+            return
+        os.makedirs(os.path.dirname(TALK), exist_ok=True)
+        with open(TALK + ".new", "w", encoding="utf-8") as f:
+            json.dump({"log": self.iv_log, "sid": self.iv_sid, "used": self.iv_used(), "t": time.time()}, f, ensure_ascii=False)
+        os.replace(TALK + ".new", TALK)
+
+    iv_log, iv_before = [], 0
+
+    def iv_start(self, old=None):
         self.pr_clear()
         self.iv_log, self.iv_sid, self.iv_busy, self.iv_over = [], "", False, False
+        self.iv_before = old["used"] if old else 0
         self.iv_list = vbox(8)
         self.iv_scroll = scrolled(self.iv_list)
         self.pr_room.append(self.iv_scroll)
@@ -217,8 +252,16 @@ class ExamPage:
         row.append(side)
         self.pr_room.append(row)
         self.pr_enter = self.iv_send
-        self.pr_start_clock(INTERVIEW * 60, self.iv_time)
-        self.iv_turn("")
+        self.pr_start_clock(INTERVIEW * 60 - self.iv_before, self.iv_time)
+        if not old:
+            self.iv_keep(True)
+            return self.iv_turn("")
+        self.iv_log, self.iv_sid = [list(x) for x in old["log"]], old["sid"]
+        if self.iv_log[-1][0] == "me":  # sent, but the answer never came: it goes again
+            self.iv_entry.get_buffer().set_text(self.iv_log.pop()[1])
+        for who, text in self.iv_log:
+            self.iv_bubble(who, text)
+        self.iv_entry.grab_focus()
 
     def iv_bubble(self, who, text):
         b = vbox(0)
@@ -245,7 +288,8 @@ class ExamPage:
         self.iv_busy = True
         self.iv_send_btn.set_sensitive(False)
         wait, live = self.iv_bubble("ai", "…"), self.pr_live()
-        left = max(0, round(INTERVIEW - (time.time() - self.pr_t0) / 60))
+        left = max(0, round(INTERVIEW - self.iv_used() / 60))
+        self.iv_keep()
 
         def free():
             self.iv_busy = False
@@ -257,6 +301,7 @@ class ExamPage:
                 self.iv_sid = r["session"]
                 self.iv_log.append(["ai", r["reply"]])
                 set_rich(wait, r["reply"])
+                self.iv_keep()
                 free()
                 adj = self.iv_scroll.get_vadjustment()
                 GLib.timeout_add(80, lambda: (adj.set_value(adj.get_upper()), False)[1])
@@ -279,7 +324,7 @@ class ExamPage:
     def iv_end(self):
         if sum(who == "me" for who, _t in self.iv_log) < 1:
             return self.practice_home()
-        secs = min(round(time.time() - self.pr_t0), 2 * INTERVIEW * 60)
+        secs = min(self.iv_used(), 2 * INTERVIEW * 60)
         self.iv_debrief(secs)
 
     def iv_debrief(self, secs):
@@ -287,6 +332,7 @@ class ExamPage:
         self.pr_step(["interviewdone"], {"log": self.iv_log, "secs": secs}, self.iv_result, lambda: self.iv_debrief(secs), live)
 
     def iv_result(self, r):
+        self.iv_keep(True)
         self.pr_clear()
         sc = r["score"]
         out = vbox(12)

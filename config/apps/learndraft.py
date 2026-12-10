@@ -16,6 +16,7 @@ KIND = {"::": "", ":::": "both ways", "::?": "explain", "::=": "typed"}
 
 
 class DraftPage:
+    dr_busy = 0  # drafts on their way
     def page_draft(self):
         outer = vbox(10)
         bar = hbox(8)
@@ -45,8 +46,10 @@ class DraftPage:
         """Run a `learn … --draft` in the background; its cards wait on the draft page, which opens if you stayed on the page."""
         self.say(msg)
         page = self.stack.get_visible_child_name()
+        self.dr_busy += 1
 
         def done(ok, out, err):
+            self.dr_busy -= 1
             try:
                 d = json.loads(out) if ok else None
             except ValueError:
