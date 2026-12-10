@@ -689,13 +689,17 @@ def mastery(cards=None, st=None):
             e["rs"].append(retrievability((NOW - s["last"]) / DAY, s["s"]))
             if is_due(s):
                 e["due"] += 1
+    streak = {}
     for ev in read_log("events"):
         if ev.get("score") is None or not ev.get("subject"):
             continue
         k = (ev["subject"], ev.get("topic") or "")
         e = out.setdefault(k, {"cards": 0, "seen": 0, "due": 0, "rs": [], "scores": []})
-        age = (NOW - ev["t"]) / DAY
-        e["scores"].append((ev["score"], math.exp(-age / 30)))
+        age = max(0, (NOW - ev["t"]) / DAY)
+        streak[k] = streak.get(k, 0) + 1 if ev["score"] >= 70 else 0
+        # what was known then fades like a card, as fast as topic_due brings it back; the weight only says how much it
+        # counts beside newer work, and never reaches 0: a topic once done is never "not started" again
+        e["scores"].append((ev["score"] * retrievability(age, spacing(ev["score"], streak[k])), max(math.exp(-age / 30), 0.02)))
     for e in out.values():
         parts, weights = [], []
         if e["rs"]:
@@ -704,13 +708,19 @@ def mastery(cards=None, st=None):
         for sc, w in e["scores"][-3:]:
             parts.append(sc * w)
             weights.append(w)
-        e["m"] = round(sum(parts) / sum(weights)) if weights and sum(weights) > 0.05 else None
+        e["m"] = round(sum(parts) / sum(weights)) if weights else None
         e["score"] = e["scores"][-1][0] if e["scores"] else None
         del e["rs"], e["scores"]
     return out
 
 
 SCORED = ("blurt", "feynman", "sheet", "exam", "pretest", "essay", "translate")
+
+
+def spacing(sc, n):
+    """Days until a topic with this score (n good ones in a row) is due again: a weak one in 2 days, a good one in a week or
+    two, doubling while you keep it up."""
+    return (2 if sc < 50 else 4 if sc < 70 else 7 if sc < 85 else 12) * 2 ** min(max(n - 1, 0), 4)
 
 
 def topic_due():
@@ -722,8 +732,7 @@ def topic_due():
             e = out.setdefault((ev["subject"], ev["topic"]), {"n": 0})
             sc = ev["score"]
             e["n"] = e["n"] + 1 if sc >= 70 else 0
-            base = 2 if sc < 50 else 4 if sc < 70 else 7 if sc < 85 else 12
-            e.update(score=sc, last=ev["t"], due=day_start(ev["t"] + base * 2 ** min(max(e["n"] - 1, 0), 4) * DAY))  # the whole day, as cards
+            e.update(score=sc, last=ev["t"], due=day_start(ev["t"] + spacing(sc, e["n"]) * DAY))  # the whole day, as cards
     return out
 
 

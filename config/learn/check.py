@@ -303,5 +303,14 @@ same("tomorrow's test before homework of the day after", (sum(b["kind"] == "test
 put(os.environ["KHAL_OUT"], "")
 os.unlink(f"{home.name}/.cache/learn/untis.json")
 
+# L23: what an exercise showed fades, and a topic once done is never "not started"
+def faded(age):
+    L.log("events", {"kind": "blurt", "subject": "biologie", "topic": f"alt-{age}", "score": 95}, L.NOW - age * L.DAY)
+    return L.mastery([], {})[("biologie", f"alt-{age}")]["m"]
+
+
+m1, m60, m91 = faded(1), faded(60), faded(91)
+same("a blurt fades", (m1 > m60 > m91, m91 is not None), (True, True))
+
 print(f"{fails} failed" if fails else "learn: all good")
 sys.exit(1 if fails else 0)
