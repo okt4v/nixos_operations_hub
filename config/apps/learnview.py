@@ -119,6 +119,7 @@ class PdfView(Canvas):
         self.pics, self.words, self.asked = collections.OrderedDict(), {}, set()
         self.sel = self.start = None  # (page, first word, last word)
         self.now, self.image, self.todo, self.wake = 0, None, [], threading.Condition()
+        self.still = False  # it is being laid out: what is at the top now is not where somebody went
         self.on_page = self.on_select = self.on_mark = self.on_zoom = lambda *_: None
         threading.Thread(target=self.fetch, daemon=True).start()
 
@@ -129,9 +130,11 @@ class PdfView(Canvas):
         self.words.clear()
         self.asked.clear()
         self.sel, self.now, self.find = None, 0, []
+        self.still = True
         self.place()
         self.v.set_value(0)
-        self.refit()
+        super().refit()
+        self.still = False
 
     def place(self):
         """Where each page is: tops, and the scale (pixels a point)."""
@@ -148,10 +151,13 @@ class PdfView(Canvas):
 
     def refit(self):
         if self.pages:
-            at = self.here()
+            at, self.still = self.here(), True
             self.place()
             super().refit()
             self.there(at)
+            self.still = False
+            if self.now:
+                self.moved()
         else:
             super().refit()
 
@@ -179,9 +185,11 @@ class PdfView(Canvas):
             self.moved()
 
     def moved(self):
-        if self.pages:
-            mid = self.v.get_value() + self.area.get_height() * 0.4
-            n = max(bisect.bisect_right(self.tops, mid), 1)
+        if self.pages and not self.still:
+            y = self.v.get_value()
+            n = max(bisect.bisect_right(self.tops, y + self.GAP), 1)
+            if abs(self.tops[n - 1] - y) > self.GAP:  # no page begins here (goto): the one in the middle
+                n = max(bisect.bisect_right(self.tops, y + self.area.get_height() * 0.4), 1)
             if n != self.now:
                 self.now = n
                 self.on_page(n)

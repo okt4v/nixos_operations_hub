@@ -223,6 +223,7 @@ class ReadPage:
             self.rd_off = 0
             self.rd_stack.set_visible_child_name("pages")
             self.rd_view.open(f["path"], [(pix.get_width(), pix.get_height())], pix)
+            self.rd_view.goto(1)
             self.rd_view.marks = []
             return self.rd_panel()
         said = self.ab["reading"].get(i) or {}
@@ -233,12 +234,13 @@ class ReadPage:
             if err or not got[0]:
                 return self.say(err or "that PDF cannot be read")
             sizes, off, toc = got
+            at = page or said.get("page") or 1  # before anything is shown: `said` is what rd_at changes
             self.rd_off = said["off"] if said.get("off") is not None else off or 0
             self.rd_stack.set_visible_child_name("pages")
             self.rd_view.open(f["path"], sizes)
             self.rd_view.marks = self.ab["marks"].get(i) or []
             self.rd_view.find = words
-            self.rd_view.goto(page or said.get("page") or 1, y)
+            self.rd_view.goto(at, y)
             self.rd_view.area.grab_focus()
             self.rd_contents(toc)
             self.rd_panel()
@@ -333,7 +335,7 @@ class ReadPage:
         self.rd_page.set_text(str(self.rd_printed(n)))
         pages = len(self.rd_view.pages)
         self.rd_of.set_text(f"{n} of {pages}" if self.rd_off else f"of {pages}")
-        if self.rd and self.rd["kind"] == "pdf":
+        if self.rd and self.rd["kind"] == "pdf" and self.rd["path"] == self.rd_view.path:  # not the one before, while the next is read
             i = self.rd["id"]
             r = self.ab["reading"].setdefault(i, {})
             if r.get("page") == n:
