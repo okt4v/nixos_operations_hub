@@ -2,24 +2,56 @@
 """day-app: what to do now, the week with its study sessions, the morning, the evening and the hours of a day (GTK 4).
 
 It shows `day json <page>` and writes `day save <page>`; everything else is in config/day. `day-app <page>`
-switches a window that is open. Escape closes it without saving.
+switches a window that is open. Escape leaves a field, then the form below the week, and closes the window
+last; typed text in Morning and Evening is asked about first.
 """
 
 import json
 import sys
+import time
 
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gio, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Gio, GLib, Gtk  # noqa: E402
 
 from daynow import NowPage  # noqa: E402
 from dayplan import PlanPage  # noqa: E402
-from hubgtk import HUB, button, clear, close_on_escape, fit, hbox, label, run_async, start_css, tool, vbox  # noqa: E402
+from hubgtk import (HUB, Sidebar, button, clear, close_on_escape, ell, fit, grounds, hbox, label, on_width, page_keys, pill,  # noqa: E402
+                    run_async, scrolled, section, start_css, tile, tool, vbox)
 
 DAY = tool("day")
-PAGES = (("now", "Now"), ("plan", "Plan"), ("morning", "Morning"), ("evening", "Evening"), ("week", "Week"), ("time", "Time"))
+PAGES = (("now", "◉", "Now", "", "what is on, what comes next, the three things"),
+         ("plan", "▦", "Plan", "", "the week: lessons, appointments, study sessions, reminders"),
+         ("morning", "☀", "Morning", "the day", "pick the three things that matter today"),
+         ("evening", "☾", "Evening", "", "close the day: what got done, the inbox, one line"),
+         ("week", "▤", "Week", "looking back", "minutes per subject, habits, screen"),
+         ("time", "◷", "Time", "", "where the hours went: study, code, talk, distraction"))
+IDS = [p[0] for p in PAGES]
+HINT = {"now": "", "plan": "click to change · + a session · plan fills a day's free time", "morning": "what matters today?",
+        "evening": "close the day", "week": "how it went", "time": "only on this machine: names of apps and domains, never titles"}
 COLOUR = {"study": "up", "code": "acc", "distraction": "down"}
+
+
+def css(p):
+    """What this window has beside hubgtk's rules: the kinds of things in a day, told apart by colour."""
+    tile_bg, line, _side = grounds(p)
+    kinds = {"lesson": p["mute"], "event": p["acc"], "session": p["ok"], "reminder": p["warn"]}
+    return "".join(f".cell.{k}, .planrow.{k} {{ border-left: 3px solid {c}; }} .kind-{k} {{ color: {c}; }}\n" for k, c in kinds.items()) + f"""
+    .cell {{ background: {tile_bg}; border: 1px solid {line}; border-radius: 8px; padding: 3px 6px; min-height: 0; }}
+    button.cell:hover {{ border-color: {p['acc']}; }}
+    .cell.done, .planrow.done {{ opacity: 0.55; }}
+    .cell.running, .planrow.running {{ border-color: {p['acc']}; }}
+    .cell .topic, .planrow .topic {{ color: {p['mute']}; font-size: 11px; }}
+    .allday {{ background: {line}; color: {p['mute']}; border-radius: 6px; padding: 1px 8px; font-size: 11px; }}
+    .daycol {{ background: {tile_bg}; border: 1px solid {line}; border-radius: 12px; padding: 8px 6px; }}
+    .daycol.today {{ border-color: {p['acc']}; }}
+    .dayname {{ font-weight: 800; }} .daycol.today .dayname {{ color: {p['acc']}; }}
+    .hero {{ font-size: 24px; font-weight: 800; }}
+    entry.quick {{ font-size: 15px; min-height: 38px; border-radius: 12px; background: {tile_bg}; }}
+    menubutton.small > button {{ padding: 0 8px; min-height: 0; }}
+    .when {{ font-family: "{p['mono']}"; color: {p['mute']}; }}
+    """
 
 
 def human(s):
@@ -28,45 +60,74 @@ def human(s):
 
 
 def days(n):
-    return "late" if n < 0 else "today" if n == 0 else "tomorrow" if n == 1 else f"{n} days"
+    return "overdue" if n < 0 else "today" if n == 0 else "tomorrow" if n == 1 else f"{n} days"
 
 
 def cut(text, n=58):
     return text if len(text) <= n else text[: n - 1] + "…"
 
 
+def panel(title=None, *more, spacing=6):
+    """A soft ground with a heading (and things beside the heading, at the right)."""
+    p = vbox(spacing)
+    p.add_css_class("panel2")
+    if title is not None:
+        h = hbox(6)
+        h.append(section(title))
+        h.append(Gtk.Box(hexpand=True))
+        for w in more:
+            h.append(w)
+        p.append(h)
+    return p
+
+
 class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
-    days, cut = staticmethod(days), staticmethod(cut)
+    days, cut, panel = staticmethod(days), staticmethod(cut), staticmethod(panel)
 
     def __init__(self, app):
         super().__init__(application=app, title="Day")
-        fit(self, 1000, 720)
-        outer = vbox(8)
-        outer.add_css_class("main")
-        for side in ("top", "bottom", "start", "end"):
-            getattr(outer, f"set_margin_{side}")(14)
-        self.set_child(outer)
-        self.stack = Gtk.Stack(vexpand=True)
+        fit(self, 1100, 760)
+        self.set_size_request(640, 480)
+        root = Gtk.Box()
+        root.add_css_class("main")
+        self.set_child(root)
+        self.side = Sidebar("DAY", PAGES, self.go, {p: f"^{n}" for n, p in enumerate(IDS, 1)})
+        self.side_info = label("", "brandsub", wrap=True)
+        self.side.top.append(self.side_info)
+        root.append(self.side)
+        on_width(self, lambda w: self.side.thin(w < 1000))
+
+        main = vbox(10, hexpand=True)
+        for s_ in ("top", "bottom", "start", "end"):
+            getattr(main, f"set_margin_{s_}")(16)
+        head = hbox(10)
+        self.title = label("", "title")
+        head.append(self.title)
+        self.subtitle = ell(label("", "subtitle"), 80)
+        self.subtitle.set_valign(Gtk.Align.END)
+        head.append(self.subtitle)
+        main.append(head)
+        self.stack = Gtk.Stack(vexpand=True, hhomogeneous=False, vhomogeneous=False)
         self.body = {}
-        for name, title in PAGES:
-            box = vbox(6)
-            sc = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, child=box)
-            self.stack.add_titled(sc, name, title)
+        for name in IDS:
+            box = vbox(12)
+            if name == "now":
+                self.now_static(box)
+            self.stack.add_named(scrolled(box), name)
             self.body[name] = box
-        top = hbox(12)
-        self.title = label("", "head", hexpand=True)
-        self.title.set_ellipsize(Pango.EllipsizeMode.END)
-        top.append(self.title)
-        top.append(Gtk.StackSwitcher(stack=self.stack))
-        outer.append(top)
-        outer.append(self.stack)
+        main.append(self.stack)
         self.foot = hbox(8)
-        self.status = label("", "status", hexpand=True, wrap=True)
-        outer.append(self.foot)
-        self.slots, self.choice, self.span = [], {}, "today"
-        self.week_of, self.pending_suggest, self.offer_again, self.quick, self.editor = "", None, None, None, None
+        self.status = ell(label("", "status"), 120)
+        main.append(self.foot)
+        root.append(main)
+
+        self.slots, self.choice, self.span, self.loaded = [], {}, "today", {}
+        self.week_of, self.pending_suggest, self.offer_again, self.editor = "", None, None, None
+        self.morning_was, self.draft, self.shown_at = [], None, 0
+        page_keys(self, lambda: (IDS, self.page), self.go, find=lambda: self.quick)
+        close_on_escape(self, self.back, self.unsaved, self.say)
         GLib.timeout_add_seconds(60, self.refresh_now)
-        self.stack.connect("notify::visible-child-name", lambda *_: self.load())
+        self.connect("notify::is-active", lambda *_: self.is_active() and self.page == "now" and time.time() - self.shown_at > 60 and self.load(quiet=True))
 
     # ---- state ----
     @property
@@ -74,30 +135,52 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
         return self.stack.get_visible_child_name()
 
     def go(self, page):
-        if page in self.body and page != self.page:
-            self.stack.set_visible_child_name(page)  # loads it
+        page = page if page in IDS else "now"
+        self.side.select(page)
+        if page != self.page:
+            self.stack.set_visible_child_name(page)
+            self.load()
+            if page == "now":
+                self.quick.grab_focus()
         else:
             self.load()
+
+    def say(self, text):
+        self.status.set_text(text)
+
+    def head(self, day, page):
+        """The page's name, the day and what the page is for."""
+        name = PAGES[IDS.index(page)][2]
+        self.title.set_text(name)
+        d = GLib.DateTime.new_from_iso8601(f"{day}T12:00:00Z", None) if day else None
+        self.subtitle.set_text("   ·   ".join(x for x in (d.format("%A, %-d %B") if d else "", HINT[page]) if x))
 
     def load(self, quiet=False):
         page = self.page
         box = self.body[page]
         if not quiet:
-            clear(box)
+            if page != "now":
+                clear(box)
+                box.append(label("…", "dim"))
             clear(self.foot)
-            self.status.set_text("")
+            self.say("")
             self.foot.append(self.status)
-            box.append(label("…", "dim"))
+        self.shown_at = time.time()
 
         def done(_ok, out, err):
             if page != self.page:
                 return
-            clear(box)
             try:
                 d = json.loads(out)
             except ValueError:
-                box.append(label(err.strip() or "day json gave nothing readable", "down", wrap=True))
+                if page != "now":
+                    clear(box)
+                    box.append(label(err.strip() or "day json gave nothing readable", "down", wrap=True))
+                else:
+                    self.say(err.strip()[:300] or "day json gave nothing readable")
                 return
+            if page != "now":
+                clear(box)
             getattr(self, f"fill_{page}")(box, d)
             if page == "now" and (r := self.offer_again):
                 self.offer_again = None
@@ -108,36 +191,47 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
         run_async([DAY, "json", page, *more], done)
 
     def plan(self, data, then=None):
-        """One change to the plan, then the page as it is now."""
-        self.save("plan", data, then or self.load)
+        """One change to the plan, then the page as it is now (and what a quick line became)."""
+        self.save("plan", data, then or (lambda out: (self.load(quiet=True), out and self.say(out))))
 
     def save(self, page, data, then):
-        """`day save <page>`, the data on stdin; the window stays when it fails."""
+        """`day save <page>`, the data on stdin; then(what it printed). The window stays when it fails."""
         self.set_sensitive(False)
-        proc = Gio.Subprocess.new([DAY, "save", page], Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDERR_PIPE)
+        focus = self.get_focus()
+        proc = Gio.Subprocess.new([DAY, "save", page], Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE)
 
         def done(p, res):
-            _ok, _out, err = p.communicate_utf8_finish(res)
+            _ok, out, err = p.communicate_utf8_finish(res)
             self.set_sensitive(True)
+            if focus is not None and focus.get_root() is self:
+                focus.grab_focus()
             if p.get_successful():
-                then()
+                then((out or "").strip())
             else:
-                self.status.set_text((err or "that did not work").strip()[:300])
+                self.say((err or "that did not work").strip().removeprefix("day: ")[:300])
 
         proc.communicate_utf8_async(json.dumps(data), None, done)
 
-    def heading(self, day, what):
-        d = GLib.DateTime.new_from_iso8601(f"{day}T12:00:00Z", None)
-        self.title.set_text(f"{d.format('%A, %-d %B').upper()}   {what}")
+    # ---- Escape ----
+    def back(self):
+        """Escape closes the form below the week before the window."""
+        if self.page == "plan" and self.editor is not None and self.editor.get_first_child() is not None:
+            clear(self.editor)
+            self.editor.set_visible(False)
+            return True
+        return False
+
+    def unsaved(self):
+        if self.page == "morning" and [e.get_text().strip() for e in self.slots] != self.morning_was:
+            return "the three things"
+        if self.page == "evening" and getattr(self, "one", None) and self.one.get_text().strip() and self.one.get_text() != self.loaded.get("line"):
+            return "the line about today"
+        return None
 
     # ---- morning ----
     def fill_morning(self, box, d):
-        self.heading(d["day"], "what matters today?")
-        cols = hbox(28, homogeneous=True)
-        left, right = vbox(4), vbox(4)
-        cols.append(left)
-        cols.append(right)
-        box.append(label("THREE THINGS   type, or click + below; they go to the top of the tasks widget", "head"))
+        self.head(d["day"], "morning")
+        three = self.panel("three things", label("they go to the top of the tasks widget", "dim"))
         self.slots = []
         for i in range(3):
             p = d["picks"][i] if i < len(d["picks"]) else {}
@@ -145,56 +239,68 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
             e.uuid = p.get("uuid")
             e.set_sensitive(not p.get("done"))
             e.connect("activate", lambda _e, n=i: self.slots[n + 1].grab_focus() if n < 2 else self.start())
-            row = hbox(6)
-            row.append(label("✓" if p.get("done") else str(i + 1), "up" if p.get("done") else "acc", "b"))
+            row = hbox(8)
+            row.append(pill("✓" if p.get("done") else str(i + 1), "up" if p.get("done") else "acc"))
             row.append(e)
             if not p.get("done"):
-                row.append(button("✕", lambda e=e: self.empty(e), "take it off; if it is a task already, it stays one"))
-            box.append(row)
+                row.append(button("✕", lambda e=e: self.empty(e), "take it off; if it is a task already, it stays one", "flat"))
+            three.append(row)
             self.slots.append(e)
-        box.append(cols)
+        self.morning_was = [e.get_text().strip() for e in self.slots]
+        box.append(three)
 
+        cols = hbox(12, homogeneous=True)
+        left, right = vbox(12), vbox(12)
+        cols.append(left)
+        cols.append(right)
+        box.append(cols)
         if d["study"]["tests"]:
-            left.append(label("TESTS", "head"))
+            p = self.panel("tests")
             for t in d["study"]["tests"]:
-                left.append(self.line(days(t["days"]), t["title"], "down" if t["days"] <= 3 else "warn"))
-        left.append(label((d["lessons"]["when"] or "school").upper(), "head"))
+                p.append(self.line(days(t["days"]), t["title"], "down" if t["days"] <= 3 else "warn"))
+            left.append(p)
+        p = self.panel(d["lessons"]["when"] or "school")
         for r in d["lessons"]["rows"]:
-            left.append(self.line(r[0], "  ".join(r[1:]), "dim"))
+            p.append(self.line(r[0], "  ".join(r[1:]), "dim"))
         if not d["lessons"]["rows"]:
-            left.append(label("no lessons", "dim"))
-        left.append(label("CALENDAR", "head"))
+            p.append(label("no lessons", "dim"))
+        left.append(p)
+        p = self.panel("calendar")
         for a in d["agenda"]:
-            left.append(self.line(a["time"] or "all day", a["title"], "acc"))
+            p.append(self.line(a["time"] or "all day", a["title"], "acc"))
         if not d["agenda"]:
-            left.append(label("nothing today", "dim"))
+            p.append(label("nothing today", "dim"))
+        left.append(p)
 
         if d["homework"]:
-            right.append(label("HOMEWORK", "head"))
+            p = self.panel("homework")
             for h in d["homework"]:
-                right.append(self.offer(h["text"], days(h["days"]), "down" if h["days"] <= 1 else "dim"))
+                p.append(self.offer(h["text"], days(h["days"]), "down" if h["days"] <= 1 else "dim"))
+            right.append(p)
         if d["study"]["plan"]:
-            right.append(label("STUDY PLAN", "head"))
+            p = self.panel("study plan")
             for b in d["study"]["plan"]:
-                right.append(self.offer(b["text"], f"{b['min']} min", tip=b["why"]))
+                p.append(self.offer(b["text"], f"{b['min']} min", tip=b["why"]))
+            right.append(p)
         taken = {p["uuid"] for p in d["picks"]}
         rest = [t for t in d["tasks"] if t["uuid"] not in taken]
         if rest:
-            right.append(label("OPEN TASKS", "head"))
+            p = self.panel("open tasks")
             for t in rest:
-                right.append(self.offer(t["text"], t["project"], uuid=t["uuid"]))
+                p.append(self.offer(t["text"], t["project"], uuid=t["uuid"]))
+            right.append(p)
         if not right.get_first_child():
             right.append(label("no homework, no plan, no open tasks", "dim"))
-        self.foot.append(button("not today", self.close, "close without choosing (Escape)"))
+        self.foot.append(button("not today", self.close, "close without choosing"))
         self.foot.append(button("Save" if d["started"] else "Start the day", self.start, "Enter in the third line does the same", "go"))
         free = next((e for e in self.slots if e.get_sensitive() and not e.get_text()), None)
         if free:
             free.grab_focus()
 
-    def line(self, when, text, cls):
+    def line(self, when, text, cls, width=9):
         row = hbox(10)
         w = label(when, cls, "mono")
-        w.set_width_chars(9)
+        w.set_width_chars(width)
         row.append(w)
         row.append(label(cut(text), wrap=True, hexpand=True))
         return row
@@ -202,7 +308,7 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
     def offer(self, text, more="", cls="dim", tip=None, uuid=None):
         row = hbox(8)
         row.append(button("+", lambda: self.take(text, uuid), "one of today's three", "small"))
-        t = label(cut(text, 46), hexpand=True)
+        t = ell(label(text), 46)
         t.set_tooltip_text(text + (f"\n{tip}" if tip else ""))
         row.append(t)
         row.append(label(more, cls))
@@ -213,7 +319,7 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
             return
         free = next((e for e in self.slots if not e.get_text().strip()), None)
         if free is None:
-            self.status.set_text("three is enough: take one off first (✕)")
+            self.say("three is enough: take one off first (✕)")
             return
         free.set_text(text)
         free.uuid = uuid
@@ -221,66 +327,107 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
     def empty(self, e):
         e.set_text("")
         e.uuid = None
-        self.status.set_text("")
+        self.say("")
 
     def start(self):
         picks = [{"text": e.get_text(), "uuid": e.uuid} for e in self.slots if e.get_text().strip()]
         if not picks:
-            self.status.set_text("nothing chosen yet: one is enough")
+            self.say("nothing chosen yet: one is enough")
             return
-        self.save("morning", {"picks": picks}, self.close)
+        self.save("morning", {"picks": picks}, lambda _o: (setattr(self, "morning_was", [e.get_text().strip() for e in self.slots]), self.close()))
 
     # ---- evening ----
     def fill_evening(self, box, d):
-        self.heading(d["day"], f"closed at {d['closed']}" if d["closed"] else "close the day")
+        self.head(d["day"], "evening")
+        if d["closed"]:
+            self.subtitle.set_text(self.subtitle.get_text() + f"   ·   closed at {d['closed']}")
+        draft, self.draft = self.draft, None  # what was typed before a tick reloaded the page
         self.choice = {"picks": {}, "inbox": {}}
-        box.append(label("TODAY'S THREE", "head"))
+        three = self.panel("today's three")
         for p in d["picks"]:
             if p["done"]:
-                box.append(self.line("✓ done", p["text"], "up"))
+                three.append(self.line("✓ done", p["text"], "up"))
             else:
-                box.append(self.ask(p["text"], "picks", p["uuid"], (("done", "done", "it is finished"), ("tomorrow", "tomorrow", "it is there again in the morning"),
-                                                                    ("later", "later", "it stays a task, but leaves the list of three")), "tomorrow"))
+                three.append(self.ask(p["text"], "picks", p["uuid"], (("done", "done", "it is finished"), ("tomorrow", "tomorrow", "it is there again in the morning"),
+                                                                       ("later", "later", "it stays a task, but leaves the list of three")),
+                                      (draft or {}).get("picks", {}).get(p["uuid"], "tomorrow")))
         if not d["picks"]:
-            box.append(label("nothing was chosen this morning", "dim"))
+            three.append(label("nothing was chosen this morning", "dim"))
         mine = {p["uuid"] for p in d["picks"]}
         for t in (t for t in d["finished"] if t["uuid"] not in mine):
-            box.append(self.line("✓ also", t["text"], "up"))
+            three.append(self.line("✓ also", t["text"], "up"))
+        box.append(three)
 
-        cols = hbox(28, homogeneous=True)
-        left, right = vbox(4), vbox(4)
+        cols = hbox(12, homogeneous=True)
+        left, right = vbox(12), vbox(12)
         cols.append(left)
         cols.append(right)
         box.append(cols)
-        left.append(label(f"TIME   {human(d['time']['total'])}", "head"))
-        self.bars(left, d["time"])
+        missed = [o for o in d["sessions"] if o["missed"]]
+        ses = self.panel("sessions", *([button("missed ones to tomorrow", lambda: self.all_tomorrow(missed), "the same hour tomorrow", "chip")] if missed else []))
+        for o in d["sessions"]:
+            state = "missed" if o["missed"] else o["rating"] if o["rating"] not in ("", "-") else o["state"]
+            ses.append(self.line(o["start"], f"{o['subject']}  {o['topic']}  · {o['min']} min".replace("   ·", " ·"),
+                                 {"done": "up", "missed": "down", "skipped": "dim", "hard": "warn"}.get(state, "acc" if state in ("good", "ok") else "dim"), 6))
+            ses.get_last_child().append(label(state, "dim"))
+        if not d["sessions"]:
+            ses.append(label("no study sessions today", "dim"))
+        left.append(ses)
+        if d["habits"]:
+            hb = self.panel("habits")
+            for h in d["habits"]:
+                chk = Gtk.CheckButton(label=h["name"] + (f"  · {h['streak']} in a row" if h["streak"] > 1 else ""), active=h["done"])
+                chk.connect("toggled", lambda w, h=h: self.plan({"op": "tick", "id": h["id"], "date": d["day"], "done": w.get_active()}, lambda _o: None))
+                hb.append(chk)
+            left.append(hb)
+        tm = self.panel(f"time  ·  {human(d['time']['total'])}")
+        self.bars(tm, d["time"])
         if d["commits"]:
-            left.append(label("commits: " + ", ".join(f"{c['name']} {c['n']}" for c in d["commits"]), "dim", wrap=True))
-        right.append(label((d["lessons"]["when"] or "next").upper(), "head"))
+            tm.append(label("commits: " + ", ".join(f"{c['name']} {c['n']}" for c in d["commits"]), "dim", wrap=True))
+        right.append(tm)
+        ls = self.panel(d["lessons"]["when"] or "next")
         for r in d["lessons"]["rows"][:8]:
-            right.append(self.line(r[0], "  ".join(r[1:]), "dim"))
+            ls.append(self.line(r[0], "  ".join(r[1:]), "dim"))
         if not d["lessons"]["rows"]:
-            right.append(label("no lessons", "dim"))
+            ls.append(label("no lessons", "dim"))
+        right.append(ls)
 
         if d["inbox"]:
-            box.append(label(f"INBOX   {len(d['inbox'])}", "head"))
+            ib = self.panel(f"inbox  ·  {len(d['inbox'])}")
             for ln in d["inbox"]:
-                box.append(self.ask(ln[2:], "inbox", ln, (("task", "task", "make it a task"), ("note", "note", "into today's note"),
-                                                          ("delete", "delete", "throw it away"), ("keep", "keep", "leave it in the inbox")), "keep"))
-        box.append(label("ONE LINE ABOUT TODAY", "head"))
-        self.one = Gtk.Entry(text="" if d["closed"] else d["line"], placeholder_text="what went well, what to change; it goes into today's note")
+                ib.append(self.ask(ln[2:], "inbox", ln, (("task", "task", "make it a task"), ("note", "note", "into today's note"),
+                                                         ("delete", "delete", "throw it away"), ("keep", "keep", "leave it in the inbox")),
+                                   (draft or {}).get("inbox", {}).get(ln, "keep")))
+            box.append(ib)
+        one = self.panel("one line about today")
+        self.loaded = {"line": "" if d["closed"] else d["line"]}
+        self.one = Gtk.Entry(text=(draft or {}).get("line", self.loaded["line"]), placeholder_text="what went well, what to change; it goes into today's note")
         self.one.connect("activate", lambda *_: self.shut())
-        box.append(self.one)
+        one.append(self.one)
+        box.append(one)
         if d["wind"]["on"]:
             self.foot.append(button("30 more minutes", self.later, "the screen and the sites are as by day until then (day wind later)"))
         self.foot.append(button("Close and sleep", lambda: self.shut(sleep=True), "closes the day, then suspends this machine"))
         self.foot.append(button("Close again" if d["closed"] else "Close the day", self.shut, "Enter in the line does the same", "go"))
 
+    def all_tomorrow(self, missed):
+        """Each missed one to the same hour tomorrow; the typed line stays."""
+        self.draft = self.choice | {"line": self.one.get_text()}
+        rest = list(missed)
+
+        def next_one(_out=""):
+            if rest:
+                o = rest.pop(0)
+                self.save("plan", {"op": "tomorrow", "id": o["id"], "date": o["date"]}, next_one)
+            else:
+                self.load(quiet=True)
+
+        next_one()
+
     def ask(self, text, kind, key, options, start):
         row = hbox(4)
-        lb = label(cut(text, 80), hexpand=True)
-        lb.set_tooltip_text(text)
-        row.append(lb)
+        row.append(ell(label(text), 80))
+        row.get_last_child().set_tooltip_text(text)
         self.choice[kind][key] = start
         first = None
         for value, word, tip in options:
@@ -293,7 +440,8 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
         return row
 
     def shut(self, sleep=False):
-        def then():
+        def then(_out):
+            self.loaded["line"] = self.one.get_text()
             if sleep:
                 run_async(["systemctl", "suspend"])
             self.close()
@@ -301,7 +449,7 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
         self.save("evening", self.choice | {"line": self.one.get_text()}, then)
 
     def later(self):
-        run_async([DAY, "wind", "later"], lambda ok, _o, err: self.close() if ok else self.status.set_text(err.strip()))
+        run_async([DAY, "wind", "later"], lambda ok, _o, err: self.close() if ok else self.say(err.strip()))
 
     # ---- time ----
     def bars(self, box, t):
@@ -321,36 +469,52 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
             box.append(label("nothing counted yet", "dim"))
 
     def fill_time(self, box, t):
-        self.title.set_text(f"WHERE THE HOURS GO   {human(t['total'])}")
+        self.head("", "time")
         row = hbox(4)
         for s in ("today", "yesterday", "week", "month"):
-            row.append(button(s, lambda s=s: self.show_span(s), None, "on" if s == self.span else None))
+            row.append(button(s, lambda s=s: self.show_span(s), None, "chip on" if s == self.span else "chip"))
         box.append(row)
-        self.bars(box, t)
+        tiles = hbox(10, homogeneous=True)
+        tiles.append(tile("counted", human(t["total"]), self.span))
+        for c in ("study", "code", "distraction"):
+            tiles.append(tile(c, human(t["cats"][c]), f"{round(100 * t['cats'][c] / t['total'])}% of it" if t["total"] else "", COLOUR[c]))
+        tiles.append(tile("screen", human(t["screen"]["total"]), f"{t['screen']['switches']} app changes"))
+        box.append(tiles)
+        cols = hbox(12, homogeneous=True)
+        p = self.panel("by kind")
+        self.bars(p, t)
+        cols.append(p)
+        what = {}
+        for w in t["what"]:  # one name once, with what it counted as
+            what.setdefault(w["what"], []).append(w)
+        p = self.panel("what it was")
+        for name, ws in sorted(what.items(), key=lambda x: -sum(w["s"] for w in x[1]))[:12]:
+            row = hbox(10)
+            n = label(human(sum(w["s"] for w in ws)), "mono", xalign=1.0)
+            n.set_width_chars(8)
+            row.append(n)
+            row.append(label(cut(name, 30)))
+            for w in ws:
+                row.append(label(w["cat"] + (f" {human(w['s'])}" if len(ws) > 1 else ""), COLOUR.get(w["cat"]) or "dim"))
+            p.append(row)
+        if not what:
+            p.append(label("nothing yet", "dim"))
+        cols.append(p)
+        box.append(cols)
         if len(t["days"]) > 1:
-            box.append(label("DAY BY DAY", "head"))
+            p = self.panel("day by day")
             for x in t["days"]:
                 d = GLib.DateTime.new_from_iso8601(f"{x['day']}T12:00:00Z", None)
                 parts = "   ".join(f"{c} {human(s)}" for c, s in x["cats"].items() if s >= 60)
-                box.append(self.line(d.format("%a %-d.%-m."), parts or "–", "acc"))
-        if t["what"]:
-            box.append(label("WHAT IT WAS", "head"))
-            for w in t["what"]:
-                row = hbox(10)
-                n = label(human(w["s"]), "mono", xalign=1.0)
-                n.set_width_chars(8)
-                row.append(n)
-                row.append(label(w["what"], hexpand=True))
-                row.append(label(w["cat"], COLOUR.get(w["cat"]) or "dim"))
-                box.append(row)
+                p.append(self.line(d.format("%a %-d.%-m."), parts or "–", "acc"))
+            box.append(p)
         self.screen(box, t["screen"])
-        self.status.set_text("only on this machine; names of apps and domains, never titles or addresses")
+        self.foot.append(self.status)
         self.foot.append(button("rules", lambda: run_async(["kitty", "--app-id", "settings-term", "nvim", f"{HUB}/config/day/rules"]),
                                 "what counts as study, code, talk, distraction (config/day/rules)"))
 
     def screen(self, box, t):
-        box.append(label(f"SCREEN TIME   {human(t['total'])}", "head"))
-        box.append(label(f"{t['switches']} app changes   ·   longest stay {human(t['longest'][0])} {t['longest'][1]}", "dim"))
+        p = self.panel(f"screen time  ·  {human(t['total'])}", label(f"longest stay {human(t['longest'][0])} {t['longest'][1]}", "dim"))
         if any(t["hours"]):
             top = max(t["hours"])
             chart = hbox(3)
@@ -362,34 +526,36 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
                 col.set_tooltip_text(f"{h:02d}:00  {human(t['hours'][h])}")
                 col.set_hexpand(True)
                 chart.append(col)
-            box.append(chart)
-        cols = hbox(28, homogeneous=True)
-        left, right = vbox(4), vbox(4)
+            p.append(chart)
+        box.append(p)
+        cols = hbox(12, homogeneous=True)
+        left, right = vbox(12), vbox(12)
         cols.append(left)
         cols.append(right)
         box.append(cols)
-        for side, kind, title, tip in ((left, "program", "PROGRAMS", "what was in front; a terminal counts as the program in it"),
-                                       (right, "site", "WEBSITES", "the page in front (Zen, Firefox)"),
-                                       (left, "focus", "APPS", "the window in front"),
-                                       (right, "playing", "PLAYED", "music and video, by app or website"),
-                                       (left, "open", "RUNNING", "had a window, or ran in a terminal, whether you looked or not"),
-                                       (right, "background", "PLAYED IN THE BACKGROUND", "played while you were on something else, or away")):
-            head = label(title, "head")
-            head.set_tooltip_text(tip)
-            side.append(head)
+        for side, kind, title, tip in ((left, "program", "programs", "what was in front; a terminal counts as the program in it"),
+                                       (right, "site", "websites", "the page in front (Zen, Firefox)"),
+                                       (left, "focus", "apps", "the window in front"),
+                                       (right, "playing", "played", "music and video, by app or website"),
+                                       (left, "open", "running", "had a window, or ran in a terminal, whether you looked or not"),
+                                       (right, "background", "played in the background", "played while you were on something else, or away")):
+            p = self.panel(title)
+            p.set_tooltip_text(tip)
             most = t[kind][0][1] if t[kind] else 1
             for name, s in t[kind]:
                 row = hbox(8)
-                n = label(cut(name, 24), hexpand=False)
-                n.set_width_chars(22)
+                n = ell(label(name), 22)
+                n.set_hexpand(False)
+                n.set_width_chars(18)
                 row.append(n)
                 row.append(Gtk.LevelBar(min_value=0, max_value=most, value=s, hexpand=True, valign=Gtk.Align.CENTER))
                 v = label(human(s), "mono", xalign=1.0)
                 v.set_width_chars(7)
                 row.append(v)
-                side.append(row)
+                p.append(row)
             if not t[kind]:
-                side.append(label("nothing yet", "dim"))
+                p.append(label("nothing yet", "dim"))
+            side.append(p)
 
     def show_span(self, s):
         self.span = s
@@ -404,9 +570,8 @@ class App(Gtk.Application):
         args = cl.get_arguments()[1:]
         win = self.get_active_window()
         if win is None:
-            start_css()
+            start_css(css)
             win = Window(self)
-            close_on_escape(win)
         win.go(args[0] if args else "now")
         win.present()
         return 0
