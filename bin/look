@@ -46,8 +46,8 @@ set -eu
 
 f=${XDG_CONFIG_HOME:-$HOME/.config}/pal/look
 names="lock blur shadows dim corners osd notifs quick pickers search wsicons toolkit wallpal daily onebar compact calendar media overview updates vault quiet nudges day wind track exams lessons sessions breaks"
-default() { case $1 in corners) echo 8 ;; wallpal | daily | quiet) echo off ;; *) echo on ;; esac; }
-get() { sed -n "s/^$1=//p" "$f" 2>/dev/null | grep . || default "$1"; }
+default() { case $1 in corners) REPLY=8 ;; wallpal | daily | quiet) REPLY=off ;; *) REPLY=on ;; esac; }
+get() { sed -n "s/^$1=//p" "$f" 2>/dev/null | grep . || { default "$1"; echo "$REPLY"; }; }
 
 set_one() { # set_one <name> <value>
   echo " $names " | grep -q " $1 " || { echo "look: no switch '$1' (have: $names)" >&2; exit 1; }
@@ -79,8 +79,16 @@ case ${1:-} in
   "") for n in $names; do printf '%-8s %s\n' "$n" "$(get "$n")"; done ;;
   get) get "${2:?usage: look get <name>}" ;;
   on) [ "$(get "${2:?usage: look on <name>}")" = on ] ;;
-  json) for n in $names; do printf '%s\t%s\n' "$n" "$(get "$n")"; done |
-    jq -Rnc '[inputs | split("\t") | {(.[0]): (if .[1] == "on" then true elif .[1] == "off" then false else (.[1] | tonumber) end)}] | add' ;;
+  json) # the file read once, no command per switch: the side panel and the settings window ask often
+    declare -A v=()
+    [ ! -r "$f" ] || while IFS='=' read -r k x; do [ -z "$k" ] || v[$k]=$x; done <"$f"
+    out=
+    for n in $names; do
+      x=${v[$n]:-}; [ -n "$x" ] || { default "$n"; x=$REPLY; }
+      case $x in on) x=true ;; off) x=false ;; *[!0-9]* | "") x=null ;; esac
+      out+=",\"$n\":$x"
+    done
+    echo "{${out#,}}" ;;
   daily) # `look daily` runs it; `look daily on|off` sets the switch
     [ -z "${2:-}" ] || { set_one "$@"; exit; }
     [ "$(get daily)" = on ] || exit 0
