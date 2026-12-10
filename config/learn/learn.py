@@ -302,9 +302,23 @@ def set_class(subject, topic, state):
 
 
 # ------------------------------------------------------------------- logs --
+def score(x):
+    """A score as a number 0-100, or None: Claude sometimes writes "85", "85%" or "85/100"."""
+    if isinstance(x, bool):
+        return None
+    if isinstance(x, str):
+        m = re.fullmatch(r"\s*(-?\d+(?:[.,]\d+)?)\s*(?:%|/\s*100)?\s*", x)
+        x = float(m.group(1).replace(",", ".")) if m else None
+    if not isinstance(x, (int, float)) or x != x:  # x != x: NaN
+        return None
+    return min(100, max(0, round(x)))
+
+
 def log(kind, rec, t=None):
     os.makedirs(LOG, exist_ok=True)
     rec = {"t": round(t or time.time(), 1), **rec}
+    if "score" in rec:
+        rec["score"] = score(rec["score"])
     with open(os.path.join(LOG, f"{kind}-{DEVICE}.jsonl"), "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     return rec
@@ -319,9 +333,13 @@ def read_log(kind):
             with open(os.path.join(LOG, f), encoding="utf-8") as fh:
                 for line in fh:
                     try:
-                        out.append(json.loads(line))
+                        r = json.loads(line)
                     except ValueError:
-                        pass
+                        continue
+                    if isinstance(r, dict):
+                        if "score" in r:  # lines written before score() was there
+                            r["score"] = score(r["score"])
+                        out.append(r)
     if kind == "reviews":  # a grade taken back (learn unrate) counts nowhere
         gone = {(r.get("id"), r["undo"]) for r in out if r.get("undo")}
         if gone:

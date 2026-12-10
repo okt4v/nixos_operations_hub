@@ -125,5 +125,15 @@ put(L.plan_path(), json.dumps([{"kind": "homework", "subject": "mathe", "topic":
 learn("plan", "done", "1")
 same("done in the plan ticks the homework", "67890" in planner.load()["homework"], True)
 
+# L5: a score Claude wrote as text is a number in the log, and an old line with one breaks nothing
+same("scores as text", [L.score(x) for x in ("85", "85 %", "70/100", "7,5", 120, "viel", True, None)], [85, 85, 70, 8, 100, None, None, None])
+with open(f"{L.LOG}/events-old.jsonl", "w") as f:
+    f.write(json.dumps({"t": L.NOW - 100, "kind": "blurt", "subject": "mathe", "topic": "vektoren", "score": "85"}) + "\n")
+learn("blurt", "mathe/vektoren", "--text-file=" + path, answer='{"score": "90", "feedback": "gut"}')
+code, out, err = learn("json", "dashboard")
+same("a text score breaks nothing", (code, err), (0, ""))
+same("and counts as a number", L.read_log("events")[-1]["score"], 90)
+os.unlink(f"{L.LOG}/events-old.jsonl")
+
 print(f"{fails} failed" if fails else "learn: all good")
 sys.exit(1 if fails else 0)
