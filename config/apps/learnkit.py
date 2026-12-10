@@ -51,17 +51,28 @@ def learn_async(args, done, stdin=None):
     proc.communicate_utf8_async(stdin, None, fin)
 
 
-def json_async(args, done):
-    """done(JSON or None); an answer for a space that is no longer shown is dropped."""
+def complaint(out, err):
+    """What a failed `learn` said, as one line: its last (a traceback ends in the error)."""
+    lines = [x for x in (err or out or "").strip().splitlines() if x.strip()]
+    return lines[-1].replace("learn: ", "").strip()[:300] if lines else "learn gave no answer"
+
+
+def json_async(args, done, fail=None):
+    """done(JSON); when learn fails, fail(what it said), or done(None) where there is no fail. An answer for a space
+    that is no longer shown is dropped."""
     space = SPACE[0]
 
-    def fin(_ok, out, _err):
+    def fin(ok, out, err):
         if space != SPACE[0]:
             return
         try:
-            done(json.loads(out))
+            d = json.loads(out) if ok else None
         except ValueError:
-            done(None)
+            d = None
+        if d is None and fail:
+            fail(complaint(out, err))
+        else:
+            done(d)
 
     learn_async(["json", *args, *space_flag()], fin)
 
@@ -181,7 +192,7 @@ def step_async(args, given, done, fail):
         except ValueError:
             res = None
         if res is None:
-            fail((err or out).strip().replace("learn: ", "")[:300] or "no answer")
+            fail(complaint(out, err))
         else:
             done(res)
 

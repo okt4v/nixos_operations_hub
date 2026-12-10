@@ -45,8 +45,8 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
 from hubgtk import Sidebar, button, clear, escape, fit, grounds, hbox, label, on_width, start_css, vbox  # noqa: E402
 from learnbooks import BooksPage  # noqa: E402
 from learncharts import P, chart, draw_bars, draw_ring, mix, rgb, text_at  # noqa: E402
-from learnkit import (LEARN, SPACE, edit_file, edit_term, edited, ell, fold, json_async, learn_async, in_space, learn_json, menu_button, padded,  # noqa: E402
-                      pick, picked, pill, rich, scrolled, section, set_rich, set_strings, step_async, term, text_view, tile, topic_dropdown, tv_text)
+from learnkit import (LEARN, SPACE, complaint, edit_file, edit_term, edited, ell, fold, json_async, learn_async, in_space, learn_json, menu_button, padded,  # noqa: E402
+                      pick, picked, pill, rich, scrolled, section, set_rich, set_strings, space_flag, step_async, term, text_view, tile, topic_dropdown, tv_text)
 from learnaba import AbaPage  # noqa: E402
 from learndraft import DraftPage  # noqa: E402
 from learnedu import EduPage  # noqa: E402
@@ -234,7 +234,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.where = ""
         self.cram = False
         self.block = None  # the plan block being reviewed: done when its cards are
-        self.last_rated = None
+        self.rated = []
         self.session = {"done": 0, "good": 0, "t0": time.time()}
         self.chat_sid = None
         self.chat_about = None  # (where, mode) of the conversation
@@ -319,7 +319,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.show_space()
         if self.where and not in_space(self.where.split("/")[0]):
             self.where, self.cram, self.block = "", False, None
-        self.last_rated = None
+        self.rated = []
         self.session = {"done": 0, "good": 0, "t0": time.time()}
         self.tp_keep = self.tp_sel = None
         if self.pr_id and not self.practice_fits():
@@ -594,11 +594,41 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
 
         learn_async(args, done)
 
+    tp_asked = tp_got = 0
+
+    def with_topics(self, then, again=True):
+        """then() once the subjects and their topics are there (`learn json topics`, kept for the whole window); and
+        once more when reading them anew finds a change. again=False: what the window has is enough."""
+        if self.topics:
+            then()
+            if not again:
+                return
+        first = not self.topics
+        self.tp_asked += 1
+        n = self.tp_asked
+
+        def got(d):
+            if d is None or n < self.tp_got:  # an older answer than one already used
+                return
+            self.tp_got = n
+            changed, self.topics = d != self.topics, d
+            if first or changed:
+                then()
+
+        json_async(["topics"], got, self.say)
+
     def load_pickers(self):
-        self.topics = learn_json("topics") or {}
+        self.with_topics(self.fill_pickers)
+
+    def fill_pickers(self):
+        """Every subject and topic list of the window (Write, Tutor, + card, image cards): they follow the same topics."""
         self.fill_write()
         set_strings(self.c_subject, list(self.topics))
         self.fill_topics(self.c_subject, self.c_topic, True)
+        set_strings(self.nc_subject, list(self.topics))
+        self.fill_topics(self.nc_subject, self.nc_topic)
+        set_strings(self.im_subject, list(self.topics))
+        self.fill_topics(self.im_subject, self.im_topic)
 
     def fill_topics(self, sub, top, allow_none=False):
         rows = self.topics.get(picked(sub) or "")
@@ -606,11 +636,18 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             none = ["(whole subject)"] if allow_none else [] if rows else ["(no topics)"]
             set_strings(top, none + [r["slug"] for r in rows], none + [r["name"] for r in rows])
 
-    def set_where(self, where, sub, top, allow_none=False):
-        s_, _, t_ = where.partition("/")
-        pick(sub, s_)
-        self.fill_topics(sub, top, allow_none)
-        pick(top, t_ or "(whole subject)")
+    def set_where(self, where, sub, top, allow_none=False, then=None):
+        """Pick a subject/topic in a pair of lists (when the topics are there: it may be a moment)."""
+        def go():
+            self.fill_pickers()
+            s_, _, t_ = where.partition("/")
+            pick(sub, s_)
+            self.fill_topics(sub, top, allow_none)
+            pick(top, t_ or "(whole subject)")
+            if then:
+                then()
+
+        self.with_topics(go, False)
 
     def where_of(self, sub, top):
         s_, t_ = picked(sub), picked(top)
@@ -1029,7 +1066,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
     def start_review(self, where, cram=False, block=None):
         self.need_space(where)
         self.where, self.cram, self.block, self.block_page = where, cram, block, "review"
-        self.last_rated = None
+        self.rated = []
         self.session = {"done": 0, "good": 0, "t0": time.time()}
         self.go("review")
 
@@ -1127,7 +1164,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         top.append(self.rv_prog)
         self.rv_count = label("", "dim")
         top.append(self.rv_count)
-        self.rv_undo = button("undo", self.undo_rate, "take the last grade back (u)")
+        self.rv_undo = button("undo", self.undo_rate, "take the last grade back (u, again for the one before)")
         top.append(self.rv_undo)
         self.rv_tools = [button("say", self.say_card, "read it aloud (a): languages"),
                          button("edit", self.edit_card, "the card's line in its file (e)"),
@@ -1190,6 +1227,10 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.rv_filling = False
         self.next_card()
 
+    def next_args(self):
+        """What follows `learn json next` for the cards being reviewed."""
+        return [self.where or (f"@{SPACE[0]}" if SPACE[0] else ""), *(["cram"] if self.cram and self.where else [])]
+
     def next_card(self):
         self.card, self.rv_busy = None, True
         asked = (self.where, self.cram, SPACE[0])
@@ -1197,12 +1238,35 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         def got(d):
             if asked == (self.where, self.cram, SPACE[0]):  # not if another subject was picked meanwhile
                 self.rv_busy = False
-                self.show_next(d or {})
+                self.show_next(d)
 
-        json_async(["next", self.where or (f"@{SPACE[0]}" if SPACE[0] else ""), *(["cram"] if self.cram and self.where else [])], got)
+        def failed(msg):
+            if asked == (self.where, self.cram, SPACE[0]):
+                self.rv_busy = False
+                self.rv_failed(msg)
+
+        json_async(["next", *self.next_args()], got, failed)
+
+    def rv_failed(self, msg):
+        """learn could not say what is next: say so, never "nothing due" (that would also finish the plan's block)."""
+        self.card, self.rv_key = None, None
+        self.rv_crumb.set_text("")
+        self.rv_front.set_text("The cards could not be read")
+        self.rv_back.set_text("")
+        self.rv_feedback.set_text(msg)
+        for w in (self.rv_img, self.rv_typed, self.rv_say_box, self.rv_sep):
+            w.set_visible(False)
+        for b in self.rv_tools:
+            b.set_sensitive(False)
+        clear(self.rv_buttons)
+        again = button("try again", self.next_card, None, "go big")
+        self.rv_buttons.append(again)
+        again.grab_focus()
+        self.say(msg)
 
     def show_next(self, d):
         self.card = d.get("card")
+        self.rv_feedback.remove_css_class("warn")
         self.conf = None
         self.suggested = None
         self.rv_feedback.set_text("")
@@ -1216,7 +1280,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.rv_count.set_text(("cram · " if self.cram else "") + f"{done} done · {left} left")
         if not self.where and not self.cram:
             self.side_box.count("review", left, "acc")
-        self.rv_undo.set_sensitive(bool(self.last_rated))
+        self.rv_undo.set_sensitive(bool(self.rated))
         for b in self.rv_tools:
             b.set_sensitive(bool(self.card))
         self.rv_space.set_visible(not self.card or self.card["kind"] != "image")
@@ -1224,6 +1288,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             took = (time.time() - self.session["t0"]) / 60
             self.rv_crumb.set_text("")
             msg = "Nothing due right now ✓"
+            self.rv_key = None
             if done:
                 msg += f"\n\n{done} reviews, {round(100 * self.session['good'] / done)}% good, {took:.0f} min"
             self.rv_front.set_text(msg)
@@ -1256,6 +1321,12 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
                 self.rv_buttons.append(button(name, lambda n=n: self.reveal(n), "say how sure you are first: Stats shows your calibration"))
             self.rv_buttons.append(button("show answer  ␣", self.reveal, None, "go big"))
         self.t0 = time.time()
+        if d.get("problems"):  # card files that could not be read: their cards are missing
+            self.rv_feedback.add_css_class("warn")
+            self.rv_feedback.set_text("Not read: " + "; ".join(d["problems"][:2]))
+        key, self.rv_key = self.rv_key, None
+        if key and c["kind"] != "typed":  # pressed while this card was on its way
+            self.review_key(key, 0)
 
     def check_typed(self):
         if not self.card or self.card["kind"] != "typed" or self.rv_back.get_text():
@@ -1292,29 +1363,51 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             b.connect("clicked", lambda _b, g=g: self.rate(g))
             self.rv_buttons.append(b)
 
+    rv_key = None  # one key pressed while the next card was on its way: it is used on that card
+    rated = []  # this session's grades, newest last: u takes them back one by one
+
     def rate(self, g):
         if not self.card or self.rv_busy:
             return
         c, self.card, self.rv_busy = self.card, None, True  # a second key press must not grade it twice
+        asked = (self.where, self.cram, SPACE[0])
 
-        def done(ok, _out, err):
+        def done(ok, out, err):
             if not ok:
                 self.card, self.rv_busy = c, False
-                return self.say("the grade was not saved: " + err.strip()[:200])
-            self.last_rated = (c["id"], g)
+                return self.say("the grade was not saved: " + complaint(out, err))
+            self.rated.append((c["id"], g))
             self.session["done"] += 1
             self.session["good"] += g >= 3
-            self.next_card()
+            try:  # learn rate --next answers with the next card (an older learn prints nothing)
+                d = json.loads(out)
+            except ValueError:
+                d = None
+            if isinstance(d, dict) and "left" in d and asked == (self.where, self.cram, SPACE[0]):
+                self.rv_busy = False
+                self.show_next(d)
+            else:
+                self.next_card()
 
-        learn_async(["rate", c["id"], str(g), str(round(time.time() - self.t0)), str(self.conf or ""), c["subject"]], done)
+        learn_async(["rate", c["id"], str(g), str(round(time.time() - self.t0)), str(self.conf or ""), c["subject"], "--next", *self.next_args(), *space_flag()], done)
 
     def undo_rate(self):
-        if not self.last_rated or self.rv_busy:
+        if not self.rated or self.rv_busy:
             return
-        (cid, g), self.last_rated = self.last_rated, None
-        self.session["done"] -= 1
-        self.session["good"] -= g >= 3
-        self.run_then(["unrate", cid], self.next_card)
+        cid, g = self.rated[-1]
+        self.card, self.rv_busy = None, True
+
+        def done(ok, out, err):
+            self.rv_busy = False
+            if not ok:
+                self.say("not taken back: " + complaint(out, err))
+            elif self.rated and self.rated[-1] == (cid, g):
+                self.rated.pop()
+                self.session["done"] -= 1
+                self.session["good"] -= g >= 3
+            self.next_card()
+
+        learn_async(["unrate", cid], done)
 
     def mark_answer(self):
         ans = tv_text(self.rv_say).strip()
@@ -1354,6 +1447,9 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
     def review_key(self, kv, state):
         if kv == Gdk.KEY_u and not self.typing() and not state & Gdk.ModifierType.CONTROL_MASK:
             self.undo_rate()
+            return True
+        if self.rv_busy and not self.card and not self.typing() and kv in (Gdk.KEY_space, Gdk.KEY_j, Gdk.KEY_k, Gdk.KEY_l):
+            self.rv_key = self.rv_key or kv  # the first one counts: grades are never given blind
             return True
         if not self.card or self.typing():
             if self.rv_say.has_focus() and kv == Gdk.KEY_Return and state & Gdk.ModifierType.CONTROL_MASK:
@@ -1617,7 +1713,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         if not text:
             self.c_entry.get_buffer().set_text("")
         self.c_ideas.set_visible(False)
-        self.bubble("me", msg)
+        mine = self.bubble("me", msg).get_parent()
         log = self.chat_log
         log.append(("me", msg))
         waiting = self.bubble("ai", "…")
@@ -1631,9 +1727,17 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             self.chat_busy = False
             self.c_send.set_sensitive(True)
             try:
-                r = json.loads(out)
+                r = json.loads(out) if ok else None
             except ValueError:
-                waiting.set_text("(no answer: " + (err or out).strip()[:200] + ")")
+                r = None
+            if not r or not r.get("reply"):
+                # nothing of it counts: the question goes back into the field, to send again
+                waiting.set_text(f"(no answer: {complaint(out, err)}) Your message is back in the field: Ctrl+Enter sends it again.")
+                if log and log[-1] == ("me", msg):
+                    log.pop()
+                now = tv_text(self.c_entry).strip()
+                self.c_entry.get_buffer().set_text(msg + (f"\n\n{now}" if now and now != msg else ""))
+                self.c_list.remove(mine)
                 return
             self.chat_sid = r.get("session") or self.chat_sid
             set_rich(waiting, r.get("reply", ""))
