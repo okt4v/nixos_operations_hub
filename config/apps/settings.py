@@ -392,8 +392,11 @@ class Window(Gtk.ApplicationWindow):
                         lambda: self.act("restore"), "an older version of a file, or a deleted one, from the hourly snapshots of /home"))
 
         p = self.group(page, "mode", sysd.get("mode") or "none")
-        p.append(label("a mode sets up the machine for one kind of work; a click starts it, again ends it", "dim", wrap=True))
+        p.append(label("a mode sets up the machine for one kind of work; a click starts it, again (or none) ends it", "dim", wrap=True))
         flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=4, column_spacing=4, row_spacing=4)
+        idle = not sysd.get("mode")
+        flow.append(button(("● " if idle else "○ ") + "none", lambda: self.act("mode", "-"),
+                           "no mode: leaves the current one (its down step runs)", "on" if idle else None))
         for m in sysd.get("modes", []):
             on = m == sysd.get("mode")
             flow.append(button(("● " if on else "○ ") + m, lambda m=m, on=on: self.act("mode", "-" if on else m),

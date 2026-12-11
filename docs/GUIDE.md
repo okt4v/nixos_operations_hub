@@ -458,8 +458,9 @@ boot, sway and X apps alike. The installer writes it for you.
 
 ## Modes
 
-`mode <name>` enters a mode, `mode -` leaves it, `mode` alone asks. The bar shows the current
-one. Entering a mode first runs the previous mode's clean-up.
+`mode <name>` enters a mode, `mode -` leaves it, `mode` alone asks (the current mode is listed
+first, then **none**, which leaves it; the settings window's mode row has **none** too). The bar
+shows the current one. Entering a mode first runs the previous mode's clean-up.
 
 | Mode | For |
 |---|---|

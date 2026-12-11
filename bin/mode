@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # mode [name|-] — switch context. Each mode is config/mode/<name>.sh defining
 # up() and/or down(). Switching runs the old mode's down, then the new up.
-#   mode          pick from a menu
+#   mode          pick from a menu ("none" leaves the current mode)
 #   mode <name>   enter a mode
 #   mode -        leave the current mode
 #   mode --bar    print the current mode as JSON for waybar
@@ -18,9 +18,14 @@ if [ "${1:-}" = --bar ]; then
 fi
 
 names() { find "$dir" -name '*.sh' -printf '%f\n' | sed 's/\.sh$//' | sort; }
-new=${1:-$(names | fuzzel --dmenu --prompt 'mode> ' || true)}
+menu() { # the current mode first, marked; "none" when one is on
+  [ -z "$cur" ] || { echo "● $cur"; echo none; }
+  names | grep -vx -- "$cur"
+}
+new=${1:-$(menu | fuzzel --dmenu --prompt "mode${cur:+ ($cur)}> " || true)}
+new=${new#● }
 [ -n "$new" ] || exit 0
-[ "$new" = - ] && new=
+case $new in -|none) new= ;; esac
 [ -z "$new" ] || [ -f "$dir/$new.sh" ] || { echo "mode: no mode '$new' (have: $(names | xargs))" >&2; exit 1; }
 
 # ── helpers for mode files ────────────────────────────────────────────────

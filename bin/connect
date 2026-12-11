@@ -11,6 +11,7 @@
 # The panel gets numbers only: network and device names come from the air,
 # so they never go into a command line (eww runs clicks through a shell).
 set -u
+btctl() { [ -S /run/dbus/system_bus_socket ] && bluetoothctl "$@"; } # without a system bus (bin/sandbox) bluetoothctl aborts and dumps core
 saved=${XDG_RUNTIME_DIR:-/tmp}/hub-connect # the open list: kind, then its JSON (with the ids)
 
 iwd() { busctl --system --json=short "$@" 2>/dev/null; }
@@ -31,9 +32,9 @@ wifi() { # the 12 strongest
     done | jq -sc . # iwd's order (signal): a list that reorders under the pointer gets misclicked
 }
 bt() {
-  bluetoothctl devices Paired 2>/dev/null | while read -r _ mac name; do
+  btctl devices Paired 2>/dev/null | while read -r _ mac name; do
     local info bat
-    info=$(bluetoothctl info "$mac" 2>/dev/null)
+    info=$(btctl info "$mac" 2>/dev/null)
     bat=$(sed -n 's/.*Battery Percentage: .*(\([0-9]*\)).*/\1/p' <<<"$info")
     jq -nc --arg id "$mac" --arg name "$name" --argjson on "$(grep -q 'Connected: yes' <<<"$info" && echo true || echo false)" --arg bat "$bat" \
       '{$id, label: $name, $on, sub: ((if $on then "connected" else "paired" end) + (if $bat != "" then "  \($bat)%" else "" end))}'
@@ -77,10 +78,10 @@ case ${1:-} in
           setsid -f kitty --app-id settings-term --hold iwctl station "$(prop "$(station)" net.connman.iwd.Device Name)" connect "$(jq -r .label <<<"$e")" >/dev/null 2>&1
         fi ;;
       bt)
-        if [ "$on" = true ]; then bluetoothctl disconnect "$id" >/dev/null
+        if [ "$on" = true ]; then btctl disconnect "$id" >/dev/null
         else
-          bluetoothctl show | grep -q 'Powered: yes' || bluetoothctl power on >/dev/null
-          bluetoothctl connect "$id" >/dev/null || notify-send -t 4000 "Bluetooth" "Could not connect to $(jq -r .label <<<"$e")"
+          btctl show | grep -q 'Powered: yes' || btctl power on >/dev/null
+          btctl connect "$id" >/dev/null || notify-send -t 4000 "Bluetooth" "Could not connect to $(jq -r .label <<<"$e")"
         fi ;;
       audio)
         pactl set-default-sink "$id"

@@ -16,6 +16,7 @@
 # the last 15 minutes of samples (power_now alone jumps with every spike).
 # Needs the feature `power` for the timer and the service rules.
 set -u
+btctl() { [ -S /run/dbus/system_bus_socket ] && bluetoothctl "$@"; } # without a system bus (bin/sandbox) bluetoothctl aborts and dumps core
 
 bat=$(find /sys/class/power_supply -maxdepth 1 -name 'BAT*' 2>/dev/null | sort | head -1)
 state=${XDG_STATE_HOME:-$HOME/.local/state}/hub
@@ -107,7 +108,7 @@ advice() {
     b=$(brightnessctl -m 2>/dev/null | cut -d, -f4 | tr -d %)
     [ "${b:-0}" -le 50 ] || tips+=("screen at ${b}%: every 10% is roughly 0.3-0.5 W (energy saver dims to 30%)")
   fi
-  if bluetoothctl show 2>/dev/null | grep -q "Powered: yes" && ! bluetoothctl devices Connected 2>/dev/null | grep -q .; then
+  if btctl show 2>/dev/null | grep -q "Powered: yes" && ! btctl devices Connected 2>/dev/null | grep -q .; then
     tips+=("bluetooth is on with nothing connected")
   fi
   for s in $(services_stoppable); do tips+=("${s%.service} runs idle (energy saver stops it)"); done
@@ -122,7 +123,7 @@ restore() { # undo saver: services, brightness, bluetooth
     rm -f "$f"
   fi
   [ ! -e "$state/energy-dimmed" ] || { brightnessctl -q -r || true; rm -f "$state/energy-dimmed"; }
-  [ ! -e "$state/energy-bt" ] || { bluetoothctl power on >/dev/null 2>&1 || true; rm -f "$state/energy-bt"; }
+  [ ! -e "$state/energy-bt" ] || { btctl power on >/dev/null 2>&1 || true; rm -f "$state/energy-bt"; }
 }
 
 case ${1:-} in
@@ -133,8 +134,8 @@ case ${1:-} in
   saver)
     powerprofilesctl set power-saver
     [ -e "$state/energy-dimmed" ] || { brightnessctl -q -s set 30% && touch "$state/energy-dimmed"; } 2>/dev/null || true
-    if bluetoothctl show 2>/dev/null | grep -q "Powered: yes" && ! bluetoothctl devices Connected 2>/dev/null | grep -q .; then
-      bluetoothctl power off >/dev/null 2>&1 && touch "$state/energy-bt"
+    if btctl show 2>/dev/null | grep -q "Powered: yes" && ! btctl devices Connected 2>/dev/null | grep -q .; then
+      btctl power off >/dev/null 2>&1 && touch "$state/energy-bt"
     fi
     stop=
     for u in $(services_stoppable); do

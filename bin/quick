@@ -20,6 +20,7 @@
 # Its lists (wifi networks, bluetooth devices, sound outputs): `connect`.
 # The whole machine: `settings` (the panel's "all settings").
 set -u
+btctl() { [ -S /run/dbus/system_bus_socket ] && bluetoothctl "$@"; } # without a system bus (bin/sandbox) bluetoothctl aborts and dumps core
 
 cap=${HUB_CHARGE_CAP:-/sys/class/power_supply/BAT0/charge_control_end_threshold} # the charge cap (feature power: 80 at boot; tests point it elsewhere)
 on() { if "$@" >/dev/null 2>&1; then echo true; else echo false; fi; }
@@ -117,7 +118,7 @@ case ${1:-} in
   do)
     case ${2:-} in
       wifi) rfkill "$(rfkill list wlan -n -o SOFT | grep -qx unblocked && echo block || echo unblock)" wlan ;; # the radio; iwd reconnects
-      bt) bluetoothctl power "$(bluetoothctl show | grep -q 'Powered: yes' && echo off || echo on)" >/dev/null ;;
+      bt) btctl power "$(btctl show | grep -q 'Powered: yes' && echo off || echo on)" >/dev/null ;;
       night) night >/dev/null 2>&1 || true ;;
       dnd) notifs dnd ;;
       mute) pactl set-sink-mute @DEFAULT_SINK@ toggle ;;
