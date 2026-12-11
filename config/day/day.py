@@ -1,6 +1,6 @@
-"""day: the plan with its times (sessions.py), the morning's three things, the evening close, the hours and the wind-down (bin/day has the commands).
+"""day: the plan with its times (sessions.py), the morning's things for today, the evening close, the hours and the wind-down (bin/day has the commands).
 
-The three things are taskwarrior tasks with the tag `next`, which puts them at the top of the tasks widget. What a
+Today's things (as many as you like) are taskwarrior tasks with the tag `next`, which puts them at the top of the tasks widget. What a
 day was is ~/.local/share/hub/day/<day>.json: {opened, started, picks: [uuid], closed, line}; the evening also goes
 into ~/doc/notes/daily/<day>.md. The window (config/apps/dayapp.py) reads `day json <page>` and writes
 `day save <page>` (JSON on stdin).
@@ -102,7 +102,7 @@ def picks():
     """Today's things, else the ones carried over from before."""
     ids = load().get("picks")
     if ids is None:
-        return [slim(t) for t in tasks("status:pending", "+next")[:3]]
+        return [slim(t) for t in tasks("status:pending", "+next")]
     have = {t["uuid"]: t for t in tasks(*(" or ".join(f"uuid:{u}" for u in ids)).split())} if ids else {}
     return [slim(have[u]) for u in ids if u in have and have[u]["status"] != "deleted"]
 
@@ -189,11 +189,11 @@ def refresh():
 
 
 def save_morning(new):
-    """new: {picks: [{text, uuid?}]}, at most three."""
+    """new: {picks: [{text, uuid?}]}, as many as there are."""
     ids, have = [], {t["uuid"]: t for t in tasks("status:pending")}
     by_text = {t["description"]: t["uuid"] for t in have.values()}
     old = {p["uuid"]: p for p in picks()}
-    for p in [p for p in new["picks"] if p["text"].strip()][:3]:
+    for p in [p for p in new["picks"] if p["text"].strip()]:
         text, u = " ".join(p["text"].split()), p.get("uuid")
         if u in old and old[u]["done"]:
             ids.append(u)  # done already, still one of today's
@@ -357,7 +357,7 @@ def save_plan(new):
         return P.stop()
     if op == "quick":
         return quick(new["text"])
-    if op == "pick":  # one of the three, ticked on Now
+    if op == "pick":  # one of today's things, ticked on Now
         if load().get("picks") is None:
             store(picks=[p["uuid"] for p in picks()])  # a done one stays one of today's
         task(new["uuid"], "done") if new["done"] else task(new["uuid"], "modify", "status:pending")

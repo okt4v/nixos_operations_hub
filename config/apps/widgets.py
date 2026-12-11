@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """widgets-app: the wallpaper widgets, arranged in a normal window (GTK 4).
 
-Left: every widget (on/off, its place, its order, where a row starts). Right: what
-the chosen widget shows, its options and a preview. Every change runs the
+Left: the screen as a map of its nine places, each with its widgets in their rows, as
+they stand on the wallpaper; drag a widget to where it should be (onto another: just
+before it; onto a row's free end: the end of that row; onto "new row": a row below), or
+down to "switched off". Right: the chosen widget: on/off and the same moves as buttons
+(for the keyboard), what it shows, its options and a preview. Every change runs the
 `widgets` command, which edits config/eww/widgets.conf and config/eww/fields.conf
 and updates the dashboard; this window only shows what those files say (and
 follows them when they are edited elsewhere). Colours and fonts come from the
@@ -16,13 +19,32 @@ import sys
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 
 from hubgtk import (  # noqa: E402
-    HUB, button, clear, close_on_escape, ell, fit, label, page_keys, run_async, section, start_css, tool)
+    HUB, button, clear, close_on_escape, ell, fit, grounds, label, page_keys, run_async, section, start_css, tool)
 
 WIDGETS = tool("widgets")
 FILES = [os.path.join(HUB, "config", "eww", f) for f in ("widgets.conf", "fields.conf")]
+PLACES = ["top-left", "top", "top-right", "left", "center", "right", "bottom-left", "bottom", "bottom-right"]
+
+
+def css(p):
+    """The map: a place is a dashed box, a spot you can drop on lights up while a widget is over it."""
+    tile, line, _side = grounds(p)
+    return f"""
+    .screen {{ background: {p['bg']}; border: 2px solid {line}; border-radius: 14px; padding: 8px; }}
+    .place {{ border: 1px dashed {line}; border-radius: 10px; padding: 6px; }}
+    .place .where {{ color: {p['mute']}; font-size: 11px; }}
+    .slot {{ border: 1px dashed transparent; border-radius: 8px; padding: 2px; min-height: 26px; }}
+    .newrow {{ border: 1px dashed {line}; border-radius: 8px; color: {p['mute']}; font-size: 11px; padding: 2px 6px; }}
+    .slot:drop(active), .newrow:drop(active), .place:drop(active), .tray:drop(active), button.chip:drop(active) {{
+        border: 1px solid {p['acc']}; background: {tile}; }}
+    button.chip.w {{ font-size: 13px; padding: 4px 12px; background: {tile}; border: 1px solid {line}; }}
+    button.chip.w.on {{ border-color: {p['acc']}; color: {p['acc']}; }}
+    button.chip.w.off {{ color: {p['mute']}; }}
+    .tray {{ border: 1px dashed {line}; border-radius: 10px; padding: 6px; min-height: 34px; }}
+    """
 
 
 class Window(Gtk.ApplicationWindow):
@@ -51,18 +73,22 @@ class Window(Gtk.ApplicationWindow):
         top.append(button("fields file", lambda: self.act("edit", "fields"), "config/eww/fields.conf: what each shows"))
         outer.append(top)
 
-        paned = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL, vexpand=True, position=470)
+        paned = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL, vexpand=True, position=620)
         outer.append(paned)
 
-        # left: the widgets, grouped by place
-        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, css_classes=["panel2"])
-        left.append(label("a name opens it on the right", "dim"))
-        self.wlist = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
-        self.wlist.connect("row-selected", self.on_pick)
+        # left: the screen, its nine places, the widgets in them; below, the ones switched off
+        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, css_classes=["panel2"])
+        left.append(label("drag a widget where it should be: onto another (before it), the end of a row, "
+                          "\"new row\", or down to switched off. A click opens it on the right.", "dim", wrap=True))
+        self.screen = Gtk.Grid(column_homogeneous=True, row_homogeneous=False, column_spacing=6, row_spacing=6, css_classes=["screen"])
+        left.append(self.screen)
+        left.append(section("switched off"))
+        self.tray = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, row_spacing=4, column_spacing=4, css_classes=["tray"])
+        self.drop_on(self.tray, lambda n: self.act("off", n, sel=n))
+        left.append(self.tray)
         sc = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
-        sc.set_child(self.wlist)
-        left.append(sc)
-        paned.set_start_child(left)
+        sc.set_child(left)
+        paned.set_start_child(sc)
         paned.set_shrink_start_child(False)
 
         # right: the chosen widget
@@ -71,6 +97,9 @@ class Window(Gtk.ApplicationWindow):
         self.about = label("", "dim")
         right.append(self.title)
         right.append(self.about)
+        # the same moves as on the map, for the keyboard
+        self.where = Gtk.Box(spacing=6)
+        right.append(self.where)
         right.append(self.head("shown", "in this order (left to right, top to bottom)"))
         self.shown = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
         right.append(self.shown)
@@ -159,47 +188,56 @@ class Window(Gtk.ApplicationWindow):
         n = self.pending
         GLib.timeout_add(250, lambda: (n == self.pending and self.load(), False)[1])
 
-    # ---- left ----
-    def fill_widgets(self):
-        clear(self.wlist)
-        places = self.state["places"]
-        last = None
-        pick = None
-        for w in self.state["widgets"]:
-            if w["place"] != last:
-                head = Gtk.ListBoxRow(selectable=False, activatable=False)
-                head.set_child(section(w["place"]))
-                self.wlist.append(head)
-                last = w["place"]
-            row = Gtk.ListBoxRow()
-            row.name = w["name"]
-            box = Gtk.Box(spacing=6)
-            sw = Gtk.Switch(active=w["on"], valign=Gtk.Align.CENTER, tooltip_text="on / off")
-            sw.connect("notify::active", lambda s, _p, n=w["name"]: self.act("on" if s.get_active() else "off", n))
-            box.append(sw)
-            box.append(label(w["name"], None if w["on"] else "dim", hexpand=True))
-            dd = Gtk.DropDown.new_from_strings(places)
-            dd.set_selected(places.index(w["place"]) if w["place"] in places else 0)
-            dd.set_tooltip_text("where on the screen")
-            dd.set_size_request(150, -1)
-            dd.connect("notify::selected", lambda d, _p, n=w["name"]: self.act("move", n, places[d.get_selected()]))
-            box.append(dd)
-            box.append(button("↑", lambda n=w["name"]: self.act("move", n, "up"), "earlier in its place: more to the left, or a row up"))
-            box.append(button("↓", lambda n=w["name"]: self.act("move", n, "down"), "later in its place: more to the right, or a row down"))
-            box.append(button("↵", lambda n=w["name"]: self.act("row", n),
-                              "a new row starts here" if not w["brk"] else "a row starts here: a click joins it to the row before",
-                              "on" if w["brk"] else None))
-            row.set_child(box)
-            self.wlist.append(row)
-            if w["name"] == self.sel:
-                pick = row
-        if pick:
-            self.wlist.select_row(pick)
+    # ---- left: the map ----
+    def drop_on(self, w, then):
+        """then(name) when a widget is dropped on w."""
+        t = Gtk.DropTarget.new(GObject.TYPE_STRING, Gdk.DragAction.MOVE)
+        t.connect("drop", lambda _t, value, _x, _y: (self.busy or self.working or then(value), True)[1])
+        w.add_controller(t)
 
-    def on_pick(self, _lb, row):
-        if self.busy or row is None or not hasattr(row, "name") or row.name == self.sel:
-            return
-        self.load(row.name)
+    def chip(self, w):
+        """A widget on the map or in the tray: a click picks it, a drag moves it."""
+        b = button(w["name"], lambda n=w["name"]: self.load(n), "drag it somewhere else; a click shows what it shows",
+                   "chip w " + ("on" if w["name"] == self.sel else "") + ("" if w["on"] else " off"))
+        src = Gtk.DragSource(actions=Gdk.DragAction.MOVE)
+        src.connect("prepare", lambda _s, _x, _y, n=w["name"]: Gdk.ContentProvider.new_for_value(n))
+        src.connect("drag-begin", lambda s, _d, b=b: s.set_icon(Gtk.WidgetPaintable.new(b), 10, 10))
+        b.add_controller(src)
+        return b
+
+    def fill_widgets(self):
+        clear(self.screen)
+        ws = self.state["widgets"]
+        for i, place in enumerate(PLACES):
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, css_classes=["place"], vexpand=True)
+            align = Gtk.Align.START if place.endswith("left") else Gtk.Align.END if place.endswith("right") else Gtk.Align.CENTER
+            box.append(label(place, "where", xalign={Gtk.Align.START: 0, Gtk.Align.END: 1}.get(align, 0.5)))
+            rows = {}
+            for w in ws:
+                if w["on"] and w["place"] == place:
+                    rows.setdefault(w["row"], []).append(w)
+            for r, row in sorted(rows.items()):
+                line = Gtk.Box(spacing=4, halign=Gtk.Align.FILL, css_classes=["slot"])
+                inner = Gtk.Box(spacing=4, halign=align, hexpand=True)
+                for w in row:
+                    c = self.chip(w)
+                    self.drop_on(c, lambda n, o=w["name"], p=place: self.act("put", n, p, "before", o, sel=n))
+                    inner.append(c)
+                line.append(inner)
+                line.set_tooltip_text("drop here: the end of this row")
+                self.drop_on(line, lambda n, p=place, r=r: self.act("put", n, p, str(r), sel=n))
+                box.append(line)
+            new = label("+ new row" if rows else "drop a widget here", "newrow", xalign=0.5)
+            self.drop_on(new, lambda n, p=place: self.act("put", n, p, "new", sel=n))
+            box.append(new)
+            self.drop_on(box, lambda n, p=place: self.act("put", n, p, "new", sel=n))
+            self.screen.attach(box, i % 3, i // 3, 1, 1)
+        clear(self.tray)
+        off = [w for w in ws if not w["on"]]
+        for w in off:
+            self.tray.append(self.chip(w))
+        if not off:
+            self.tray.append(label("none: drop one here to switch it off", "dim"))
 
     def on_dash(self, sw, _p):
         if not self.busy:
@@ -210,6 +248,22 @@ class Window(Gtk.ApplicationWindow):
         s, n = self.state, self.sel
         self.title.set_text(n)
         self.about.set_text(s["about"])
+        clear(self.where)
+        w = next((x for x in s["widgets"] if x["name"] == n), None)
+        if w:
+            sw = Gtk.Switch(active=w["on"], valign=Gtk.Align.CENTER, tooltip_text="on / off")
+            sw.connect("notify::active", lambda x, _p: self.act("on" if x.get_active() else "off", n, sel=n))
+            self.where.append(sw)
+            dd = Gtk.DropDown.new_from_strings(PLACES)
+            dd.set_selected(PLACES.index(w["place"]) if w["place"] in PLACES else 0)
+            dd.set_tooltip_text("where on the screen (a new row at the end of that place)")
+            dd.connect("notify::selected", lambda d, _p: self.act("put", n, PLACES[d.get_selected()], "new", sel=n))
+            self.where.append(dd)
+            self.where.append(button("◀", lambda: self.act("move", n, "up", sel=n), "earlier in its place: more to the left, or a row up"))
+            self.where.append(button("▶", lambda: self.act("move", n, "down", sel=n), "later in its place: more to the right, or a row down"))
+            self.where.append(button("new row", lambda: self.act("row", n, sel=n),
+                                     "a row starts here: a click joins it to the row before" if w["brk"] else "start a new row with it",
+                                     "on" if w["brk"] else None))
         shown = [f for f in s["fields"] if f["on"]]
         other = [f for f in s["fields"] if not f["on"]]
         clear(self.shown)
@@ -300,7 +354,7 @@ class App(Gtk.Application):
     def do_activate(self):
         win = self.get_active_window()
         if win is None:
-            start_css()
+            start_css(css)
             win = Window(self)
             close_on_escape(win)
         win.present()

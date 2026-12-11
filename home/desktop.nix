@@ -112,7 +112,7 @@ in
     };
     "hub.day" = {
       name = "Day";
-      genericName = "Today: three things, sessions, reminders, the evening";
+      genericName = "Today: what to get done, sessions, reminders, the evening";
       comment = "The morning page, the week's study plan, habits, the evening close (day, Super+Ctrl+T)";
       exec = "day-app";
       icon = "day";

@@ -25,7 +25,8 @@ bkmarker import zen|firefox|…      the bookmarks of a browser on this machine
 bkmarker import stars [name]       GitHub stars (yours after `gh auth login`)
 bkmarker export html|json [file]   for a browser | a copy of everything you wrote
 bkmarker status             how many, and what is being worked on
-bkmarker work | check       read new pages now | look for dead links"""
+bkmarker work | check       read new pages now | look for dead links
+bkmarker icons <host> …     fetch the icons of these websites that were never fetched (the day window's Time page)"""
 
 
 def flag(args, name, value=True):
@@ -119,6 +120,24 @@ def cmd_ask(store, question):
     show(r for r in rows if f"#{r['id']}]" in answer)
 
 
+def cmd_icons(hosts):
+    """Each host's icon into the library's icons (the one its page names, else /favicon.ico); once per host."""
+    import re
+    from concurrent.futures import ThreadPoolExecutor
+
+    from bkmarker import fetch
+    from bkmarker.store import DATA
+    hosts = {h for h in hosts if re.fullmatch(r"(?=.{4,253}$)([a-z0-9-]+\.)+[a-z]{2,}", h) and not os.path.exists(fetch.icon_path(DATA, h))}
+
+    def one(h):
+        fetch.icon(DATA, {"host": h}, fetch.page(f"https://{h}/").get("icon", ""))
+
+    if not hosts or not fetch.online():  # offline every site would get "no icon" for good
+        return
+    with ThreadPoolExecutor(6) as pool:
+        list(pool.map(one, sorted(hosts)[:40]))
+
+
 def main(args):
     cmd = args[0] if args else ""
     if cmd in ("", "help", "-h", "--help"):
@@ -128,6 +147,8 @@ def main(args):
     if cmd == "test":
         from bkmarker import check
         return check.main()
+    if cmd == "icons":
+        return cmd_icons(args[1:])
     store = Store()
     if cmd == "add":
         return cmd_add(store, args[1:])

@@ -115,21 +115,21 @@ with open(f"{T}/config/pal/look", "w") as f:
     f.write("wind=off\n")
 same("look wind off ends it", (W.tick(at("2026-12-08T22:40")), blocked[0], light[0]), (False, False, "off"))
 
-# the three things
+# today's things: no limit
 D.refresh = lambda: None
 D.save_morning({"picks": [{"text": "Psychologie: W1 due:friday +x"}, {"text": "run 5 km"}, {"text": ""}, {"text": "call"}, {"text": "a fourth"}]})
 p = D.picks()
-same("three, the text as typed", [x["text"] for x in p], ["Psychologie: W1 due:friday +x", "run 5 km", "call"])
+same("all of them, the text as typed", [x["text"] for x in p], ["Psychologie: W1 due:friday +x", "run 5 km", "call", "a fourth"])
 D.save_morning({"picks": [p[0] | {"text": "Psychologie W1"}, {"text": "run 5 km"}]})
 q = D.picks()
 same("changed, not doubled", [x["text"] for x in q], ["Psychologie W1", "run 5 km"])
-same("the one taken off stays a task", sorted(t["description"] for t in D.tasks("status:pending", "-next")), ["call"])
+same("the ones taken off stay tasks", sorted(t["description"] for t in D.tasks("status:pending", "-next")), ["a fourth", "call"])
 with open(D.INBOX, "w") as f:
     f.write("- 2026-12-06 10:00 buy ink\n- 2026-12-06 11:00 an idea: tax\n- 2026-12-06 12:00 old\n- keep me\n")
 D.save_evening({"picks": {q[0]["uuid"]: "done"}, "line": "good  day", "inbox": {
     "- 2026-12-06 10:00 buy ink": "task", "- 2026-12-06 11:00 an idea: tax": "note", "- 2026-12-06 12:00 old": "delete"}})
 same("inbox", D.inbox(), ["- keep me"])
-same("tasks after", sorted(t["description"] for t in D.tasks("status:pending")), ["buy ink", "call", "run 5 km"])
+same("tasks after", sorted(t["description"] for t in D.tasks("status:pending")), ["a fourth", "buy ink", "call", "run 5 km"])
 with open(f"{T}/notes/daily/{H.day_of()}.md") as f:
     text = f.read()
 same("the note", [x in text for x in ("- [x] Psychologie W1", "- [ ] run 5 km (tomorrow)", "- an idea: tax", "\ngood day\n")], [True] * 4)

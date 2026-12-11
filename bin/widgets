@@ -8,6 +8,9 @@
 #                                center right bottom-left bottom bottom-right
 #   widgets move <name> up|down|next   earlier/later in its place, or the next place
 #   widgets row <name>           start a new row at it (again: join the row before)
+#   widgets put <name> <place> new|<row>|before <other>   switch it on at exactly that spot: a new
+#                                row at the end of the place, the end of its row <row> (from 0), or
+#                                just before another widget (what dragging does in the widgets app)
 #   widgets fields <name>        what it can show, and what it shows (in order)
 #   widgets fields <name> on|off|up|down <field>   show/hide one, move it
 #   widgets fields <name> swap <shown> <other>     put another field in its place
@@ -183,6 +186,41 @@ row() { # a "--" before it, or take that one away
       for (i = 1; i <= NR; i++) { if (i == at - 1 && l[i] == "--") continue; if (i == at && l[at - 1] != "--") print "--"; print l[i] } }' "$conf" >"$tmp"
   cat "$tmp" >"$conf"; rm -f "$tmp"
   apply
+}
+put() { # put <name> <place> new|<row>|before <other>
+  known "$1"
+  local n=$1 to=$2 where=${3:-new} other=${4:-} tmp
+  [[ " $places " == *" $to "* ]] || { echo "widgets: no place '$to' (have: $places)" >&2; exit 1; }
+  case $where in
+    new | [0-9] | [0-9][0-9]) ;;
+    before) known "$other"; [ "$other" != "$n" ] || return 0 ;;
+    *) echo "widgets: put <name> <place> new|<row>|before <other>" >&2; exit 1 ;;
+  esac
+  tmp=$(mktemp)
+  # out of where it is, then in at the spot (inside the place's lines, made at the end if new);
+  # a row of its own when it goes after the place's last widget as "new"
+  grep -vxE "(#!)?$n" "$conf" | awk -v n="$n" -v p="@$to" -v where="$where" -v other="$other" '
+    { l[++k] = $0 }
+    END {
+      for (i = 1; i <= k; i++) if (l[i] == p) s = i
+      if (!s) l[s = ++k] = p
+      e = k; for (i = s + 1; i <= k; i++) if (l[i] ~ /^@/) { e = i - 1; break }
+      at = 0; brk = 0
+      if (where == "before") { for (i = s + 1; i <= e; i++) if (l[i] == other || l[i] == "#!" other) at = i - 1 }
+      else if (where != "new") { r = 0; for (i = s + 1; i <= e; i++) if (l[i] == "--") r++; else if (r == where + 0 && l[i] ~ /^(#!)?[a-z]+$/) at = i }
+      if (!at) { at = e; for (i = s + 1; i <= e; i++) if (l[i] ~ /^(#!)?[a-z]+$/) brk = 1 }
+      for (i = 1; i <= k; i++) { print l[i]; if (i == at) { if (brk) print "--"; print n } }
+    }' | tidy_rows >"$tmp"
+  cat "$tmp" >"$conf"; rm -f "$tmp"
+  apply
+}
+tidy_rows() { # no "--" at the start or end of a place, or twice in a row
+  awk '{ l[++k] = $0 } END {
+    for (i = 1; i <= k; i++) if (l[i] == "--") {
+      j = i - 1; while (j >= 1 && (l[j] ~ /^# / || l[j] == "" || drop[j])) j--
+      m = i + 1; while (m <= k && (l[m] ~ /^# / || l[m] == "")) m++
+      if (j < 1 || l[j] ~ /^@/ || m > k || l[m] ~ /^@/ || l[m] == "--") drop[i] = 1 }
+    for (i = 1; i <= k; i++) if (!drop[i]) print l[i] }'
 }
 
 # ---- what a widget shows: config/eww/fields.conf ----
@@ -413,10 +451,10 @@ app_json() {
   local sel=${1:-} f k spec cur
   names | grep -qx "${sel:-x}" || sel=$(names | head -1)
   {
-    # brk: a row starts at it ("--" just before it in widgets.conf)
-    awk -v def=bottom 'BEGIN { p = def } /^@[a-z-]+$/ { p = substr($0, 2); b = 0; next } /^--$/ { b = 1; next }
-      /^(#!)?[a-z]+$/ { n = $0; sub(/^#!/, "", n); print n "\t" ($0 ~ /^#!/ ? "off" : "on") "\t" p "\t" b; b = 0 }' "$conf" |
-      jq -Rn '[inputs | split("\t") | {name: .[0], on: (.[1] == "on"), place: .[2], brk: (.[3] == "1")}]'
+    # brk: a row starts at it ("--" just before it in widgets.conf); row: which row of its place (from 0)
+    awk -v def=bottom 'BEGIN { p = def } /^@[a-z-]+$/ { p = substr($0, 2); b = 0; r = 0; next } /^--$/ { b = 1; r++; next }
+      /^(#!)?[a-z]+$/ { n = $0; sub(/^#!/, "", n); print n "\t" ($0 ~ /^#!/ ? "off" : "on") "\t" p "\t" b "\t" r; b = 0 }' "$conf" |
+      jq -Rn '[inputs | split("\t") | {name: .[0], on: (.[1] == "on"), place: .[2], brk: (.[3] == "1"), row: (.[4] | tonumber)}]'
     cur=" $(shown "$sel") "
     { for f in $(shown "$sel"); do printf '%s\t%s\ttrue\n' "$f" "${label[$sel.$f]:-}"; done
       for f in ${fields[$sel]:-}; do [[ $cur == *" $f "* ]] || printf '%s\t%s\tfalse\n' "$f" "${label[$sel.$f]:-}"; done; } |
@@ -455,6 +493,7 @@ case ${1:-menu} in
   on | off) set_one "${2:?usage: widgets on|off <name>}" "$1" ;;
   move) move "${2:?usage: widgets move <name> <place>|up|down|next}" "${3:?usage: widgets move <name> <place>|up|down|next}" ;;
   row) row "${2:?usage: widgets row <name>}" ;;
+  put) put "${2:?usage: widgets put <name> <place> new|<row>|before <other>}" "${3:?usage: widgets put <name> <place> new|<row>|before <other>}" "${4:-new}" "${5:-}" ;;
   fields) fields_cmd "${2:?usage: widgets fields <name> [on|off|up|down <field> | swap <shown> <other> | set <field>...]}" "${@:3}" ;;
   opt) opt_cmd "${2:?usage: widgets opt <name> <key> <value>|+|-}" "${3:?}" "${4:?}" ;;
   app)

@@ -5,7 +5,7 @@
 #   day add mathe 16:00 45          a session (also: a day, weekly), "remind 18:00 ...", "habit ...", "t ..."
 #   day session [list|start [<subject> [min]]|stop|tomorrow]   the session that runs; tomorrow: the missed ones
 #   day remind <when> <text> | list | rm <n>            reminders that survive a reboot (also: remind)
-#   day morning           what today holds; pick three things, they go to the top of the tasks widget
+#   day morning           what today holds; pick today's things (no limit), they go to the top of the tasks widget
 #   day close             the evening: what got done, what moves to tomorrow, the inbox, one line
 #                         (also hub shutdown); written into ~/doc/notes/daily/<day>.md
 #   day show              today in the terminal

@@ -17,13 +17,15 @@ from gi.repository import Gio, GLib, Gtk  # noqa: E402
 
 from daynow import NowPage  # noqa: E402
 from dayplan import PlanPage  # noqa: E402
-from hubgtk import (HUB, Sidebar, button, clear, close_on_escape, ell, fit, grounds, hbox, label, on_width, page_keys, pill,  # noqa: E402
-                    run_async, scrolled, section, start_css, tile, tool, vbox)
+from hubgtk import (HUB, Sidebar, button, clear, close_on_escape, ell, fit, grounds, hbox, label, mix, on_width, page_keys,  # noqa: E402
+                    pill, run_async, scrolled, section, start_css, tile, tool, vbox)
+
+import appicons  # noqa: E402
 
 DAY = tool("day")
-PAGES = (("now", "◉", "Now", "", "what is on, what comes next, the three things"),
+PAGES = (("now", "◉", "Now", "", "what is on, what comes next, today's things"),
          ("plan", "▦", "Plan", "", "the week: lessons, appointments, study sessions, reminders"),
-         ("morning", "☀", "Morning", "the day", "pick the three things that matter today"),
+         ("morning", "☀", "Morning", "the day", "pick the things that matter today, as many as you like"),
          ("evening", "☾", "Evening", "", "close the day: what got done, the inbox, one line"),
          ("week", "▤", "Week", "looking back", "minutes per subject, habits, screen"),
          ("time", "◷", "Time", "", "where the hours went: study, code, talk, distraction"))
@@ -51,6 +53,8 @@ def css(p):
     entry.quick {{ font-size: 15px; min-height: 38px; border-radius: 12px; background: {tile_bg}; }}
     menubutton.small > button {{ padding: 0 8px; min-height: 0; }}
     .when {{ font-family: "{p['mono']}"; color: {p['mute']}; }}
+    .avatar {{ background: {line}; color: {p['mute']}; border-radius: 5px; font-weight: 800; font-size: 11px; }}
+    image.lit {{ background: {mix(p['bg'], p['fg'], 0.85)}; border-radius: 5px; }}
     """
 
 
@@ -223,8 +227,8 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
         return False
 
     def unsaved(self):
-        if self.page == "morning" and [e.get_text().strip() for e in self.slots] != self.morning_was:
-            return "the three things"
+        if self.page == "morning" and [t for t in (e.get_text().strip() for e in self.slots) if t] != self.morning_was:
+            return "today's things"
         if self.page == "evening" and getattr(self, "one", None) and self.one.get_text().strip() and self.one.get_text() != self.loaded.get("line"):
             return "the line about today"
         return None
@@ -232,23 +236,15 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
     # ---- morning ----
     def fill_morning(self, box, d):
         self.head(d["day"], "morning")
-        three = self.panel("three things", label("they go to the top of the tasks widget", "dim"))
+        things = self.panel("today's things", label("as many as you like, the first counts most; they go to the top of the tasks widget", "dim"))
+        self.things = vbox(6)
+        things.append(self.things)
         self.slots = []
-        for i in range(3):
-            p = d["picks"][i] if i < len(d["picks"]) else {}
-            e = Gtk.Entry(text=p.get("text", ""), hexpand=True, placeholder_text=("the one that counts most", "the second", "the third")[i])
-            e.uuid = p.get("uuid")
-            e.set_sensitive(not p.get("done"))
-            e.connect("activate", lambda _e, n=i: self.slots[n + 1].grab_focus() if n < 2 else self.start())
-            row = hbox(8)
-            row.append(pill("✓" if p.get("done") else str(i + 1), "up" if p.get("done") else "acc"))
-            row.append(e)
-            if not p.get("done"):
-                row.append(button("✕", lambda e=e: self.empty(e), "take it off; if it is a task already, it stays one", "flat"))
-            three.append(row)
-            self.slots.append(e)
-        self.morning_was = [e.get_text().strip() for e in self.slots]
-        box.append(three)
+        for p in d["picks"]:
+            self.slot(p)
+        self.slot({})  # there is always a free line
+        self.morning_was = [t for t in (e.get_text().strip() for e in self.slots) if t]
+        box.append(things)
 
         cols = hbox(12, homogeneous=True)
         left, right = vbox(12), vbox(12)
@@ -293,10 +289,57 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
         if not right.get_first_child():
             right.append(label("no homework, no plan, no open tasks", "dim"))
         self.foot.append(button("not today", self.close, "close without choosing"))
-        self.foot.append(button("Save" if d["started"] else "Start the day", self.start, "Enter in the third line does the same", "go"))
+        self.foot.append(button("Save" if d["started"] else "Start the day", self.start, "Enter in the empty last line does the same", "go"))
         free = next((e for e in self.slots if e.get_sensitive() and not e.get_text()), None)
         if free:
             free.grab_focus()
+
+    def slot(self, p):
+        """One line of today's things; Enter goes to the next one, and in the empty last line starts the day."""
+        e = Gtk.Entry(text=p.get("text", ""), hexpand=True,
+                      placeholder_text="the one that counts most" if not self.slots else "one more (Enter on an empty line: done)")
+        e.uuid = p.get("uuid")
+        e.set_sensitive(not p.get("done"))
+        e.connect("activate", self.next_slot)
+        e.connect("changed", lambda _e: self.keep_free())
+        row = hbox(8)
+        e.pill = pill("✓" if p.get("done") else "", "up" if p.get("done") else "acc")
+        row.append(e.pill)
+        row.append(e)
+        if not p.get("done"):
+            row.append(button("✕", lambda: self.drop(e), "take it off; if it is a task already, it stays one", "flat"))
+        self.things.append(row)
+        self.slots.append(e)
+        self.number()
+        return e
+
+    def number(self):
+        for i, e in enumerate(self.slots):
+            if e.get_sensitive():
+                e.pill.set_text(str(i + 1))
+
+    def keep_free(self):
+        """A free line at the end, whatever was typed."""
+        if not self.slots or self.slots[-1].get_text().strip():
+            self.slot({})
+
+    def next_slot(self, e):
+        if not e.get_text().strip() and e is self.slots[-1]:
+            self.start()
+            return
+        i = self.slots.index(e)
+        nxt = next((x for x in self.slots[i + 1:] if x.get_sensitive()), None)
+        (nxt or self.slot({})).grab_focus()
+
+    def drop(self, e):
+        if e is self.slots[-1]:
+            e.set_text("")
+            e.uuid = None
+            return
+        self.slots.remove(e)
+        self.things.remove(e.get_parent())
+        self.number()
+        self.say("")
 
     def line(self, when, text, cls, width=9):
         row = hbox(10)
@@ -308,7 +351,7 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
 
     def offer(self, text, more="", cls="dim", tip=None, uuid=None):
         row = hbox(8)
-        row.append(button("+", lambda: self.take(text, uuid), "one of today's three", "small"))
+        row.append(button("+", lambda: self.take(text, uuid), "one more of today's things", "small"))
         t = ell(label(text), 46)
         t.set_tooltip_text(text + (f"\n{tip}" if tip else ""))
         row.append(t)
@@ -318,24 +361,16 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
     def take(self, text, uuid):
         if any(e.get_text() == text for e in self.slots):
             return
-        free = next((e for e in self.slots if not e.get_text().strip()), None)
-        if free is None:
-            self.say("three is enough: take one off first (✕)")
-            return
-        free.set_text(text)
+        free = next((e for e in self.slots if e.get_sensitive() and not e.get_text().strip()), None) or self.slot({})
+        free.set_text(text)  # and keep_free adds the next free line
         free.uuid = uuid
-
-    def empty(self, e):
-        e.set_text("")
-        e.uuid = None
-        self.say("")
 
     def start(self):
         picks = [{"text": e.get_text(), "uuid": e.uuid} for e in self.slots if e.get_text().strip()]
         if not picks:
             self.say("nothing chosen yet: one is enough")
             return
-        self.save("morning", {"picks": picks}, lambda _o: (setattr(self, "morning_was", [e.get_text().strip() for e in self.slots]), self.close()))
+        self.save("morning", {"picks": picks}, lambda _o: (setattr(self, "morning_was", [t for t in (e.get_text().strip() for e in self.slots) if t]), self.close()))
 
     # ---- evening ----
     def fill_evening(self, box, d):
@@ -344,13 +379,13 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
             self.subtitle.set_text(self.subtitle.get_text() + f"   ·   closed at {d['closed']}")
         draft, self.draft = self.draft, None  # what was typed before a tick reloaded the page
         self.choice = {"picks": {}, "inbox": {}}
-        three = self.panel("today's three")
+        three = self.panel("today's things")
         for p in d["picks"]:
             if p["done"]:
                 three.append(self.line("✓ done", p["text"], "up"))
             else:
                 three.append(self.ask(p["text"], "picks", p["uuid"], (("done", "done", "it is finished"), ("tomorrow", "tomorrow", "it is there again in the morning"),
-                                                                       ("later", "later", "it stays a task, but leaves the list of three")),
+                                                                       ("later", "later", "it stays a task, but leaves today's list")),
                                       (draft or {}).get("picks", {}).get(p["uuid"], "tomorrow")))
         if not d["picks"]:
             three.append(label("nothing was chosen this morning", "dim"))
@@ -494,6 +529,7 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
             n = label(human(sum(w["s"] for w in ws)), "mono", xalign=1.0)
             n.set_width_chars(8)
             row.append(n)
+            row.append(appicons.Mark(name))
             row.append(label(cut(name, 30)))
             for w in ws:
                 row.append(label(w["cat"] + (f" {human(w['s'])}" if len(ws) > 1 else ""), COLOUR.get(w["cat"]) or "dim"))
@@ -533,6 +569,7 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
         cols.append(left)
         cols.append(right)
         box.append(cols)
+        marks = []  # each name's icon: the app's, or the website's (bkmarker's, fetched below if new)
         for side, kind, title, tip in ((left, "program", "programs", "what was in front; a terminal counts as the program in it"),
                                        (right, "site", "websites", "the page in front (Zen, Firefox)"),
                                        (left, "focus", "apps", "the window in front"),
@@ -544,6 +581,9 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
             most = t[kind][0][1] if t[kind] else 1
             for name, s in t[kind]:
                 row = hbox(8)
+                mark = appicons.Mark(name)
+                marks.append(mark)
+                row.append(mark)
                 n = ell(label(name), 22)
                 n.set_hexpand(False)
                 n.set_width_chars(18)
@@ -556,6 +596,9 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
             if not t[kind]:
                 p.append(label("nothing yet", "dim"))
             side.append(p)
+        new = sorted({m.name for m in marks if appicons.missing(m.name)})
+        if new:
+            run_async([tool("bkmarker"), "icons", *new], lambda *_: [m.again() for m in marks if m.get_root()])
 
     def show_span(self, s):
         self.span = s

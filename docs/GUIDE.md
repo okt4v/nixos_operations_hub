@@ -90,14 +90,14 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | have my study time planned | *Plan* › `plan` under a day, or *plan my day* on *Now*: untick what you do not want, *Add them* |
 | be reminded of something | `remind 20m tea`, `remind fri 17:30 leave`, `remind 07:00 daily vitamins`; `remind list`, `remind rm <n>` |
 | keep a habit | type `habit read` on *Now*, tick it each day; *Week* shows the streaks |
-| start the day | it opens by itself at the first use of a day; `Super+Ctrl+T` or `day morning`. Pick up to three things: they are at the top of the *tasks* widget |
+| start the day | it opens by itself at the first use of a day; `Super+Ctrl+T` or `day morning`. Pick today's things (no limit): they are at the top of the *tasks* widget |
 | close the day | it opens with the wind-down; `hub shutdown` or `day close`: done, tomorrow or later, the inbox, one line into today's note |
 | see where my hours went | `Super+Ctrl+T` › *Time*, `day time`, `day time week`, the *time* widget. Something counted wrong: `day now`, then a line in `config/day/rules` |
 | go to bed earlier | `day wind at 22:30 23:30` (the second: before a day without school), or the settings window, *system*. Not yet: `day wind later`; not tonight: `day wind skip` |
 | add a calendar event | in your calendar app (phone, Thunderbird): with the feature `calendar`, iCloud calendars sync here (`vdirsyncer sync`); or `khal new 2026-12-10 14:00 15:00 Dentist`. The *agenda* widget and the bar show what is next |
 | switch to a mode (work, school, game…) | `Super+O`, or the settings window, *system* (each mode's tooltip says what it does) |
 | leave a mode (be in none) | `Super+O` → *none*, the *none* button in the settings window, or `mode -` |
-| arrange the wallpaper widgets | the widgets app (`Super+Ctrl+W`): on/off, place, order, what each shows; it says when a side of the screen gets too full (`widgets check`) |
+| arrange the wallpaper widgets | the widgets app (`Super+Ctrl+W`): drag them on its map of the screen, or down to *switched off*; a click shows what each shows; it says when a side of the screen gets too full (`widgets check`) |
 | change the quote on the wallpaper | click it (or `widgets quote`). How often it changes by itself: the widgets app, *quote*, or `widgets opt quote every 60` (minutes; 0 = only on a click). Your own quotes: a line in `config/quotes/quotes` |
 | connect to one of my machines | `Super+Ctrl+S` or `hub ssh`; add one with `hub ssh add <name> <user@address>` |
 | watch a homelab service | a line `name url` in `config/homelab/services`: the *services* widget and the bar's health show when it is down |
@@ -378,7 +378,7 @@ Mono, unscii; more are a line in `fonts.packages` (`modules/desktop.nix`).
 | `Super+Shift+E` | Leave sway (asks first) |
 | `Super+T` | Toggle the dark and light palette, everywhere, instantly |
 | `Super+Ctrl+W` | The widgets app (a window): where each wallpaper widget sits and what it shows |
-| `Super+Ctrl+T` | The day: three things for today, the evening close, where the hours went |
+| `Super+Ctrl+T` | The day: today's things, the evening close, where the hours went |
 | `Super+Ctrl+L` | The learn window: today's plan, card review, writing, tutor, school books, the ABA and the Matura, topics, grades, stats |
 | `Super+Ctrl+B` | bkmarker, your link library: search, videos, read later, ask Claude, discover, sort |
 | `Super+Shift+B` | Save the link in the clipboard to bkmarker |
@@ -428,10 +428,14 @@ inbox, month, services, hosts (your machines, up or down), study (`learn`: cards
 colours from the palette (gains green, losses red, due tasks amber or red, a busy cpu amber).
 
 **The widgets app** (`Super+Ctrl+W`, `widgets app`, also in the settings window) arranges them, in
-a normal window (it starts floating; move it, resize it, tile it like any other). On the left,
-every widget by place: on/off, its place (top-left top top-right left center right bottom-left
-bottom bottom-right), ↑ ↓ its order, ↵ a new row starts there. A name opens it on the right: the
-fields it shows in order (↑ ↓ to reorder, ✕ to hide one, "⇄ swap for…" to put another field in
+a normal window (it starts floating; move it, resize it, tile it like any other). On the left is
+**a map of the screen**: its nine places (top-left top top-right, left center right, bottom-left
+bottom bottom-right), each with its widgets in their rows, as they stand on the wallpaper. **Drag a
+widget** where it should be: onto another widget (it goes just before it, in the same row), onto the
+free end of a row (the end of that row), onto *+ new row* (a row of its own below), into an empty
+place, or down to *switched off*; drag it from there back onto the map to switch it on. A click on a
+widget opens it on the right: a switch, its place, ◀ ▶ (earlier, later) and *new row* do the same
+from the keyboard (`widgets put|move|row` from a terminal); then the fields it shows in order (↑ ↓ to reorder, ✕ to hide one, "⇄ swap for…" to put another field in
 exactly its place, say the 1-month change where the intraday change was), the fields it could also
 show (a click adds one), its options (days ahead, how many lines) and a preview with live data. It
 follows the two files below, so an edit by hand or by command shows there at once. The fields per widget:
@@ -552,7 +556,7 @@ closes the window last; typed text in *Morning* or *Evening* it names first (a s
 - **Now** is what it opens: on top what to do now (the lesson, the running or next session, "free until
   16:00") with a button for it and what comes next; the line to type into, which says what it understood
   ("mathe on Friday, 16:00, 45 min"); today by the hour (school as one row, calendar, sessions, reminders);
-  the three things, which you can tick off there; tests, homework; tomorrow, open tasks and habits; small at
+  today's things, which you can tick off there; tests, homework; tomorrow, open tasks and habits; small at
   the bottom the other apps and a *mode* menu. A session past its time says *missed* and offers *tomorrow*;
   one that runs into the wind-down says *past 22:30*. Done or skipped by mistake: click the word, it is open
   again. "How did it go?" has a `–` for "do not ask".
@@ -580,11 +584,11 @@ closes the window last; typed text in *Morning* or *Evening* it names first (a s
   in khal and not on the phone.
 
 - **Morning** opens at the first use of a day (until 18:00): tests, lessons, calendar, homework, the study
-  plan and your open tasks. Pick up to three things, typed or with `+`. They become tasks with the tag
+  plan and your open tasks. Pick today's things, typed or with `+`, as many as you like (Enter goes to the next line, a new one comes as you type; Enter on the empty last line starts the day). They become tasks with the tag
   `next`, which puts them at the top of the *tasks* widget. What was not done yesterday is filled in already.
 - **Evening** (`day close`, `hub shutdown`) opens with the wind-down, unless you closed the day before.
   It shows the day's sessions (missed ones go to tomorrow with one button) and the habits to tick.
-  Each of the three is *done*, *tomorrow* or *later* (it stays a task, off the list); the inbox line by line
+  Each of them is *done*, *tomorrow* or *later* (it stays a task, off the list); the inbox line by line
   (task, note, delete, keep); one line about the day. It is written into `~/doc/notes/daily/<day>.md`.
 - **Time** is the focused window, looked at every 10 seconds, as study, code, talk, distraction or other.
   It stops after 3 minutes without a key or the pointer and while the screen is locked. The rules are
@@ -1132,6 +1136,10 @@ itself, and back to balanced on the charger.
 - **running**: how long a program had a window or ran in a terminal, looked at or not
 - **played** and **played in the background**: music and video, also while you did something else or were away
 - app changes, the longest stay, and the hours of the day
+
+Each app, program and website has its icon beside it: an app's from its launcher entry, a website's
+the one bkmarker keeps for its domain (`bkmarker icons <domain>…` fetches the ones it has not seen
+yet, once, in the background; offline it waits); otherwise its first letter.
 
 Away (3 minutes without input) or locked counts nothing as in front, except a video you are watching.
 It stays on this machine (`~/.local/share/hub/screen`): names of apps and domains, never titles or

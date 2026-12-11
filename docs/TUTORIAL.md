@@ -47,7 +47,7 @@ With more than one screen, the full bar is on the leftmost one; the others show 
 
 On an empty workspace you see the **widgets**: your agenda, tasks and study plan on the left,
 weather, month and AI use on the right, machines, markets and today's hours along the bottom.
-`Super+Ctrl+w` opens the widgets app to move them, switch them off or choose what they show.
+`Super+Ctrl+w` opens the widgets app: drag them around its map of the screen, switch them off, or choose what they show.
 
 ## Step 4: make it yours
 
@@ -58,7 +58,7 @@ weather, month and AI use on the right, machines, markets and today's hours alon
 
 ## Step 5: a day with it
 
-1. **Morning.** The day window opens by itself. Pick up to three things. `Super+Ctrl+t` brings it back
+1. **Morning.** The day window opens by itself. Pick what you want to get done today, as many things as you like. `Super+Ctrl+t` brings it back
    any time: *Now* says what to do, *Plan* is your week of study sessions (`plan` fills a day for you).
 2. **A thought or a task.** `Super+n`, type, `Enter`. Start with `t ` to make it a task.
 3. **Work.** `focus 25` holds notifications and blocks distracting sites for 25 minutes.

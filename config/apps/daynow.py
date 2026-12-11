@@ -1,4 +1,4 @@
-"""day-app's first page: what is on now and next, the quick line, today by the hour, the three things, tests and
+"""day-app's first page: what is on now and next, the quick line, today by the hour, today's things, tests and
 homework, tomorrow, habits, and small at the bottom the other apps and the modes.
 
 A mixin of the window in dayapp.py; it shows `day json now` (and every minute, while the window is in front,
@@ -187,7 +187,7 @@ class NowPage:
         left.append(today)
 
         done = sum(p["done"] for p in d["picks"])
-        three = self.panel("three things", *([label(f"{done} of {len(d['picks'])} done", "up" if done == len(d["picks"]) else "dim")] if d["picks"] else []))
+        three = self.panel("today's things", *([label(f"{done} of {len(d['picks'])} done", "up" if done == len(d["picks"]) else "dim")] if d["picks"] else []))
         for p in d["picks"]:
             chk = Gtk.CheckButton(active=p["done"], tooltip_text="done" if p["done"] else "tick it off: the task is done")
             chk.set_child(ell(label(p["text"], "dim" if p["done"] else ""), 50))
