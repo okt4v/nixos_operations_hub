@@ -37,7 +37,7 @@ A NixOS distribution as a flake. **First check which machine you are on:**
 - New optional thing: a flag line in `hosts/dev-hub/features.nix` (`name = false; # description`,
   sed edits that shape), a module, a row in the GUIDE features table. Needs secrets/keys at
   first boot? Add it to the installer's `later=` list.
-- New script: `bin/`, shellcheck-clean, a `justfile` recipe if it is an operation, a `has`/`ok` line in `bin/selftest`.
+- New script: `bin/`, shellcheck-clean, a `justfile` recipe if it is an operation, a `has`/`ok` line in `bin/selftest`. Its header usage lines (`#   name sub|sub <value>   what`) are its Tab completion too (`config/zsh/complete.py`).
 - Colours only from `config/palette/<name>`, fonts only from `font`, effects and on/off switches of
   the desktop only from `look` (`theme` writes all three into each app's file). A new desktop
   extra gets a `look` switch and a row in the settings window, so it can be turned off. The bar's

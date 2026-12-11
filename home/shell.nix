@@ -30,6 +30,8 @@ in
           valuesArr=("''${(@)valuesArr//(#b)\\\\(?)/$match[1]}")')
       # ls (lsd): carapace finds nothing inside folders with a space in the name
       compdef _lsd lsd
+      # the hub's own commands (bin/), from their usage lines
+      source ${cfg}/zsh/complete.zsh
       # Tab completion as a fuzzy menu (must load after compinit)
       source ${pkgs.zsh-fzf-tab}/share/fzf-tab/fzf-tab.plugin.zsh
     '';

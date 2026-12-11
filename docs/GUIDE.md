@@ -78,6 +78,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 
 | I want to… | How |
 |---|---|
+| see what a command takes | type it and press Tab: subcommands with what they do, then names (`hub feature on <Tab>`, `look blur <Tab>`, `theme <Tab>`). The header of `bin/<command>` is the full help |
 | add a symbol to the markets watchlist | `hub mkt watch add AAPL` (checked with Yahoo first); `hub mkt watch rm AAPL`, `hub mkt watch` lists it, `hub mkt watch edit` opens `config/market/watchlist`. Symbols as on finance.yahoo.com: `VWCE.DE`, `BTC-EUR`, `EURUSD=X`, `^GSPC` |
 | choose what the markets widget shows | the widgets app (`Super+Ctrl+W`), *markets*: 1d 1w 1m 3m 6m ytd 1y, day range, 52-week position, sparkline; or `hub mkt cols` |
 | start a project | `hub new <template> <name>` (templates: c dsa go node pen py quant rust tex; `hub new` alone asks) creates `~/dev/active/<name>` with its devshell and git. Then, inside it, `pj -s wip`: the *projects* widget shows wip, plan and paused projects |
@@ -511,7 +512,10 @@ A mode is one file, `config/mode/<name>.sh`, with an `up()` and a `down()` funct
 
 Shell: `Ctrl+R` searches history (atuin), `cd <fragment>` jumps to a known directory when the
 path does not exist, `mkcd`, `x <archive>` extracts. Tab completes options and arguments of
-most commands (carapace) in a fuzzy menu. `ls` is plain lsd; `ll`/`la` the long list (with hidden files: `la`) and a git status column. Aliases: `g` git, `lg` lazygit, `v` nvim,
+most commands (carapace) in a fuzzy menu, and of every hub command: `hub fea<Tab>`, `hub feature on <Tab>` (the
+features, with their state), `look <Tab>` (the switches), `theme <Tab>`, `widgets move clock <Tab>`, `learn add <Tab>`
+(subjects), each with what it does. It is read from each script's usage lines (`config/zsh/complete.py`), so a new
+command or subcommand completes as soon as its header says so. `ls` is plain lsd; `ll`/`la` the long list (with hidden files: `la`) and a git status column. Aliases: `g` git, `lg` lazygit, `v` nvim,
 `t` task, `nd` nix develop, `nrs` `hub switch`, `del` moves files to the trash instead of deleting (`trash-restore` undoes).
 
 ## Notes, tasks, focus
