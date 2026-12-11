@@ -55,7 +55,7 @@ from learnhomework import HomeworkPage  # noqa: E402
 from learnmatura import MaturaPage  # noqa: E402
 from learnplanner import PlannerPage  # noqa: E402
 from learnuntis import UntisPage  # noqa: E402
-from learnpractice import PracticePage  # noqa: E402
+from learnpractice import DRILLS, LANGUAGE, PracticePage  # noqa: E402
 from learnstats import StatsPage  # noqa: E402
 
 warnings.filterwarnings("ignore", category=DeprecationWarning)  # Gdk.cairo_set_source_pixbuf: still the way to paint a pixbuf
@@ -482,9 +482,18 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         return ", ".join(lost)
 
     def on_nav(self, pid):
-        self.show_page(pid)
+        self.show_page(pid, time.time() - self.arrows_at > 0.4)  # going down the sidebar with the arrow keys keeps the focus there
 
-    def show_page(self, pid):
+    arrows_at = 0
+
+    def page_field(self, pid):
+        """Where typing goes on a page; Ctrl+F or / too, for the pages with a search."""
+        return {"cards": self.cb_q, "library": self.lb_q, "write": self.w_text, "tutor": self.c_entry}.get(pid)
+
+    def find_field(self, pid):
+        return {"cards": self.cb_q, "library": self.lb_q, "topics": self.tp_filter}.get(pid)
+
+    def show_page(self, pid, focus=True):
         if time.time() - self.said > 6 and not self.status.get_text().startswith("Claude is"):
             self.say("")  # an old message has nothing to do with the next page
         self.stack.set_visible_child_name(pid)
@@ -496,6 +505,9 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
          "images": self.load_images, "topics": self.load_topics, "cards": self.load_cards, "grades": self.load_grades,
          "library": self.load_library, "stats": self.load_stats, "books": self.load_books, "practice": self.load_practice,
          "planner": self.load_planner, "draft": self.load_draft, "homework": self.load_homework, "courses": self.load_courses, "aba": self.load_aba, "matura": self.load_matura}[pid]()
+        field = self.page_field(pid)
+        if focus and field is not None:
+            field.grab_focus()
 
     def on_active(self, *_):
         """Back from the editor: read the page's data again; Today too when it is old."""
@@ -538,45 +550,105 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
     jump_pop = None
 
     def jump_open(self):
-        """Ctrl+K: type part of a page's name, Enter goes there."""
+        """Ctrl+K: type part of a page's name or of something to do, Enter (or Up/Down first) goes there."""
         if not self.jump_pop:
             self.jump_pop = Gtk.Popover(has_arrow=False, position=Gtk.PositionType.BOTTOM)
-            self.jump_pop.set_parent(self.title)
+            self.jump_pop.set_parent(self.head_box)
             box = vbox(6)
-            self.jump_entry = Gtk.SearchEntry(placeholder_text="go to page…", width_chars=32)
-            self.jump_list = Gtk.ListBox()
+            self.jump_entry = Gtk.SearchEntry(placeholder_text="go to a page, or do something…", width_chars=36)
+            self.jump_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
             box.append(self.jump_entry)
             box.append(self.jump_list)
             self.jump_pop.set_child(box)
-            self.jump_entry.connect("changed", lambda *_: self.jump_fill())
-            self.jump_entry.connect("activate", lambda *_: self.jump_to(self.jump_list.get_row_at_index(0)))
+            self.jump_entry.connect("search-changed", lambda *_: self.jump_fill())
+            self.jump_entry.connect("activate", lambda *_: self.jump_to(self.jump_list.get_selected_row() or self.jump_list.get_row_at_index(0)))
             self.jump_entry.connect("stop-search", lambda *_: self.jump_pop.popdown())
+            self.jump_entry.connect("next-match", lambda *_: self.jump_move(1))
+            self.jump_entry.connect("previous-match", lambda *_: self.jump_move(-1))
+            keys = Gtk.EventControllerKey()
+            keys.connect("key-pressed", lambda _c, kv, _code, _st: kv in (Gdk.KEY_Down, Gdk.KEY_Up) and (self.jump_move(1 if kv == Gdk.KEY_Down else -1), True)[1])
+            self.jump_entry.add_controller(keys)
             self.jump_list.connect("row-activated", lambda _l, row: self.jump_to(row))
         self.head_box.set_visible(True)  # the Books page hides it, and the box hangs from it
         self.jump_entry.set_text("")
         self.jump_fill()
+        r = Gdk.Rectangle()  # under the title, inside the window: centred on the title it would stick out on the left
+        r.x, r.y, r.width, r.height = 180, 0, 1, max(self.head_box.get_height(), 20)
+        self.jump_pop.set_pointing_to(r)
         self.jump_pop.popup()
         self.jump_entry.grab_focus()
 
+    def jump_items(self):
+        """What Ctrl+K knows: (glyph, name, more words it is found by, what it does)."""
+        pages = [(g, n, f"{w} {' '.join(k for k, v in ALIAS.items() if v == p)}", lambda p=p: self.go(p))
+                 for p, g, n, _gr, w in PAGES if not SPACE[0] or ONLY.get(p, SPACE[0]) == SPACE[0]]
+        pages += [("·", t, f"{w} {parent}", lambda p=p: self.go(p)) for p, (t, parent, w) in SUB.items()]
+        school = SPACE[0] != "quant"
+        acts = [("▶", "start the next block", "plan go begin", lambda: (self.go("today"), self.start(None))),
+                ("◷", "focus for 25 minutes", "timer pomodoro block", lambda: self.focus(25)),
+                ("◷", "focus for 50 minutes", "timer pomodoro block long", lambda: self.focus(50)),
+                ("+", "write a card", "new card add", lambda: (self.go("cards"), self.new_card())),
+                ("✎", "check the drafted cards", "drafts keep claude", lambda: self.go("draft")),
+                ("▲", "weekly report", "coach review week", lambda: self.open_report()),
+                ("↻", "make today's plan again", "plan redo", lambda: self.run_then(["plan", "redo"], self.load_today)),
+                ("◐", "a new conversation with the tutor", "chat tutor new", lambda: (self.go("tutor"), self.new_chat())),
+                ("★", "add a goal", "goals planner target", lambda: self.open_planner("goals"))]
+        if school:
+            acts += [("+", "add a test", "schularbeit test exam calendar new", lambda: self.jump_later(lambda: (self.open_planner("tests"), self.pl_add.popup()))),
+                     ("+", "put today's lesson in", "lesson school notes photo", lambda: self.jump_later(lambda: (self.go("today"), self.t_lesson.popup())))]
+        drills = [("✦", f"practise: {name}", f"practice drill {what}", lambda d=did: self.practice(d)) for did, (_g, name, what, _v, _k) in DRILLS.items()
+                  if in_space("deutsch" if did in LANGUAGE else "quant")]
+        self.jump_pages = len(pages)  # with nothing typed: only the pages
+        return pages + acts + drills
+
+    def jump_later(self, do):
+        """After the popover is gone: a form of its own pops up."""
+        GLib.timeout_add(300, lambda: (do(), False)[1])
+
     def jump_fill(self):
         clear(self.jump_list)
-        want = self.jump_entry.get_text().strip().lower()
-        hits = [p for p in PAGES if want in f"{p[0]} {p[2]} {p[4]}".lower()]
-        for pid, glyph, name, _group, _what in sorted(hits, key=lambda p: not p[2].lower().startswith(want)):
+        want = " ".join(self.jump_entry.get_text().lower().split())
+
+        def rank(it):
+            name = it[1].lower()
+            if not want:
+                return 0
+            if name.startswith(want):
+                return 1
+            if any(w.startswith(want) for w in name.split()):
+                return 2
+            if want in name:
+                return 3
+            if all(any(w.startswith(x) for w in f"{name} {it[2].lower()}".split()) for x in want.split()):
+                return 4
+            return None
+
+        items = self.jump_items()
+        hits = sorted((r, i, it) for i, it in enumerate(items) if (r := rank(it)) is not None and (want or i < self.jump_pages))
+        for _r, _i, (glyph, name, _w, do) in hits[:12]:
             row = Gtk.ListBoxRow()
-            row.pid = pid
+            row.do = do
             row.set_child(label(f"{glyph}  {name}"))
             self.jump_list.append(row)
+        self.jump_list.select_row(self.jump_list.get_row_at_index(0))
+
+    def jump_move(self, d):
+        row = self.jump_list.get_selected_row()
+        nxt = self.jump_list.get_row_at_index((row.get_index() if row else -1) + d)
+        if nxt:
+            self.jump_list.select_row(nxt)
 
     def jump_to(self, row):
         self.jump_pop.popdown()
         self.head_box.set_visible(self.stack.get_visible_child_name() != "books")
         if row:
-            self.go(row.pid)
+            row.do()
 
     def on_key(self, _c, kv, _code, state):
         self.tr_moved = time.time()
         ctrl = state & Gdk.ModifierType.CONTROL_MASK
+        if kv in (Gdk.KEY_Up, Gdk.KEY_Down, Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab, Gdk.KEY_Home, Gdk.KEY_End):
+            self.arrows_at = time.time()
         if self.jump_pop and self.jump_pop.get_visible():
             return False
         if ctrl and kv == Gdk.KEY_k:
@@ -603,6 +675,10 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         if kv == Gdk.KEY_Escape:
             return escape(self, self.back, self.unsaved, self.say)
         page = self.stack.get_visible_child_name()
+        find = self.find_field(page)
+        if find is not None and ((ctrl and kv == Gdk.KEY_f) or (kv == Gdk.KEY_slash and not ctrl and not self.typing())):
+            find.grab_focus()
+            return True
         if page == "practice":
             return self.practice_key(kv, state)
         if page == "review":
@@ -1259,7 +1335,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         b.append(files_lb)
         b.append(row)
         pop.set_child(b)
-        pop.connect("show", refresh)
+        pop.connect("show", lambda *_: (refresh(), tv.grab_focus()))
         mb.set_popover(pop)
         return mb
 

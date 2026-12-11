@@ -29,6 +29,7 @@ class PlannerPage:
     pl = None
     pl_busy = {}  # a test's key: what Claude is doing for it
     pl_own = {}  # a test's key: files you added
+    pl_goal_focus = False
 
     def page_planner(self):
         outer = vbox(10)
@@ -378,8 +379,10 @@ class PlannerPage:
             k = kinds[kind.get_selected()]
             if not num.get_text().strip().isdigit():
                 return self.say("how many? a whole number")
+            self.pl_goal_focus = True  # the page is made anew: the next goal is typed into the new field
+
             step_async(["goal"], {"kind": k, "of": "quant" if k in ("questions", "problems") else picked(of), "target": int(num.get_text()), "by": by.get_text().strip()},
-                       lambda _r: self.load_planner(), self.say)
+                       lambda _r: (setattr(self, "pl", None), self.load_planner()), self.say)
 
         kind.connect("notify::selected", fit)
         num.connect("activate", add)
@@ -388,6 +391,9 @@ class PlannerPage:
             form.append(w)
         fit()
         self.pl_body.append(self.panel("a new goal", form))
+        if self.pl_goal_focus:
+            self.pl_goal_focus = False
+            num.grab_focus()
         for g in self.pl["goals"]:
             self.pl_body.append(self.panel("", self.goal_row(g, True)))
         if not self.pl["goals"]:
