@@ -27,6 +27,8 @@ A NixOS distribution as a flake. **First check which machine you are on:**
 - `users/<login>.nix`: everything personal (fields in `modules/user.nix`). Read `config.hub.user`
   (`osConfig.hub.user` in home/); never hardcode a user name, home path, email or server.
 - `config/` dotfiles linked live (no rebuild); `bin/` scripts on PATH; `justfile` = `hub <recipe>`.
+- `logo/` the logo (the hub: six nodes wired to an amber centre); `modules/branding.nix` + `pkgs/ophub-logo.nix`
+  put it before the desktop, `theme` writes it in each palette's colours (bar `look logo`, wallpaper while none is chosen).
 - `hosts/iso/` the installer ISO; `hosts/iso/hub-install.sh` the installer TUI.
 - `docs/GUIDE.md` (user guide; `hub docs` renders it with every key and command), `docs/INSTALL.md`.
 

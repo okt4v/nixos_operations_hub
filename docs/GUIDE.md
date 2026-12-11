@@ -268,7 +268,7 @@ Everything optional is a flag in `hosts/<host>/features.nix`, one per line.
 | `oom` | A runaway process is stopped before the machine freezes |
 | `batteryAlert` | Notifications for low battery and charger changes |
 | `nightlight` | Warmer screen: the side panel's button (or `Super+Shift+N`) switches it, `night auto` follows the sun until you log out. Off after every boot (the wind-down still turns it on at its time) |
-| `splash` | Graphical boot (firmware logo, spinner, the passphrase asked there) instead of kernel messages; the login screen in the palette's colours. Old hosts get the line (off) the first time `hub feature` runs |
+| `splash` | Graphical boot (firmware logo, spinner with the ophub logo under it, the passphrase asked there) instead of kernel messages; the login screen in the palette's colours. Old hosts get the line (off) the first time `hub feature` runs |
 | `timezone` | The clock follows your location |
 | `boxes` | distrobox: other Linux distributions as containers sharing your home |
 | `phone` | KDE Connect: clipboard, files, the phone as touchpad and keyboard, find my laptop |
@@ -298,7 +298,13 @@ new palette. The settings window also picks the **wallpaper** from `~/med/img/wa
 too. **A palette from the wallpaper:** the settings window's button, or `theme wall-palette`, makes
 the palette `wallpaper` from the current image (matugen) and switches to it; with the switch
 `wallpal` on, every wallpaper change does it.
-`fastfetch` shows the ophub logo in the accent colour.
+**The logo** (`logo/ophub.svg`: six nodes wired to a lit centre) follows the palette too: at the
+bar's left end (a click opens the `menu`, a right click the settings window; `look logo`), at the top of
+the learn, bkmarker and day windows' sidebar, as the docs page's icon, in `fastfetch`. With no
+wallpaper chosen (or the chosen one deleted) the desktop shows the palette's own: the logo, quietly, in
+the middle. Before the desktop it is fixed in black and amber (`pkgs/ophub-logo.nix`): under the boot
+spinner (feature `splash`), on the installer's boot menu, as the icon `ophub` (`/etc/os-release`'s
+`LOGO`, the launcher's *ophub Settings* and *ophub Docs*); the login says "ophub NixOS".
 
 **Switches** (`look`, or click them in the settings window, tabs *look* and *desktop*): each part
 can be switched off completely, and every app follows at once. `look` (or `hub look`) lists them, `look <name>
@@ -331,6 +337,7 @@ on|off` sets one.
 | `breaks` | A nudge after 50 minutes at the screen without a pause (on) |
 | `track` | Counts where the hours go, for `day time` and the *time* widget (on) |
 | `wsicons` | An icon per app on the bar's workspaces (on) |
+| `logo` | The ophub logo at the bar's left end: a click opens the menu, a right click the settings window (on) |
 | `pickers` | `Super+C` clipboard history, `Super+.` emoji (on) |
 | `search` | The find box in the settings window (on) |
 | `wallpal` | Each wallpaper change makes a palette from it (off) |

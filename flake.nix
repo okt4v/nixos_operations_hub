@@ -46,10 +46,9 @@
           specialArgs = { inherit inputs hubBase; };
           modules = [
             ./hosts/${name}/default.nix
+            ./modules/branding.nix # the name and the logo
             {
               networking.hostName = name;
-              # boot menu, os-release, fastfetch; the ID stays "nixos" for tools that check it
-              system.nixos.distroName = "ophub NixOS";
               # the commit it was built from: `upd` compares it with the checkout
               system.configurationRevision = self.rev or self.dirtyRev or null;
             }

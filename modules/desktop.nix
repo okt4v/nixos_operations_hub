@@ -97,7 +97,7 @@ in
         user = config.hub.user.name;
       };
       default_session.command = lib.concatStringsSep " " (
-        [ "${pkgs.tuigreet}/bin/tuigreet --time" ]
+        [ "${pkgs.tuigreet}/bin/tuigreet --time --greeting 'ophub NixOS'" ]
         ++ lib.optional splash "--remember --asterisks --theme 'border=lightyellow;title=lightyellow;prompt=lightyellow;time=lightyellow;button=lightyellow;action=gray;text=white;input=white;container=black'"
         ++ [ "--cmd \"${session}\"" ]
       );

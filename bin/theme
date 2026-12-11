@@ -5,7 +5,8 @@
 #   theme apply    re-read the current palette after editing its file
 #   theme list     palettes that exist
 #   theme wall <image>  wallpaper (from ~/med/img/wall) for the current
-#                  palette; each palette remembers its own
+#                  palette; each palette remembers its own. With none chosen it is the
+#                  palette's own: the ophub logo on its background (wall.png)
 #   theme wall-palette  make the palette "wallpaper" from the current
 #                  wallpaper and switch to it (automatic with `look wallpal on`)
 # A palette is a file of eight colours in config/palette/; add a file to add
@@ -130,11 +131,19 @@ EOT
   rgb() { printf '38;2;%d;%d;%d' "0x${1:0:2}" "0x${1:2:2}" "0x${1:4:2}"; }
   cat >"$out/fastfetch.jsonc" <<EOT
 {
-  "logo": { "source": "~/.config/fastfetch/logo.txt", "color": { "1": "$(rgb "$acc")" } },
+  "logo": { "source": "~/.config/fastfetch/logo.txt", "color": { "1": "$(rgb "$fg")", "2": "$(rgb "$acc")" } },
   "display": { "color": { "keys": "$(rgb "$acc")", "title": "$(rgb "$acc")" } },
   "modules": ["title", "separator", "os", "host", "kernel", "uptime", "packages", "shell", "wm", "terminal", "cpu", "gpu", "memory", "disk", "battery"]
 }
 EOT
+  # the logo in this palette's colours (the bar, the docs), and a wallpaper with it for as
+  # long as no picture is chosen; made again only when the logo or the palette changed
+  sed "s/#e6e6e6/#$fg/g; s/#ff9900/#$acc/" "$hub/logo/ophub.svg" >"$out/logo.svg"
+  if [ ! -s "$out/wall.png" ] || [ "$(palfile "$name")" -nt "$out/wall.png" ] || [ "$hub/logo/ophub.svg" -nt "$out/wall.png" ]; then
+    sed "s/#e6e6e6/#$sel/g; s/fill=\"#ff9900\"/fill=\"#$acc\" fill-opacity=\".55\"/" "$hub/logo/ophub.svg" |
+      magick -size 3840x2160 "xc:#$bg" \( -background none -density 1100 svg:- -resize 560x560 \) \
+        -gravity center -composite "$out/wall.png" 2>/dev/null || true
+  fi
   cat >"$out/tmux.conf" <<EOT
 set -g status-style "bg=#$bg,fg=#$fg"
 set -g status-left-style "bg=#$acc,fg=#$bg,bold"
@@ -271,6 +280,9 @@ wall_palette() { # matugen: Material colours from the wallpaper, as a palette fi
     "$(c primary)" "$(c tertiary)" "$(c secondary)" "$(c error)" >"$dir/palettes/wallpaper"
 }
 
+# no picture chosen (or it is gone): the palette's logo wallpaper, through pal/current so it follows the palette
+logo_wall() { [ -e "$walls/current" ] || { mkdir -p "$walls" && ln -sfn "$dir/current/wall.png" "$walls/current"; }; }
+
 cur=$(readlink "$dir/current" 2>/dev/null || echo dark)
 case ${1:-} in
   wall)
@@ -288,7 +300,7 @@ case ${1:-} in
     ;;
   list) for f in "$src"/* "$dir"/palettes/*; do [ ! -f "$f" ] || basename "$f"; done; exit 0 ;;
   # gen: files only, no reloads (run at login by home-manager)
-  gen) gen_all; fonts_conf; [ -e "$dir/current" ] || ln -s dark "$dir/current"; exit 0 ;;
+  gen) gen_all; fonts_conf; [ -e "$dir/current" ] || ln -s dark "$dir/current"; logo_wall; exit 0 ;;
   apply) new=$cur ;;
   '') new=$([ "$cur" = dark ] && echo light || echo dark) ;;
   *) new=$1 ;;
@@ -298,6 +310,7 @@ esac
 gen_all
 ln -sfn "$new" "$dir/current"
 [ ! -e "$walls/current-$new" ] || ln -sfn "$(readlink "$walls/current-$new")" "$walls/current"
+logo_wall
 
 # Every reload is best-effort: the app may simply not be running.
 sway_reload

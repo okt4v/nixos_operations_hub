@@ -20,6 +20,7 @@
 #   pickers  Super+C clipboard history, Super+. emoji
 #   search   the search box in the settings window
 #   wsicons  the apps of each workspace as icons in the bar
+#   logo     the ophub logo at the left end of the bar: a click opens the menu, a right click the settings
 #   toolkit  GTK and Qt apps take the palette's colours
 #   wallpal  picking a wallpaper makes a palette from it ("wallpaper")
 #   daily    a new random wallpaper every day (from ~/med/img/wall)
@@ -45,7 +46,7 @@
 set -eu
 
 f=${XDG_CONFIG_HOME:-$HOME/.config}/pal/look
-names="lock blur shadows dim corners osd notifs quick pickers search wsicons toolkit wallpal daily onebar compact calendar media overview updates vault quiet nudges day wind track exams lessons sessions breaks"
+names="lock blur shadows dim corners osd notifs quick pickers search wsicons logo toolkit wallpal daily onebar compact calendar media overview updates vault quiet nudges day wind track exams lessons sessions breaks"
 default() { case $1 in corners) REPLY=8 ;; wallpal | daily | quiet) REPLY=off ;; *) REPLY=on ;; esac; }
 get() { sed -n "s/^$1=//p" "$f" 2>/dev/null | grep . || { default "$1"; echo "$REPLY"; }; }
 
@@ -68,6 +69,7 @@ set_one() { # set_one <name> <value>
     updates) pkill -RTMIN+12 waybar 2>/dev/null; [ "$v" = off ] || (upd fetch >/dev/null 2>&1 &) ;;
     vault) pkill -RTMIN+14 waybar 2>/dev/null || true ;;
     exams) pkill -RTMIN+16 waybar 2>/dev/null || true ;;
+    logo) pkill -RTMIN+20 waybar 2>/dev/null || true ;;
     onebar) bars apply ;;
     pickers | search | calendar | overview | day | track | lessons) ;; # read when used
     *) theme apply >/dev/null ;;

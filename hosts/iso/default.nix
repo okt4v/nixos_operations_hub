@@ -52,6 +52,10 @@ in
   # the installer only makes btrfs on LUKS (+ vfat boot); no zfs (and its import warning)
   boot.supportedFilesystems.zfs = lib.mkForce false;
   isoImage.volumeID = "ophub-${config.system.nixos.release}";
+  # the boot menus on the logo's screens (pkgs/ophub-logo.nix), not NixOS's
+  isoImage.grubTheme = null;
+  isoImage.efiSplashImage = "${pkgs.callPackage ../../pkgs/ophub-logo.nix { }}/share/ophub/efi.png";
+  isoImage.splashImage = "${pkgs.callPackage ../../pkgs/ophub-logo.nix { }}/share/ophub/bios.png";
   nix.settings.experimental-features = [
     "nix-command"
     "flakes"

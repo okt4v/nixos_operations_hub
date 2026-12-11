@@ -1,15 +1,17 @@
 """hubicons: small line icons drawn with cairo, in the widget's own text colour.
 
 They follow the palette by themselves (a checked tool turns the accent colour), stay sharp at any size and need
-no icon theme. icon(name) gives the widget; ibutton / itoggle / imenu put one into a button, with a label if given.
-The drawing is on a 24×24 grid, lines 1.8 wide with round ends."""
+no icon theme. icon(name) gives the widget; ibutton / itoggle / imenu put one into a button, with a label if given;
+logo() is the ophub logo. The drawing is on a 24×24 grid, lines 1.8 wide with round ends."""
 
 import math
 
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gtk  # noqa: E402
+from gi.repository import Gdk, Gtk  # noqa: E402
+
+ACCENT = None  # the logo's centre: the palette's accent, set by hubgtk with every palette
 
 
 def _rrect(cr, x, y, w, h, r):
@@ -249,6 +251,40 @@ def icon(name, size=18):
         cr.set_line_cap(1)
         cr.set_line_join(1)
         _paint(a.icon_name, cr)
+
+    da.set_draw_func(draw)
+    return da
+
+
+# logo/ophub.svg on its 64×64 grid: six nodes 22 from the centre, each wired to it
+_NODES = [(32, 10), (51.05, 21), (51.05, 43), (32, 54), (12.95, 43), (12.95, 21)]
+
+
+def logo(size=20):
+    """The ophub logo: nodes and spokes in the widget's text colour, the centre in the accent."""
+    da = Gtk.DrawingArea(content_width=size, content_height=size, valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER)
+
+    def draw(a, cr, w, h):
+        c = a.get_color()
+        cr.set_source_rgba(c.red, c.green, c.blue, c.alpha)
+        k = min(w, h) / 64
+        cr.translate((w - 64 * k) / 2, (h - 64 * k) / 2)
+        cr.scale(k, k)
+        cr.set_line_width(4)
+        cr.set_line_cap(1)
+        for x, y in _NODES:
+            dx, dy = (x - 32) / 22, (y - 32) / 22
+            cr.move_to(32 + dx * 12.5, 32 + dy * 12.5)
+            cr.line_to(x, y)
+            cr.stroke()
+            cr.arc(x, y, 5.5, 0, 2 * math.pi)
+            cr.fill()
+        acc = Gdk.RGBA()
+        if ACCENT and acc.parse(ACCENT):
+            c = acc
+        cr.set_source_rgba(c.red, c.green, c.blue, c.alpha)
+        cr.arc(32, 32, 9, 0, 2 * math.pi)
+        cr.fill()
 
     da.set_draw_func(draw)
     return da

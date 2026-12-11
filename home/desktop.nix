@@ -66,7 +66,28 @@ let
   '';
 in
 {
-  # the launcher (fuzzel, Super+Space) lists these
+  # the launcher (fuzzel, Super+Space) lists these; the system's own under the
+  # ophub logo (the icon "ophub", modules/branding.nix)
+  xdg.desktopEntries.hub-settings = {
+    name = "ophub Settings";
+    genericName = "Look, apps, system, desktop, help";
+    comment = "Palette, wallpaper, fonts, default apps, features, updates, the bar (settings, Super+Shift+W)";
+    exec = "settings-app";
+    icon = "ophub";
+    categories = [ "Settings" ];
+    terminal = false;
+  };
+
+  xdg.desktopEntries.hub-docs = {
+    name = "ophub Docs";
+    genericName = "The guide, every key and command";
+    comment = "Everything about this system as one page, with search (docs, Super+F1)";
+    exec = "docs";
+    icon = "ophub";
+    categories = [ "Documentation" ];
+    terminal = false;
+  };
+
   xdg.desktopEntries.hub-learn = {
     name = "Learn";
     genericName = "Study: cards, today's plan, AI tutor";

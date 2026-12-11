@@ -297,6 +297,15 @@
     },
 
     // (bars watch) the full bar on one screen, the small one on the others: nothing to show
+    // the ophub logo in the palette's colours (theme writes it; look logo); signal 20
+    "image#hub": {
+        "exec": "grep -qx logo=off ~/.config/pal/look 2>/dev/null || echo \"$HOME/.config/pal/current/logo.svg\"",
+        "size": 16,
+        "signal": 20,
+        "on-click": "menu",
+        "on-click-right": "settings",
+        "tooltip": false
+    },
     "custom/bars": {
         "exec": "bars watch",
         "restart-interval": 5,

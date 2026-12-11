@@ -28,6 +28,7 @@ TABS = ["look", "apps", "system", "desktop", "help"]
 
 # the `look` switches of the desktop tab: key, label, tooltip
 DESKTOP = [
+    ("logo", "the ophub logo at the bar's left end", "a click opens the hub menu, a right click this window"),
     ("compact", "tidy bar: one status button, the rest folded", "network, sound, battery in one button; cpu and the tray in drawers"),
     ("onebar", "several screens: the full bar on one", "the leftmost screen gets the whole bar, the others only workspaces, clock and recording; saves the battery"),
     ("quick", "side panel: quick settings", "wifi, bluetooth, volume, brightness, power, night light, dnd, stay awake"),

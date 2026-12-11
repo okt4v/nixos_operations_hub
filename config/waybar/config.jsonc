@@ -13,6 +13,7 @@
     "height": 26,
     "spacing": 0,
     "modules-left": [
+        "image#hub",
         "sway/workspaces",
         "sway/mode",
         "custom/mode",

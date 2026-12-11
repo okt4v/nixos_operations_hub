@@ -18,6 +18,8 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
+import hubicons  # noqa: E402
+
 HUB = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 BIN = os.path.join(HUB, "bin")
 
@@ -130,9 +132,8 @@ def css(p):
     .side .glyph {{ font-family: "{p['mono']}"; min-width: 22px; color: {p['mute']}; }}
     .navgroup {{ color: {p['mute']}; font-size: 10px; font-weight: 700; letter-spacing: 2px; padding: 12px 14px 4px 14px; }}
     .navkey {{ color: {p['mute']}; font-size: 10px; font-family: "{p['mono']}"; }}
-    .brand {{ font-weight: 900; color: {p['acc']}; font-size: 17px; letter-spacing: 3px; padding: 4px 12px 2px 12px; }}
+    .brand {{ font-weight: 900; color: {p['acc']}; font-size: 17px; letter-spacing: 3px; padding: 4px 12px 2px 8px; }}
     .brandsub {{ color: {p['mute']}; font-size: 11px; padding: 0 12px 8px 12px; }}
-    .side.thin .brand {{ font-size: 13px; letter-spacing: 0; padding: 4px 0; }}
     .title {{ font-size: 22px; font-weight: 800; }}
     .subtitle {{ color: {p['mute']}; }}
     .section {{ color: {p['mute']}; font-size: 11px; font-weight: 700; letter-spacing: 2px; margin-top: 4px; }}
@@ -179,6 +180,7 @@ def reload_css():
     while _providers:
         Gtk.StyleContext.remove_provider_for_display(disp, _providers.pop())
     p = palette()
+    hubicons.ACCENT = p["acc"]
     for n, rules in enumerate([css, *_own]):
         prov = Gtk.CssProvider()
         prov.load_from_string(rules(p))
@@ -320,9 +322,12 @@ class Sidebar(Gtk.Box):
     def __init__(self, brand, pages, pick, keys=None):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         self.add_css_class("side")
-        self.full = brand
+        self.mark = hubicons.logo(20)  # the ophub logo; alone while thin
         self.brand = label(brand, "brand")
-        self.append(self.brand)
+        head = hbox(0)
+        head.append(self.mark)
+        head.append(self.brand)
+        self.append(head)
         self.top, self.foot = vbox(2), vbox(2)
         self.append(self.top)
         self.nav = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE, tab_behavior=Gtk.ListTabBehavior.ITEM)
@@ -367,8 +372,9 @@ class Sidebar(Gtk.Box):
         self.nav.invalidate_headers()
         for w in [*self._wide, self.top, self.foot]:
             w.set_visible(not on)
-        self.brand.set_text(self.full[0] if on else self.full)
-        self.brand.set_xalign(0.5 if on else 0)
+        self.brand.set_visible(not on)
+        self.mark.set_hexpand(on)
+        self.mark.set_margin_start(0 if on else 12)
         (self.add_css_class if on else self.remove_css_class)("thin")
         self.set_size_request(56 if on else 170, -1)
 

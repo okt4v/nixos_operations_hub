@@ -71,9 +71,13 @@ pre button.copy:hover { color: #$acc; border-color: #$acc; }
 .keyhint { color: #$mute; font-size: 0.8em; }
 main table { display: block; overflow-x: auto; }
 h1, h2, h3 { scroll-margin-top: 12px; }
+nav .brand { display: flex; align-items: center; gap: 8px; }
+nav .brand img { width: 22px; height: 22px; }
 @media (max-width: 900px) { nav { position: static; width: auto; border-right: 0; border-bottom: 1px solid #$sel; max-height: 50vh; } main { margin-left: 0; padding: 16px; } }
 EOF
 cp "$hub/config/docs/docs.js" "$out/docs.js"
+# the logo in the same palette (logo/ophub.svg; as bin/theme does): the tab's icon and the top of the contents
+sed "s/#e6e6e6/#$fg/g; s/#ff9900/#$acc/" "$hub/logo/ophub.svg" >"$out/logo.svg"
 
 host=$(hostname)
 [ -f "$hub/hosts/$host/features.nix" ] || host=dev-hub
@@ -180,8 +184,8 @@ md() { # "##<TAB>section" -> heading + table head; "key<TAB>what" -> row; text -
 pandoc --standalone --toc --toc-depth=2 --metadata title="ophub NixOS" --css style.css \
   --template=<(cat <<'EOF'
 <!doctype html><html><head><meta charset="utf-8"><title>$title$</title>
-$for(css)$<link rel="stylesheet" href="$css$">$endfor$</head>
-<body><nav><b>ophub NixOS</b>
+$for(css)$<link rel="stylesheet" href="$css$">$endfor$<link rel="icon" href="logo.svg"></head>
+<body><nav><b class="brand"><img src="logo.svg" alt="">ophub NixOS</b>
 <div id="search"><input id="q" type="search" placeholder="search everything  ( / )" autocomplete="off">
 <div id="hits"></div></div><div id="results"></div><div id="toc">$table-of-contents$</div>
 <p class="keyhint">/ search · ↑ ↓ Enter pick · Esc back</p></nav>
