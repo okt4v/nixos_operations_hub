@@ -1229,6 +1229,62 @@ def resume(key):
     return sync(key)
 
 
+# ----------------------------------------------------------------- find --
+OCR_LANG = {"englisch": "eng", "französisch": "fra", "latein": "lat", "spanisch": "spa", "italienisch": "ita"}
+
+
+def page_words(key, b, n):
+    """The words of a page kept here, read off its picture (the book's SVGs have no letters, only shapes):
+    [[x, y, w, h, word, line]] in page units; kept beside the page. None: the page is not kept here."""
+    png = os.path.join(book_dir(key), f"{n}.png")
+    out = os.path.join(book_dir(key), f"{n}.words.json")
+    if os.path.exists(out):
+        with open(out, encoding="utf-8") as f:
+            return json.load(f)
+    if not os.path.exists(png):
+        return None
+    lang = "+".join(dict.fromkeys([OCR_LANG.get(b.get("subject") or "", "deu"), "deu", "eng"]))
+    p = subprocess.run(["tesseract", png, "-", "-l", lang, "tsv"], capture_output=True, text=True, env={**os.environ, "OMP_THREAD_LIMIT": "1"})
+    if p.returncode != 0:
+        die("could not read the page: " + p.stderr.strip()[-200:])
+    words, k = [], 0.5  # the PNG is drawn at twice the page units
+    for ln in p.stdout.splitlines()[1:]:
+        c = ln.split("\t")
+        if len(c) == 12 and c[0] == "5" and c[11].strip():
+            words.append([round(int(c[6]) * k, 1), round(int(c[7]) * k, 1), round(int(c[8]) * k, 1), round(int(c[9]) * k, 1), c[11], f"{c[2]}.{c[3]}.{c[4]}"])
+    with open(beside(out), "w", encoding="utf-8") as f:
+        json.dump(words, f, ensure_ascii=False)
+    os.replace(beside(out), out)
+    return words
+
+
+def find(key, words):
+    """Pages kept here that have all the words: {"hits": [{n, label, around, boxes}], "pages": how many were looked at,
+    "of": the book's pages}. Only what was fetched once (opened, or kept by Release) can be searched."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    b = ensure_open(key)
+    if not shutil.which("tesseract"):
+        die("searching a book needs tesseract (home/desktop.nix has it)")
+    want = [L.plain(w) for w in words.split() if L.plain(w)]
+    if not want:
+        die("which words?")
+    kept = sorted(int(f[:-4]) for f in os.listdir(book_dir(key)) if re.fullmatch(r"\d+\.png", f))
+    with ThreadPoolExecutor(max(1, (os.cpu_count() or 2) // 2)) as ex:  # the first time: a second or two a page
+        pages = dict(zip(kept, ex.map(lambda n: page_words(key, b, n), kept)))
+    hits = []
+    for n, ws in pages.items():
+        plain = [L.plain(w[4]) for w in ws or []]
+        at = [[i for i, x in enumerate(plain) if q in x] for q in want]
+        if not ws or not all(at):
+            continue
+        first = at[0][0]
+        around = " ".join(w[4] for w in ws[max(0, first - 8):first + 16])
+        boxes = [ws[i][:4] for xs in at for i in xs]
+        hits.append({"n": n, "label": index_to_label(b, n), "around": ("… " if first > 8 else "") + around + " …", "boxes": boxes})
+    return {"hits": hits, "pages": len(kept), "of": b.get("pages") or 0}
+
+
 def waiting(key):
     return sum(1 for v in load_marks(key)["para"].values() if v.get("dirty"))
 
@@ -1394,6 +1450,15 @@ def main(args, as_json=False, draft=False):
             return print(json.dumps({"toc": items, "marked": marked}, ensure_ascii=False))
         for x in items:
             print(f"{'  ' * x['depth']}{x['title']}  {dim(x['label'])}")
+    elif sub == "find":  # learn book find <book> <words>: pages kept here that have them
+        if len(rest) < 2:
+            die("learn book find <book> <words>")
+        got = find(find_book(rest[0])[0], " ".join(rest[1:]))
+        if as_json:
+            return print(json.dumps(got, ensure_ascii=False))
+        for h in got["hits"]:
+            print(f"  S. {h['label']:<6} {h['around']}")
+        print(dim(f"{len(got['hits'])} of the {got['pages']} pages kept here (of {got['of']}); open more pages to search them too"))
     elif sub == "add":
         add_web(rest)
     elif sub == "shelf":
@@ -1402,7 +1467,7 @@ def main(args, as_json=False, draft=False):
     else:
         die("learn book login|list [--refresh]|open <book> [page]|page <book> <page>|ask <book> <page or 43-44> \"question\"|chat <book> [clear]|"
             "cards <book> <pages> <subject>/<topic>|sync [book]|clear <book> <page>|audio <book> [track]|"
-            "subject <book> <subject>|offset <book> <n>|add <url> [subject] [title]")
+            "subject <book> <subject>|offset <book> <n>|find <book> <words>|add <url> [subject] [title]")
 
 
 OPEN_NEXT = os.path.expanduser("~/.cache/learn/book-open.json")  # learn book open hands the page to the window

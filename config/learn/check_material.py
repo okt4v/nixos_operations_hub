@@ -17,6 +17,7 @@ def run(same):
     german_numbers(same, tables, tmp)
     one_page_twice(same, B)
     search_all(same, pdfs, tmp)
+    find_in_book(same, B)
 
 
 def marks_while_syncing(same, B):
@@ -104,3 +105,20 @@ def search_all(same, pdfs, tmp):
     same("every document is searched", (len(hits), count), (2, {paths[0]: 1, paths[1]: 1}))
     text, (a, b) = hits[0][2], hits[0][3]
     same("the snippet shows the hit", (text[a:b], a < 40), ("Haircut", True))
+
+
+def find_in_book(same, B):
+    """M17: a word on a page kept here is found, with where it stands on the page."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("tesseract"):
+        return print("skip  searching a book: no tesseract")
+    png = os.path.join(B.book_dir("two"), "2.png")
+    subprocess.run(["magick", "-size", "900x240", "xc:white", "-fill", "black", "-pointsize", "44", "-annotate", "+40+120",
+                    "Der Differentialquotient", png], check=True, capture_output=True)
+    got = B.find("two", "differentialquotient")
+    hit = got["hits"][0] if got["hits"] else {}
+    same("a word in a book is found", (hit.get("n"), got["pages"]), (2, 2))
+    same("where it stands", bool(hit) and 50 < hit["boxes"][0][0] < 130, True)  # page units: half the pixels
+    same("nothing where nothing is", B.find("two", "Integral")["hits"], [])

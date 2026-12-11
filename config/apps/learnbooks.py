@@ -349,6 +349,17 @@ class BooksPage:
         sc.set_child(self.bk_grid)
         self.bk_grid_sc = sc
         self.bk_tabs.add_titled(sc, "pages", "Pages")
+
+        found = vbox(6)
+        self.bk_find = Gtk.SearchEntry(placeholder_text="Find in this book (Enter)")
+        self.bk_find.connect("activate", lambda *_: self.book_find())
+        self.bk_find.connect("search-changed", lambda e: None if e.get_text().strip() else self.book_unfind())
+        found.append(self.bk_find)
+        self.bk_found = vbox(4)
+        sc = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        sc.set_child(self.bk_found)
+        found.append(sc)
+        self.bk_tabs.add_titled(found, "find", "Find")
         self.bk_tabs.set_visible_child_name(self.bk["ui"]["tab"])
         self.bk_tabs.connect("notify::visible-child-name", self.bk_tab_changed)
         panel.append(self.bk_tabs)
@@ -818,7 +829,7 @@ class BooksPage:
         if not same:
             self.set_area(None)
         if not same:
-            self.bk.update(toc=[], marked={}, data=None, pix=None, slots=None, active=0, parity=None)
+            self.bk.update(found={}, toc=[], marked={}, data=None, pix=None, slots=None, active=0, parity=None)
             self.bk_grid_reset()
         self.fill_book_list()
         self.book_page(n or 1, first=True)
@@ -834,6 +845,47 @@ class BooksPage:
         if key not in self.bk["synced"]:
             self.bk["synced"].add(key)
             self.book_sync(False)
+
+    def book_find(self):
+        """`learn book find`: the pages kept here that have the words (the first time each page is read, a moment)."""
+        q, key = self.bk_find.get_text().strip(), self.bk["key"]
+        if not q or not key:
+            return
+        clear(self.bk_found)
+        self.bk_found.append(label("reading the pages kept here… (the first time a few seconds)", "dim", wrap=True))
+
+        def got(d):
+            if key != self.bk["key"] or self.bk_find.get_text().strip() != q:
+                return
+            clear(self.bk_found)
+            if not d:
+                return self.bk_found.append(label("could not search (the status line says why)", "warn", wrap=True))
+            hits = d["hits"]
+            self.bk["found"] = {h["n"]: h["boxes"] for h in hits}
+            self.bk_found.append(label(f"{len(hits)} page{'s' if len(hits) != 1 else ''}, of the {d['pages']} kept here (the book has {d['of']}). "
+                                       "Pages you have not opened yet are not searched.", "dim", wrap=True))
+            for h in hits:
+                b = Gtk.Button(css_classes=["bkbook"])
+                v = vbox(1)
+                v.append(label(f"S. {h['label']}", "acc"))
+                t = label(h["around"], "dim", wrap=True)
+                t.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+                t.set_lines(3)
+                t.set_ellipsize(Pango.EllipsizeMode.END)
+                t.set_max_width_chars(34)
+                v.append(t)
+                b.set_child(v)
+                b.connect("clicked", lambda _b, n=h["n"]: self.book_page(n))
+                self.bk_found.append(b)
+            self.bk_canvas.queue_draw()
+            return None
+
+        self.bk_json(["book", "find", key, *q.split()], got)
+
+    def book_unfind(self):
+        self.bk["found"] = {}
+        clear(self.bk_found)
+        self.bk_canvas.queue_draw()
 
     def load_toc(self):
         key = self.bk["key"]
@@ -1086,7 +1138,7 @@ class BooksPage:
             GLib.source_remove(self.bk["sync_timer"])
 
         def fire():
-            if self.writing():  # first what is drawn, then the sync
+            if self.bk_writing():  # first what is drawn, then the sync
                 return True
             self.bk["sync_timer"] = 0
             self.book_sync(False)
@@ -1233,7 +1285,7 @@ class BooksPage:
     def marks_of(self, kind):
         return ((self.bk["data"] or {}).get("marks") or {}).setdefault(kind, [])
 
-    def page_data(self, n):
+    def bk_page_data(self, n):
         """Page n if it is on screen."""
         return next((x["data"] for x in self.slots() if x["data"]["n"] == n), None)
 
@@ -1246,14 +1298,14 @@ class BooksPage:
             return self.toast("reading: Ctrl+E to edit")
         if undo:
             self.keep_undo(kind)
-        self.put_marks(self.bk["n"], kind, items)
+        self.bk_put_marks(self.bk["n"], kind, items)
         if kind != "claude":
             self.sync_soon()
         return None
 
-    def put_marks(self, n, kind, items):
+    def bk_put_marks(self, n, kind, items):
         """A kind of mark on page n: on screen at once, written in the background (one process after the other)."""
-        d = self.page_data(n)
+        d = self.bk_page_data(n)
         if d is not None:
             d.setdefault("marks", {})[kind] = items
         clean = [{k: v for k, v in x.items() if not k.startswith("_") and k != "plain"} for x in items]
@@ -1291,7 +1343,7 @@ class BooksPage:
 
         threading.Thread(target=go).start()
 
-    def writing(self):
+    def bk_writing(self):
         w = self.bk.get("writes")
         return bool(w and (w["on"] or w["todo"]))
 
@@ -1305,7 +1357,7 @@ class BooksPage:
             k = next((i for i, x in enumerate(self.slots()) if x["data"]["n"] == n), None)
             if k is not None:
                 self.activate(k)
-            self.put_marks(n, kind, items)
+            self.bk_put_marks(n, kind, items)
         self.sync_soon()
         on = {x["data"]["n"] for x in self.slots()}
         self.toast("undone" if step[0][0] in on else f"undone on p. {self.label_of(step[0][0])}")
@@ -1574,6 +1626,10 @@ class BooksPage:
         cr.save()
         cr.scale(z, z)
         m = d.get("marks") or {}
+        for x, y, w, h in (self.bk.get("found") or {}).get(d["n"], []):  # what Find found
+            cr.set_source_rgba(1, 0.6, 0, 0.35)
+            cr.rectangle(x - 2, y - 2, w + 4, h + 4)
+            cr.fill()
 
         def shown(x):  # Claude's marks are digi4school marks too, tagged "by": "claude"
             return self.bk["show_claude"] if isinstance(x, dict) and x.get("by") == "claude" else self.bk["show_mine"]
@@ -1890,7 +1946,7 @@ class BooksPage:
         if t == "eraser" and dr.get("erased"):  # the whole drag is one step back
             self.bk["undo"].append([(self.bk["n"], k, dr["before"][k]) for k in sorted(dr["erased"])])
             for k in sorted(dr["erased"]):
-                self.put_marks(self.bk["n"], k, self.marks_of(k))
+                self.bk_put_marks(self.bk["n"], k, self.marks_of(k))
             self.sync_soon()
             return
         if t == "ask":
