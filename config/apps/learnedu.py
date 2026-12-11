@@ -11,7 +11,7 @@ from gi.repository import GLib, Gtk, Pango
 
 from hubgtk import button, clear, hbox, label, vbox
 from learnhomework import open_url
-from learnkit import ell, json_async, learn_async, learn_json, pick, picked, pill, scrolled, set_strings, step_async
+from learnkit import ell, json_async, learn_async, pick, picked, pill, scrolled, set_strings, step_async
 
 GLYPH = {"resource": "▤", "folder": "▣", "url": "↗", "page": "¶", "book": "▥", "assign": "✎", "quiz": "?", "forum": "☰", "h5pactivity": "▶", "hvp": "▶"}
 CRED = os.path.expanduser("~/.config/learn/edu.age")
@@ -32,6 +32,7 @@ class EduPage:
     ed_last = 0  # when the window last asked
     ed_cid = None  # the course shown
     ed_wait = 0  # until when a sign-in in the browser is waited for
+    ed_subs = ()  # your subjects (learn json topics): read with the courses, not each time a course is shown
 
     # ------------------------------------------------------------- sync --
     def ed_renew(self, s_, then, now=False):
@@ -160,7 +161,12 @@ class EduPage:
         self.ed_scroll = scrolled(self.ed_body)
         right.append(self.ed_scroll)
         box.append(right)
-        self.ed_stack.add_named(box, "courses")
+        self.ed_banner = vbox(0, visible=False)  # signing in again, above what was fetched before
+        page = vbox(10)
+        page.append(self.ed_banner)
+        box.set_vexpand(True)
+        page.append(box)
+        self.ed_stack.add_named(page, "courses")
         return self.ed_stack
 
     def load_courses(self):
@@ -169,17 +175,30 @@ class EduPage:
                 return self.say("learn did not answer (learn json courses)")
             same, self.ed = d == self.ed, d
             e = d["edu"]
-            if not e["on"] or e["again"]:
+            signin = not e["on"] or e["again"]
+            if signin and not d["courses"]:  # nothing fetched before: only the form
                 if not same or not self.ed_form.get_first_child():
                     clear(self.ed_form)
                     self.ed_form.append(self.ed_connect(e.get("error") or ""))
                 return self.ed_stack.set_visible_child_name("form")
+            if signin != self.ed_banner.get_visible() or (signin and not same):
+                clear(self.ed_banner)
+                if signin:  # what was fetched stays readable; files fetched before open without signing in
+                    self.ed_banner.append(self.ed_connect(e.get("error") or "Signed out: this is what was fetched before. Sign in again for what is new."))
+                self.ed_banner.set_visible(signin)
             self.ed_stack.set_visible_child_name("courses")
             if not same:
                 self.ed_fill_left()
             self.ed_renew(e, self.load_courses)
 
         json_async(["courses"], done)
+        json_async(["topics"], self.ed_topics)
+
+    def ed_topics(self, d):
+        if d is not None and tuple(d) != self.ed_subs:
+            self.ed_subs = tuple(d)
+            if self.ed and self.ed_cid is not None and self.ed_stack.get_visible_child_name() == "courses":
+                self.ed_fill_right()  # the course's subject dropdown, now with all of them
 
     def ed_fill_left(self):
         e, cs = self.ed["edu"], self.ed["courses"]
@@ -202,8 +221,9 @@ class EduPage:
             self.ed_list.append(row)
             if c["id"] == self.ed_cid:
                 chosen = row
-        at = time.strftime("%H:%M" if time.time() - e["at"] < 43200 else "%d.%m. %H:%M", time.localtime(e["at"])) if e["at"] else ""
-        self.ed_info.set_text(e["error"] or (f"{e['user']} · from {at}" if at else "reading your courses…") + (f"\nnot shown: {', '.join(e['missing'])}" if e["missing"] else ""))
+        t = e.get("at") or 0  # signed out: only "on"
+        at = time.strftime("%H:%M" if time.time() - t < 43200 else "%d.%m. %H:%M", time.localtime(t)) if t else ""
+        self.ed_info.set_text(e.get("error") or (f"{e.get('user', '')} · from {at}" if at else "reading your courses…" if e.get("on") else "signed out") + (f"\nnot shown: {', '.join(e['missing'])}" if e.get("missing") else ""))
         if chosen or shown:
             self.ed_list.select_row(chosen or self.ed_list.get_row_at_index(0))
         else:
@@ -240,7 +260,7 @@ class EduPage:
             return
         self.ed_head.append(ell(label(c["name"], "title"), 60))
         sub = Gtk.DropDown.new_from_strings(["…"])
-        mine = [s_ for s_ in (learn_json("topics") or {}) if s_ not in ("quant",)]
+        mine = [s_ for s_ in self.ed_subs if s_ not in ("quant",)]
         items = ["", *dict.fromkeys([*mine, *([c["subject"]] if c["subject"] else [])])]
         set_strings(sub, items, ["no subject", *items[1:]])
         pick(sub, c["subject"])
@@ -321,7 +341,7 @@ class EduPage:
         self.ed_get(f, "text", lambda p: self.draft(["cards", p, subject], f"Claude is making cards from {f['name']}…"))
 
     def ed_mine(self, subject):
-        if subject in (learn_json("topics") or {}):
+        if subject in self.ed_subs:
             return True
         self.say(f"{subject} is not one of your subjects this year")
 

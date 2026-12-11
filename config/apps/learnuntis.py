@@ -9,7 +9,7 @@ import time
 from gi.repository import Gtk, Pango
 
 from hubgtk import button, clear, hbox, label, vbox
-from learnkit import ell, learn_async, learn_json, padded, picked, pill, scrolled, section, set_strings, step_async
+from learnkit import ell, json_async, learn_async, padded, picked, pill, scrolled, section, set_strings, step_async
 
 KEY_HELP = ("The key is on the WebUntis website: your name (bottom left) › Freigaben › Zugriff über Untis Mobile › Anzeigen. "
             "It is the long word at “Schlüssel”.")
@@ -168,7 +168,12 @@ class UntisPage:
         def fill(*_):
             clear(box)
             box.append(label("Lessons of a subject you study here are asked for after school and prepared in the plan.", "dim", wrap=True))
-            mine = [""] + [x for x in learn_json("topics") or {} if x != "quant"]
+            box.append(label("…", "dim"))
+            json_async(["topics"], lambda d: show(d or {}))  # 0.2 s: not while the window waits
+
+        def show(topics):
+            box.remove(box.get_last_child())
+            mine = [""] + [x for x in topics if x != "quant"]
             lst = vbox(4)
             for n in self.pl["school"]["names"]:
                 r = hbox(8)
