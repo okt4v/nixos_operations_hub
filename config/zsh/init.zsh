@@ -76,7 +76,14 @@ compdef _hub hub
 
 # `cd` is zoxide: a real directory is entered directly (errors shown),
 # anything else is matched against visited directories.
-eval "$(zoxide init zsh --cmd cd)"
+# Not for Claude Code: its shell is a snapshot of functions without the
+# chpwd hook (zoxide then warns on every command), and an agent's `cd` to a
+# missing folder must fail, not jump somewhere else. It gets `z` instead.
+if [[ -n $CLAUDECODE ]]; then
+  eval "$(zoxide init zsh --cmd z)"
+else
+  eval "$(zoxide init zsh --cmd cd)"
+fi
 eval "$(fzf --zsh)"
 # Ctrl-R: atuin history (per-directory first). After fzf so it wins the binding.
 eval "$(atuin init zsh --disable-up-arrow)"

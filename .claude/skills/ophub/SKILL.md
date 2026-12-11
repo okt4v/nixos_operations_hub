@@ -88,4 +88,5 @@ A NixOS distribution as a flake. **First check which machine you are on:**
 ## Keep this skill current
 This file is the short version of the project. When a change makes something here wrong or adds
 something every future change must know (a new top-level directory, rule, test or command),
-edit this file in the same commit. Keep it short: details belong in CLAUDE.md and the docs.
+edit this file in the same commit. Keep it short: details belong in CLAUDE.md, the docs, and a subsystem's own
+`config/<name>/CLAUDE.md` (learn, day, bkmarker, computer, eww, apps): read that one before changing the subsystem.
