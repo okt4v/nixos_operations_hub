@@ -17,6 +17,7 @@ def run(same):
     marks_while_syncing(same, B)
     german_numbers(same, tables, tmp)
     one_page_twice(same, B)
+    session_ran_out(same, B)
     search_all(same, pdfs, tmp)
     find_in_book(same, B)
 
@@ -98,6 +99,33 @@ def one_page_twice(same, B):
         t.join()
     if ts:
         same("one page asked for six times at once", (bad, os.path.exists(os.path.join(B.book_dir("two"), "1.png"))), ([], True))
+
+
+def session_ran_out(same, B):
+    """M5: when the book's session has run out, digi4school answers a page with its sign-in form (200, starting with <):
+    the book is opened again and the page fetched, never taken for the page or given up on."""
+    reg = B.registry()
+    reg["late"] = {"kind": "d4s", "title": "Spät", "base": "https://example.invalid/late/", "para_id": "late", "pages": 2, "layout": "flat"}
+    B.save_registry(reg)
+    opened = []
+
+    class Web:
+        def req(self, url, data=None, headers=None, follow=True, raw=False):
+            if not opened:
+                return 200, "https://example.invalid/br/find/late/2.svg", b"<form style='display:none' id='lti' action='https://kat.example.invalid/lti'></form>"
+            return 200, url, b'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="50"><rect width="20" height="20"/></svg>'
+
+    real = B.ensure_open
+    B.ensure_open = lambda key, web=None, force=False: (opened.append(1) if force else None, real(key, web))[1]
+    try:
+        try:
+            svg = open(B.fetch_page("late", 2, Web())[0]).read() if shutil.which("magick") else ""
+        except SystemExit as e:
+            svg = str(e)
+        if shutil.which("magick"):
+            same("a run-out session: the book is opened again", (opened, "<svg" in svg), ([1], True))
+    finally:
+        B.ensure_open = real
 
 
 def search_all(same, pdfs, tmp):

@@ -426,8 +426,8 @@ def fetch_page(key, n, web=None):
         web = web or Web()
         url = svg_url(web, key, b, n)
         st, _u, out = web.req(url, headers={"Referer": b["base"]})
-        if st != 200 or not out.lstrip().startswith(b"<"):
-            b = ensure_open(key, web, force=True)  # the book's session ran out: open it again
+        if st != 200 or b"<svg" not in out[:2000]:
+            b = ensure_open(key, web, force=True)  # the book's session ran out (its sign-in form comes back, also with 200): open it again
             url = svg_url(web, key, b, n)
             st, _u, out = web.req(url, headers={"Referer": b["base"]})
         if st != 200 or b"<svg" not in out[:2000]:
