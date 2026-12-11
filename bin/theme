@@ -11,7 +11,7 @@
 #                  wallpaper and switch to it (automatic with `look wallpal on`)
 # A palette is a file of eight colours in config/palette/; add a file to add
 # one. From it the colour files for sway, waybar, kitty, tmux, fuzzel, mako,
-# fastfetch, eww, swaylock, GTK and Qt are written to ~/.config/pal/<name>/,
+# fastfetch, eww, swaylock, wl-kbptr, GTK and Qt are written to ~/.config/pal/<name>/,
 # with the fonts from `font` and the effects and switches from `look`. No rebuild.
 # Generated palettes (wallpaper) live in ~/.config/pal/palettes/.
 set -eu
@@ -232,6 +232,35 @@ line-clear-color=00000000
 line-ver-color=00000000
 line-wrong-color=00000000
 separator-color=00000000
+EOT
+  # click by keyboard (wl-kbptr, Super+;): labels and areas in the palette's colours
+  cat >"$out/wl-kbptr" <<EOT
+[mode_tile]
+label_color=#${fg}ff
+label_select_color=#${acc}ff
+unselectable_bg_color=#${bg}66
+selectable_bg_color=#${sel}44
+selectable_border_color=#${acc}cc
+label_font_family=$ui
+
+[mode_floating]
+label_color=#${bg}ff
+label_select_color=#${fg}ff
+unselectable_bg_color=#${bg}66
+selectable_bg_color=#${acc}cc
+selectable_border_color=#${acc}ff
+label_font_family=$ui
+
+[mode_bisect]
+label_color=#${fg}ff
+label_font_family=$ui
+pointer_color=#${acc}ff
+unselectable_bg_color=#${bg}66
+even_area_bg_color=#${sel}44
+even_area_border_color=#${acc}88
+odd_area_bg_color=#${sel}33
+odd_area_border_color=#${acc}88
+history_border_color=#${mute}99
 EOT
   # Qt (qt5ct/qt6ct, look toolkit): the 21 colour roles in QPalette order
   local r=$fg,#$sel,#$sel,#$sel,#$bg,#$mute,#$fg,#$fg,#$fg,#$bg,#$bg,#000000,#$acc,#$bg,#$acc,#$warn,#$sel,#$bg,#$bg,#$fg,#$mute

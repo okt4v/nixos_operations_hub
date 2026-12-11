@@ -60,6 +60,8 @@
     sops
     texlive.combined.scheme-full
     pandoc # also `untex`
+    typst # documents: `hub new typst`, `typst watch main.typ`
+    tinymist # Typst in nvim: errors as you type, formatting (typstyle)
     llama-cpp # llama-server, needed by `untex`
   ];
 

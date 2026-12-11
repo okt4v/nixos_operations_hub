@@ -1,0 +1,6 @@
+#!/bin/sh
+# run once by `new`: the title from the project's name, the author from the
+# account's full name (hub.user.fullName), else git's
+name=$(getent passwd "$(id -un)" | cut -d: -f5 | cut -d, -f1)
+[ -n "$name" ] || name=$(git config user.name || echo AUTHOR)
+sed -i "s|\"TITLE\"|\"$1\"|; s|\"AUTHOR\"|\"$name\"|" main.typ

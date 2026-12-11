@@ -103,6 +103,22 @@ in
     nix-direnv.enable = true;
   };
 
+  # lazygit: delta first, `|` switches the diff to difftastic and back
+  programs.lazygit = {
+    enable = true;
+    settings.git.diffRenderers = [
+      {
+        name = "delta";
+        command = "delta --paging=never";
+      }
+      {
+        name = "difftastic";
+        type = "extDiff";
+        command = "difft --color=always";
+      }
+    ];
+  };
+
   programs.delta = {
     enable = true;
     enableGitIntegration = true;
@@ -143,6 +159,10 @@ in
         undo = "reset --soft HEAD~1";
         pushf = "push --force-with-lease";
         aliases = "config --get-regexp alias";
+        # difftastic: diffs by syntax, so a reformat or a moved block is not a wall of red and green
+        dft = "-c diff.external=difft diff";
+        dlog = "-c diff.external=difft log -p --ext-diff";
+        dshow = "-c diff.external=difft show --ext-diff";
         # git wt <branch>: new worktree next to the repo, on a new branch
         wt = "!f() { git worktree add \"../$(basename \"$PWD\")-$1\" -b \"$1\"; }; f";
       };
@@ -183,7 +203,7 @@ in
     jq
     tree
     yazi
-    lazygit
+    difftastic # git dft|dlog|dshow, lazygit's second diff (`|`)
     glow
     fastfetch
     tldr

@@ -146,6 +146,7 @@ in
     "fastfetch/logo.txt".source = live "config/fastfetch/logo.txt";
     "fastfetch/config.jsonc".source = config.lib.file.mkOutOfStoreSymlink "${pal}/fastfetch.jsonc";
     "mako/config".source = config.lib.file.mkOutOfStoreSymlink "${pal}/mako";
+    "wl-kbptr/config".source = config.lib.file.mkOutOfStoreSymlink "${pal}/wl-kbptr";
 
     "swappy/config".text = ''
       [Default]

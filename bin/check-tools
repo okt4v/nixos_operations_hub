@@ -148,7 +148,7 @@ expect "complete: look <switch> on|off" "$(comp look blur)" "on off "
 expect "complete: hub recipe, then its script" "$(comp hub feature)" "list on off "
 expect "complete: a placeholder after the last word" "$(comp day remind)" "list rm "
 expect "complete: a command without arguments offers nothing" "$(comp status)" ""
-expect "complete: a whole word typed offers only itself" "$(HUB_CUR=test comp hub)" "test "
+expect "complete: a whole word typed offers only itself" "$(HUB_CUR="test" comp hub)" "test "
 expect "complete: a recipe without parameters takes nothing" "$(comp hub status)" ""
 expect "complete: hub health, then its options" "$(comp hub health)" "--bar seen "
 

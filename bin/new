@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # new [template] [name] — create ~/dev/active/<name> from templates/<template>.
-# `new tex` instead picks one of your LaTeX templates and creates it in ~/doc.
+# `new tex` / `new typst` instead pick one of your LaTeX / Typst templates and create it in ~/doc.
 # Missing arguments are asked for.
 set -eu
 
@@ -13,15 +13,18 @@ name=${2:-}
 src=$hub/templates/$tpl
 root=$HOME/dev/active
 
-# LaTeX documents come from your own templates: every folder in ~/tpl/latex
-# is one (add a folder = add a template). They land in ~/doc, not ~/dev.
-if [ "$tpl" = tex ]; then
-  lib=$HOME/tpl/latex
-  [ -n "$(ls -A "$lib" 2>/dev/null)" ] || { mkdir -p "$lib" && cp -r "$hub/templates/tex" "$lib/article"; }
-  kind=$(find "$lib" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | fzf --prompt='latex template> ' --height=40% --select-1)
+# Documents (LaTeX, Typst) come from your own templates: every folder in
+# ~/tpl/latex or ~/tpl/typst is one (add a folder = add a template; the first
+# run copies this repo's). They land in ~/doc, not ~/dev.
+case $tpl in
+tex | typst)
+  lib=$HOME/tpl/$([ "$tpl" = tex ] && echo latex || echo typst)
+  [ -n "$(ls -A "$lib" 2>/dev/null)" ] || { mkdir -p "$lib" && cp -r "$hub/templates/$tpl" "$lib/$([ "$tpl" = tex ] && echo article || echo paper)"; }
+  kind=$(find "$lib" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | fzf --prompt="$tpl template> " --height=40% --select-1)
   src=$lib/$kind
   root=$HOME/doc/$(printf '%s\n' school work personal | fzf --prompt='where> ' --height=40%)
-fi
+  ;;
+esac
 
 [ -n "$name" ] || { printf 'project name> '; read -r name; }
 case $name in '' | */* | .*) echo "new: invalid name '$name'" >&2; exit 1 ;; esac

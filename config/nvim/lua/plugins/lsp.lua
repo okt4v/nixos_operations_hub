@@ -64,6 +64,11 @@ return {
         },
       })
 
+      -- tinymist (Typst): formats with typstyle; the PDF comes from `typst watch`
+      vim.lsp.config("tinymist", {
+        settings = { formatterMode = "typstyle", exportPdf = "never" },
+      })
+
       -- asm_lsp: also handle .nasm / .asm extensions
       vim.lsp.config("asm_lsp", {
         filetypes = { "asm", "vmasm", "nasm" },
@@ -94,7 +99,7 @@ return {
       -- gdscript is enabled manually — it connects to a running Godot on port 6005)
       vim.lsp.enable({
         "pyright", "clangd", "gopls", "bashls",
-        "jsonls", "yamlls", "taplo", "lua_ls", "texlab", "asm_lsp",
+        "jsonls", "yamlls", "taplo", "lua_ls", "texlab", "tinymist", "asm_lsp",
         "html", "cssls", "ts_ls", "emmet_language_server",
         "nil_ls",
         "gdscript",

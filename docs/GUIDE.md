@@ -81,7 +81,10 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | see what a command takes | type it and press Tab: subcommands with what they do, then names (`hub feature on <Tab>`, `look blur <Tab>`, `theme <Tab>`). The header of `bin/<command>` is the full help |
 | add a symbol to the markets watchlist | `hub mkt watch add AAPL` (checked with Yahoo first); `hub mkt watch rm AAPL`, `hub mkt watch` lists it, `hub mkt watch edit` opens `config/market/watchlist`. Symbols as on finance.yahoo.com: `VWCE.DE`, `BTC-EUR`, `EURUSD=X`, `^GSPC` |
 | choose what the markets widget shows | the widgets app (`Super+Ctrl+W`), *markets*: 1d 1w 1m 3m 6m ytd 1y, day range, 52-week position, sparkline; or `hub mkt cols` |
-| start a project | `hub new <template> <name>` (templates: c dsa go node pen py quant rust tex; `hub new` alone asks) creates `~/dev/active/<name>` with its devshell and git. Then, inside it, `pj -s wip`: the *projects* widget shows wip, plan and paused projects |
+| start a project | `hub new <template> <name>` (templates: c dsa go node pen py quant rust tex typst; `hub new` alone asks) creates `~/dev/active/<name>` with its devshell and git. Then, inside it, `pj -s wip`: the *projects* widget shows wip, plan and paused projects |
+| write a paper or a school document | `hub new typst <name>` (a title page, contents, numbered headings, citations from `refs.bib`, German typography) lands in `~/doc/school`, `work` or `personal`. Then `typst watch main.typ` and `zathura main.pdf` beside it: every save redraws the PDF; nvim checks and formats it (tinymist). LaTeX: `hub new tex` |
+| click something without the mouse | `Super+;`: a label on every button and link, type it and it is clicked. `Super+Shift+;` points anywhere: pick a tile, narrow it down, `Enter` moves the pointer there, `g`/`h`/`b` clicks left/right/middle; Backspace goes a step back, Escape stops |
+| see a clearer diff | `git dft` (also `git dlog`, `git dshow`): difftastic compares by syntax, so a reformat or a moved block is not a wall of red and green. In lazygit, `\|` switches between delta and difftastic |
 | jump into a project | `Super+P` (`pj`): its tmux session with nvim, as you left it |
 | add a task | `Super+N`, then `t buy milk` (a line starting with `t ` becomes a task); or `task add buy milk due:friday project:home`. Done: `task <id> done`. The *tasks* widget shows the most urgent, due ones in red/amber |
 | note a thought for later | `Super+N` and type it: it lands in `~/doc/notes/inbox.md` (the *inbox* widget); `hub triage` sorts it later |
@@ -410,6 +413,9 @@ audio, wifi, bluetooth, vpn, night, wall, kill, pass, apps, settings, setup, doc
 **Recording** (`rec`, `hub rec`): `Super+F9` screen, `Super+Shift+F9` region; the bar shows
 **● rec** with the time, a click there (or the same key) stops it. Files land in `~/med/vid/rec`.
 
+**Click by keyboard** (wl-kbptr): `Super+;` puts a label on every button and link, typing it clicks;
+`Super+Shift+;` points anywhere (tiles, then halves; `Enter` moves, `g`/`h`/`b` clicks). Its colours follow the palette.
+
 **Screen grab** (`Super+G`): select a region and get its `text` (OCR), `tex` (formula → LaTeX),
 `qr` payload or `color` in the clipboard.
 
@@ -496,7 +502,7 @@ A mode is one file, `config/mode/<name>.sh`, with an `up()` and a `down()` funct
 ## Projects
 
 - `hub new <template> <name>` creates `~/dev/active/<name>` with its own devshell, direnv and git.
-  Templates: `py`, `quant`, `dsa` (coding problems with tests, `solve`), `node`, `c`, `go`, `rust`, `pen`, `tex`.
+  Templates: `py`, `quant`, `dsa` (coding problems with tests, `solve`), `node`, `c`, `go`, `rust`, `pen`; `tex` and `typst` make documents in `~/doc` instead (see *Documents*).
   Libraries belong in the project's `flake.nix`, never in the system.
 - `pj [query]` opens or resumes the project's tmux session (nvim plus a shell) and starts time tracking.
 - In tmux, `Alt+h/j/k/l` moves between panes. In nvim `Alt+j/k` move lines instead; `Ctrl+h/j/k/l` moves between splits and panes, from the shell too (`prefix Ctrl+l` clears the screen).
@@ -1029,8 +1035,9 @@ In a terminal: `bkmarker <words>`, `bkmarker open <number>`, `bkmarker add`, `bk
 - Everything is in `~/.local/share/bkmarker`. The snapshots of `/home` have it; a copy on another disk or machine only once a backup
   is on (`backupExternal`, `backupHomelab`, `backupCloud`, see *Safety*), or when you export one (*Add*, *a copy (JSON)*).
 
-## LaTeX
+## Documents
 
+- `hub new typst` picks one of your Typst templates (every folder in `~/tpl/typst` is one; the first run copies this repo's `paper`) and creates the document in `~/doc/school|work|personal`, with your name and the title filled in. Typst is a newer LaTeX: readable markup, compiles in milliseconds. `typst watch main.typ` rebuilds the PDF on every save; `main.typ` explains itself at the top. Sources go into `refs.bib`, cited as `@key[S. 12]`.
 - `hub new tex` picks one of your templates (every folder in `~/tpl/latex` is one) and creates the document in `~/doc/school|work|personal`.
 - `fig <name>` draws a figure in Inkscape and puts the `\includegraphics` line in the clipboard.
 - `hub untex <file.pdf>` turns a PDF or scan back into LaTeX source. The first run downloads several GB of models.
@@ -1119,7 +1126,7 @@ itself, and back to balanced on the charger.
 | `doc` | `personal`, `work`, `school`, `notes` |
 | `dev` | `active`, `work`, `finished`, `practice`, `testing` |
 | `dl` | Downloads |
-| `tpl` | Templates (`latex`) |
+| `tpl` | Templates (`latex`, `typst`) |
 | `med` | `img/shot`, `img/wall`, `vid/rec` |
 | `ent` | `games` |
 | `hkng` | Security work |
