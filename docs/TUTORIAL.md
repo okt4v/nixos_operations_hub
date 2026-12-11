@@ -43,6 +43,7 @@ If you remember only one, remember the menu.
 The bar's left side shows workspaces and what is coming up. The right side has one **status button**
 (network, sound, battery, notifications): click it, or press `Super+Shift+q`, for quick settings
 and notifications. Click the date for a calendar. `Escape` closes these.
+With more than one screen, the full bar is on the leftmost one; the others show the workspaces and the time.
 
 On an empty workspace you see the **widgets**: your agenda, tasks and study plan on the left,
 weather, month and AI use on the right, machines, markets and today's hours along the bottom.
@@ -97,6 +98,7 @@ stays the true description of your machine.
 | something seems broken | `hub health`, then `hub status` |
 | a switch made it worse | `hub rollback` |
 | a file is gone or overwritten | `hub restore` |
+| do my backups really work? | `hub restore-test` (runs by itself every month; `hub health` says when it failed) |
 | the desktop looks odd after editing a config | `Super+Shift+c` reloads it |
 | not sure what is still unset | `hub doctor` |
 

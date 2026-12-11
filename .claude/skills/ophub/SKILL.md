@@ -14,7 +14,8 @@ A NixOS distribution as a flake. **First check which machine you are on:**
   an optional part a feature flag (`hub feature on <name>`), anything else a module or the host file.
   Dotfiles in `config/` are live: edit and reload, no rebuild. Then apply: `hub test` (until the
   next reboot) to try, `hub switch` to keep, `hub rollback` if it went wrong; `hub diff` shows what
-  a switch would change. `hub health`, `hub doctor`, `hub status` tell you how the machine is.
+  a switch would change. `hub health`, `hub doctor`, `hub status` tell you how the machine is
+  (`health` also names a stopped `day watch` and a failed or late `hub restore-test`, the monthly backup check).
 - **No: this is only the workbench** for developing ophub. Never `nixos-rebuild`/`hub switch` it,
   and do not read its `/etc/nixos`, services or packages as facts about ophub. Try changes in VMs (below).
 
@@ -54,8 +55,9 @@ A NixOS distribution as a flake. **First check which machine you are on:**
   checks it; after a change restart its watcher: `swaymsg exec day watch`.
   The phone link (feature `phone`) is KDE Connect, patched in `modules/phone.nix`, with our own RemoteDesktop portal for sway
   (`modules/phone-input.py`); on untrusted wifi `net-trust` (`modules/network.nix`) blocks its ports.
-  The settings and widgets windows are GTK 4 apps in Python (`config/apps/`, shared bits in
-  `hubgtk.py`; they only run the hub commands and read their JSON), not eww.
+  The settings, widgets, learn, bkmarker and day windows are GTK 4 apps in Python (`config/apps/`), not eww.
+  They share one kit, `hubgtk.py` (look, `Sidebar`, Escape in steps, `fit`, `page_keys`, `run_async`; open windows
+  follow `theme`/`font`/`look`); they run the hub commands and read their JSON, never on the main loop.
   eww windows get no keyboard: a popup that should close on Escape/q opens and closes through
   `popup open|shut <name>` (sway mode `popup`; it tracks what is open itself, never `eww
   active-windows`, which lags while the daemon is busy). Scripts run by user timers call hub's own `look` by path

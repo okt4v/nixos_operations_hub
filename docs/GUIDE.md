@@ -11,7 +11,7 @@ results show as you type, with where each one is; ↑ ↓ and Enter jump there a
 has a copy button. New here? Start with the [tutorial](TUTORIAL.md).
 
 **The settings window** (`Super+Shift+W`, or `settings`; a normal window that starts floating:
-move it, resize it, tile it; Escape or `Super+Shift+W` again closes it) does most of it by click, in tabs: *look*
+move it, resize it, tile it; Escape leaves a field you typed in, then closes it, as does `Super+Shift+W` again) does most of it by click, in tabs: *look*
 (palette, wallpaper, effects, lock screen, fonts), *apps* (default apps, optional apps), *system*
 (updates, do not disturb, night light, power profile, mode, features, energy, health), *desktop* (bar, side panel, calendar, overview, pickers, the wallpaper widgets), *help* (the
 docs, the open setup steps); `Ctrl+1`…`Ctrl+5` or `Ctrl+Page Up/Down` switch tabs. The **find** box
@@ -108,12 +108,14 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | find a key binding | `Alt+Ctrl+K` (searchable), or this page's key bindings |
 | save a link | copy it, `Super+Shift+B` (a notification says so). Or `Ctrl+V` in the bkmarker window, or `bkmarker add <url>` |
 | find a page I saved | `Super+Ctrl+B` and type what it was about; `bkmarker <words>` in a terminal; *bookmarks* in the menu (`Super+Shift+Space`) opens one straight away. See *Bookmarks* |
+| find a word in a school book | *Books*, ☰ › *Find*: the hits are marked on the page (the first search of a book reads its pages once, about 15 s); or `learn book find <book> <words>` |
 | bring in my browser's bookmarks | the bkmarker window, *Add* (`Ctrl+7`): the browser's name; or `bkmarker import zen` |
 | study today | `Super+Ctrl+L` (the learn window) or `learn`: today's plan; `learn go` starts the next block. See *Learning* |
 | use my phone as touchpad or keyboard, send files to it | the KDE Connect app, paired once, both on the same wifi; from here `kdeconnect-cli -n <phone> --share <file>` or the tray icon |
 | review my cards | `learn review`, the *Review* tab, or click `cards N` in the bar. The phone page: `learn deploy <user@server>` |
 | make cards | *Cards* › `+ card`, or write `front :: back` lines into a topic file (`learn edit mathe/integralrechnung`); from a PDF or a photo of notes: `learn cards <file> <subject>/<topic>`; from the clipboard: `Super+Ctrl+F` |
 | check what I remember | `learn blurt <subject>/<topic>`: write everything down, Claude finds the gaps (or the *Write* page) |
+| check that my backups really restore | `hub restore-test` (it also runs every month; `hub health` says when it failed or has not run for 45 days) |
 | get a practice sheet | `learn sheet <subject>/<topic>`, then `learn sheet check <subject>/<topic> <photo of your solutions>` |
 | be quizzed | `learn tutor <subject>/<topic>` (Socratic, in German for school subjects); `learn drill prob` for quant interview questions |
 | put a test into the plan | a calendar event like "Mathe SA" with the topics in its description; the plan gives it more blocks as it comes closer |
