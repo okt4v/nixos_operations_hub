@@ -13,7 +13,7 @@ from learnhomework import open_url
 from learnkit import edit_file, ell, padded, scrolled, section, set_rich, set_strings, step_async, text_view, tv_text
 from learnmatura import tabbar
 from learnmd import Doc
-from learnview import PdfView, work
+from learnview import PdfView, keep_side, side_open, work
 
 import pdfs  # learnkit has put config/learn on the path
 
@@ -29,11 +29,13 @@ class ReadPage:
     rd_every = False  # the highlights of all documents
     rd_later = None
     rd_off = 0
+    rd_folding = False  # the list is folded by the page, not by you
 
     def rd_box(self):
         box = vbox(8, visible=False, vexpand=True)
         bar = hbox(6)
         self.rd_side = Gtk.ToggleButton(label="☰", active=True, tooltip_text="the documents")
+        self.rd_side.connect("toggled", lambda b: self.rd and not self.rd_folding and keep_side("read", b.get_active()))
         bar.append(self.rd_side)
         self.rd_title = ell(label("", "b"), 60)
         bar.append(self.rd_title)
@@ -202,6 +204,10 @@ class ReadPage:
         if not f:
             return self.say("that file is gone")
         new = not self.rd or self.rd["id"] != i
+        if not self.rd and not find:  # the first document: the page gets the room, unless you keep the list open
+            self.rd_folding = True
+            self.rd_side.set_active(side_open("read"))
+            self.rd_folding = False
         self.rd = f
         words = [w.casefold() for w in find.replace('"', " ").split() if len(w) > 1]
         if not new and f["kind"] == "pdf" and self.rd_view.path == f["path"] and os.path.getmtime(f["path"]) == self.rd_time:
@@ -595,6 +601,9 @@ class ReadPage:
         """Keys of the reader; not while you write."""
         v = self.rd_view
         if ctrl and kv == Gdk.KEY_f:
+            self.rd_folding = True  # the search is in the list
+            self.rd_side.set_active(True)
+            self.rd_folding = False
             self.rd_find.grab_focus()
         elif ctrl and kv == Gdk.KEY_Return:
             self.rd_ask()

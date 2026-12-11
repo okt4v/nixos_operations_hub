@@ -12,7 +12,7 @@ from learncharts import bars, chart, columns, curve, points
 from learnkit import edit_file, ell, pill, rich, scrolled, section, set_strings
 from learnmatura import tabbar
 from learnmd import Doc
-from learnview import TableView, work
+from learnview import TableView, keep_side, side_open, work
 
 import tables  # learnkit has put config/learn on the path
 
@@ -39,6 +39,8 @@ class DataPage:
         box = vbox(8, visible=False, vexpand=True)
         bar = hbox(6)
         self.tb_side = Gtk.ToggleButton(label="☰", active=True, tooltip_text="the files")
+        self.tb_side.connect("toggled", lambda b: self.tb and not self.tb_folding and keep_side("data", b.get_active()))
+        self.tb_folding = False
         bar.append(self.tb_side)
         self.tb_title = ell(label("", "b"), 46)
         bar.append(self.tb_title)
@@ -120,6 +122,10 @@ class DataPage:
 
     # -------------------------------------------------------------- a table --
     def tb_open(self, f, sheet=None, find=""):
+        if not self.tb:  # the first table: the page gets the room, unless you keep the list open
+            self.tb_folding = True
+            self.tb_side.set_active(side_open("data"))
+            self.tb_folding = False
         self.tb = f
         self.tb_title.set_text(f["name"])
         self.tb_title.set_tooltip_text(f["id"])

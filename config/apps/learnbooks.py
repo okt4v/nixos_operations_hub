@@ -214,7 +214,7 @@ class BooksPage:
                    "books": [], "synced": set(), "sync_timer": 0, "toc": [], "marked": {}, "chat": [], "asking": None, "area": None,
                    "focus": False, "edit": False, "offset_asked": set(),
                    "ui": {"left": ui.get("left", True), "right": ui.get("right", False), "tab": ui.get("tab", "books"),
-                          "spread": ui.get("spread", False)},
+                          "spread": ui.get("spread", False), "book_left": ui.get("book_left", False)},
                    "thumbs": {}, "thumb_key": None, "last_w": 0, "busy": False}
         root = vbox(0)
         root.add_css_class("bk")
@@ -648,14 +648,18 @@ class BooksPage:
         btn = self.bk_tl if side == "left" else self.bk_tr
         if btn.get_active() != show:
             btn.set_active(show)
-        self.bk["ui"][side] = show
+        if self.bk.get("folding"):  # the page did it, not you
+            return
+        self.bk["ui"]["book_left" if side == "left" and self.bk["data"] else side] = show  # with a book open it is another wish
         self.save_ui()
         if side == "right" and show:
             self.bk_q.grab_focus()
 
     def bk_show_tab(self, tab):
         self.bk_tabs.set_visible_child_name(tab)
+        self.bk["folding"] = True  # to look at the pages once is no wish to keep the panel
         self.bk_panel("left", True)
+        self.bk["folding"] = False
 
     def bk_tab_changed(self, *_):
         self.bk["ui"]["tab"] = self.bk_tabs.get_visible_child_name()
@@ -675,7 +679,7 @@ class BooksPage:
         self.bk["focus"] = f
         if getattr(self, "side_box", None):
             self.side_box.set_visible(not f)
-        self.bk_left.set_reveal_child(False if f else self.bk["ui"]["left"])
+        self.bk_left.set_reveal_child(False if f else self.bk["ui"]["book_left" if self.bk["data"] else "left"])
         self.bk_right.set_reveal_child(False if f else self.bk["ui"]["right"])
         self.toast("Focus · Esc to come back" if f else "")
 
@@ -821,8 +825,12 @@ class BooksPage:
         if not same:
             self.load_chat()
             self.load_toc()
-            if self.bk["ui"]["tab"] == "books" and self.bk["ui"]["left"]:
+            if self.bk["ui"]["tab"] == "books":
                 self.bk_tabs.set_visible_child_name("contents")
+            if not self.bk["focus"]:  # a book open: the pages get the room, unless you keep the panel (Ctrl+B)
+                self.bk["folding"] = True
+                self.bk_panel("left", self.bk["ui"]["book_left"])
+                self.bk["folding"] = False
         if key not in self.bk["synced"]:
             self.bk["synced"].add(key)
             self.book_sync(False)

@@ -3,6 +3,8 @@ PDF (select text, highlights) and a table (sort, select). What they show comes f
 
 import bisect
 import collections
+import json
+import os
 import threading
 
 import cairo
@@ -12,6 +14,32 @@ from learncharts import P, mix, rgb
 
 import pdfs  # learnkit has put config/learn on the path
 import tables
+
+
+SIDES = os.path.expanduser("~/.cache/learn/panels.json")
+
+
+def side_open(page):
+    """Is the list beside the page wanted while something is open on it (reader, tables, books)? No, unless you said so."""
+    try:
+        with open(SIDES) as f:
+            return bool(json.load(f).get(page))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def keep_side(page, on):
+    try:
+        with open(SIDES) as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        d = {}
+    d[page] = on
+    try:
+        with open(SIDES, "w") as f:
+            json.dump(d, f)
+    except OSError:
+        pass
 
 
 def work(fn, done):
