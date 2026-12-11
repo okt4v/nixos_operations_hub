@@ -14,7 +14,7 @@ import time
 from gi.repository import GLib, Gdk, Gtk
 
 from hubgtk import button, clear, hbox, label, vbox
-from learnkit import LEARN, fold, in_space, menu_button, pill, rich, scrolled, section, set_rich, step_async, text_view, tile, tv_text
+from learnkit import Tiles, LEARN, fold, in_space, menu_button, pill, rich, scrolled, section, set_rich, step_async, text_view, tile, tv_text
 
 # id: (group it starts, name, what it is, the view it uses, the key of its record in `learn practice overview`)
 DRILLS = {
@@ -466,7 +466,7 @@ class PracticePage:
             lb = label(str(c) if seen else "?", "mmcard", *(["open"] if i < g["round"] else []), xalign=0.5)
             cards.append(lb)
         out.append(cards)
-        tiles = Gtk.Box(spacing=10, homogeneous=True)
+        tiles = Tiles()
         if over:
             tiles.append(tile("P&L", f"{g['pnl']:+g}", "what you made", "up" if g["pnl"] >= 0 else "down"))
         tiles.append(tile("position", f"{g['pos']:+d}", "long" if g["pos"] > 0 else "short" if g["pos"] < 0 else "flat"))

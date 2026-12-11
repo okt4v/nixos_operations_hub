@@ -33,7 +33,7 @@ class PlannerPage:
     def page_planner(self):
         outer = vbox(10)
         bar = hbox(10)
-        tabs = Gtk.Box(css_classes=["linked"])
+        tabs = Gtk.Box(css_classes=["linked", "tabs"])
         self.pl_tabs = {}
         for tid, name in (("tests", "Tests"), ("timetable", "Timetable"), ("goals", "Goals")):
             t = Gtk.ToggleButton(label=name, active=tid == self.pl_tab)

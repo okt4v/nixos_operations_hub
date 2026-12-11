@@ -45,7 +45,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango  # noqa
 from hubgtk import Sidebar, button, clear, escape, fit, grounds, hbox, label, on_width, run_async, start_css, vbox  # noqa: E402
 from learnbooks import BooksPage  # noqa: E402
 from learncharts import P, chart, draw_bars, draw_ring, mix, rgb, text_at  # noqa: E402
-from learnkit import (LEARN, SPACE, complaint, edit_file, edit_term, edited, ell, fold, json_async, learn_async, in_space, menu_button, padded,  # noqa: E402
+from learnkit import (Tiles, LEARN, SPACE, complaint, edit_file, edit_term, edited, ell, fold, json_async, learn_async, in_space, menu_button, padded,  # noqa: E402
                       pick, picked, pill, rich, scrolled, section, set_rich, set_strings, space_flag, step_async, term, text_view, tile, topic_dropdown, tv_text)
 from learnaba import AbaPage  # noqa: E402
 from learndraft import DraftPage  # noqa: E402
@@ -121,6 +121,9 @@ def app_css(p):
     tile_bg, line, side = grounds(p)
     return f"""
     .spaces {{ margin: 4px 4px 4px 4px; }}
+    .tabs button {{ padding: 3px 7px; }}
+    progressbar.thin trough {{ min-width: 30px; }}
+    .side.thin .pill {{ font-size: 0; min-width: 8px; min-height: 8px; padding: 0; }}
     listview {{ background: transparent; color: {p['fg']}; }}
     listview > row {{ padding: 3px 6px; border-radius: 8px; }}
     listview > row:selected {{ background: {p['sel']}; }}
@@ -259,11 +262,11 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         for w in (self.side_info, label("CLAUDE MODEL", "section"), self.model_picker()):
             self.side_box.foot.append(w)
         root.append(self.side_box)
-        on_width(self, lambda w: self.side_box.thin(w < 1180))
+        on_width(self, self.on_width)
 
         main = vbox(10, hexpand=True)
         for s_ in ("top", "bottom", "start", "end"):
-            getattr(main, f"set_margin_{s_}")(16)
+            getattr(main, f"set_margin_{s_}")(12 if s_ == "bottom" else 16)
         head = hbox(10)
         self.head_box = head
         self.title = label("", "title")
@@ -276,6 +279,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
                                hhomogeneous=False, vhomogeneous=False)  # else the widest page is every page's least width
         main.append(self.stack)
         self.status = ell(label("", "status"), 200)
+        self.status.set_visible(False)
         main.append(self.status)
         root.append(main)
 
@@ -297,6 +301,15 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             self.load_today()  # the sidebar's numbers
         GLib.timeout_add_seconds(60, self.tick)
         GLib.timeout_add_seconds(1, self.tick_focus)
+
+    def on_width(self, w):
+        """Narrower windows: the sidebar as glyphs, then Today's two columns one under the other."""
+        self.side_box.thin(w < 1180)
+        narrow = w < 900
+        Tiles.wide(w >= 1100)
+        self.t_cols.set_orientation(Gtk.Orientation.VERTICAL if narrow else Gtk.Orientation.HORIZONTAL)
+        self.t_right.set_size_request(-1 if narrow else 270, -1)
+        self.t_right.set_hexpand(narrow)
 
     # --------------------------------------------------- school or quant --
     def space_switch(self):
@@ -517,6 +530,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
     def say(self, msg):
         self.said = time.time()
         self.status.set_text(msg)
+        self.status.set_visible(bool(msg))  # no empty strip under every page
 
     def typing(self):
         return isinstance(self.get_focus(), (Gtk.Text, Gtk.TextView, Gtk.Entry))
@@ -707,9 +721,10 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
     # --------------------------------------------------------------- today --
     def page_today(self):
         outer = vbox(12)
-        self.t_tiles = Gtk.Box(spacing=10, homogeneous=True)
+        self.t_tiles = Tiles()
         outer.append(self.t_tiles)
         cols = Gtk.Box(spacing=14, vexpand=True)
+        self.t_cols = cols
         left = vbox(8, hexpand=True)
         bar = hbox(6)
         self.t_start = button("▶  start", lambda: self.start(None),
@@ -723,6 +738,13 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
                                 ("weekly report", lambda: self.open_report(), "what you did, what slipped, three things for next week"),
                                 ("settings", lambda: term("conf"), "learn.conf: daily goal, block length, new cards a day, Matura date, server")]))
         left.append(bar)
+        self.t_error = vbox(6, visible=False)  # learn failed: say so on the page, never an empty day
+        self.t_error.add_css_class("panel2")
+        self.t_error.append(label("Today could not be read", "b"))
+        self.t_error_why = label("", "warn", wrap=True)
+        self.t_error.append(self.t_error_why)
+        self.t_error.append(button("try again", self.load_today, None, "go"))
+        left.append(self.t_error)
         self.t_report = vbox(6, visible=False)
         self.t_report.add_css_class("panel2")
         self.t_report.append(label("Your weekly report is due", "b"))
@@ -762,10 +784,33 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         left.append(self.t_head)
         self.t_plan = vbox(6)
         left.append(self.t_plan)
+        self.t_problems = label("", "dim", wrap=True)  # card files that could not be read
+        self.t_problems.set_visible(False)
+        left.append(self.t_problems)
+        # under the plan: what is weakest and how many cards are coming, side by side
+        self.t_weak_box = vbox(4)
+        self.t_weak_box.add_css_class("panel2")
+        self.t_weak_box.append(section("weakest"))
+        self.t_weak = vbox(4)
+        self.t_weak_box.append(self.t_weak)
+        self.t_fc_box = vbox(4)
+        self.t_fc_box.add_css_class("panel2")
+        self.t_fc_box.append(section("reviews ahead"))
+        self.t_fc = chart(200, 100, lambda cr, w, h: draw_bars(
+            cr, w, h, self.dash.get("forecast") or [0] * 7,
+            ["now"] + [time.strftime("%a", time.localtime(time.time() + i * 86400)) for i in range(1, 7)]))
+        self.t_fc_box.append(self.t_fc)
+        below = Gtk.Box(spacing=10)
+        self.t_weak_box.set_hexpand(True)
+        self.t_fc_box.set_hexpand(True)
+        below.append(self.t_weak_box)
+        below.append(self.t_fc_box)
+        left.append(below)
         cols.append(left)
 
         right = vbox(10)
-        right.set_size_request(310, -1)
+        self.t_right = right
+        right.set_size_request(270, -1)
         right.set_hexpand(False)
         qb = vbox(6)
         qb.add_css_class("panel2")
@@ -774,12 +819,6 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             qb.append(button(text, lambda d_=did: self.practice(d_), None))
         self.t_quant_box = qb
         right.append(qb)
-        self.t_hw = vbox(6, visible=False)
-        self.t_hw.add_css_class("panel2")
-        right.append(self.t_hw)
-        self.t_day = vbox(4, visible=False)
-        self.t_day.add_css_class("panel2")
-        right.append(self.t_day)
         tb = vbox(4)
         self.t_tests_box = tb
         tb.add_css_class("panel2")
@@ -791,6 +830,12 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.t_tests = vbox(4)
         tb.append(self.t_tests)
         right.append(tb)
+        self.t_hw = vbox(6, visible=False)
+        self.t_hw.add_css_class("panel2")
+        right.append(self.t_hw)
+        self.t_day = vbox(4, visible=False)
+        self.t_day.add_css_class("panel2")
+        right.append(self.t_day)
         self.t_goals_box = vbox(6)
         self.t_goals_box.add_css_class("panel2")
         gh = hbox(6)
@@ -814,22 +859,8 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.t_focus_stop = button("stop", lambda: run_async(["focus", "stop"], lambda *_: self.load_today()), "end the block now")
         ring_box.append(self.t_focus_stop)
         right.append(ring_box)
-        self.t_weak_box = vbox(4)
-        self.t_weak_box.add_css_class("panel2")
-        self.t_weak_box.append(section("weakest"))
-        self.t_weak = vbox(4)
-        self.t_weak_box.append(self.t_weak)
-        right.append(self.t_weak_box)
         self.t_drafts = button("", lambda: self.go("draft"), "cards Claude drafted: keep the good ones")
         right.append(self.t_drafts)
-        self.t_fc_box = vbox(4)
-        self.t_fc_box.add_css_class("panel2")
-        self.t_fc_box.append(section("reviews ahead"))
-        self.t_fc = chart(200, 100, lambda cr, w, h: draw_bars(
-            cr, w, h, self.dash.get("forecast") or [0] * 7,
-            ["now"] + [time.strftime("%a", time.localtime(time.time() + i * 86400)) for i in range(1, 7)]))
-        self.t_fc_box.append(self.t_fc)
-        right.append(self.t_fc_box)
         cols.append(right)
         outer.append(cols)
         return scrolled(outer)
@@ -848,11 +879,19 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.t_drafts.set_label(f"{n} drafted cards to check")
         self.t_drafts.set_visible(n > 0)
         self.dash_at = time.time()
-        json_async(["dashboard"], self.fill_today)
+        json_async(["dashboard"], self.fill_today, self.today_failed)
+
+    def today_failed(self, msg):
+        self.say(msg)
+        if self.stack.get_visible_child_name() == "today":
+            self.t_error_why.set_text(msg)
+            self.t_error.set_visible(True)
 
     def fill_today(self, d):
-        if not d:
-            return self.say("learn did not answer (learn json dashboard)")
+        self.t_error.set_visible(False)
+        probs = d.pop("problems", None) or []
+        self.t_problems.set_text("Not read, so their cards are missing: " + "; ".join(probs[:3]) + (f" and {len(probs) - 3} more" if len(probs) > 3 else ""))
+        self.t_problems.set_visible(bool(probs))
         left = d.pop("focus") or 0
         self.focus_end = time.time() + left * 60 if left > 0 else 0
         for w, on in ((self.t_ring, left > 0), (self.t_focus_stop, left > 0), (self.t_focus_go, left <= 0)):
@@ -909,6 +948,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
                              + (f"  ·  {sum(b['min'] for b in todo)} MIN LEFT" if todo else ""))
         self.t_start.set_sensitive(bool(todo))
         self.t_start.set_label(f"▶  start  ·  {todo[0]['kind']}, {todo[0]['min']} min" if todo else "✓  done for today" if d["plan"] else "▶  start")
+        self.t_start.get_child().set_ellipsize(Pango.EllipsizeMode.END)  # a long block name must not widen the window
         clear(self.t_plan)
         for b in todo + [b for b in d["plan"] if b["state"] != "todo"]:  # what is left first
             row = hbox(8)
@@ -1241,7 +1281,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.rv_where._items = ["all subjects"]
         self.rv_where.connect("notify::selected", self.on_where)
         top.append(self.rv_where)
-        self.rv_prog = Gtk.ProgressBar(hexpand=True, valign=Gtk.Align.CENTER)
+        self.rv_prog = Gtk.ProgressBar(hexpand=True, valign=Gtk.Align.CENTER, css_classes=["thin"])
         top.append(self.rv_prog)
         self.rv_count = label("", "dim")
         top.append(self.rv_count)
@@ -1258,7 +1298,8 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         face.add_css_class("face")
         self.rv_crumb = label("", "crumb")
         face.append(self.rv_crumb)
-        self.rv_space = Gtk.Box(vexpand=True)  # text cards sit in the middle; a picture gets the room
+        # the question stays where it is when the answer opens under it; a picture gets the room
+        self.rv_space = Gtk.Box(height_request=36)
         face.append(self.rv_space)
         self.rv_front = label("", "front", wrap=True)
         self.rv_front.set_selectable(True)
@@ -1283,7 +1324,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.rv_back.set_selectable(True)
         face.append(self.rv_back)
         face.append(Gtk.Box(vexpand=True))
-        box.append(face)
+        box.append(scrolled(face))  # a long card scrolls in a low window
         self.rv_buttons = Gtk.Box(spacing=8, homogeneous=True)
         box.append(self.rv_buttons)
         return box
@@ -2442,7 +2483,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
     # -------------------------------------------------------------- grades --
     def page_grades(self):
         box = vbox(10)
-        self.gr_tiles = Gtk.Box(spacing=10, homogeneous=True)
+        self.gr_tiles = Tiles()
         box.append(self.gr_tiles)
         cols = Gtk.Box(spacing=14, vexpand=True)
         self.gr_list = vbox(6)
@@ -2484,7 +2525,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         for w in (self.gr_nsubject, self.gr_target, nrow, self.gr_need):
             need.append(w)
         side.append(need)
-        cols.append(side)
+        cols.append(scrolled(side, propagate_natural_width=True))  # a low window scrolls the forms, the page stays as it is
         box.append(cols)
         return box
 

@@ -33,7 +33,7 @@ class HomeworkPage:
     def page_homework(self):
         outer = vbox(10)
         bar = hbox(8)
-        tabs = Gtk.Box(css_classes=["linked"])
+        tabs = Gtk.Box(css_classes=["linked", "tabs"])
         self.hw_tabs = {}
         for sid, name in SOURCES:
             t = Gtk.ToggleButton(label=name, active=not sid)
@@ -192,6 +192,11 @@ class HomeworkPage:
             top.append(Gtk.Box(hexpand=True))
             top.append(button("all", lambda: self.go("homework"), "the Homework page (Ctrl+H)"))
             self.t_hw.append(top)
+            planned = {b.get("hw") for b in d.get("plan") or [] if b.get("hw")}
+            if planned:  # the plan shows those already: here only what is not in it, and how many
+                rest = [h for h in hw if h["id"] not in planned]
+                self.t_hw.append(label(f"{len(hw)} open · {len(hw) - len(rest)} in today's plan", "dim"))
+                hw = rest[:2]
             for h in hw[:4]:
                 self.t_hw.append(self.hw_row(h))
             if len(hw) > 4:

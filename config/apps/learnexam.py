@@ -10,7 +10,7 @@ import time
 from gi.repository import GLib, Gtk
 
 from hubgtk import button, hbox, label, vbox
-from learnkit import pill, rich, scrolled, set_rich, set_strings, picked, step_async, text_view, tile, tv_text
+from learnkit import Tiles, pill, rich, scrolled, set_rich, set_strings, picked, step_async, text_view, tile, tv_text
 
 RUNNING = os.path.expanduser("~/.cache/learn/exam.json")
 TALK = os.path.expanduser("~/.cache/learn/interview.json")  # a mock interview that was left: it goes on from there
@@ -164,7 +164,7 @@ class ExamPage:
         self.exam_keep(None)
         self.pr_clear()
         out = vbox(12)
-        t = Gtk.Box(spacing=10, homogeneous=True)
+        t = Tiles()
         g = str(r.get("grade", "–"))
         t.append(tile("Note", g, e["subject"], "up" if g[:1] in "12" else "warn" if g[:1] in "34" else "down"))
         t.append(tile("points", f"{r['score']}%", "of everything"))
