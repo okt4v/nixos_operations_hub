@@ -3,6 +3,7 @@ LEARN_DIR in a folder of its own. Nothing reaches digi4school: its requests are 
 
 import json
 import os
+import shutil
 import tempfile
 
 
@@ -86,12 +87,17 @@ def one_page_twice(same, B):
         except (OSError, SystemExit) as e:
             bad.append(str(e))
 
-    ts = [threading.Thread(target=get) for _ in range(6)]
+    if not shutil.which("magick"):
+        print("skip  one page asked for six times at once: no magick")
+        ts = []
+    else:
+        ts = [threading.Thread(target=get) for _ in range(6)]
     for t in ts:
         t.start()
     for t in ts:
         t.join()
-    same("one page asked for six times at once", (bad, os.path.exists(os.path.join(B.book_dir("two"), "1.png"))), ([], True))
+    if ts:
+        same("one page asked for six times at once", (bad, os.path.exists(os.path.join(B.book_dir("two"), "1.png"))), ([], True))
 
 
 def search_all(same, pdfs, tmp):
@@ -109,7 +115,6 @@ def search_all(same, pdfs, tmp):
 
 def find_in_book(same, B):
     """M17: a word on a page kept here is found, with where it stands on the page."""
-    import shutil
     import subprocess
 
     if not shutil.which("tesseract"):
