@@ -299,7 +299,12 @@ class DataPage:
             if len(d["bins"]) > 1:
                 rows = [(num(a), [n], f"{num(a)} to {num(b)}: {n:,} rows") for a, b, n in d["bins"]]
                 self.tb_right.append(self.panel("how they are spread", chart(290, 170, lambda cr, w, h, hits: columns(cr, w, h, hits, rows, ["acc"], lambda v: f"{v:g}"))))
-            if d["top"] and (d["kinds"] < 0.7 * d["n"] or not d["numbers"]):
+            if d.get("days"):
+                g.attach(label("first", "dim"), 0, len(facts), 1, 1)
+                g.attach(label(str(d["days"][0]), "b"), 1, len(facts), 1, 1)
+                g.attach(label("last", "dim"), 0, len(facts) + 1, 1, 1)
+                g.attach(label(str(d["days"][1]), "b"), 1, len(facts) + 1, 1, 1)
+            if d["top"] and d["top"][0][1] > 1 and d["kinds"] < 0.5 * d["n"]:  # only where values come again
                 top = [(" ".join(tables.show(v).split()), n, f"{n:,}", f"{tables.show(v)}: {n:,} rows") for v, n in d["top"]]
                 self.tb_right.append(self.panel("most often", chart(290, 24 * len(top), lambda cr, w, h, hits: bars(cr, w, h, hits, top))))
 

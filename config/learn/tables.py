@@ -296,12 +296,17 @@ class Table:
         return self.ask(f"SELECT * FROM t WHERE {w} ORDER BY {by} LIMIT ? OFFSET ?", (*a, n, at))
 
     def column(self, c):
-        """What a column holds: {n, empty, kinds, numbers: how many, min, max, mean, median, top: [(value, n)], bins: [(from, to, n)]}."""
+        """What a column holds: {n, empty, kinds, numbers: how many, min, max, mean, median, top: [(value, n)], bins: [(from, to, n)],
+        days: (the first, the last) where its text is dates (2024-05-31, 31.05.2024)}."""
         w, a = self.where()
         col = f"c{c}"
         n, kinds = self.ask(f"SELECT count({col}), count(DISTINCT {col}) FROM t WHERE {w}", a)[0]
         out = {"n": n, "empty": self.count() - n, "kinds": kinds, "numbers": 0, "bins": [],
                "top": self.ask(f"SELECT {col}, count(*) k FROM t WHERE {w} AND {col} IS NOT NULL GROUP BY {col} ORDER BY k DESC, {col} LIMIT 12", a)}
+        days = [v for v, _k in out["top"] if isinstance(v, str) and re.match(r"\d{4}-\d\d-\d\d|\d\d?\.\d\d?\.\d{4}", v)]
+        if out["top"] and len(days) == len(out["top"]):
+            iso = f"CASE WHEN {col} LIKE '__.__.____%' THEN substr({col}, 7, 4) || '-' || substr({col}, 4, 2) || '-' || substr({col}, 1, 2) ELSE {col} END"
+            out["days"] = self.ask(f"SELECT min({iso}), max({iso}) FROM t WHERE {w} AND typeof({col}) = 'text'", a)[0]
         xs = sorted(x for x, in self.ask(f"SELECT {col} FROM t WHERE {w} AND typeof({col}) IN ('integer', 'real')", a))
         if xs and len(xs) >= 0.5 * n:
             k = len(xs)

@@ -64,6 +64,8 @@ def german_numbers(same, tables, tmp):
     same("English stays English", t.rows(0, 5)[0][1:], ("Ghana", 1381, 2.5))
     t = table("semi.csv", "x;y\n1.5;2\n1,000;3\n")
     same("a dot decimal: the comma is no decimal", t.rows(0, 5)[0][1], 1.5)
+    t = table("days.csv", "Tag;Wert\n31.12.2023;1\n2024-03-01;2\n05.01.2024;3\n")
+    same("M15: the first and the last day of a column", t.column(0)["days"], ("2023-12-31", "2024-03-01"))
 
 
 def one_page_twice(same, B):
