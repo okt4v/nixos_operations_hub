@@ -22,8 +22,9 @@
 # The layout is config/eww/widgets.conf: one widget per line, in order; "#!"
 # before it means off, a line "@<place>" starts a place, "--" a new row. What
 # each widget shows is config/eww/fields.conf: its name, its fields in order,
-# then options (days=3). Each place is its own window, as large as its
-# widgets. The dashboard shows on an output only while that output's workspace
+# then options (days=3). Each band of places (top, middle, bottom) is one
+# window as wide as the screen, its three places side by side, so they never
+# overlap: a wide one pushes the middle aside. The dashboard shows on an output only while that output's workspace
 # is empty, and a widget's data is only fetched while it is on and visible. It
 # is hidden in the present, meet and game modes.
 set -u
@@ -100,7 +101,8 @@ table() {
     /^--$/ { r++; next }
     /^(#!)?[a-z]+$/ { on = ($0 ~ /^#!/) ? "off" : "on"; n = $0; sub(/^#!/, "", n); print n "\t" on "\t" p "\t" r }' "$conf"
 }
-used() { table | awk -F'\t' '$2 == "on" { print $3 }' | awk '!seen[$0]++' | sort; }
+# the bands (windows dash-<band>) that have a widget on
+used() { table | awk -F'\t' '$2 == "on" { p = $3; sub(/-(left|right)$/, "", p); sub(/^(left|center|right)$/, "middle", p); print p }' | awk '!seen[$0]++' | sort; }
 # the eww widgets of a place: a column of rows, each row its widgets side by side.
 # Only names that have a (defwidget w-<name>) in eww.yuck get through. One run of awk for all of
 # them (apply) or one place (layout): forks made the widgets app wait a second per click.
@@ -487,12 +489,12 @@ case ${1:-menu} in
     esac
     ;;
   watch)
-    declare -A open=() # output -> the places open there
+    declare -A open=() # output -> the bands open there
     eww daemon >/dev/null 2>&1 || true
     update() {
       local mode tree out empty p
       mode=$(cat "$state/mode" 2>/dev/null || true)
-      if [ -e "$state/widgets-reopen" ]; then # other places: close all, reopen below
+      if [ -e "$state/widgets-reopen" ]; then # other bands: close all, reopen below
         rm -f "$state/widgets-reopen"
         close_dash
         open=()
@@ -510,7 +512,7 @@ case ${1:-menu} in
           done
           apply
         elif [ "$empty" != true ] && [ -n "${open[$out]+x}" ]; then
-          # shellcheck disable=SC2046 # one id per place
+          # shellcheck disable=SC2046 # one id per band
           timeout 10 eww close $(for p in ${open[$out]}; do echo "dash-$p-$out"; done) >/dev/null 2>&1
           unset "open[$out]"
         fi

@@ -113,31 +113,29 @@
 (defwidget w-quote []
   (eventbox :cursor "pointer" :timeout "10s" :onclick "widgets quote" (card :title "QUOTE" :d d_quote)))
 
-;; one window per place, as large as what it holds (`widgets watch` opens the used ones).
+;; one window per band (top, middle, bottom: `widgets watch` opens the used ones), as wide as
+;; the screen: its three places side by side in a centerbox, so GTK lays them out and a wide one
+;; pushes the middle aside instead of drawing over it (a window per place did overlap).
 ;; The hidden label names the show_ switches: eww reads a poll only when an open
 ;; window uses it, and what is inside (literal) does not count.
-(defwidget place [content]
-  (box
+(defwidget place [content halign valign]
+  (box :halign halign :valign valign :space-evenly false (literal :content content)))
+(defwidget band [left mid right valign]
+  (box :class "band" :space-evenly false
     (label :visible false :text "${show_welcome}${show_agenda}${show_tasks}${show_focus}${show_projects}${show_system}${show_net}${show_markets}${show_weather}${show_music}${show_inbox}${show_month}${show_services}${show_hosts}${show_study}${show_quote}${show_time}${show_ai}")
-    (literal :content content)))
-(defwindow dash-top-left :monitor 0 :stacking "bg" :exclusive false :focusable false :namespace "eww-dash"
-  :geometry (geometry :x "16px" :y "40px" :anchor "top left") (place :content dash_top_left))
+    (centerbox :hexpand true
+      (place :halign "start" :valign valign :content left)
+      (place :halign "center" :valign valign :content mid)
+      (place :halign "end" :valign valign :content right))))
 (defwindow dash-top :monitor 0 :stacking "bg" :exclusive false :focusable false :namespace "eww-dash"
-  :geometry (geometry :y "40px" :anchor "top center") (place :content dash_top))
-(defwindow dash-top-right :monitor 0 :stacking "bg" :exclusive false :focusable false :namespace "eww-dash"
-  :geometry (geometry :x "16px" :y "40px" :anchor "top right") (place :content dash_top_right))
-(defwindow dash-left :monitor 0 :stacking "bg" :exclusive false :focusable false :namespace "eww-dash"
-  :geometry (geometry :x "16px" :anchor "center left") (place :content dash_left))
-(defwindow dash-center :monitor 0 :stacking "bg" :exclusive false :focusable false :namespace "eww-dash"
-  :geometry (geometry :anchor "center") (place :content dash_center))
-(defwindow dash-right :monitor 0 :stacking "bg" :exclusive false :focusable false :namespace "eww-dash"
-  :geometry (geometry :x "16px" :anchor "center right") (place :content dash_right))
-(defwindow dash-bottom-left :monitor 0 :stacking "bg" :exclusive false :focusable false :namespace "eww-dash"
-  :geometry (geometry :x "16px" :y "24px" :anchor "bottom left") (place :content dash_bottom_left))
+  :geometry (geometry :y "40px" :width "100%" :anchor "top center")
+  (band :valign "start" :left dash_top_left :mid dash_top :right dash_top_right))
+(defwindow dash-middle :monitor 0 :stacking "bg" :exclusive false :focusable false :namespace "eww-dash"
+  :geometry (geometry :width "100%" :anchor "center")
+  (band :valign "center" :left dash_left :mid dash_center :right dash_right))
 (defwindow dash-bottom :monitor 0 :stacking "bg" :exclusive false :focusable false :namespace "eww-dash"
-  :geometry (geometry :y "24px" :anchor "bottom center") (place :content dash_bottom))
-(defwindow dash-bottom-right :monitor 0 :stacking "bg" :exclusive false :focusable false :namespace "eww-dash"
-  :geometry (geometry :x "16px" :y "24px" :anchor "bottom right") (place :content dash_bottom_right))
+  :geometry (geometry :y "24px" :width "100%" :anchor "bottom center")
+  (band :valign "end" :left dash_bottom_left :mid dash_bottom :right dash_bottom_right))
 
 ;; Popups. Their effects (blur, shadow, corners) come from `look`, by namespace.
 ;; osd: the level on the volume, mic and brightness keys (`osd`, look osd)

@@ -5,6 +5,7 @@
 
 * { all: unset; font-family: $font; font-size: 13px; color: $fg; }
 .dash { margin: 0; }
+.band { padding: 0 16px; } // the dashboard's bands: the screen's edge, as the windows per place had it
 .panel {
   background-color: rgba($bg, min($glass, 0.92));
   border: 1px solid $sel;
