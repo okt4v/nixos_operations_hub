@@ -31,7 +31,7 @@ gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("PangoCairo", "1.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, PangoCairo  # noqa: E402
 
-from hubgtk import button, clear, hbox, label, tool, vbox  # noqa: E402
+from hubgtk import button, clear, hbox, in_thread, label, tool, vbox  # noqa: E402
 from hubicons import ibutton, icon, imenu, itoggle, set_icon, set_text  # noqa: E402
 from learnkit import learn_json, set_rich  # noqa: E402
 
@@ -909,25 +909,48 @@ class BooksPage:
             return self.toast("first page" if n < 1 else "last page")
         key = self.bk["key"]
         self.bk_where.set_text("loading…")
+        seq = self.bk["seq"] = self.bk.get("seq", 0) + 1  # a later turn wins over an answer still on its way
+
+        def show(d, ds):
+            if key != self.bk["key"] or seq != self.bk["seq"]:
+                return
+            ds = sorted((x for x in ds if x), key=lambda x: x["n"])
+            # the pictures (15 MB each) are read in a thread: the window does not stop while they are
+            in_thread(lambda: [GdkPixbuf.Pixbuf.new_from_file(x["png"]) for x in ds],
+                      lambda pix, err: seq == self.bk["seq"] and (self.say(err) if err else self.show_pages(d, ds, pix)))
+
+        both = self.bk["ui"].get("spread") and pages and self.bk.get("parity_key") == key and self.bk.get("parity") is not None
+        if both:  # where the other page of the spread is, is known: both at once
+            ns = self.pair({"n": n, "pages": pages, "label": ""})
+            got = {}
+
+            def one(m, d):
+                got[m] = d
+                if len(got) == len(ns):
+                    show(got[n], list(got.values())) if got[n] else None
+
+            for m in ns:
+                self.bk_json(["book", "page", key, f"#{m}"], lambda d, m=m: one(m, d))
+            return None
 
         def got(d):
             if not d or key != self.bk["key"]:
                 return
             if not self.bk["ui"].get("spread"):
-                return self.show_pages(d, [d])
+                return show(d, [d])
             others = [x for x in self.pair(d) if x != d["n"]]
             if not others:
-                return self.show_pages(d, [d])
-            self.bk_json(["book", "page", key, f"#{others[0]}"],
-                         lambda d2: key == self.bk["key"] and self.show_pages(d, sorted([d] + ([d2] if d2 else []), key=lambda x: x["n"])))
+                return show(d, [d])
+            self.bk_json(["book", "page", key, f"#{others[0]}"], lambda d2: show(d, [d, d2]))
 
         self.bk_json(["book", "page", key, f"#{n}"], got)
+        return None
 
-    def show_pages(self, d, pages):
+    def show_pages(self, d, pages, pix):
         """Put the page (or the two of a spread) on screen; d is the one asked for and becomes the active one."""
         key = self.bk["key"]
         back = self.bk["data"] and d["n"] < self.bk["data"]["n"]
-        slots = [{"data": x, "pix": GdkPixbuf.Pixbuf.new_from_file(x["png"])} for x in pages]
+        slots = [{"data": x, "pix": p} for x, p in zip(pages, pix)]
         self.bk["slots"] = slots if len(slots) > 1 else None
         k = next(i for i, x in enumerate(pages) if x["n"] == d["n"])
         self.bk["active"] = k
