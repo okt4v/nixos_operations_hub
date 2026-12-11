@@ -41,7 +41,7 @@ class ReadPage:
         bar.append(self.rd_title)
         self.rd_toc = Gtk.MenuButton(label="contents", visible=False)
         bar.append(self.rd_toc)
-        pages = hbox(6)  # a note has none
+        pages = hbox(6, visible=False)  # a note has none, and before a document is open nothing has
         self.rd_pages = pages
         pages.append(button("‹", lambda: self.rd_view.goto(self.rd_view.now - 1), "the page before (Page up)"))
         self.rd_page = Gtk.Entry(width_chars=5, max_width_chars=5, xalign=0.5, tooltip_text="the page as it is printed; Enter goes there")
@@ -58,6 +58,7 @@ class ReadPage:
         pages.append(night)
         bar.append(pages)
         self.rd_out = button("open", lambda: self.rd and (edit_file(self.rd["path"]) if self.rd["kind"] == "text" else self.ab_show(self.rd["path"])))
+        self.rd_out.set_visible(False)
         bar.append(self.rd_out)
         self.rd_more = Gtk.ToggleButton(label="▤", active=True, tooltip_text="highlights, Claude, the source")
         bar.append(self.rd_more)
@@ -227,6 +228,7 @@ class ReadPage:
         if not find:
             self.rd_files()
         self.rd_pages.set_visible(f["kind"] != "text")
+        self.rd_out.set_visible(True)
         self.rd_out.set_label("edit" if f["kind"] == "text" else "open")
         self.rd_out.set_tooltip_text("in the editor; it is read again when you come back" if f["kind"] == "text" else "in another program")
         if f["kind"] == "text":

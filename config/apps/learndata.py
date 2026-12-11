@@ -53,10 +53,13 @@ class DataPage:
         self.tb_find.connect("search-changed", lambda *_: self.tb_filling or self.tb_ask())
         bar.append(self.tb_find)
         self.tb_verify = button("to verify", lambda: self.tb_find.set_text("" if self.tb_find.get_text() == "VERIFY" else "VERIFY"), "only rows that say VERIFY")
+        self.tb_verify.set_visible(False)  # shown for a table that has rows to verify
         bar.append(self.tb_verify)
         self.tb_info = label("", "dim")
         bar.append(self.tb_info)
-        more = Gtk.MenuButton(label="⋯", tooltip_text="header row, open, ask")
+        more = Gtk.MenuButton(label="⋯", tooltip_text="header row, open, ask", visible=False)
+        self.tb_only = [self.tb_find, more]  # what does something only with a table open
+        self.tb_find.set_visible(False)
         pop, v = Gtk.Popover(), vbox(6)
         hr = hbox(6)
         hr.append(label("names of the columns are in row", "dim"))
@@ -90,6 +93,8 @@ class DataPage:
         row.append(self.tb_stack)
         right = vbox(8)
         tabs, self.tb_tabs = tabbar([("row", "Row"), ("col", "Column"), ("chart", "Chart"), ("about", "About")], self.tb_tab, lambda t: (setattr(self, "tb_tab", t), self.tb_panel()))
+        tabs.set_visible(False)
+        self.tb_only.append(tabs)
         right.append(tabs)
         self.tb_right = vbox(8)
         right.append(scrolled(self.tb_right))
@@ -185,6 +190,8 @@ class DataPage:
             self.tb_head.set_value(self.tb_t.head)
             self.tb_filling = False
             self.tb_stack.set_visible_child_name("table")
+            for w in self.tb_only:
+                w.set_visible(True)
             self.tb_view.open(self.tb_t, n, sample, numeric)
             self.tb_verify.set_visible(bool(f["verify"]))
             self.tb_count(n)
