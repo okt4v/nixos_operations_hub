@@ -138,10 +138,15 @@ feature *args:
 selftest:
     @bin/selftest
 
-# open every app window on a headless sway and fail on a crash (screenshots in /tmp/hub-apps)
+# open every app window on a headless sway and fail on a crash; `data`: every page of every app, in the sandbox with a copy of your real data
 [group('install-and-test')]
-test-apps:
-    @bin/test-apps
+test-apps *args:
+    @bin/test-apps {{ args }}
+
+# the apps on a headless sway with a copy of your home, driven with clicks and keys: hub sandbox base|NAME start|shot|click|key ...
+[group('install-and-test')]
+sandbox *args:
+    @bin/sandbox {{ args }}
 
 # boot a host (default dev-hub) headless in a VM and run hub selftest in it (KVM)
 [group('install-and-test')]
@@ -254,10 +259,10 @@ bak:
     [ -n "$units" ] || { echo "no backup target enabled (hub.backup.* in hosts/{{ host }}/default.nix)"; exit 1; }
     for u in $units; do echo "== $u"; sudo systemctl start "$u" && echo ok || journalctl -u "$u" -n 20 --no-pager; done
 
-# prove restores work: random file from snapshot and from each backup
+# prove restores work: random file from snapshot and from each backup (monthly by itself)
 [group('machine')]
-drill:
-    @bin/drill
+restore-test:
+    @bin/restore-test
 
 # monitors: arrange by drag and drop, or `hub mon save <name>` / `hub mon list`
 [group('machine')]
@@ -331,8 +336,9 @@ lab *args:
 
 # run a coding agent in a jailed worktree of the current repo: hub agent <name> [command]
 [group('projects')]
+[positional-arguments]
 agent name *cmd:
-    @cd "{{ invocation_directory() }}" && {{ justfile_directory() }}/bin/agent "{{ name }}" {{ cmd }}
+    @cd "{{ invocation_directory() }}" && {{ justfile_directory() }}/bin/agent "$@"
 
 # project services from devenv.nix in the current directory: hub svc up|down
 [group('projects')]

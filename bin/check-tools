@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# check-tools — functional tests of the small tools (triage, cap, review,
+# restore, restore-test, focus, shot, grab, menu clipboard) and of the sway
+# key bindings, with invented data in a temporary folder and stand-ins for
+# every program that would touch the screen, the clipboard or the network.
+# Run by `hub check` (flake check); nothing of the real home is read.
+set -u
+exec </dev/null # nothing in the tests may wait for input
+hub=$(dirname "$(dirname "$(readlink -f "$0")")")
+t=$(mktemp -d)
+trap 'rm -rf "$t"' EXIT
+fails=0
+fail() { echo "FAIL  $1"; fails=$((fails + 1)); }
+pass() { echo "ok    $1"; }
+expect() { # expect <name> <actual> <wanted>
+  if [ "$2" = "$3" ]; then pass "$1"; else fail "$1: got '$2', wanted '$3'"; fi
+}
+
+# stand-ins: each records its call in $t/calls
+mkdir -p "$t/stub" "$t/home"
+for p in notify-send makoctl swaymsg pkill sudo systemctl nvim timew; do
+  printf '#!/bin/sh\necho "%s $*" >>"$T/calls"\n' "$p" >"$t/stub/$p"
+done
+cat >"$t/stub/task" <<'S'
+#!/bin/sh
+echo "task $*" >>"$T/calls"
+[ -n "$*" ] && [ "$*" != add ] || { echo "Additional text must be provided" >&2; exit 1; }
+S
+cat >"$t/stub/wl-copy" <<'S'
+#!/bin/sh
+echo "wl-copy" >>"$T/calls"; cat >"$T/clip"
+S
+printf '#!/bin/sh\nexit 1\n' >"$t/stub/slurp" # Escape in the region picker
+printf '#!/bin/sh\nexit 1\n' >"$t/stub/fuzzel" # Escape in the launcher
+printf '#!/bin/sh\necho "- 20 20260101 x"\n' >"$t/stub/cliphist"
+printf '#!/bin/sh\nexit 0\n' >"$t/stub/grim"
+printf '#!/bin/sh\nexit 0\n' >"$t/stub/tesseract"
+cat >"$t/stub/learn" <<'S'
+#!/bin/sh
+[ "$1 $2" = "json topics" ] && echo '{"math":[{"slug":"alpha","m":70},{"slug":"beta","m":20},{"slug":"gamma","m":null},{"slug":"delta","m":45}],"eng":[{"slug":"tenses","m":5}]}'
+S
+chmod +x "$t/stub"/*
+mkdir -p "$t/learn"
+export LEARN_DIR=$t/learn
+export T=$t PATH="$t/stub:$PATH" HOME=$t/home HUB_NOTES=$t/notes XDG_RUNTIME_DIR=$t/run XDG_STATE_HOME=$t/state
+mkdir -p "$t/notes" "$t/run" "$t/state"
+calls() { cat "$t/calls" 2>/dev/null; }
+reset() { : >"$t/calls"; rm -f "$t/clip"; }
+
+# --- key bindings: every one has its description
+if python3 "$hub/config/sway/scripts/keybinds-viewer.py" --check >"$t/out" 2>&1; then pass "keybindings: every binding has a description"; else fail "keybindings: $(head -3 "$t/out")"; fi
+printf '# a\nbindsym Mod4+a exec x\n\nbindsym Mod4+b exec y\n' >"$t/kb.conf"
+python3 "$hub/config/sway/scripts/keybinds-viewer.py" --check "$t/kb.conf" >/dev/null 2>&1 && fail "keybindings: a binding without comment passes" || pass "keybindings: a missing description is found"
+
+# --- triage: a line without a stamp, words kept, failure keeps the line, a capture meanwhile survives
+printf -- '- buy milk\n- 2026-01-01 09:00 fix the bug\n- 2026-01-01 09:05 leave me\n' >"$t/notes/inbox.md"
+reset
+printf 'ttk' | "$hub/bin/triage" >/dev/null 2>&1
+expect "triage: task text of an unstamped line" "$(grep -c '^task add buy milk$' "$t/calls")" 1
+expect "triage: task text keeps the words after the stamp" "$(grep -c '^task add fix the bug$' "$t/calls")" 1
+expect "triage: only the kept line is left" "$(cat "$t/notes/inbox.md")" "- 2026-01-01 09:05 leave me"
+printf -- '- 2026-01-01 09:05 leave me\n- two\n' >"$t/notes/inbox.md"
+cat >"$t/stub/task" <<'S'
+#!/bin/sh
+exit 1
+S
+printf 't\nk' | "$hub/bin/triage" >/dev/null 2>&1
+expect "triage: a failing task add keeps the line" "$(wc -l <"$t/notes/inbox.md")" 2
+printf -- '- one\n' >"$t/notes/inbox.md"
+( sleep 0.3; "$hub/bin/cap" "added meanwhile" ) &
+( sleep 1; printf 'd' ) | "$hub/bin/triage" >/dev/null 2>&1
+wait
+expect "triage: a capture made while it waited is not lost" "$(sed 's/^- [0-9-]* [0-9:]* //' "$t/notes/inbox.md")" "added meanwhile"
+
+# --- cap
+rm -f "$t/notes/inbox.md"
+"$hub/bin/cap" "hello inbox"
+expect "cap: line with a stamp" "$(sed -E 's/^- [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} //' "$t/notes/inbox.md")" "hello inbox"
+
+# --- review: the weakest topics, lowest first
+rm -rf "$t/notes/weekly"
+"$hub/bin/review" >/dev/null 2>&1
+w=$(sed -n '/### Weakest topics/,/## Open/p' "$t/notes"/weekly/*.md | grep '^- ' | head -3 | tr '\n' '|')
+expect "review: weakest topics sorted" "$w" "- eng/tenses (5%)|- math/beta (20%)|- math/delta (45%)|"
+
+# --- restore and restore-test on a fake /home with snapshots
+r=$t/hroot; me=$(id -un)
+mkdir -p "$r/.snapshots/1/snapshot/$me/doc" "$r/.snapshots/2/snapshot/$me/doc" "$r/.snapshots/2/snapshot/$me/dev/p/node_modules" "$r/.snapshots/2/snapshot/$me/dev/p/src" "$r/$me/doc"
+for n in 1 2; do echo "<snapshot><date>2026-01-0$n 10:00:00</date></snapshot>" >"$r/.snapshots/$n/info.xml"; done
+echo old >"$r/.snapshots/1/snapshot/$me/doc/a.txt"; echo newer >"$r/.snapshots/2/snapshot/$me/doc/a.txt"; echo now >"$r/$me/doc/a.txt"
+export HUB_SNAP_ROOT=$r
+expect "restore: versions listed once each, newest first" "$(HOME=$r/$me "$hub/bin/restore" versions "$r/$me/doc/a.txt" | cut -f1 | tr '\n' ' ')" "2 1 "
+HOME=$r/$me "$hub/bin/restore" put "$r/$me/doc/a.txt" 1 >/dev/null 2>&1
+expect "restore: put brings the old version back" "$(cat "$r/$me/doc/a.txt")" old
+expect "restore: the current one is kept" "$(cat "$r/$me/doc/a.txt.before-restore")" now
+echo x >"$r/.snapshots/2/snapshot/$me/dev/p/node_modules/in.js"
+echo x >"$r/.snapshots/2/snapshot/$me/dev/p/src/with[glob].c"
+echo x >"$r/.snapshots/2/snapshot/$me/dev/p/src/ok.c"
+find "$r/.snapshots" -type f -exec touch -d '3 days ago' {} +
+got=$(for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do USER=$me "$hub/bin/restore-test" pick; done | sort -u | tr '\n' ' ')
+expect "restore-test: no excluded folder, no glob characters" "$got" "dev/p/src/ok.c doc/a.txt "
+find "$r/.snapshots" -type f -exec touch {} +
+expect "restore-test: a file changed since the last backup is not taken" "$(USER=$me "$hub/bin/restore-test" pick | wc -l)" 0
+unset HUB_SNAP_ROOT
+
+# --- focus: a wall-clock timer, other tracking goes on
+cat >"$t/stub/systemd-run" <<'S'
+#!/bin/sh
+echo "systemd-run $*" >>"$T/calls"
+S
+cat >"$t/stub/timew" <<'S'
+#!/bin/sh
+echo "timew $*" >>"$T/calls"
+case $1 in export) cat "$T/timew.json" ;; esac
+S
+chmod +x "$t/stub/systemd-run" "$t/stub/timew"
+echo '[{"start":"x","tags":["work","nix"]}]' >"$t/timew.json"
+reset; rm -f "$t/run"/hub-focus*
+"$hub/bin/focus" 10 math >/dev/null 2>&1
+expect "focus: a wall-clock timer" "$(calls | grep -c 'systemd-run .*--on-calendar=')" 1
+expect "focus: no monotonic timer" "$(calls | grep -c -e '--on-active')" 0
+echo '[{"start":"x","tags":["focus","math"]}]' >"$t/timew.json"
+reset
+"$hub/bin/focus" stop >/dev/null 2>&1
+expect "focus stop: ends its own tracking and resumes the earlier one" "$(calls | grep '^timew start\|^timew stop' | tr '\n' '|')" "timew stop|timew start work nix|"
+echo '[{"start":"x","tags":["work","nix"]}]' >"$t/timew.json"
+reset
+"$hub/bin/focus" stop >/dev/null 2>&1
+expect "focus stop: leaves tracking it did not start" "$(calls | grep -c '^timew stop')" 0
+
+# --- the clipboard stays when something is cancelled
+reset; echo keep >"$t/clip"
+"$hub/bin/shot" region >/dev/null 2>&1
+expect "shot: Escape in slurp does not touch the clipboard" "$(calls | grep -c '^wl-copy')" 0
+"$hub/bin/grab" text >/dev/null 2>&1
+expect "grab: Escape in slurp does not touch the clipboard" "$(calls | grep -c '^wl-copy')" 0
+printf '#!/bin/sh\necho 0,0 1x1\n' >"$t/stub/slurp"
+"$hub/bin/grab" text >/dev/null 2>&1
+expect "grab: nothing recognised does not touch the clipboard" "$(calls | grep -c '^wl-copy')" 0
+printf '#!/bin/sh\nexit 1\n' >"$t/stub/fuzzel"
+"$hub/bin/menu" clipboard >/dev/null 2>&1
+expect "menu clipboard: Escape does not touch the clipboard" "$(calls | grep -c '^wl-copy')" 0
+
+echo
+[ "$fails" -eq 0 ] && echo "all passed" || echo "$fails failed"
+[ "$fails" -eq 0 ]

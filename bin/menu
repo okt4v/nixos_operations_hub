@@ -9,7 +9,7 @@ conf=$(dirname "$(dirname "$(readlink -f "$0")")")/config
 
 case ${1:-} in
   "") # the sections used last come first
-    all="windows search restore projects modes widgets hosts services notes links bookmarks snip card minutes mail grab qr focus clipboard calc emoji pw audio wifi bluetooth vpn night wall kill pass apps settings setup docs keys energy power"
+    all="windows search restore projects modes widgets hosts services notes links bookmarks snip card minutes mail grab qr focus remind vault clipboard calc emoji pw audio wifi bluetooth vpn night wall kill pass apps settings setup docs keys energy power"
     hist=${XDG_STATE_HOME:-$HOME/.local/state}/hub/menu
     mkdir -p "$(dirname "$hist")"
     touch "$hist"
@@ -40,7 +40,17 @@ case ${1:-} in
     what=$(printf '%s\n' 25 50 90 stop | pick 'focus minutes') || exit 0
     exec focus "$what"
     ;;
-  clipboard) cliphist list | pick clip | cliphist decode | wl-copy ;;
+  remind) # `remind` takes "25m call back", "17:30 leave", "fri 9:00 …"
+    what=$(pick 'remind (25m call back)' </dev/null) || exit 0
+    [ -z "$what" ] || { read -ra w <<<"$what"; remind "${w[@]}" && notify-send -t 3000 remind "$what"; }
+    ;;
+  vault) # opens it when closed, closes it when open
+    if mountpoint -q "$HOME/vlt"; then exec vault close; else exec vault open; fi
+    ;;
+  clipboard) # Escape must not touch the clipboard
+    sel=$(cliphist list | pick clip) || exit 0
+    cliphist decode <<<"$sel" | wl-copy
+    ;;
   calc)
     expr=$(pick calc </dev/null) || exit 0
     res=$(qalc -t "$expr")

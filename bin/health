@@ -13,15 +13,16 @@ if [ "${1:-}" = seen ]; then
 fi
 
 problems=()
-n=$(($(systemctl --failed --no-legend 2>/dev/null | wc -l) + $(systemctl --user --failed --no-legend 2>/dev/null | wc -l)))
+# timeout on every call: waybar waits for this script, a stuck bus must not freeze the bar
+n=$(($(timeout 5 systemctl --failed --no-legend 2>/dev/null | wc -l) + $(timeout 5 systemctl --user --failed --no-legend 2>/dev/null | wc -l)))
 [ "$n" -eq 0 ] || problems+=("$n failed unit(s)")
 
 d=$(df --output=pcent / | tail -1 | tr -dc 0-9)
 [ "$d" -lt 85 ] || problems+=("disk ${d}% full")
 
 # the disk: kernel btrfs errors (scrub, checksums), SSD health warnings
-journalctl -q -k -p err --since -7d -o cat 2>/dev/null | grep -qi btrfs && problems+=("btrfs errors: journalctl -k -p err")
-journalctl -q -u smartd -p crit --since -7d -o cat 2>/dev/null | grep -qv 'Unable to monitor' && problems+=("SSD warning: journalctl -u smartd")
+timeout 5 journalctl -q -k -p err --since -7d -o cat 2>/dev/null | grep -qi btrfs && problems+=("btrfs errors: journalctl -k -p err")
+timeout 5 journalctl -q -u smartd -p crit --since -7d -o cat 2>/dev/null | grep -qv 'Unable to monitor' && problems+=("SSD warning: journalctl -u smartd")
 
 # programs that crashed three times or more this week, since `health seen`
 since=$(($(date +%s) - 7 * 86400))
@@ -29,7 +30,7 @@ last=$(cat "$seen" 2>/dev/null || echo 0)
 [ "$last" -le "$since" ] || since=$last
 while read -r times name; do
   [ -z "$name" ] || problems+=("$name crashed ${times}x this week: coredumpctl list, then health seen")
-done < <(coredumpctl list --since="@$since" --json=short -q 2>/dev/null |
+done < <(timeout 5 coredumpctl list --since="@$since" --json=short -q 2>/dev/null |
   jq -r '.[].exe | split("/") | last | ltrimstr(".") | rtrimstr("-wrapped")' | sort | uniq -c | awk '$1 >= 3')
 
 age_h() { echo $((($(date +%s) - $1) / 3600)); }
@@ -38,13 +39,31 @@ if [ -d /home/.snapshots ]; then
   [ -n "$last" ] && [ "$(age_h "$last")" -lt 3 ] || problems+=("no snapshot in 3h")
 fi
 
-for unit in $(systemctl list-unit-files 'restic-backups-*.service' --no-legend 2>/dev/null | awk '{print $1}'); do
-  ts=$(systemctl show "$unit" -p ExecMainExitTimestamp --value)
+for unit in $(timeout 5 systemctl list-unit-files 'restic-backups-*.service' --no-legend 2>/dev/null | awk '{print $1}'); do
+  ts=$(timeout 5 systemctl show "$unit" -p ExecMainExitTimestamp --value)
   name=${unit#restic-backups-}
   if [ -z "$ts" ]; then problems+=("backup ${name%.service}: never ran"); continue; fi
   h=$(age_h "$(date -d "$ts" +%s)")
   [ "$h" -lt 168 ] || problems+=("backup ${name%.service}: $((h / 24))d old")
 done
+
+# the restore test (bin/restore-test, monthly): only when a backup exists
+if timeout 5 systemctl list-unit-files 'restic-backups-*.service' --no-legend 2>/dev/null | grep -q .; then
+  read -r ts st _ <"${XDG_STATE_HOME:-$HOME/.local/state}/hub/restore-test" 2>/dev/null || ts=0
+  if [ "${ts:-0}" -eq 0 ] || [ "$(age_h "$ts")" -ge $((45 * 24)) ]; then
+    problems+=("restore test: none for 45 days (hub restore-test)")
+  elif [ "$st" != ok ]; then
+    problems+=("restore test failed: hub restore-test")
+  fi
+fi
+
+# the day agent runs from sway's start (exit 0 runs, 1 not, else unknown); only in a sway session
+if [ -n "${SWAYSOCK:-}" ] || compgen -G "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/sway-ipc.*.sock" >/dev/null; then
+  if look on day 2>/dev/null; then
+    timeout 5 day watch running >/dev/null 2>&1
+    [ $? -ne 1 ] || problems+=("day watch is not running: swaymsg exec day watch")
+  fi
+fi
 
 down=$("$(dirname "$(readlink -f "$0")")/probe" --bad | xargs)
 [ -z "$down" ] || problems+=("down: $down")

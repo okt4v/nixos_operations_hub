@@ -13,7 +13,13 @@ case $text in
     notify-send -t 2000 "Task added" "${text#t }"
     ;;
   *)
-    printf -- '- %s %s\n' "$(date '+%F %H:%M')" "$text" >>"$HOME/doc/notes/inbox.md"
+    # the lock is triage's: it rewrites the inbox while you decide
+    inbox=${HUB_NOTES:-$HOME/doc/notes}/inbox.md
+    mkdir -p "$(dirname "$inbox")"
+    (
+      flock 9
+      printf -- '- %s %s\n' "$(date '+%F %H:%M')" "$text" >>"$inbox"
+    ) 9>"$inbox.lock"
     notify-send -t 2000 "Captured" "$text"
     ;;
 esac

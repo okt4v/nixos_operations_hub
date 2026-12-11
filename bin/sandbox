@@ -10,7 +10,7 @@
 #   sandbox NAME click X Y [button] | scroll X Y up|down [n] | key ctrl+k Return | type TEXT | win
 set -eu
 VT=${VT:-${XDG_CACHE_HOME:-$HOME/.cache}/hub-sandbox}
-repo=$(dirname "$(dirname "$(dirname "$(readlink -f "$0")")")")
+repo=$(dirname "$(dirname "$(readlink -f "$0")")")
 
 if [ "${1:-}" = base ]; then
   mkdir -p "$VT" && chmod 700 "$VT"

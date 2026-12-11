@@ -1,26 +1,43 @@
 #!/usr/bin/env bash
 # triage — empty the inbox (~/doc/notes/inbox.md, filled by `cap`). For each
 # line: t = make it a task, n = move it to today's note, d = delete,
-# k or Enter = keep, q = stop.
+# k or Enter = keep, q = stop. A line leaves the inbox as soon as it is dealt
+# with, so a capture made meanwhile (or a crash) loses nothing.
 set -eu
-inbox=$HOME/doc/notes/inbox.md
+notes=${HUB_NOTES:-$HOME/doc/notes}
+inbox=$notes/inbox.md
 [ -s "$inbox" ] || { echo "inbox is empty"; exit 0; }
-keep=$(mktemp)
-quit=
-while IFS= read -r line <&3; do
+
+# drop the first line equal to $1 from the live inbox; cap appends under the same lock
+drop() {
+  (
+    flock 9
+    LINE=$1 awk '!d && $0 == ENVIRON["LINE"] { d = 1; next } { print }' "$inbox" >"$inbox.new"
+    cat "$inbox.new" >"$inbox"
+    rm -f "$inbox.new"
+  ) 9>"$inbox.lock"
+}
+
+mapfile -t lines <"$inbox"
+for line in "${lines[@]}"; do
+  case $line in "- "*) ;; *) continue ;; esac
   text=${line#- }
-  if [ -n "$quit" ] || [ "$line" = "$text" ]; then echo "$line" >>"$keep"; continue; fi
+  # cap writes "- DATE TIME text"; lines typed or pasted have no stamp
+  body=$(sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} //' <<<"$text")
   printf '%s\n  [t]ask [n]ote [d]elete [k]eep [q]uit > ' "$text"
   read -r -n1 key || key=q
   echo
   case $key in
-    t) task add "$(printf '%s' "$text" | cut -d' ' -f3-)" >/dev/null ;;
-    n) mkdir -p "$HOME/doc/notes/daily"; echo "- $text" >>"$HOME/doc/notes/daily/$(date +%F).md" ;;
-    d) ;;
-    q) quit=1; echo "$line" >>"$keep" ;;
-    *) echo "$line" >>"$keep" ;;
+    t)
+      if task add "$body" >/dev/null; then drop "$line"; else echo "task add failed, kept"; fi
+      ;;
+    n)
+      mkdir -p "$notes/daily"
+      echo "- $text" >>"$notes/daily/$(date +%F).md"
+      drop "$line"
+      ;;
+    d) drop "$line" ;;
+    q) break ;;
   esac
-done 3<"$inbox"
-cat "$keep" >"$inbox"
-rm -f "$keep"
+done
 echo "inbox: $(grep -c '^- ' "$inbox" || true) left"

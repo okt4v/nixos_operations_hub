@@ -7,6 +7,9 @@
 set -eu
 
 state=${XDG_RUNTIME_DIR:-/tmp}/hub-focus
+prev=$state.timew # the tracking that was running when the block began (JSON list of tags)
+# the tags of the running timewarrior interval, "[]" when none
+active() { timew export 2>/dev/null | jq -c 'last // {} | if .end == null then (.tags // []) else [] end' 2>/dev/null || echo '[]'; }
 left() { [ -f "$state" ] && echo $((($(cat "$state") - $(date +%s) + 59) / 60)) || echo 0; }
 
 case ${1:-25} in
@@ -23,7 +26,13 @@ case ${1:-25} in
     systemctl --user stop hub-focus.timer 2>/dev/null || true
     sudo systemctl stop focus-block 2>/dev/null || true
     makoctl mode -r dnd >/dev/null 2>&1 || true
-    timew stop >/dev/null 2>&1 || true
+    # stop only the tracking this block started; what ran before (a mode, a project) goes on
+    if [ "$(active | jq 'index("focus") != null' 2>/dev/null)" = true ]; then
+      timew stop >/dev/null 2>&1 || true
+      mapfile -t was < <(jq -r '.[]' "$prev" 2>/dev/null)
+      [ "${#was[@]}" -eq 0 ] || timew start "${was[@]}" >/dev/null 2>&1 || true
+    fi
+    rm -f "$prev"
     notify-send -t 5000 "Focus block over" 2>/dev/null || true
     pkill -RTMIN+9 waybar 2>/dev/null || true
     ;;
@@ -34,9 +43,13 @@ case ${1:-25} in
     echo $(($(date +%s) + min * 60)) >"$state"
     sudo systemctl start focus-block 2>/dev/null || true
     makoctl mode -a dnd >/dev/null 2>&1 || true
+    # a block started over a block keeps what ran before the first one
+    [ -f "$prev" ] || active >"$prev"
     timew start focus "$subject" >/dev/null 2>&1 || true
     systemctl --user stop hub-focus.timer 2>/dev/null || true
-    systemd-run --user --quiet --unit=hub-focus --on-active="${min}m" "$(readlink -f "$0")" stop
+    # wall-clock, not --on-active: a monotonic timer does not count the time in suspend,
+    # so the block would outlive the bar's display; this one fires at once after resume
+    systemd-run --user --quiet --unit=hub-focus --on-calendar="$(date -d "+$min min" '+%F %T')" "$(readlink -f "$0")" stop
     pkill -RTMIN+9 waybar 2>/dev/null || true
     ;;
 esac

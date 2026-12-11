@@ -29,7 +29,7 @@ With several screens the whole bar is on the leftmost one (arrange them with `hu
 get a small bar with the workspaces, the time, a recording and `● claude` (`bars` says which screen
 has it; `look onebar off`: the whole bar everywhere, which costs the bar's scripts once per screen).
 
-**The side panel** (click the status button, or `Super+Shift+Q`; `Super+Shift+.` too): quick
+**The side panel** (click the status button, or `Super+Shift+Q`): quick
 settings (wifi, bluetooth, do not disturb, stay awake (no lock, no dark screen when idle), night light and its warmth, touchpad while
 typing, volume and brightness, power profile, charge to 100%), what plays (play/pause, next), the
 next event today, "update" with the new commits when the machine is behind the repo, the
@@ -188,7 +188,7 @@ The repo lives at `~/tec/nix`.
   (`Super+Shift+C` for sway), done. No rebuild. Exception: `config/kanata` needs `hub switch`.
 - **Everything else** (`modules/`, `home/`, `hosts/`): edit, then `hub switch`.
   `hub test` activates until the next reboot only; `hub rollback` returns to the previous generation.
-- `hub diff` shows which packages a switch would change. `hub check` evaluates all hosts, lints the scripts and Python and runs the `day`, `bkmarker` and `learn` tests. `hub test-apps` opens every app window on a hidden screen and fails on a crash. `hub health` also names programs that crashed three times in a week; `health seen` forgets the ones so far. Boot does not wait for the network. Docker starts at the first `docker` command, not at boot. Ports 8000 and 8080 (dev servers, for your phone) are closed on wifi that is not in `hub.net.trusted`.
+- `hub diff` shows which packages a switch would change. `hub check` evaluates all hosts, lints the scripts and Python and runs the `day`, `bkmarker` and `learn` tests. `hub test-apps` opens every app window on a hidden screen and fails on a crash; `hub test-apps data` does it for every page of every app in `hub sandbox` (a headless sway with a copy of your real home and this repo, never your logins, driven with clicks and keys: `hub sandbox base` once, then `hub sandbox <name> start|shot|click|key|type|stop`; its header says more) and also fails on a Gtk warning. `bin/check-tools` (part of `hub check`) tests triage, cap, review, restore, restore-test, focus and the clipboard guards with invented data, and fails when a key binding in `config/sway/keybindings.conf` has no description: the comment line directly above it is the description that `keys` and the docs show. `hub health` also names programs that crashed three times in a week; `health seen` forgets the ones so far. Boot does not wait for the network. Docker starts at the first `docker` command, not at boot. Ports 8000 and 8080 (dev servers, for your phone) are closed on wifi that is not in `hub.net.trusted`.
 - **Tests** (local, need KVM): `hub test-install [whole|dual|replace|tui|fresh|desk]` installs with the real
   installer in a VM (`tui` through its menus by keystroke; `desk` a full desktop in two stages, base then first boot); `whole` also hibernates and resumes the installed system; `hub test-tools` runs `hub selftest`
   inside a dev-hub VM (a failure is named again in the summary); `hub test-configs` evaluates every configuration the installer can write.
@@ -358,7 +358,11 @@ Mono, unscii; more are a line in `fonts.packages` (`modules/desktop.nix`).
 | `Super+F` / `Super+Shift+F` | Fullscreen / floating |
 | `Super+R` / `Super+Shift+R` | Resize / move mode (`Esc` leaves) |
 | `Super+C` / `Super+.` | Clipboard history / emoji (switch `pickers`) |
-| `Super+Shift+Q` | The side panel: quick settings, media, update, notifications, power (also the bar's status button) |
+| `Super+Shift+Q` | The side panel: quick settings, media, update, power (also the bar's status button) |
+| `Super+Shift+.` | The notification centre (the notifications of the side panel alone) |
+| `Super+M` | Keep the pointer on this monitor, again to let it go |
+| `Super+Alt+Up` / `Super+Alt+Down` | The focused window more or less transparent |
+| `Super+Shift+E` | Leave sway (asks first) |
 | `Super+T` | Toggle the dark and light palette, everywhere, instantly |
 | `Super+Ctrl+W` | The widgets app (a window): where each wallpaper widget sits and what it shows |
 | `Super+Ctrl+T` | The day: three things for today, the evening close, where the hours went |
@@ -372,7 +376,7 @@ Mono, unscii; more are a line in `fonts.packages` (`modules/desktop.nix`).
 | `Alt+Ctrl+L` | Lock (`lock`; themed with the switch `lock`) |
 
 **The menu** (`Super+Shift+Space`) has these sections: windows, search, restore, projects, modes, widgets, hosts,
-services, notes, links, bookmarks, snip, card, minutes, mail, grab, qr, focus, clipboard, calc, emoji, pw,
+services, notes, links, bookmarks, snip, card, minutes, mail, grab, qr, focus, remind, vault, clipboard, calc, emoji, pw,
 audio, wifi, bluetooth, vpn, night, wall, kill, pass, apps, settings, setup, docs, keys, energy, power. The ones you used last come first. The less obvious ones:
 
 - `links` opens one of the few quick links in `config/links`; `bookmarks` finds one in your link library (*Bookmarks*); `snip` copies a text snippet from `config/snippets`.
@@ -386,8 +390,9 @@ audio, wifi, bluetooth, vpn, night, wall, kill, pass, apps, settings, setup, doc
 `Super+Ctrl+P` KeePassXC, `Super+Ctrl+M` music, `Super+Ctrl+E` mail. Spotify runs as a Wayland window
 (`pkgs/spotify.nix`): under XWayland it could move itself to another monitor.
 
-**Screenshots:** `Print` region → annotate → clipboard; `Super+Print` region → file;
-`Shift+Print` whole screen → file. Files land in `~/med/img/shot`.
+**Screenshots:** `Print` region → annotate → clipboard; `Ctrl+Print` whole screen → annotate → clipboard
+(`shot region|screen`; Escape in the picker or the editor leaves the clipboard as it was);
+`Super+Print` region → file; `Shift+Print` whole screen → file. Files land in `~/med/img/shot`.
 **Recording** (`rec`, `hub rec`): `Super+F9` screen, `Super+Shift+F9` region; the bar shows
 **● rec** with the time, a click there (or the same key) stops it. Files land in `~/med/vid/rec`.
 
@@ -1044,7 +1049,7 @@ itself, and back to balanced on the charger.
   secrets `restic-cloud-repo` and `restic-cloud-env` (see `modules/backup.nix`).
 - The disk checks itself: a monthly btrfs scrub reads every block back against its checksum, and
   smartd watches the SSD. Errors from either show in `hub health` and the bar; smartd also notifies.
-- `hub drill` restores a random file from a snapshot and from each backup and compares it.
+- `hub restore-test` takes a random file from the newest snapshot, restores it from each backup that can be reached and compares it with the snapshot copy. It runs by itself once a month (a timer from `modules/backup.nix`); `hub health` and the bar say so when the last run failed or none happened for 45 days.
 - `hub sec` edits the encrypted secrets.
 - **Fresh root** (feature `freshRoot`, off by default): `/` becomes a RAM disk that starts empty at
   every boot, so nothing undeclared piles up. `/home`, `/nix`, logs and the directories listed in

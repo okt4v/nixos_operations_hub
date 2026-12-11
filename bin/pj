@@ -77,6 +77,10 @@ esac
 pick=$(list | show | fzf --prompt='project> ' --query="${1:-}" --select-1 --height=60% --reverse)
 dir=$root/${pick##* }
 name=$(basename "$dir" | tr '.:' '__') # tmux forbids . and : in session names
+# two projects with one folder name (dev/active/web, dev/work/web) must not share a session
+if [ "$(list | cut -f2 | awk -F/ -v n="$(basename "$dir")" '$2 == n' | wc -l)" -gt 1 ]; then
+  name=$(printf '%s' "${pick##* }" | tr './:' '---')
+fi
 
 if ! tmux has-session -t "=$name" 2>/dev/null; then
   tmux new-session -d -s "$name" -c "$dir" -n edit

@@ -3,7 +3,8 @@
 # the week's tracked time, finished tasks, commits per project and what is
 # still open, then opens it for your own notes.
 set -eu
-out=$HOME/doc/notes/weekly
+notes=${HUB_NOTES:-$HOME/doc/notes}
+out=$notes/weekly
 mkdir -p "$out"
 file=$out/$(date +%G-W%V).md
 if [ ! -f "$file" ]; then
@@ -26,11 +27,13 @@ if [ ! -f "$file" ]; then
       printf '```\n\n### Errors this week (what to fix)\n\n'
       learn errors 7 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g; s/^/    /'
       printf '\n### Weakest topics\n\n'
-      learn topics 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | grep -E '[0-9]+%' | sort -t'%' -k1,1n -s | awk '{ $1 = $1 } 1' | head -5 | sed 's/^/- /'
+      # lowest mastery first (topics without one are left out)
+      learn json topics 2>/dev/null | jq -r 'to_entries[] | .key as $s | .value[] | select(.m != null) | "\(.m)\t\($s)/\(.slug)"' |
+        sort -n | head -5 | awk -F'\t' '{ print "- " $2 " (" $1 "%)" }'
     fi
     printf '\n## Open\n\n'
     pj -l 2>/dev/null | awk '$1 == "wip" || $1 == "paused" { print "- " $2 " (" $1 ")" }'
-    echo "- inbox: $(grep -c '^- ' "$HOME/doc/notes/inbox.md" 2>/dev/null || echo 0) item(s) — \`triage\`"
+    echo "- inbox: $(grep -c '^- ' "$notes/inbox.md" 2>/dev/null || echo 0) item(s) — \`triage\`"
     printf '\n## Went well\n\n\n## Change next week\n\n'
   } >"$file"
 fi

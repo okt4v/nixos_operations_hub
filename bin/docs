@@ -14,7 +14,18 @@ set -eu
 
 hub=$(dirname "$(dirname "$(readlink -f "$0")")")
 out=${XDG_CACHE_HOME:-$HOME/.cache}/hub/docs
+# a wrong argument costs nothing; a page nothing changed under is not built again
+case ${1:-} in
+  --build | "" | keys | search | tutorial | reference | programs | guide | commands | install) ;;
+  *) echo "usage: docs [tutorial|reference|programs|keys|commands|guide|install|search <words>|--build]" >&2; exit 1 ;;
+esac
 mkdir -p "$out"
+if [ -f "$out/index.html" ] && [ -z "$(find "$hub/docs" "$hub/bin" "$hub/justfile" "$hub/config" "$hub/hosts" "$hub/home/apps.nix" "${XDG_CONFIG_HOME:-$HOME/.config}/pal" \
+  -newer "$out/index.html" -type f -print -quit 2>/dev/null)" ]; then
+  fresh=1
+fi
+
+if [ -z "${fresh:-}" ]; then # the build
 
 # colours from the current palette (config/palette/<name>)
 pal=$(readlink "${XDG_CONFIG_HOME:-$HOME/.config}/pal/current" 2>/dev/null || echo dark)
@@ -184,6 +195,7 @@ EOF
   -o "$out/index.html"
 # pandoc's ids are lowercase titles: tutorial, reference, programs, key-bindings, commands, guide, install
 sed -i 's/<table>/<table class="keys">/g' "$out/index.html"
+fi # the build
 
 case ${1:-} in
   --build) echo "$out/index.html" ;;

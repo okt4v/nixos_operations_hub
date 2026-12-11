@@ -4,8 +4,14 @@
 # LaTeX source of a formula.
 set -eu
 
-shot() { grim -g "$(slurp)" "$1"; }
-done_() { wl-copy; notify-send -t 3000 "Copied" "$(wl-paste | head -c 200)"; }
+shot() { area=$(slurp) || exit 0; grim -g "$area" "$1"; }
+# nothing found: say so and leave the clipboard alone
+done_() {
+  t=$(cat)
+  [ -n "$t" ] || { notify-send -t 3000 "grab" "nothing found"; exit 1; }
+  printf %s "$t" | wl-copy
+  notify-send -t 3000 "Copied" "$(printf %s "$t" | head -c 200)"
+}
 tmp=$(mktemp --suffix=.png)
 trap 'rm -f "$tmp"' EXIT
 

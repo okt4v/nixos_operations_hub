@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# shot region|screen — screenshot to the clipboard, edited in swappy first.
+# Escape in slurp or swappy leaves the clipboard alone (a plain pipe into
+# wl-copy would copy nothing and so empty it).
+#   shot region   select an area
+#   shot screen   the focused output
+set -eu
+
+tmp=$(mktemp --suffix=.png)
+out=$(mktemp --suffix=.png)
+trap 'rm -f "$tmp" "$out"' EXIT
+
+case ${1:-} in
+  region) area=$(slurp) || exit 0; grim -g "$area" "$tmp" ;;
+  screen) grim -o "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused) | .name')" "$tmp" ;;
+  *) echo "usage: shot region|screen" >&2; exit 1 ;;
+esac
+swappy -f "$tmp" -o "$out" || exit 0
+[ -s "$out" ] || exit 0
+wl-copy <"$out"
+notify-send -t 2000 "Screenshot" "copied to the clipboard" 2>/dev/null || true
