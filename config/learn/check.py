@@ -255,6 +255,13 @@ put(os.environ["KHAL_OUT"], json.dumps([{"start-date-long": f"{day:%d.%m.%Y}", "
 t = next((x for x in L.tests(21) if x["title"] == "Chemie Test"), {})
 same("every line of the description", (t.get("subject"), t.get("topics"), t.get("own"), t.get("key")),
      ("chemie", ["atombau-und-periodensystem", "chemische-bindung"], True, f"{day}|Chemie Test"))
+# L35: a picture pasted where you say what comes reaches claude (it may read it) and stays with the test for "find again"
+pic = f"{home.name}/.cache/learn/stoff/chemie.png"
+put(pic, "png")
+code, out, err = learn("prepare", "find", t.get("key", ""), "--json", stdin=json.dumps({"said": "Kapitel 3", "images": [pic]}),
+                       answer='{"topics": ["chemische-bindung"], "files": [], "pages": [], "say": "Bindungen"}')
+sent = open(f"{home.name}/prompt").read()
+same("a pasted picture goes to claude", (code, pic in sent, "--allowedTools\nRead" in sent, json.loads(out or "{}").get("images")), (0, True, True, [pic]))
 put(os.environ["KHAL_OUT"], "")
 same("khal once while the calendar is unchanged", [x["title"] for x in L.tests(21)], ["Chemie Test"])
 put(os.environ["KHAL_OUT"], json.dumps([{"start-date-long": f"{day:%d.%m.%Y}", "title": "Chemie Test", "uid": "t1", "calendar": "home", "description": ""}]) + "\n")

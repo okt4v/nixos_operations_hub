@@ -194,9 +194,11 @@ def the_test(words):
     return hit
 
 
-def find(t, said=""):
-    """Claude picks what the test is about: its topics, files and pages. Kept with the test. said: what you know of it (the Stoff)."""
+def find(t, said="", images=None):
+    """Claude picks what the test is about: its topics, files and pages. Kept with the test. said: what you know of it (the Stoff);
+    images: pictures of it (a photo of the Stoff on the board, a screenshot of the teacher's message), None: the ones it had."""
     said = said.strip() or (t.get("kit") or {}).get("said", "")
+    images = [p for p in ((t.get("kit") or {}).get("images", []) if images is None else images) if os.path.isfile(p)]
     s = t["subject"]
     text, files, bks = evidence(s)
     rows = L.topics(s)
@@ -204,6 +206,7 @@ def find(t, said=""):
     res = L.ask({"topics": [str], "files": [{"id": str, "why": str}], "pages": [{"book": str, "from": str, "to": str, "why": str}], "say": str}, f"""{L.TUTOR}
 The student has a test in {s}: "{t['title']}" on {t['date']} (today is {dt.date.today()}). {t.get('note') or ''} {L.speak(s)}
 {f'What the student knows about it, which decides: {said}' if said else ''}
+{'Pictures of what comes, which decide too (read each first: the Stoff as the teacher gave it, a photo, a screenshot): ' + ', '.join(images) if images else ''}
 Find out what it covers, and what of their material to study for it. A test covers what class did since the last one; a file or homework that
 names the test or its content (Stoff, Schularbeit, Übungsschularbeit) says it best. Choose little and fitting:
 - topics: slugs from the list below, the ones the test covers.
@@ -215,9 +218,9 @@ Reply with JSON only: {{"topics": ["slug"], "files": [{{"id": "F1", "why": "in a
 === the topics ===
 {chr(10).join(f"{r['slug']} ({ {'now': 'in class now', 'done': 'taught'}.get(r['cls'], 'not yet')})" for r in rows)}
 
-{text or '(no material is known)'}""")
+{text or '(no material is known)'}""", *((["Read"], images) if images else ()))
     slugs = {r["slug"] for r in rows}
-    kit = {"files": [], "pages": [], "say": str(res.get("say") or ""), "said": said, "at": dt.date.today().isoformat()}
+    kit = {"files": [], "pages": [], "say": str(res.get("say") or ""), "said": said, "images": images, "at": dt.date.today().isoformat()}
     for f in res.get("files") or []:
         x = files.get(str(f.get("id")))
         if x and len(kit["files"]) < MOST_FILES and x["url"] not in [y["url"] for y in kit["files"]]:
@@ -240,7 +243,7 @@ Reply with JSON only: {{"topics": ["slug"], "files": [{{"id": "F1", "why": "in a
         die("nothing was found for this test: choose its topics yourself")
     with planner.change() as d:
         was = d["tests"].get(t["key"]) or {}
-        d["tests"][t["key"]] = {"topics": tps if said and tps else was.get("topics") or tps, "kit": kit}  # topics you chose stay, unless you said more
+        d["tests"][t["key"]] = {"topics": tps if (said or images) and tps else was.get("topics") or tps, "kit": kit}  # topics you chose stay, unless you said more
     return kit
 
 
@@ -318,7 +321,9 @@ def prepare(args, as_json=False):
     """learn prepare [<subject or test>]: find, then make. The window: `prepare find <key>`, `prepare make` with {key, files, pages} on stdin."""
     try:
         if as_json and args and args[0] == "find":
-            return print(json.dumps(find(the_test(" ".join(args[1:])), sys.stdin.read() if not sys.stdin.isatty() else ""), ensure_ascii=False))
+            given = sys.stdin.read() if not sys.stdin.isatty() else ""
+            g = json.loads(given) if given.lstrip().startswith("{") else {"said": given}  # the window: {said, images}
+            return print(json.dumps(find(the_test(" ".join(args[1:])), str(g.get("said") or ""), g.get("images")), ensure_ascii=False))
         if as_json:
             given = json.loads(sys.stdin.read())
             t = the_test(given["key"])

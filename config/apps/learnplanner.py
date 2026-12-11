@@ -6,7 +6,7 @@ import json
 import os
 import subprocess
 
-from gi.repository import GLib, Gtk
+from gi.repository import Gdk, GLib, Gtk
 
 from hubgtk import button, clear, hbox, label, vbox
 from learnkit import SPACE, ell, json_async, learn_async, padded, picked, pill, scrolled, section, set_strings, step_async
@@ -29,6 +29,7 @@ class PlannerPage:
     pl = None
     pl_busy = {}  # a test's key: what Claude is doing for it
     pl_own = {}  # a test's key: files you added
+    pl_said = {}  # a test's key: [what you typed of what comes, the pictures of it you pasted]
     pl_goal_focus = False
 
     def page_planner(self):
@@ -190,13 +191,25 @@ class PlannerPage:
         if k in self.pl_busy:
             v.append(label(self.pl_busy[k], "acc"))
             return v
-        said = Gtk.Entry(placeholder_text="what comes? e.g. Units 2 and 3, language in use, a blog post (empty: Claude works it out)", hexpand=True, text=(kit or {}).get("said", ""))
-        ask = button("find again" if kit else "find what it covers", lambda: self.kit_find(t, said.get_text()), "Claude goes through eduvidual, your homework and the school books", "" if kit else "go")
-        said.connect("activate", lambda *_: self.kit_find(t, said.get_text()))
+        typed, pics = self.pl_said.setdefault(k, [(kit or {}).get("said", ""), [p for p in (kit or {}).get("images", []) if os.path.isfile(p)]])
+        said = Gtk.Entry(placeholder_text="what comes? e.g. Units 2 and 3, language in use, a blog post; Ctrl+V pastes a picture of it (empty: Claude works it out)",
+                         hexpand=True, text=typed)
+        said.connect("changed", lambda e: self.pl_said[k].__setitem__(0, e.get_text()))
+        keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        keys.connect("key-pressed", lambda _c, kv, _code, st: bool(kv in (Gdk.KEY_v, Gdk.KEY_V) and st & Gdk.ModifierType.CONTROL_MASK and self.kit_paste(k)))
+        said.add_controller(keys)
+        ask = button("find again" if kit else "find what it covers", lambda: self.kit_find(t), "Claude goes through eduvidual, your homework and the school books", "" if kit else "go")
+        said.connect("activate", lambda *_: self.kit_find(t))
         row = hbox(6)
         row.append(said)
         row.append(ask)
         v.append(row)
+        for p in pics:
+            r = hbox(6)
+            r.append(label("🖼 " + os.path.basename(p), "dim"))
+            r.append(button("open", lambda p=p: subprocess.Popen(["xdg-open", p], start_new_session=True)))
+            r.append(button("✕", lambda p=p: (pics.remove(p), self.fill_planner()), "Claude does not get this picture"))
+            v.append(r)
         if not kit:
             return v
         v.append(label(kit["say"], "dim", wrap=True))
@@ -257,8 +270,35 @@ class PlannerPage:
 
         learn_async(["prepare", *args, "--json"], done, stdin=given)
 
-    def kit_find(self, t, said):
-        self.kit_run(t, "Claude is going through your material…", ["find", t["key"]], said, lambda _d: self.say(f"{t['title']}: look through it, then make the cards"))
+    def kit_paste(self, k):
+        """Ctrl+V in the field of what comes: a picture in the clipboard (a photo of the Stoff, a screenshot of the teacher's message)
+        goes with it to Claude; text is pasted as always."""
+        clip = self.get_clipboard()
+        if not clip.get_formats().contain_gtype(Gdk.Texture):
+            return False
+
+        def got(c, res):
+            try:
+                tex = c.read_texture_finish(res)
+            except GLib.Error as e:
+                return self.say(f"no picture: {e.message}")
+            if tex is None:
+                return self.say("no picture in the clipboard")
+            d = os.path.expanduser("~/.cache/learn/stoff")
+            os.makedirs(d, exist_ok=True)
+            path = os.path.join(d, f"{k.replace('/', '-')}-{dt.datetime.now():%Y%m%d-%H%M%S}.png")
+            tex.save_to_png(path)
+            self.pl_said[k][1].append(path)
+            self.fill_planner()
+            self.say("picture added: Claude reads it when it finds what the test covers")
+
+        clip.read_texture_async(None, got)
+        return True
+
+    def kit_find(self, t):
+        typed, pics = self.pl_said.get(t["key"]) or ["", []]
+        self.kit_run(t, "Claude is going through your material…", ["find", t["key"]], json.dumps({"said": typed, "images": pics}),
+                     lambda _d: (self.pl_said.pop(t["key"], None), self.say(f"{t['title']}: look through it, then make the cards")))
 
     def kit_make(self, t, files, pages, own):
         if not files and not pages and not own:

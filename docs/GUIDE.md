@@ -150,7 +150,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | learn the words in a text | `learn vocab französisch text.pdf` (a photo works), or *Topics* › `vocab from…` |
 | go over everything before a test | `learn cram mathe/integralrechnung`: every card once, due or not |
 | get my timetable and homework from WebUntis | the learn window › *Planner* › *Timetable*: find your school, sign in once (or `learn untis login`). See *WebUntis* |
-| get ready for a Schularbeit with my own material | *Planner* › the test › *find what it covers* (type the Stoff if you know it), then *make cards and a practice test*; or `learn prepare englisch` |
+| get ready for a Schularbeit with my own material | *Planner* › the test › *find what it covers* (type the Stoff if you know it, or Ctrl+V a photo or screenshot of it), then *make cards and a practice test*; or `learn prepare englisch` |
 | make the topic lists follow my class | *Topics* › a subject › ⋯ › *follow my lessons*; all of them: `learn follow all` |
 | see my homework | the learn window › *Homework* (`Ctrl+H`), or `learn homework`: WebUntis and eduvidual in one list |
 | get my courses and assignments from eduvidual | the learn window › *eduvidual* (`Ctrl+U`) › *sign in in the browser* (or `learn edu login`). See *eduvidual* |
@@ -820,7 +820,7 @@ hides for its students is not there (the page says so); marks are not read. *sig
 | `learn untis sync` / `login` / `logout` | fetch it now / sign in / forget it all |
 | `learn homework [done\|todo <n>]` | homework (WebUntis and eduvidual); tick one off |
 | `learn follow <subject>` / `all` | makes the topic list from what class really does (the eduvidual course, homework, lesson entries, tests, this year's school book) and marks what is taught now and what is done. `[matura]` topics and topics you have cards or work in always stay. `learn follow undo <subject>` takes it back |
-| `learn prepare [subject or test]` | what the next test covers: Claude chooses its topics, files from eduvidual and pages of the school books, and says how sure it is; then cards and a practice test from them. In the window (*Planner* › *Tests*) you can type the Stoff, untick things, add your own files (photos of handouts) and choose which cards to keep |
+| `learn prepare [subject or test]` | what the next test covers: Claude chooses its topics, files from eduvidual and pages of the school books, and says how sure it is; then cards and a practice test from them. In the window (*Planner* › *Tests*) you can type the Stoff or paste a picture of it (Ctrl+V: a photo of the board, a screenshot of the teacher's message; Claude reads it, and *find again* keeps it), untick things, add your own files (photos of handouts) and choose which cards to keep |
 
 **eduvidual.** Sign in once on the *eduvidual* page (or `learn edu login`). *Sign in in the browser* works with the Bildungsportal and
 everything else the website takes: at the end the browser asks to open a link with learn, say yes (if it does not ask, copy the
