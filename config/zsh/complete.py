@@ -528,7 +528,18 @@ def recipes():
                 if s:
                     runs = s.group(1)
                     break
-            out.append((m.group(1), " ".join(comment), runs))
+            takes = bool(
+                (m.group(2) or "").strip()
+            )  # a recipe without parameters takes nothing after it
+            out.append(
+                (
+                    m.group(1),
+                    " ".join(comment),
+                    (runs or (m.group(1) if (BIN / m.group(1)).is_file() else ""))
+                    if takes
+                    else "",
+                )
+            )
         comment = []
     return out
 
@@ -538,8 +549,7 @@ def hub(words):
         return [(n, d) for n, d, _ in recipes()]
     for name, _, runs in recipes():
         if name == words[0]:
-            script = name if (BIN / name).is_file() else runs
-            return complete(script, words[1:]) if script else []
+            return complete(runs, words[1:]) if runs else []
     return []
 
 
@@ -548,6 +558,16 @@ def main():
         print((__doc__ or "").strip(), file=sys.stderr)
         sys.exit(1)
     found = complete(sys.argv[1], sys.argv[2:])
+    # the word being typed (HUB_CUR): when it is already a whole value, only that one, so Tab
+    # finishes it and the next Tab shows what comes after it; else the values it begins
+    cur = os.environ.get("HUB_CUR", "")
+    if cur:
+        exact = [(v, d) for v, d in found if v in (cur, cur + "/")]
+        found = exact or [
+            (v, d)
+            for v, d in found
+            if v.startswith("@") or v.lower().startswith(cur.lower())
+        ]
     if any(
         not v.startswith("@") for v, _ in found
     ):  # a hint only where nothing can be offered

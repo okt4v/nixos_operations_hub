@@ -7,7 +7,7 @@ _hub_complete_py=${0:A:h}/complete.py
 _hub_complete() {
   local -a lines vals open hint
   local l
-  lines=("${(@f)$(python3 -I $_hub_complete_py ${words[1]:t} "${(@Q)words[2,CURRENT-1]}" 2>/dev/null)}")
+  lines=("${(@f)$(HUB_CUR=${(Q)PREFIX} python3 -I $_hub_complete_py ${words[1]:t} "${(@Q)words[2,CURRENT-1]}" 2>/dev/null)}")
   for l in $lines; do
     case $l in
       '') ;;
