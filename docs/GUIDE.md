@@ -86,7 +86,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | click something without the mouse | `Super+;`: a label on every button and link, type it and it is clicked. `Super+Shift+;` points anywhere: pick a tile, narrow it down, `Enter` moves the pointer there, `g`/`h`/`b` clicks left/right/middle; Backspace goes a step back, Escape stops |
 | see a clearer diff | `git dft` (also `git dlog`, `git dshow`): difftastic compares by syntax, so a reformat or a moved block is not a wall of red and green. In lazygit, `\|` switches between delta and difftastic |
 | jump into a project | `Super+P` (`pj`): its tmux session with nvim, as you left it |
-| add a task | `Super+N`, then `t buy milk` (a line starting with `t ` becomes a task); or `task add buy milk due:friday project:home`. Done: `task <id> done`. The *tasks* widget shows the most urgent, due ones in red/amber |
+| add a task | Every task has a deadline: its last word. `Super+N`, then `t buy milk friday` (also `morgen`, `20.12.`, `2026-12-20`, `bis 20.12.`; without a day it asks); the same line in the day window, or `day add t buy milk friday`; or `task add buy milk due:friday project:home` (taskwarrior refuses one without `due:`, and taking a deadline off). A task is for today only when you pick it as one of today's things. Move a deadline: `task <id> modify due:monday`. Done: `task <id> done`. The *tasks* widget shows the most urgent, due ones in red/amber |
 | note a thought for later | `Super+N` and type it: it lands in `~/doc/notes/inbox.md` (the *inbox* widget); `hub triage` sorts it later |
 | focus for a while | `focus 25 math` (25 minutes, subject math; `focus` alone: 25 minutes): notifications held, distracting sites blocked, time logged. `focus stop` ends it. The *focus* widget shows it and today's tracked time |
 | see what to do now | `Super+Ctrl+T` (`day`): the lesson, the session or how long you are free, today by the hour, and the other apps |
@@ -95,7 +95,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | be reminded of something | `remind 20m tea`, `remind fri 17:30 leave`, `remind 07:00 daily vitamins`; `remind list`, `remind rm <n>` |
 | keep a habit | type `habit read` on *Now*, tick it each day; *Week* shows the streaks |
 | start the day | it opens by itself at the first use of a day; `Super+Ctrl+T` or `day morning`. Pick today's things (no limit): they are at the top of the *tasks* widget |
-| close the day | it opens with the wind-down; `hub shutdown` or `day close`: done, tomorrow or later, the inbox, one line into today's note |
+| close the day | it opens with the wind-down; `hub shutdown` or `day close`: done, tomorrow (its deadline moves to tomorrow) or later (a week from now), the inbox (a line made a task is due by the day at its end, else in a week), one line into today's note |
 | see where my hours went | `Super+Ctrl+T` › *Time*, `day time`, `day time week`, the *time* widget. Something counted wrong: `day now`, then a line in `config/day/rules` |
 | go to bed earlier | `day wind at 22:30 23:30` (the second: before a day without school), or the settings window, *system*. Not yet: `day wind later`; not tonight: `day wind skip` |
 | add a calendar event | in your calendar app (phone, Thunderbird): with the feature `calendar`, iCloud calendars sync here (`vdirsyncer sync`); or `khal new 2026-12-10 14:00 15:00 Dentist`. The *agenda* widget and the bar show what is next |
@@ -166,7 +166,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | Widget | Its data comes from |
 |---|---|
 | agenda | your calendars (`khal`; feature `calendar` syncs iCloud) |
-| tasks | taskwarrior (`task add`, `Super+N` with `t `) |
+| tasks | taskwarrior (`Super+N` with `t <what> <day>`, `task add ... due:`) |
 | focus | `focus`, the current mode, time tracked by timewarrior |
 | projects | `pj` statuses (`pj -s wip` inside a project) |
 | system | this machine; problems from `hub health`; machines down from `hub ssh` |
@@ -571,7 +571,7 @@ closes the window last; typed text in *Morning* or *Evening* it names first (a s
   one that runs into the wind-down says *past 22:30*. Done or skipped by mistake: click the word, it is open
   again. "How did it go?" has a `–` for "do not ask".
 - **The line** takes `mathe 16:00 45`, `englisch fri 17:30 1h weekly`, `remind 18:00 call mum`, `remind 5h tea`
-  (in five hours), `remind 07:00 daily vitamins`, `habit read`, `t buy paper`. A bare number is the length
+  (in five hours), `remind 07:00 daily vitamins`, `habit read`, `t buy paper friday` (a task, due by the day at its end). A bare number is the length
   only right beside the time (`mathe 16:00 kapitel 3` has the topic "kapitel 3"); short day words (`fr`,
   `so`, `do`) count right before the time or at the end, elsewhere they are words of the topic.
 - **Plan** is the week: all-day events as a thin line over the days they span, then each day with school,
@@ -595,7 +595,7 @@ closes the window last; typed text in *Morning* or *Evening* it names first (a s
 
 - **Morning** opens at the first use of a day (until 18:00): tests, lessons, calendar, homework, the study
   plan and your open tasks. Pick today's things, typed or with `+`, as many as you like (Enter goes to the next line, a new one comes as you type; Enter on the empty last line starts the day). They become tasks with the tag
-  `next`, which puts them at the top of the *tasks* widget. What was not done yesterday is filled in already.
+  `next`, which puts them at the top of the *tasks* widget; a new one is due today. What was not done yesterday is filled in already.
 - **Evening** (`day close`, `hub shutdown`) opens with the wind-down, unless you closed the day before.
   It shows the day's sessions (missed ones go to tomorrow with one button) and the habits to tick.
   Each of them is *done*, *tomorrow* or *later* (it stays a task, off the list); the inbox line by line

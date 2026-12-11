@@ -26,6 +26,11 @@ cat >"$t/stub/task" <<'S'
 echo "task $*" >>"$T/calls"
 [ -n "$*" ] && [ "$*" != add ] || { echo "Additional text must be provided" >&2; exit 1; }
 S
+cat >"$t/stub/day" <<'S'
+#!/bin/sh
+echo "day $*" >>"$T/calls"
+case $* in "add t "*" friday") echo "a task: x, due Friday" ;; *) echo "day: by when?" >&2; exit 1 ;; esac
+S
 cat >"$t/stub/wl-copy" <<'S'
 #!/bin/sh
 echo "wl-copy" >>"$T/calls"; cat >"$T/clip"
@@ -53,19 +58,15 @@ printf '# a\nbindsym Mod4+a exec x\n\nbindsym Mod4+b exec y\n' >"$t/kb.conf"
 python3 "$hub/config/sway/scripts/keybinds-viewer.py" --check "$t/kb.conf" >/dev/null 2>&1 && fail "keybindings: a binding without comment passes" || pass "keybindings: a missing description is found"
 
 # --- triage: a line without a stamp, words kept, failure keeps the line, a capture meanwhile survives
-printf -- '- buy milk\n- 2026-01-01 09:00 fix the bug\n- 2026-01-01 09:05 leave me\n' >"$t/notes/inbox.md"
+printf -- '- buy milk\n- 2026-01-01 09:00 fix the bug friday\n- 2026-01-01 09:05 leave me\n' >"$t/notes/inbox.md"
 reset
-printf 'ttk' | "$hub/bin/triage" >/dev/null 2>&1
-expect "triage: task text of an unstamped line" "$(grep -c '^task add buy milk$' "$t/calls")" 1
-expect "triage: task text keeps the words after the stamp" "$(grep -c '^task add fix the bug$' "$t/calls")" 1
+printf 'tfriday\ntk' | "$hub/bin/triage" >/dev/null 2>&1
+expect "triage: asks for a deadline" "$(grep -c '^day add t buy milk friday$' "$t/calls")" 1
+expect "triage: task text keeps the words after the stamp (its day: the last word)" "$(grep -c '^day add t fix the bug friday$' "$t/calls")" 1
 expect "triage: only the kept line is left" "$(cat "$t/notes/inbox.md")" "- 2026-01-01 09:05 leave me"
 printf -- '- 2026-01-01 09:05 leave me\n- two\n' >"$t/notes/inbox.md"
-cat >"$t/stub/task" <<'S'
-#!/bin/sh
-exit 1
-S
 printf 't\nk' | "$hub/bin/triage" >/dev/null 2>&1
-expect "triage: a failing task add keeps the line" "$(wc -l <"$t/notes/inbox.md")" 2
+expect "triage: no deadline keeps the line" "$(wc -l <"$t/notes/inbox.md")" 2
 printf -- '- one\n' >"$t/notes/inbox.md"
 ( sleep 0.3; "$hub/bin/cap" "added meanwhile" ) &
 ( sleep 1; printf 'd' ) | "$hub/bin/triage" >/dev/null 2>&1

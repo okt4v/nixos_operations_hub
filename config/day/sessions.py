@@ -360,15 +360,33 @@ def kind_of(word, reminder):
     return "text"
 
 
+NO_DUE = "by when? end it with a day: t buy paper friday (or morgen, 20.12., 2026-12-20)"
+
+
+def task_line(words, today):
+    """"buy paper friday", "Mathe HÜ bis 20.12." -> {text, due}: every task has a deadline, the line's last word
+    (due:fri and a "by"/"bis" before it are fine too). No day there: ValueError(NO_DUE)."""
+    words = list(words)
+    due = when(words[-1].removeprefix("due:"), today) if words else None
+    if due is None:
+        raise ValueError(NO_DUE)
+    words.pop()
+    if words and words[-1].lower() in ("by", "bis", "until", "due"):
+        words.pop()
+    if not words:
+        raise ValueError("t <what> <day>")
+    return {"text": " ".join(words), "due": due.isoformat()}
+
+
 def parse(text, now):
     """"mathe 16:00 45", "englisch fri 17:30 1h weekly", "remind 18:00 call mum", "remind 20m tea", "habit read",
-    "t buy paper" -> (kind, fields)."""
+    "t buy paper friday" -> (kind, fields)."""
     words = text.split()
     if not words:
         raise ValueError("nothing there")
     head = words[0].lower()
     if head in ("t", "task"):
-        return "task", {"text": " ".join(words[1:])}
+        return "task", task_line(words[1:], H.day_of(now))
     if head == "habit":
         return "habit", {"name": " ".join(words[1:])}
     reminder = head in ("remind", "r")

@@ -96,6 +96,38 @@ in
   programs.taskwarrior = {
     enable = true;
     package = pkgs.taskwarrior3;
+    config."hooks.location" = "~/.config/task/hooks";
+  };
+
+  # Every task has a deadline: taskwarrior refuses one added without `due:`, and
+  # taking the deadline off a pending task. (`day add t ... friday`, `cap`, `triage`
+  # and the day window give every task its own.)
+  xdg.configFile."task/hooks/on-add.deadline" = {
+    executable = true;
+    text = ''
+      #!/bin/sh
+      read -r t
+      if printf '%s' "$t" | ${pkgs.jq}/bin/jq -e '.due or .status != "pending"' >/dev/null; then
+        printf '%s\n' "$t"
+        exit 0
+      fi
+      echo "every task needs a deadline: task add <what> due:friday (or due:2026-12-20, due:eow)"
+      exit 1
+    '';
+  };
+  xdg.configFile."task/hooks/on-modify.deadline" = {
+    executable = true;
+    text = ''
+      #!/bin/sh
+      read -r old
+      read -r new
+      if printf '%s\n%s' "$old" "$new" | ${pkgs.jq}/bin/jq -s -e '.[1].due or (.[0].due | not) or .[1].status != "pending"' >/dev/null; then
+        printf '%s\n' "$new"
+        exit 0
+      fi
+      echo "a task keeps its deadline: move it (due:friday) instead of removing it"
+      exit 1
+    '';
   };
 
   programs.direnv = {

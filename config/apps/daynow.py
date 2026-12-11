@@ -13,7 +13,7 @@ from gi.repository import Gtk
 
 from hubgtk import button, clear, ell, hbox, label, pill, run_async, tool, vbox
 
-QUICK = "mathe 16:00 45  ·  englisch fri 17:00 weekly  ·  remind 18:00 call mum  ·  habit read  ·  t buy paper"
+QUICK = "mathe 16:00 45  ·  englisch fri 17:00 weekly  ·  remind 18:00 call mum  ·  habit read  ·  t buy paper fri"
 APPS = (("Study", ("learn", "app"), "lessons, cards, tests (Super+Ctrl+L)"),
         ("Links", ("bkmarker", "app"), "bkmarker (Super+Ctrl+B)"),
         ("Notes", ("pad", "note"), "the inbox note (Super+Ctrl+N)"),

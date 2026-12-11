@@ -87,15 +87,29 @@ def tasks(*filt):
     return sorted(js(["task", "rc.verbose=nothing", "rc.json.array=on", *filt, "export"], []), key=lambda t: -t.get("urgency", 0))
 
 
-def add_task(text, *attrs):
-    """Its uuid. The text is taken as it is: "Psychologie: p. 12" must not become an attribute."""
+def due(date):
+    """A deadline: the end of that day (a date alone would be its first minute, overdue all day)."""
+    return f"due:{date}T23:59"
+
+
+def add_task(text, by, *attrs):
+    """Its uuid. The text is taken as it is: "Psychologie: p. 12" must not become an attribute. by: the deadline, a
+    date (every task has one; the hook in home/shell.nix refuses a task without)."""
     text = " ".join(text.split())
-    m = re.search(r"[0-9a-f]{8}-[0-9a-f-]{27}", task("add", *attrs, "--", text))
+    m = re.search(r"[0-9a-f]{8}-[0-9a-f-]{27}", task("add", due(by), *attrs, "--", text))
     return m.group(0) if m else die(f"task did not say which task '{text}' became")
 
 
+def local_day(stamp):
+    """taskwarrior's 20261220T225900Z as the local day, 20261220; "" for none."""
+    if not stamp:
+        return ""
+    return f"{dt.datetime.strptime(stamp, '%Y%m%dT%H%M%SZ').replace(tzinfo=dt.timezone.utc).astimezone():%Y%m%d}"
+
+
 def slim(t):
-    return {"uuid": t["uuid"], "text": t["description"], "done": t["status"] == "completed", "project": t.get("project", "")}
+    return {"uuid": t["uuid"], "text": t["description"], "done": t["status"] == "completed", "project": t.get("project", ""),
+            "due": local_day(t.get("due", ""))}
 
 
 def picks():
@@ -199,7 +213,7 @@ def save_morning(new):
             ids.append(u)  # done already, still one of today's
             continue
         if u not in have:
-            u = by_text.get(text) or add_task(text, "+next")
+            u = by_text.get(text) or add_task(text, H.day_of(), "+next")  # today's: due today
         elif have[u]["description"] != text:
             task(u, "modify", "--", text)
         if u in have and "next" not in have[u].get("tags", []):
@@ -225,16 +239,24 @@ def save_evening(new):
         p["became"] = what
         if what == "done":
             task(p["uuid"], "done")
-        elif what == "later":
-            task(p["uuid"], "modify", "-next")
+        else:  # still to do: its deadline no earlier than tomorrow, or in a week for one put off
+            by = day + dt.timedelta(days=1 if what == "tomorrow" else 7)
+            if (p["due"] or "99") < f"{by:%Y%m%d}":
+                task(p["uuid"], "modify", due(by))
+            if what == "later":
+                task(p["uuid"], "modify", "-next")
     note = []
     gone = set()
     for ln, what in new.get("inbox", {}).items():
         if ln not in inbox() or what not in ("task", "note", "delete"):
             continue
         text = re.sub(r"^- (\d{4}-\d\d-\d\d \d\d:\d\d )?", "", ln)
-        if what == "task":
-            add_task(text)
+        if what == "task":  # by the day at its end (t ... friday), else in a week
+            try:
+                f = P.task_line(text.split(), day)
+            except ValueError:
+                f = {"text": text, "due": day + dt.timedelta(days=7)}
+            add_task(f["text"], f["due"])
         elif what == "note":
             note.append(f"- {text}")
         gone.add(ln)
@@ -402,9 +424,9 @@ def quick(text):
     if kind == "task":
         if not f["text"]:
             raise ValueError("t <what>")
-        add_task(f["text"])
+        add_task(f["text"], f["due"])
         refresh()
-        return f"a task: {f['text']}"
+        return f"a task: {f['text']}, due {P.day_word(dt.date.fromisoformat(f['due']), H.day_of(now)).removeprefix('on ')}"
     with P.change() as d:
         if kind == "habit":
             P.habit(d, f["name"])

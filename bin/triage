@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # triage — empty the inbox (~/doc/notes/inbox.md, filled by `cap`). For each
-# line: t = make it a task, n = move it to today's note, d = delete,
+# line: t = make it a task (a day at its end is the deadline, else it asks
+# for one), n = move it to today's note, d = delete,
 # k or Enter = keep, q = stop. A line leaves the inbox as soon as it is dealt
 # with, so a capture made meanwhile (or a crash) loses nothing.
 set -eu
@@ -29,7 +30,12 @@ for line in "${lines[@]}"; do
   echo
   case $key in
     t)
-      if task add "$body" >/dev/null; then drop "$line"; else echo "task add failed, kept"; fi
+      if ! said=$(day add t "$body" 2>/dev/null); then
+        printf '  by when? (friday, morgen, 20.12.) > '
+        read -r when || when=
+        said=$([ -z "$when" ] || day add t "$body" "$when" 2>&1) || true
+      fi
+      case $said in "a task:"*) echo "  $said"; drop "$line" ;; *) echo "  ${said:-no deadline}: kept" ;; esac
       ;;
     n)
       mkdir -p "$notes/daily"

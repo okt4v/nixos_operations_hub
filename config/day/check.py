@@ -130,6 +130,11 @@ D.save_evening({"picks": {q[0]["uuid"]: "done"}, "line": "good  day", "inbox": {
     "- 2026-12-06 10:00 buy ink": "task", "- 2026-12-06 11:00 an idea: tax": "note", "- 2026-12-06 12:00 old": "delete"}})
 same("inbox", D.inbox(), ["- keep me"])
 same("tasks after", sorted(t["description"] for t in D.tasks("status:pending")), ["a fourth", "buy ink", "call", "run 5 km"])
+dues = {t["description"]: D.local_day(t.get("due", "")) for t in D.tasks("status:pending")}
+day0 = H.day_of()
+same("every task has a deadline", sorted(k for k, v in dues.items() if not v), [])
+same("a carried pick: tomorrow; an inbox line: in a week", (dues["run 5 km"], dues["buy ink"]),
+     (f"{day0 + dt.timedelta(days=1):%Y%m%d}", f"{day0 + dt.timedelta(days=7):%Y%m%d}"))
 with open(f"{T}/notes/daily/{H.day_of()}.md") as f:
     text = f.read()
 same("the note", [x in text for x in ("- [x] Psychologie W1", "- [ ] run 5 km (tomorrow)", "- an idea: tax", "\ngood day\n")], [True] * 4)
@@ -212,6 +217,16 @@ same("quick: a reminder on a day", quick("remind fri 17:30 leave", ("date", "tim
 same("quick: daily", quick("remind 07:00 daily vitamins", ("date", "repeat", "text")), ("2026-12-08", "daily", "vitamins"))
 same("quick: said in words", P.day_word(dt.date(2026, 12, 11), mon), "on Friday")
 same("quick: far away", P.day_word(dt.date(2026, 12, 18), mon), "on Friday, 18 December")
+same("task: the deadline is the last word", quick("t buy paper friday"), {"text": "buy paper", "due": "2026-12-11"})
+same("task: bis and a date", quick("t Mathe HÜ bis 20.12."), {"text": "Mathe HÜ", "due": "2026-12-20"})
+same("task: due:", quick("task call grandma due:morgen"), {"text": "call grandma", "due": "2026-12-08"})
+same("task: a day inside the text stays text", quick("t read 2.18 for mathe tomorrow")["text"], "read 2.18 for mathe")
+for bad in ("t buy paper", "t friday", "t"):
+    try:
+        P.parse(bad, now)
+        same(f"task: '{bad}' refused", False, True)
+    except ValueError:
+        same(f"task: '{bad}' refused", True, True)
 for bad in ("mathe", "mathe 03:00", "", "mathe 5h 16:00 17:00"):
     try:
         P.parse(bad, now)

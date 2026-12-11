@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # cap [text] — capture one line. Goes to ~/doc/notes/inbox.md with a timestamp;
-# a line starting with "t " becomes a taskwarrior task instead.
+# a line starting with "t " becomes a taskwarrior task instead, with a deadline:
+# its last word (t buy paper friday; morgen, 20.12., 2026-12-20), else it asks.
 # Without arguments it asks in a launcher prompt.
 set -eu
 
@@ -9,8 +10,15 @@ text=${*:-$(fuzzel --dmenu --lines 0 --width 60 --prompt 'capture (t = task)> ' 
 
 case $text in
   "t "*)
-    task add "${text#t }" >/dev/null
-    notify-send -t 2000 "Task added" "${text#t }"
+    what=${text#t }
+    # `day add` makes every task (one parser, a deadline always); no day in the line: ask for one
+    if ! said=$(day add t "$what" 2>/dev/null); then
+      when=$({ echo today; echo tomorrow; for i in 2 3 4 5 6 7; do date -d "+$i day" +%A | tr '[:upper:]' '[:lower:]'; done; } |
+        fuzzel --dmenu --prompt 'by when? (or 20.12.)> ' || true)
+      [ -n "$when" ] || { notify-send -t 3000 "No task" "it needs a deadline: $what"; exit 0; }
+      said=$(day add t "$what" "$when" 2>&1) || { notify-send "No task" "${said#day: }"; exit 1; }
+    fi
+    notify-send -t 2000 "Task added" "${said#a task: }"
     ;;
   *)
     # the lock is triage's: it rewrites the inbox while you decide
