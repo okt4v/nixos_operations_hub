@@ -1,12 +1,73 @@
 #!/usr/bin/env bash
-# test-apps — open each app window (settings, widgets, learn, bkmarker, day) on a headless
-# sway with an empty home, and fail if one ends or prints a traceback. Your screen and data
-# are not touched. Screenshots: /tmp/hub-apps/<app>.png (hub test-apps)
+# test-apps [data] — open each app window (settings, widgets, learn, bkmarker, day) on a
+# headless sway and fail if one ends or prints a traceback. Your screen and data are not touched.
+#   test-apps         an empty home, 6 s per app; logs and screenshots in a new folder under $TMPDIR
+#   test-apps data    the sandbox (bin/sandbox) with a copy of your real home: every page of every
+#                     app (learn <page>, bkmarker <page>, day <page>, every settings tab, widgets),
+#                     failing on a traceback or a Gtk-CRITICAL / Gtk-WARNING that is not one of the
+#                     known portal and accessibility ones. Needs bwrap and the repo's apps on PATH.
 set -eu
 hub=$(dirname "$(dirname "$(readlink -f "$0")")")
-out=/tmp/hub-apps
-rm -rf "$out" && mkdir -m 700 "$out"
+out=$(mktemp -d -t hub-apps.XXXXXX)
+echo "logs and screenshots: $out"
 fail=0
+
+# lines of a log that are no problem: the portals and the accessibility bus do not exist in a sandbox
+known='portal|a11y|AT-SPI|atk-bridge|dbind|org\.a11y|org\.freedesktop\.(Notifications|portal)|Failed to register|GtkDialog mapped without a transient parent'
+bad() { # bad <log>: the lines that count
+  grep -E 'Traceback|Gtk-CRITICAL|Gtk-WARNING|GLib-.*(CRITICAL|WARNING)' "$1" | grep -vE "$known" || true
+}
+
+if [ "${1:-}" = data ]; then
+  sb=$hub/bin/sandbox
+  name=apps$$
+  "$sb" base >/dev/null
+  trap '"$sb" "$name" stop' EXIT
+  "$sb" "$name" start 1400x900
+  D=${VT:-${XDG_CACHE_HOME:-$HOME/.cache}/hub-sandbox}/vm-$name
+  log=$D/run/app.log
+  # the pages come from the apps' own tables (read, not imported: no GTK needed here)
+  pages() { python3 -I - "$hub/config/apps/$1" "$2" <<'PY'
+import ast, sys
+for n in ast.parse(open(sys.argv[1]).read()).body:
+    if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == sys.argv[2]:
+        for x in ast.literal_eval(n.value):
+            print(x[0] if isinstance(x, tuple) else x)
+PY
+  }
+  one() { # one <label> <app command...>: start it, wait, collect what it said, close it
+    local label=$1 from f
+    shift
+    f=$out/$(tr ' /' '__' <<<"$label")
+    from=$(wc -l <"$log" 2>/dev/null || echo 0)
+    "$sb" "$name" bg "$@"
+    sleep 5
+    "$sb" "$name" win | grep -q . || echo "(no window)" >>"$log"
+    tail -n +"$((from + 1))" "$log" >"$f.log" 2>/dev/null || true
+    "$sb" "$name" shot "$f.png" 2>/dev/null || true
+    "$sb" "$name" x swaymsg -q '[app_id=".*"] kill' || true
+    sleep 1
+    if [ -n "$(bad "$f.log")" ] || grep -q '(no window)' "$f.log"; then
+      echo "FAIL  $label"
+      { bad "$f.log"; grep '(no window)' "$f.log" || true; } | head -3 | sed 's/^/      /'
+      fail=1
+    else
+      echo "ok    $label"
+    fi
+  }
+  : >"$log"
+  for p in $(pages learnapp.py PAGES); do one "learn $p" learn-app "$p"; done
+  for p in $(pages bkmarkerapp.py PAGES); do one "bkmarker $p" bkmarker-app "$p"; done
+  for p in $(pages dayapp.py PAGES); do one "day $p" day-app "$p"; done
+  for p in $(pages settings.py TABS); do
+    # shellcheck disable=SC2016
+    "$sb" "$name" x sh -c 'mkdir -p ~/.local/state/hub && echo "$1" >~/.local/state/hub/settings-page' sh "$p"
+    one "settings $p" settings-app
+  done
+  one "widgets" widgets-app
+  exit "$fail"
+fi
+
 for app in settings widgets learn bkmarker day; do
   run=$(mktemp -d /tmp/ta.XXXX) # short: a socket's path has a limit
   mkdir -m 700 "$run/home" "$run/run"

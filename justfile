@@ -138,10 +138,15 @@ feature *args:
 selftest:
     @bin/selftest
 
-# open every app window on a headless sway and fail on a crash (screenshots in /tmp/hub-apps)
+# open every app window on a headless sway and fail on a crash; `data`: every page of every app, in the sandbox with a copy of your real data
 [group('install-and-test')]
-test-apps:
-    @bin/test-apps
+test-apps *args:
+    @bin/test-apps {{ args }}
+
+# the apps on a headless sway with a copy of your home, driven with clicks and keys: hub sandbox base|NAME start|shot|click|key ...
+[group('install-and-test')]
+sandbox *args:
+    @bin/sandbox {{ args }}
 
 # boot a host (default dev-hub) headless in a VM and run hub selftest in it (KVM)
 [group('install-and-test')]

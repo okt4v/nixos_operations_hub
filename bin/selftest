@@ -130,6 +130,8 @@ has hp tailscale fzf jq
 has net tailscale jq iwctl
 has card wl-paste
 has grab grim slurp tesseract zbarimg wl-copy hyprpicker uvx
+has focus timew
+has focus systemd-run makoctl
 has keys fzf python3
 has energy powerprofilesctl top watch brightnessctl bluetoothctl awk
 has docs pandoc just xdg-open
@@ -141,7 +143,15 @@ lists "look: lists" look
 ok "day screen" day screen
 ok "learn selftest" learn selftest
 ok "learn brief" learn brief
-has test-apps sway grim dbus-run-session
+has test-apps sway grim dbus-run-session bwrap
+has sandbox bwrap nsenter sway grim wtype jq
+has agent bwrap git
+has svc devenv
+has restore-test sudo systemctl
+has fava-open fava
+has pad qalculate-gtk keepassxc
+has flash lsblk
+has shot grim slurp swappy wl-copy
 has menu fuzzel bemoji qalc wl-copy cliphist
 has theme gsettings swaymsg makoctl jq
 has font fc-list
@@ -171,7 +181,6 @@ has widgets eww jq swaymsg
 has settings eww jq
 has pj tmux nvim zoxide fzf
 has note nvim rg fzf
-has focus timew
 has day task khal swayidle day-app
 ok "day test" day test
 has new git

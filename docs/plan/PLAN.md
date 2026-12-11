@@ -15,7 +15,7 @@ with a copy of the real data, every engine was read, the existing checks were ru
   `W` [settings, widgets, bar, panel](findings/desktop.md) · `C` [tools, keys, docs](findings/tools.md)
 - **✔** = the cause was read a second time in the code after the report. The others: their entry says REPRODUCED, MEASURED or CODE
   (CODE = only read; reproduce it before fixing).
-- `docs/plan/sandbox` runs the apps on a headless screen with a copy of the home and the repo, with real clicks and keys
+- `bin/sandbox` (moved from docs/plan/sandbox; `hub sandbox`) runs the apps on a headless screen with a copy of the home and the repo, with real clicks and keys
   (its header explains it; `sandbox base` again after a change). It copies no logins; keep it that way: an open book syncs with digi4school by itself.
 - For each bug fix add the case to the self test of its app. Tick the box here in the same commit. GUIDE, CLAUDE.md and the skill as always.
 - Sizes: S under an hour, M a few hours, L a day.
