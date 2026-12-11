@@ -6,7 +6,7 @@
 #     s3:https://host/bucket) and its credentials, as VAR=value lines, the
 #     secret `restic-cloud-env` (e.g. B2_ACCOUNT_ID=..., B2_ACCOUNT_KEY=...)
 # The repository password is the sops secret `restic` (see modules/secrets.nix).
-{ config, lib, ... }:
+{ config, lib, pkgs, ... }:
 
 let
   cfg = config.hub.backup;
@@ -62,6 +62,30 @@ in
     sops.secrets.restic = { };
     sops.secrets.restic-cloud-repo = lib.mkIf cfg.cloud.enable { };
     sops.secrets.restic-cloud-env = lib.mkIf cfg.cloud.enable { };
+
+    # Once a month: restore a random file from the newest snapshot and from each
+    # backup, compare (bin/restore-test). The result is in
+    # ~/.local/state/hub/restore-test; `health` says so when it failed or is old.
+    systemd.services.restore-test = {
+      description = "Restore test: a random file from each backup";
+      path = [ pkgs.coreutils pkgs.findutils pkgs.gnugrep pkgs.gawk pkgs.sudo "/run/current-system/sw" ];
+      environment = {
+        USER = config.hub.user.name;
+        HOME = home;
+      };
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${config.hub.dir}/bin/restore-test";
+      };
+    };
+    systemd.timers.restore-test = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnCalendar = "monthly";
+        Persistent = true;
+        RandomizedDelaySec = "6h";
+      };
+    };
 
     services.restic.backups = {
       external = lib.mkIf cfg.external.enable (

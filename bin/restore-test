@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# restore-test — prove that restores work. Takes a random file from the newest
+# /home snapshot and from every enabled restic backup restores it and compares.
+# Exits non-zero if anything cannot be restored. The result of a full run goes
+# to ~/.local/state/hub/restore-test ("<epoch> ok|failed <text>"); the monthly
+# timer (modules/backup.nix) runs it and `health` reads it.
+#   restore-test         run it
+#   restore-test pick    only name the file it would take
+set -eu
+
+root=${HUB_SNAP_ROOT:-/home}
+who=${USER:-$(id -un)}
+result=${XDG_STATE_HOME:-$HOME/.local/state}/hub/restore-test
+
+snap=$(find "$root/.snapshots" -mindepth 2 -maxdepth 2 -name snapshot 2>/dev/null | sort -V | tail -1)
+[ -n "$snap" ] || { echo "restore-test: no snapshots under $root/.snapshots" >&2; exit 1; }
+
+# A file the backup really holds: not in a folder it leaves out (modules/backup.nix),
+# not changed since its last run, and with no glob characters (restic's --include
+# would read them as a pattern).
+pick() {
+  (cd "$snap/$who" && find doc dev \( -name node_modules -o -name .venv -o -name .direnv -o -name target -o -name .cache \) -prune -o \
+    -type f -size +0 -size -5M -mmin +1500 -print 2>/dev/null) | grep -v '[][*?\\]' | shuf -n1
+}
+rel=$(pick || true)
+if [ "${1:-}" = pick ]; then
+  [ -n "$rel" ] && echo "$rel"
+  exit 0
+fi
+[ -n "$rel" ] || { echo "restore-test: no candidate file in $snap/$who/{doc,dev}" >&2; exit 1; }
+
+src=$snap/$who/$rel
+status=ok
+report=("snapshot ok $rel")
+echo "snapshot  ok  $rel  ($(basename "$(dirname "$snap")"))"
+sha256sum "$src" >/dev/null || { status=failed; report=("snapshot unreadable $rel"); }
+
+tested=0
+for unit in $(systemctl list-unit-files 'restic-backups-*.service' --no-legend 2>/dev/null | awk '{print $1}'); do
+  name=${unit#restic-backups-}
+  name=${name%.service}
+  # a drive that is not plugged in is no failure of the backup
+  if ! sudo "restic-$name" snapshots --latest 1 >/dev/null 2>&1; then
+    echo "$name  skipped (repository not reachable)"
+    continue
+  fi
+  tmp=$(mktemp -d)
+  if sudo "restic-$name" restore latest --include "$root/$who/$rel" --target "$tmp" >/dev/null 2>&1 &&
+    sudo cmp -s "$tmp$root/$who/$rel" "$src"; then
+    echo "$name  ok  $rel"
+    report+=("$name ok")
+  else
+    echo "$name  FAILED (cannot restore it, or it differs from the snapshot)  $rel"
+    report+=("$name FAILED")
+    status=failed
+  fi
+  tested=$((tested + 1))
+  sudo rm -rf "$tmp"
+done
+
+# only a run that reached a backup counts for `health`
+if [ "$tested" -gt 0 ] || [ "$status" = failed ]; then
+  mkdir -p "$(dirname "$result")"
+  printf '%s %s %s\n' "$(date +%s)" "$status" "${report[*]}" >"$result"
+  if [ "$(id -u)" = 0 ]; then chown "$who" "$(dirname "$result")" "$result" 2>/dev/null || true; fi
+fi
+[ "$status" = ok ]

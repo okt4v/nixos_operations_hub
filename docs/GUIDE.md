@@ -1007,7 +1007,7 @@ itself, and back to balanced on the charger.
   secrets `restic-cloud-repo` and `restic-cloud-env` (see `modules/backup.nix`).
 - The disk checks itself: a monthly btrfs scrub reads every block back against its checksum, and
   smartd watches the SSD. Errors from either show in `hub health` and the bar; smartd also notifies.
-- `hub drill` restores a random file from a snapshot and from each backup and compares it.
+- `hub restore-test` takes a random file from the newest snapshot, restores it from each backup that can be reached and compares it with the snapshot copy. It runs by itself once a month (a timer from `modules/backup.nix`); `hub health` and the bar say so when the last run failed or none happened for 45 days.
 - `hub sec` edits the encrypted secrets.
 - **Fresh root** (feature `freshRoot`, off by default): `/` becomes a RAM disk that starts empty at
   every boot, so nothing undeclared piles up. `/home`, `/nix`, logs and the directories listed in

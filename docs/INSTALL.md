@@ -127,7 +127,7 @@ settings window (`Super+Shift+W`) lists the open ones with a **fix** button.
 | Phone | `hub feature on phone`, `hub switch`, then pair the KDE Connect app from the tray icon, both on the same wifi. That wifi has to be a trusted one (above): on any other the link is blocked |
 | Calendar, mail | servers in your user file (`email`, `mail.imap`/`smtp`/`caldav`; iCloud's are in `users/oktav.nix`), secret `icloud` (the app password, whichever provider), `hub feature on calendar` and/or `mail`, `hub switch`; for the calendar once `vdirsyncer discover` |
 | Git identities | `~/.config/git/work` and `~/.config/git/school`, each a `[user]` section |
-| Backups | label the drive's filesystem `bak`, `hub feature on backupExternal`, `hub switch`, `hub bak`, `hub drill` |
+| Backups | label the drive's filesystem `bak`, `hub feature on backupExternal`, `hub switch`, `hub bak`, `hub restore-test` |
 | Monitors | `hub mon`, arrange, `hub mon save <name>` |
 | Wallpaper | `ln -s <image> ~/med/img/wall/current` |
 | Local LLM | `hub feature on ai`, `hub switch`, `ollama pull llama3.2:3b` |

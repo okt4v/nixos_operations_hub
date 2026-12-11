@@ -254,10 +254,10 @@ bak:
     [ -n "$units" ] || { echo "no backup target enabled (hub.backup.* in hosts/{{ host }}/default.nix)"; exit 1; }
     for u in $units; do echo "== $u"; sudo systemctl start "$u" && echo ok || journalctl -u "$u" -n 20 --no-pager; done
 
-# prove restores work: random file from snapshot and from each backup
+# prove restores work: random file from snapshot and from each backup (monthly by itself)
 [group('machine')]
-drill:
-    @bin/drill
+restore-test:
+    @bin/restore-test
 
 # monitors: arrange by drag and drop, or `hub mon save <name>` / `hub mon list`
 [group('machine')]
