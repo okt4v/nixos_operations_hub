@@ -30,7 +30,7 @@ case $1 in
   mic) v=$(pactl get-source-volume @DEFAULT_SOURCE@ | pct) m=$(pactl get-source-mute @DEFAULT_SOURCE@ | muted) what=mic ;;
   bright) v=$(($(brightnessctl get) * 100 / $(brightnessctl max))) m=false what=brightness ;;
 esac
-eww ping >/dev/null 2>&1 || { eww daemon >/dev/null 2>&1; sleep 0.3; }
+popup daemon # one daemon, answering
 eww update osd="{\"what\":\"$what\",\"value\":${v:-0},\"muted\":$m}"
 eww active-windows 2>/dev/null | grep -q '^osd' || eww open osd --screen "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused).name')" >/dev/null 2>&1
 # close 1.5 s after the last key press: each press leaves its own token

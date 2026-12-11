@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# popup [sync|close|open|shut|is|forget] — the eww popups (side panel, calendar):
+# popup [sync|close|open|shut|is|forget|daemon] — the eww popups (side panel, calendar):
 # opening, closing, and Escape or q to close them. eww windows get no keyboard,
 # so while one is open sway is in the mode "popup" (config/sway/keybindings.conf),
 # whose Escape and q run `popup close`. (Settings is a normal window: config/apps.)
@@ -9,6 +9,9 @@
 #   popup sync          the sway mode that matches what is open
 #   popup close         close them all, back to the default mode (Escape, q)
 #   popup forget        after `eww reload` (which closes them): nothing is open
+#   popup daemon        make sure exactly one eww daemon runs and answers (every eww user
+#                       calls this before its first eww command): one that stays silent is
+#                       ended first, because a second daemon beside it draws every window twice
 # What is open is kept here ($XDG_RUNTIME_DIR/hub-popups), not asked of eww: its
 # daemon sometimes stalls for a moment, and its answers then lag a step behind,
 # which left a window up with Escape unbound.
@@ -22,6 +25,29 @@ shut() {
   timeout 3 eww close "$1" >/dev/null 2>&1
   [ "$1" != quick ] || timeout 3 eww update quick_open=false quick_list= quick_items='[]' >/dev/null 2>&1
   sed -i "/^$1\$/d" "$st" 2>/dev/null
+}
+daemon() {
+  timeout 2 eww ping >/dev/null 2>&1 && return 0
+  (
+    flock 9                                              # a held volume key calls this many times at once
+    timeout 2 eww ping >/dev/null 2>&1 && exit 0         # another caller started it meanwhile
+    if pgrep -u "$(id -u)" -f '^([^ ]*/)?eww daemon' >/dev/null; then
+      timeout 5 eww ping >/dev/null 2>&1 && exit 0       # only slow
+      pkill -u "$(id -u)" -f '^([^ ]*/)?eww ' 2>/dev/null # stuck: it, and the clients waiting on it
+      sleep 1
+      pkill -9 -u "$(id -u)" -f '^([^ ]*/)?eww daemon' 2>/dev/null
+      : >"$st" # its popups went with it
+      stuck=1
+    fi
+    eww daemon >/dev/null 2>&1
+    for _ in $(seq 30); do timeout 1 eww ping >/dev/null 2>&1 && break; sleep 0.1; done
+    if [ -n "${stuck:-}" ]; then # and the dashboard: the watcher opens it again, now that one answers
+      touch "${XDG_STATE_HOME:-$HOME/.local/state}/hub/widgets-reopen"
+      pkill -USR1 -f '[b]in/widgets watch' 2>/dev/null
+    fi
+    exit 0
+  ) 9>"${XDG_RUNTIME_DIR:-/tmp}/hub-eww.lock"
+  sync
 }
 sync() {
   local cur want
@@ -48,5 +74,6 @@ case ${1:-sync} in
     swaymsg mode default >/dev/null
     ;;
   forget) : >"$st"; sync ;;
+  daemon) daemon ;;
   *) sed -n '2,16p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
 esac

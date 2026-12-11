@@ -21,7 +21,7 @@
 #   widgets check                does it fit the smallest screen? A line for each side that may not
 #                                (an estimate from what the widgets show now; the widgets app shows it)
 #   widgets show|hide            the whole dashboard
-#   widgets watch                (started by sway) open it on empty workspaces only
+#   widgets watch                (started by sway) open it on empty workspaces only; a new one replaces the old
 # The layout is config/eww/widgets.conf: one widget per line, in order; "#!"
 # before it means off, a line "@<place>" starts a place, "--" a new row. What
 # each widget shows is config/eww/fields.conf: its name, its fields in order,
@@ -528,8 +528,23 @@ case ${1:-menu} in
     esac
     ;;
   watch)
+    # one watcher: a new one replaces the old (two would each open every band, drawn twice)
+    pidf=${XDG_RUNTIME_DIR:-/tmp}/hub-widgets-watch.pid
+    old=$(cat "$pidf" 2>/dev/null || true)
+    if [ -n "$old" ] && [ "$old" != $$ ] && grep -qs 'widgets' "/proc/$old/cmdline"; then
+      pkill -P "$old" 2>/dev/null || true # its swaymsg subscription
+      kill "$old" 2>/dev/null || true
+    fi
+    echo $$ >"$pidf"
     declare -A open=() # output -> the bands open there
-    eww daemon >/dev/null 2>&1 || true
+    busy='' again=''
+    run() { # never two updates at once: USR1 can arrive in the middle of one (each would open the bands)
+      if [ -n "$busy" ]; then again=1; return; fi
+      busy=1
+      update
+      while [ -n "$again" ]; do again=''; update; done
+      busy=''
+    }
     update() {
       local mode tree out empty p
       mode=$(cat "$state/mode" 2>/dev/null || true)
@@ -560,10 +575,12 @@ case ${1:-menu} in
         | [$o.name, (($w.nodes | length) + ($w.floating_nodes | length) == 0)] | @tsv' <<<"$tree")
     }
     # one loop reacts to sway events and to USR1 (sent by show/hide and a change of places)
-    trap 'update' USR1
-    update
+    trap 'run' USR1
+    popup daemon # one daemon: a second beside a stuck one draws every band twice
+    close_dash   # what an earlier watcher left open: this one knows nothing of it
+    run
     while swaymsg -t get_version >/dev/null 2>&1; do # ends with the session
-      while read -r _; do update; done < <(swaymsg -t subscribe -m '["window","workspace","output"]')
+      while read -r _; do run; done < <(swaymsg -t subscribe -m '["window","workspace","output"]')
     done
     ;;
   *) sed -n '2,20p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;

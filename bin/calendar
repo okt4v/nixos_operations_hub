@@ -15,7 +15,7 @@ case ${1:-} in
   day) day "$(printf '%04d-%02d-%02d' "$4" $(($3 + 1)) "$2")" ;;
   "")
     [ "$(look get calendar)" = on ] || exit 0
-    eww ping >/dev/null 2>&1 || { eww daemon >/dev/null 2>&1; sleep 0.3; }
+    popup daemon # one daemon, answering
     if popup is calendar; then popup shut calendar; else # Escape or q closes it
       day today
       eww update cal_weather="$(timeout 12 weather 2>/dev/null | head -1 | sed 's/^ *//')" & # cached; slow only once in 30 min

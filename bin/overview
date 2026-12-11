@@ -37,7 +37,7 @@ case ${1:-} in
   "")
     [ "$(look get overview)" = on ] || exit 0
     if eww active-windows 2>/dev/null | grep -q '^overview'; then close; exit 0; fi
-    eww ping >/dev/null 2>&1 || { eww daemon >/dev/null 2>&1; sleep 0.3; }
+    popup daemon # one daemon, answering
     eww update overview="$(json)"
     eww open overview --screen "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused).name')"
     swaymsg mode overview >/dev/null # Escape closes (config/sway/keybindings.conf)
