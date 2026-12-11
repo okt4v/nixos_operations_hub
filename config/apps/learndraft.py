@@ -8,14 +8,27 @@ import re
 from gi.repository import Gtk
 
 from hubgtk import button, clear, hbox, label, vbox
-from learnkit import fold, learn_async, pill, rich, scrolled, set_rich, set_strings, pick, picked, step_async, topic_dropdown
+from learnkit import json_async, learn_async, pill, rich, scrolled, set_rich, set_strings, pick, picked, step_async, topic_dropdown
 
 DRAFTS = os.path.expanduser("~/.cache/learn/drafts.json")
 FORM = re.compile(r"^(.+?) (::[:?=]?) (.+)$", re.S)
 KIND = {"::": "", ":::": "both ways", "::?": "explain", "::=": "typed"}
 
 
+def shown_gaps(line):
+    """A cloze line with its gaps in bold brackets, found the way the engine finds them (L.gaps: braces inside a gap,
+    LaTeX's {{ in a formula is no gap)."""
+    try:
+        from learn import gaps  # config/learn is on the path (learnkit); only the text is used
+    except ImportError:
+        return re.sub(r"\{\{(.+?)\}\}", r"**[\1]**", line)
+    for a, b, body in reversed(gaps(line)):
+        line = line[:a] + f"**[{body}]**" + line[b:]
+    return line
+
+
 class DraftPage:
+    dr_busy = 0  # drafts on their way
     def page_draft(self):
         outer = vbox(10)
         bar = hbox(8)
@@ -45,8 +58,10 @@ class DraftPage:
         """Run a `learn … --draft` in the background; its cards wait on the draft page, which opens if you stayed on the page."""
         self.say(msg)
         page = self.stack.get_visible_child_name()
+        self.dr_busy += 1
 
         def done(ok, out, err):
+            self.dr_busy -= 1
             try:
                 d = json.loads(out) if ok else None
             except ValueError:
@@ -69,9 +84,19 @@ class DraftPage:
         self.cb_drafts.set_visible(n > 0)
 
     def load_draft(self):
-        from learnkit import learn_json
-        self.topics = learn_json("topics") or self.topics
-        ds = self.drafts()
+        """The drafts with what you have already (`learn json drafts` says it per card); an older learn: as they are."""
+        def got(marked):
+            ds = self.drafts()
+            if isinstance(marked, list) and len(marked) == len(ds):
+                for d, m in zip(ds, marked):
+                    d["have"] = [bool(isinstance(c, dict) and c.get("have")) for c in m.get("cards", [])]
+            self.with_topics(lambda: self.fill_draft(ds), False)
+
+        json_async(["drafts"], got)
+
+    def fill_draft(self, ds):
+        if self.stack.get_visible_child_name() != "draft":
+            return
         clear(self.dr_body)
         self.dr_info.set_text(f"{sum(len(d['cards']) for d in ds)} cards to look at: untick what you don't want, ✎ changes one" if ds else "nothing is waiting")
         for i, d in enumerate(ds):
@@ -102,8 +127,9 @@ class DraftPage:
         head.append(sub)
         head.append(top)
         rows, box = [], vbox(6)
-        for line in d["cards"]:
-            rows.append(self.draft_row(box, line))
+        have = d.get("have") or []
+        for j, line in enumerate(d["cards"]):
+            rows.append(self.draft_row(box, line, j < len(have) and have[j], lambda r, i=i: self.draft_edited(i, d, rows)))
         bar = hbox(8)
         keep = button("", lambda: go(), "write them into the topic", "go big")
 
@@ -126,7 +152,8 @@ class DraftPage:
                 return self.say("which topic?")
             keep.set_sensitive(False)
             step_async(["keep"], {"cards": [r["line"] for r in rows if r["on"].get_active()], "subject": s_, "topic": t_, "heading": d["heading"]},
-                       lambda r: (self.say(f"{r['n']} cards kept: they come up in Review"), drop(), self.load_today()), lambda m: (self.say(m), count()))
+                       lambda r: (self.say(f"{r['n']} cards kept: they come up in Review" + (f"; {r['skipped']} you had already" if r.get("skipped") else "")),
+                                  drop(), self.load_today()), lambda m: (self.say(m), count()))
 
         for r in rows:
             r["on"].connect("toggled", count)
@@ -139,7 +166,14 @@ class DraftPage:
         self.dr_rows[i] = {"rows": rows, "keep": keep, "subject": sub, "topic": top}
         return self.panel("", head, box, bar)
 
-    def draft_row(self, box, line):
+    def draft_edited(self, i, d, rows):
+        """A changed card is kept in the drafts file at once: leaving the page does not lose it."""
+        ds = self.drafts()
+        if i < len(ds) and ds[i]["heading"] == d["heading"] and len(ds[i]["cards"]) == len(rows):
+            ds[i]["cards"] = d["cards"] = [r["line"] for r in rows]
+            self.save_drafts(ds)
+
+    def draft_row(self, box, line, have=False, changed=None):
         r = {"line": line}
         row = hbox(10)
         row.add_css_class("planrow")
@@ -156,13 +190,12 @@ class DraftPage:
 
         def show():
             m = FORM.match(r["line"])
-            set_rich(front, m.group(1) if m else re.sub(r"\{\{(.+?)\}\}", r"**[\1]**", r["line"]))
+            set_rich(front, m.group(1) if m else shown_gaps(r["line"]))
             set_rich(back, m.group(3) if m else "")
             back.set_visible(bool(m))
             k = KIND.get(m.group(2), "") if m else "gap"
-            if any(fold(c["front"]) == fold(m.group(1) if m else r["line"]) for c in self.cb_all):
+            if r.get("have"):
                 k = "you have it"
-                r["on"].set_active(False)
             kind.set_text(k)
             kind.set_visible(bool(k))
 
@@ -170,8 +203,11 @@ class DraftPage:
             on = not entry.get_visible()
             if on:
                 entry.set_text(r["line"])
-            elif entry.get_text().strip():
+            elif entry.get_text().strip() and " ".join(entry.get_text().split()) != r["line"]:
                 r["line"] = " ".join(entry.get_text().split())
+                r["have"] = False  # another card now: keeping it says whether you have it
+                if changed:
+                    changed(r)
             entry.set_visible(on)
             front.set_visible(not on)
             show()
@@ -181,7 +217,9 @@ class DraftPage:
 
         entry.connect("activate", edit)
         row.append(button("✎", edit, "change it (Enter saves)"))
-        r["entry"], r["edit"] = entry, edit
+        r["entry"], r["edit"], r["have"] = entry, edit, have
         show()
+        if have:
+            r["on"].set_active(False)
         box.append(row)
         return r

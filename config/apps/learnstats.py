@@ -2,14 +2,13 @@
 tabs: overview, subjects, school work, quant, memory, errors, activity. The space (all, school, quant) decides what counts
 and which tabs there are. The numbers are `learn json overview <days>` (config/learn/stats.py)."""
 
-import subprocess
 import time
 
 from gi.repository import Gtk
 
 from hubgtk import button, clear, hbox, label, vbox
 from learncharts import bars, chart, columns, draw_heat, legend, line, quant_colour
-from learnkit import (LEARN, SPACE, edit_file, ell, json_async, learn_json, picked, pill, rich, scrolled, section, set_strings, step_async, term, tile)
+from learnkit import (Tiles, SPACE, edit_file, ell, json_async, picked, pill, rich, scrolled, section, set_strings, step_async, term, tile)
 
 PERIODS = [(7, "7 days"), (30, "30 days"), (90, "90 days"), (365, "a year")]
 TABS = [("overview", "Overview", ""), ("subjects", "Subjects", ""), ("school", "School work", "school"), ("quant", "Quant", "quant"),
@@ -42,7 +41,7 @@ class StatsPage:
     def page_stats(self):
         outer = vbox(10)
         bar = hbox(10)
-        tabs = Gtk.Box(css_classes=["linked"])
+        tabs = Gtk.Box(css_classes=["linked", "tabs"])
         self.st_tabs = {}
         for tid, name, _sp in TABS:
             t = Gtk.ToggleButton(label=name, active=tid == self.st_tab)
@@ -70,7 +69,9 @@ class StatsPage:
         self.fill_stats()
 
     def load_stats(self):
-        self.track_save(True)  # the last minutes count too
+        self.track_save(then=self.load_stats_now)  # the last minutes count too
+
+    def load_stats_now(self):
         for tid, _n, sp in TABS:
             self.st_tabs[tid].set_visible(not sp or SPACE[0] in ("", sp))
         if not self.st_tabs[self.st_tab].get_visible():
@@ -223,12 +224,13 @@ class StatsPage:
                     x = label(str(x), "" if x not in ("–", "") else "dim", xalign=0 if not c else 1)
                 x.add_css_class("tcell")
                 g.attach(x, c, r, 1, 1)
-        return g
+        # a wide table scrolls sideways in a narrow window instead of widening it
+        return Gtk.ScrolledWindow(child=g, vscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True, propagate_natural_width=True)
 
     # ------------------------------------------------------------ overview --
     def st_overview_tab(self, d):
         now, prev, per = d["now"], d["prev"], d["per"]
-        t = Gtk.Box(spacing=10, homogeneous=True)
+        t = Tiles()
         t.append(self.st_delta("studied", now["min"], prev["min"], hm))
         t.append(tile("days", f"{now['active']}/{d['days']}", f"with study · streak {d['streak']}, best {d['best']}"))
         t.append(self.st_delta("reviews", now["reviews"], prev["reviews"]))
@@ -340,7 +342,7 @@ class StatsPage:
     # --------------------------------------------------------------- quant --
     def st_quant_tab(self, d):
         q, col = d["quant"], quant_colour()
-        t = Gtk.Box(spacing=10, homogeneous=True)
+        t = Tiles()
         n, games = len(q["asked"]), q["games"]
         t.append(tile("questions", str(n), "interview questions"))
         t.append(tile("right", "–" if not n else f"{round(100 * sum(x['v'] >= 80 for x in q['asked']) / n)}%", "scored 80 or more"))
@@ -433,7 +435,7 @@ class StatsPage:
         self.err_entry.connect("activate", lambda *_: self.add_error())
         add.append(self.err_entry)
         self.err_subject = Gtk.DropDown.new_from_strings(["no subject"])
-        set_strings(self.err_subject, ([] if d["space"] else ["no subject"]) + list(learn_json("topics") or {}))
+        self.with_topics(lambda: set_strings(self.err_subject, ([] if d["space"] else ["no subject"]) + list(self.topics)), False)
         add.append(self.err_subject)
         self.err_why = Gtk.DropDown.new_from_strings(WHY)
         add.append(self.err_why)
@@ -457,8 +459,9 @@ class StatsPage:
         what = self.err_entry.get_text().strip()
         if what:
             subj = picked(self.err_subject)
-            subprocess.run([LEARN, "err", what, WHY[self.err_why.get_selected()]] + ([subj] if subj and subj != "no subject" else []), capture_output=True)
-            self.load_stats()
+            self.err_entry.set_text("")
+            self.run_then(["err", what, WHY[self.err_why.get_selected()]] + ([subj] if subj and subj != "no subject" else []), self.load_stats,
+                          lambda _m: self.err_entry.set_text(what))
 
     # ------------------------------------------------------------ activity --
     def st_activity_tab(self, d):

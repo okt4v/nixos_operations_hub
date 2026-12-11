@@ -40,13 +40,13 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 gi.require_version("GdkPixbuf", "2.0")
-from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
-from hubgtk import Sidebar, button, clear, escape, fit, grounds, hbox, label, on_width, start_css, vbox  # noqa: E402
+from hubgtk import Sidebar, button, clear, escape, fit, grounds, hbox, label, on_width, run_async, start_css, vbox  # noqa: E402
 from learnbooks import BooksPage  # noqa: E402
 from learncharts import P, chart, draw_bars, draw_ring, mix, rgb, text_at  # noqa: E402
-from learnkit import (LEARN, SPACE, edit_file, edit_term, edited, ell, fold, json_async, learn_async, in_space, learn_json, menu_button, padded,  # noqa: E402
-                      pick, picked, pill, rich, scrolled, section, set_rich, set_strings, step_async, term, text_view, tile, topic_dropdown, tv_text)
+from learnkit import (Tiles, LEARN, SPACE, complaint, edit_file, edit_term, edited, ell, fold, json_async, learn_async, in_space, menu_button, padded,  # noqa: E402
+                      pick, picked, pill, rich, scrolled, section, set_rich, set_strings, space_flag, step_async, term, text_view, tile, topic_dropdown, tv_text)
 from learnaba import AbaPage  # noqa: E402
 from learndraft import DraftPage  # noqa: E402
 from learnedu import EduPage  # noqa: E402
@@ -55,7 +55,7 @@ from learnhomework import HomeworkPage  # noqa: E402
 from learnmatura import MaturaPage  # noqa: E402
 from learnplanner import PlannerPage  # noqa: E402
 from learnuntis import UntisPage  # noqa: E402
-from learnpractice import PracticePage  # noqa: E402
+from learnpractice import DRILLS, LANGUAGE, PracticePage  # noqa: E402
 from learnstats import StatsPage  # noqa: E402
 
 warnings.filterwarnings("ignore", category=DeprecationWarning)  # Gdk.cairo_set_source_pixbuf: still the way to paint a pixbuf
@@ -90,6 +90,7 @@ SPACES = [("", "All", "school and quant together"), ("school", "School", "only s
           ("quant", "Quant", "only quant and coding: interview questions, maths, markets, problems")]
 ONLY = {"books": "school", "grades": "school", "homework": "school", "courses": "school", "aba": "school", "matura": "school"}  # pages that one space has and the other does not
 SPACE_FILE = os.path.expanduser("~/.cache/learn/space")
+TUTOR = os.path.expanduser("~/.cache/learn/tutor.json")  # the tutor's conversations
 try:
     with open(SPACE_FILE) as _f:
         _s = _f.read().strip()
@@ -120,6 +121,12 @@ def app_css(p):
     tile_bg, line, side = grounds(p)
     return f"""
     .spaces {{ margin: 4px 4px 4px 4px; }}
+    .tabs button {{ padding: 3px 7px; }}
+    progressbar.thin trough {{ min-width: 30px; }}
+    .side.thin .pill {{ font-size: 0; min-width: 8px; min-height: 8px; padding: 0; }}
+    listview {{ background: transparent; color: {p['fg']}; }}
+    listview > row {{ padding: 3px 6px; border-radius: 8px; }}
+    listview > row:selected {{ background: {p['sel']}; }}
     .spaces button {{ padding: 3px 2px; min-height: 0; font-size: 12px; }}
     .spaces button:checked {{ background: {p['acc']}; border-color: {p['acc']}; }}
     .spaces button:checked label {{ color: {p['bg']}; }}
@@ -234,7 +241,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.where = ""
         self.cram = False
         self.block = None  # the plan block being reviewed: done when its cards are
-        self.last_rated = None
+        self.rated = []
         self.session = {"done": 0, "good": 0, "t0": time.time()}
         self.chat_sid = None
         self.chat_about = None  # (where, mode) of the conversation
@@ -255,11 +262,11 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         for w in (self.side_info, label("CLAUDE MODEL", "section"), self.model_picker()):
             self.side_box.foot.append(w)
         root.append(self.side_box)
-        on_width(self, lambda w: self.side_box.thin(w < 1180))
+        on_width(self, self.on_width)
 
         main = vbox(10, hexpand=True)
         for s_ in ("top", "bottom", "start", "end"):
-            getattr(main, f"set_margin_{s_}")(16)
+            getattr(main, f"set_margin_{s_}")(12 if s_ == "bottom" else 16)
         head = hbox(10)
         self.head_box = head
         self.title = label("", "title")
@@ -272,6 +279,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
                                hhomogeneous=False, vhomogeneous=False)  # else the widest page is every page's least width
         main.append(self.stack)
         self.status = ell(label("", "status"), 200)
+        self.status.set_visible(False)
         main.append(self.status)
         root.append(main)
 
@@ -291,8 +299,17 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.go(page)
         if self.stack.get_visible_child_name() != "today":
             self.load_today()  # the sidebar's numbers
-        GLib.timeout_add_seconds(15, self.tick)
+        GLib.timeout_add_seconds(60, self.tick)
         GLib.timeout_add_seconds(1, self.tick_focus)
+
+    def on_width(self, w):
+        """Narrower windows: the sidebar as glyphs, then Today's two columns one under the other."""
+        self.side_box.thin(w < 1180)
+        narrow = w < 900
+        Tiles.wide(w >= 1100)
+        self.t_cols.set_orientation(Gtk.Orientation.VERTICAL if narrow else Gtk.Orientation.HORIZONTAL)
+        self.t_right.set_size_request(-1 if narrow else 270, -1)
+        self.t_right.set_hexpand(narrow)
 
     # --------------------------------------------------- school or quant --
     def space_switch(self):
@@ -319,7 +336,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.show_space()
         if self.where and not in_space(self.where.split("/")[0]):
             self.where, self.cram, self.block = "", False, None
-        self.last_rated = None
+        self.rated = []
         self.session = {"done": 0, "good": 0, "t0": time.time()}
         self.tp_keep = self.tp_sel = None
         if self.pr_id and not self.practice_fits():
@@ -385,16 +402,17 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             self.track_save()
         return True
 
-    def track_save(self, wait=False):
+    def track_save(self, wait=False, then=None):
+        """Write down the time counted; then() when it is written (Stats wants the last minutes too)."""
         rows = [{"subject": s_, "page": p, "s": round(v)} for (s_, p), v in self.tr.items() if v >= 5]
         self.tr_saved = time.time()
         if not rows:
-            return
+            return then and then()
         self.tr = {k: v for k, v in self.tr.items() if v < 5}
-        if wait:
+        if wait:  # the window is closing: there is no later
             subprocess.run([LEARN, "practice", "track"], input=json.dumps({"times": rows}), text=True, capture_output=True, timeout=10)
         else:
-            step_async(["track"], {"times": rows}, lambda _r: None, self.say)
+            step_async(["track"], {"times": rows}, lambda _r: then and then(), lambda m: (self.say(m), then and then()))
 
     # --------------------------------------------------------------- model --
     def model_picker(self):
@@ -445,12 +463,37 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         if page in SUB:
             self.go(SUB[page][1])
             return True
+        if page == "review" and self.card and self.session["done"]:  # in the middle of a review: out of it, not out of the window
+            self.go("today")
+            return True
         return False
 
-    def on_nav(self, pid):
-        self.show_page(pid)
+    def unsaved(self):
+        """What closing the window now would lose (Escape asks first)."""
+        fields = [(self.w_text, "your text on Write"), (self.c_entry, "your message to the tutor"), (self.lesson_text, "the lesson you were putting in"),
+                  (self.nc_front, "the card you were writing")]
+        lost = [what for w, what in fields if (tv_text(w) if isinstance(w, Gtk.TextView) else w.get_text()).strip()]
+        if self.im_boxes:
+            lost.append("the image boxes")
+        if self.practice_unsaved():
+            lost.append(self.practice_unsaved())
+        if self.chat_busy or self.dr_busy or self.jobs:
+            lost.append("what is still on its way")
+        return ", ".join(lost)
 
-    def show_page(self, pid):
+    def on_nav(self, pid):
+        self.show_page(pid, time.time() - self.arrows_at > 0.4)  # going down the sidebar with the arrow keys keeps the focus there
+
+    arrows_at = 0
+
+    def page_field(self, pid):
+        """Where typing goes on a page; Ctrl+F or / too, for the pages with a search."""
+        return {"cards": self.cb_q, "library": self.lb_q, "write": self.w_text, "tutor": self.c_entry}.get(pid)
+
+    def find_field(self, pid):
+        return {"cards": self.cb_q, "library": self.lb_q, "topics": self.tp_filter}.get(pid)
+
+    def show_page(self, pid, focus=True):
         if time.time() - self.said > 6 and not self.status.get_text().startswith("Claude is"):
             self.say("")  # an old message has nothing to do with the next page
         self.stack.set_visible_child_name(pid)
@@ -458,13 +501,18 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         name, what = next(((n, w) for p, _g, n, _gr, w in PAGES if p == pid), None) or (SUB[pid][0], SUB[pid][2])
         self.title.set_text(name)
         self.subtitle.set_text(time.strftime("%A, %d %B") if pid == "today" else what)
-        {"today": self.load_today, "review": self.open_review, "write": self.load_pickers, "tutor": self.load_pickers,
+        {"today": self.load_today, "review": self.open_review, "write": self.load_pickers, "tutor": self.load_tutor,
          "images": self.load_images, "topics": self.load_topics, "cards": self.load_cards, "grades": self.load_grades,
          "library": self.load_library, "stats": self.load_stats, "books": self.load_books, "practice": self.load_practice,
          "planner": self.load_planner, "draft": self.load_draft, "homework": self.load_homework, "courses": self.load_courses, "aba": self.load_aba, "matura": self.load_matura}[pid]()
+        field = self.page_field(pid)
+        if focus and field is not None:
+            field.grab_focus()
 
     def on_active(self, *_):
-        """Back from the editor: read the page's data again."""
+        """Back from the editor: read the page's data again; Today too when it is old."""
+        if self.is_active() and not edited[0] and self.stack.get_visible_child_name() == "today" and time.time() - self.dash_at > 50:
+            self.load_today()
         if self.is_active() and edited[0]:
             edited[0] = False
             page = self.stack.get_visible_child_name()
@@ -472,9 +520,12 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
                 self.show_page(page)
 
     def tick(self):
-        if self.stack.get_visible_child_name() == "today":
-            json_async(["dashboard"], self.fill_today)
+        """Today anew now and then, only while you look at it: the dashboard costs a second of work."""
+        if self.stack.get_visible_child_name() == "today" and self.is_active() and time.time() - self.dash_at > 50:
+            self.load_today()
         return True
+
+    dash_at = 0
 
     def tick_focus(self):
         if self.focus_end and self.stack.get_visible_child_name() == "today":
@@ -491,6 +542,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
     def say(self, msg):
         self.said = time.time()
         self.status.set_text(msg)
+        self.status.set_visible(bool(msg))  # no empty strip under every page
 
     def typing(self):
         return isinstance(self.get_focus(), (Gtk.Text, Gtk.TextView, Gtk.Entry))
@@ -498,45 +550,113 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
     jump_pop = None
 
     def jump_open(self):
-        """Ctrl+K: type part of a page's name, Enter goes there."""
+        """Ctrl+K: type part of a page's name or of something to do, Enter (or Up/Down first) goes there."""
         if not self.jump_pop:
             self.jump_pop = Gtk.Popover(has_arrow=False, position=Gtk.PositionType.BOTTOM)
-            self.jump_pop.set_parent(self.title)
+            self.jump_pop.set_parent(self.head_box)
             box = vbox(6)
-            self.jump_entry = Gtk.SearchEntry(placeholder_text="go to page…", width_chars=32)
-            self.jump_list = Gtk.ListBox()
+            self.jump_entry = Gtk.SearchEntry(placeholder_text="go to a page, or do something…", width_chars=36)
+            self.jump_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
             box.append(self.jump_entry)
             box.append(self.jump_list)
             self.jump_pop.set_child(box)
-            self.jump_entry.connect("changed", lambda *_: self.jump_fill())
-            self.jump_entry.connect("activate", lambda *_: self.jump_to(self.jump_list.get_row_at_index(0)))
+            self.jump_entry.connect("search-changed", lambda *_: self.jump_fill())
+            self.jump_entry.connect("activate", lambda *_: self.jump_go())
             self.jump_entry.connect("stop-search", lambda *_: self.jump_pop.popdown())
+            self.jump_entry.connect("next-match", lambda *_: self.jump_move(1))
+            self.jump_entry.connect("previous-match", lambda *_: self.jump_move(-1))
+            keys = Gtk.EventControllerKey()
+            keys.connect("key-pressed", lambda _c, kv, _code, _st: kv in (Gdk.KEY_Down, Gdk.KEY_Up) and (self.jump_move(1 if kv == Gdk.KEY_Down else -1), True)[1])
+            self.jump_entry.add_controller(keys)
             self.jump_list.connect("row-activated", lambda _l, row: self.jump_to(row))
         self.head_box.set_visible(True)  # the Books page hides it, and the box hangs from it
         self.jump_entry.set_text("")
         self.jump_fill()
+        r = Gdk.Rectangle()  # under the title, inside the window: centred on the title it would stick out on the left
+        r.x, r.y, r.width, r.height = 180, 0, 1, max(self.head_box.get_height(), 20)
+        self.jump_pop.set_pointing_to(r)
         self.jump_pop.popup()
         self.jump_entry.grab_focus()
 
+    def jump_items(self):
+        """What Ctrl+K knows: (glyph, name, more words it is found by, what it does)."""
+        pages = [(g, n, f"{w} {' '.join(k for k, v in ALIAS.items() if v == p)}", lambda p=p: self.go(p))
+                 for p, g, n, _gr, w in PAGES if not SPACE[0] or ONLY.get(p, SPACE[0]) == SPACE[0]]
+        pages += [("·", t, f"{w} {parent}", lambda p=p: self.go(p)) for p, (t, parent, w) in SUB.items()]
+        school = SPACE[0] != "quant"
+        acts = [("▶", "start the next block", "plan go begin", lambda: (self.go("today"), self.start(None))),
+                ("◷", "focus for 25 minutes", "timer pomodoro block", lambda: self.focus(25)),
+                ("◷", "focus for 50 minutes", "timer pomodoro block long", lambda: self.focus(50)),
+                ("+", "write a card", "new card add", lambda: (self.go("cards"), self.new_card())),
+                ("✎", "check the drafted cards", "drafts keep claude", lambda: self.go("draft")),
+                ("▲", "weekly report", "coach review week", lambda: self.open_report()),
+                ("↻", "make today's plan again", "plan redo", lambda: self.run_then(["plan", "redo"], self.load_today)),
+                ("◐", "a new conversation with the tutor", "chat tutor new", lambda: (self.go("tutor"), self.new_chat())),
+                ("★", "add a goal", "goals planner target", lambda: self.open_planner("goals"))]
+        if school:
+            acts += [("+", "add a test", "schularbeit test exam calendar new", lambda: self.jump_later(lambda: (self.open_planner("tests"), self.pl_add.popup()))),
+                     ("+", "put today's lesson in", "lesson school notes photo", lambda: self.jump_later(lambda: (self.go("today"), self.t_lesson.popup())))]
+        drills = [("✦", f"practise: {name}", f"practice drill {what}", lambda d=did: self.practice(d)) for did, (_g, name, what, _v, _k) in DRILLS.items()
+                  if in_space("deutsch" if did in LANGUAGE else "quant")]
+        self.jump_pages = len(pages)  # with nothing typed: only the pages
+        return pages + acts + drills
+
+    def jump_later(self, do):
+        """After the popover is gone: a form of its own pops up."""
+        GLib.timeout_add(300, lambda: (do(), False)[1])
+
     def jump_fill(self):
         clear(self.jump_list)
-        want = self.jump_entry.get_text().strip().lower()
-        hits = [p for p in PAGES if want in f"{p[0]} {p[2]} {p[4]}".lower()]
-        for pid, glyph, name, _group, _what in sorted(hits, key=lambda p: not p[2].lower().startswith(want)):
+        self.jump_filled = self.jump_entry.get_text()
+        want = " ".join(self.jump_entry.get_text().lower().split())
+
+        def rank(it):
+            name = it[1].lower()
+            if not want:
+                return 0
+            if name.startswith(want):
+                return 1
+            if any(w.startswith(want) for w in name.split()):
+                return 2
+            if want in name:
+                return 3
+            if all(any(w.startswith(x) for w in f"{name} {it[2].lower()}".split()) for x in want.split()):
+                return 4
+            return None
+
+        items = self.jump_items()
+        hits = sorted((r, i, it) for i, it in enumerate(items) if (r := rank(it)) is not None and (want or i < self.jump_pages))
+        for _r, _i, (glyph, name, _w, do) in hits[:12]:
             row = Gtk.ListBoxRow()
-            row.pid = pid
+            row.do = do
             row.set_child(label(f"{glyph}  {name}"))
             self.jump_list.append(row)
+        self.jump_list.select_row(self.jump_list.get_row_at_index(0))
+
+    def jump_go(self):
+        if self.jump_entry.get_text() != self.jump_filled:  # typed and Enter before the search caught up
+            self.jump_fill()
+        self.jump_to(self.jump_list.get_selected_row() or self.jump_list.get_row_at_index(0))
+
+    jump_filled = ""
+
+    def jump_move(self, d):
+        row = self.jump_list.get_selected_row()
+        nxt = self.jump_list.get_row_at_index((row.get_index() if row else -1) + d)
+        if nxt:
+            self.jump_list.select_row(nxt)
 
     def jump_to(self, row):
         self.jump_pop.popdown()
         self.head_box.set_visible(self.stack.get_visible_child_name() != "books")
-        if row:
-            self.go(row.pid)
+        if row:  # once the box has given the focus back: then nothing has it, so Enter and the page's keys work at once
+            GLib.timeout_add(60, lambda: (self.set_focus(None), row.do(), False)[2])
 
     def on_key(self, _c, kv, _code, state):
         self.tr_moved = time.time()
         ctrl = state & Gdk.ModifierType.CONTROL_MASK
+        if kv in (Gdk.KEY_Up, Gdk.KEY_Down, Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab, Gdk.KEY_Home, Gdk.KEY_End):
+            self.arrows_at = time.time()
         if self.jump_pop and self.jump_pop.get_visible():
             return False
         if ctrl and kv == Gdk.KEY_k:
@@ -561,8 +681,12 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             if self.book_key(kv, state):
                 return True
         if kv == Gdk.KEY_Escape:
-            return escape(self, self.back, None, self.say)
+            return escape(self, self.back, self.unsaved, self.say)
         page = self.stack.get_visible_child_name()
+        find = self.find_field(page)
+        if find is not None and ((ctrl and kv == Gdk.KEY_f) or (kv == Gdk.KEY_slash and not ctrl and not self.typing())):
+            find.grab_focus()
+            return True
         if page == "practice":
             return self.practice_key(kv, state)
         if page == "review":
@@ -572,16 +696,34 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             return True
         return False
 
-    def run_then(self, args, then=None):
-        p = subprocess.run([LEARN, *args], capture_output=True, text=True)
-        if p.returncode != 0:
-            self.say((p.stderr or p.stdout).strip()[:200])
-        elif args[0] == "plan":
-            self.say("")  # it prints the plan for a terminal; the page shows it
-        elif p.stdout.strip():
-            self.say(p.stdout.strip().splitlines()[-1][:200])
-        if then:
-            then()
+    jobs = []  # `learn` commands that change something: one after the other (the plan is one file), off the main loop
+
+    def run_then(self, args, then=None, failed=None, stdin=None):
+        """Run a learn command that changes something, then then(); failed(what learn said) instead when it fails
+        (without failed, then() runs anyway and the status line says it)."""
+        self.jobs.append((args, then, failed, stdin))
+        if len(self.jobs) == 1:
+            self.next_job()
+
+    def next_job(self):
+        args, then, failed, stdin = self.jobs[0]
+
+        def done(ok, out, err):
+            self.jobs.pop(0)
+            if self.jobs:
+                self.next_job()
+            if not ok:
+                self.say(complaint(out, err))
+                if failed:
+                    return failed(complaint(out, err))
+            elif args[0] == "plan":
+                self.say("")  # it prints the plan for a terminal; the page shows it
+            elif out.strip():
+                self.say(out.strip().splitlines()[-1][:200])
+            if then:
+                then()
+
+        learn_async(args, done, stdin)
 
     def bg(self, args, msg, then=None):
         self.say(msg)
@@ -594,11 +736,41 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
 
         learn_async(args, done)
 
+    tp_asked = tp_got = 0
+
+    def with_topics(self, then, again=True):
+        """then() once the subjects and their topics are there (`learn json topics`, kept for the whole window); and
+        once more when reading them anew finds a change. again=False: what the window has is enough."""
+        if self.topics:
+            then()
+            if not again:
+                return
+        first = not self.topics
+        self.tp_asked += 1
+        n = self.tp_asked
+
+        def got(d):
+            if d is None or n < self.tp_got:  # an older answer than one already used
+                return
+            self.tp_got = n
+            changed, self.topics = d != self.topics, d
+            if first or changed:
+                then()
+
+        json_async(["topics"], got, self.say)
+
     def load_pickers(self):
-        self.topics = learn_json("topics") or {}
+        self.with_topics(self.fill_pickers)
+
+    def fill_pickers(self):
+        """Every subject and topic list of the window (Write, Tutor, + card, image cards): they follow the same topics."""
         self.fill_write()
         set_strings(self.c_subject, list(self.topics))
         self.fill_topics(self.c_subject, self.c_topic, True)
+        set_strings(self.nc_subject, list(self.topics))
+        self.fill_topics(self.nc_subject, self.nc_topic)
+        set_strings(self.im_subject, list(self.topics))
+        self.fill_topics(self.im_subject, self.im_topic)
 
     def fill_topics(self, sub, top, allow_none=False):
         rows = self.topics.get(picked(sub) or "")
@@ -606,11 +778,18 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             none = ["(whole subject)"] if allow_none else [] if rows else ["(no topics)"]
             set_strings(top, none + [r["slug"] for r in rows], none + [r["name"] for r in rows])
 
-    def set_where(self, where, sub, top, allow_none=False):
-        s_, _, t_ = where.partition("/")
-        pick(sub, s_)
-        self.fill_topics(sub, top, allow_none)
-        pick(top, t_ or "(whole subject)")
+    def set_where(self, where, sub, top, allow_none=False, then=None):
+        """Pick a subject/topic in a pair of lists (when the topics are there: it may be a moment)."""
+        def go():
+            self.fill_pickers()
+            s_, _, t_ = where.partition("/")
+            pick(sub, s_)
+            self.fill_topics(sub, top, allow_none)
+            pick(top, t_ or "(whole subject)")
+            if then:
+                then()
+
+        self.with_topics(go, False)
 
     def where_of(self, sub, top):
         s_, t_ = picked(sub), picked(top)
@@ -626,9 +805,10 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
     # --------------------------------------------------------------- today --
     def page_today(self):
         outer = vbox(12)
-        self.t_tiles = Gtk.Box(spacing=10, homogeneous=True)
+        self.t_tiles = Tiles()
         outer.append(self.t_tiles)
         cols = Gtk.Box(spacing=14, vexpand=True)
+        self.t_cols = cols
         left = vbox(8, hexpand=True)
         bar = hbox(6)
         self.t_start = button("▶  start", lambda: self.start(None),
@@ -642,6 +822,13 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
                                 ("weekly report", lambda: self.open_report(), "what you did, what slipped, three things for next week"),
                                 ("settings", lambda: term("conf"), "learn.conf: daily goal, block length, new cards a day, Matura date, server")]))
         left.append(bar)
+        self.t_error = vbox(6, visible=False)  # learn failed: say so on the page, never an empty day
+        self.t_error.add_css_class("panel2")
+        self.t_error.append(label("Today could not be read", "b"))
+        self.t_error_why = label("", "warn", wrap=True)
+        self.t_error.append(self.t_error_why)
+        self.t_error.append(button("try again", self.load_today, None, "go"))
+        left.append(self.t_error)
         self.t_report = vbox(6, visible=False)
         self.t_report.add_css_class("panel2")
         self.t_report.append(label("Your weekly report is due", "b"))
@@ -681,10 +868,33 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         left.append(self.t_head)
         self.t_plan = vbox(6)
         left.append(self.t_plan)
+        self.t_problems = label("", "dim", wrap=True)  # card files that could not be read
+        self.t_problems.set_visible(False)
+        left.append(self.t_problems)
+        # under the plan: what is weakest and how many cards are coming, side by side
+        self.t_weak_box = vbox(4)
+        self.t_weak_box.add_css_class("panel2")
+        self.t_weak_box.append(section("weakest"))
+        self.t_weak = vbox(4)
+        self.t_weak_box.append(self.t_weak)
+        self.t_fc_box = vbox(4)
+        self.t_fc_box.add_css_class("panel2")
+        self.t_fc_box.append(section("reviews ahead"))
+        self.t_fc = chart(200, 100, lambda cr, w, h: draw_bars(
+            cr, w, h, self.dash.get("forecast") or [0] * 7,
+            ["now"] + [time.strftime("%a", time.localtime(time.time() + i * 86400)) for i in range(1, 7)]))
+        self.t_fc_box.append(self.t_fc)
+        below = Gtk.Box(spacing=10)
+        self.t_weak_box.set_hexpand(True)
+        self.t_fc_box.set_hexpand(True)
+        below.append(self.t_weak_box)
+        below.append(self.t_fc_box)
+        left.append(below)
         cols.append(left)
 
         right = vbox(10)
-        right.set_size_request(310, -1)
+        self.t_right = right
+        right.set_size_request(270, -1)
         right.set_hexpand(False)
         qb = vbox(6)
         qb.add_css_class("panel2")
@@ -693,12 +903,6 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             qb.append(button(text, lambda d_=did: self.practice(d_), None))
         self.t_quant_box = qb
         right.append(qb)
-        self.t_hw = vbox(6, visible=False)
-        self.t_hw.add_css_class("panel2")
-        right.append(self.t_hw)
-        self.t_day = vbox(4, visible=False)
-        self.t_day.add_css_class("panel2")
-        right.append(self.t_day)
         tb = vbox(4)
         self.t_tests_box = tb
         tb.add_css_class("panel2")
@@ -710,6 +914,12 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.t_tests = vbox(4)
         tb.append(self.t_tests)
         right.append(tb)
+        self.t_hw = vbox(6, visible=False)
+        self.t_hw.add_css_class("panel2")
+        right.append(self.t_hw)
+        self.t_day = vbox(4, visible=False)
+        self.t_day.add_css_class("panel2")
+        right.append(self.t_day)
         self.t_goals_box = vbox(6)
         self.t_goals_box.add_css_class("panel2")
         gh = hbox(6)
@@ -730,25 +940,11 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.t_focus_go.append(button("25 min", lambda: self.focus(25), "a focus block: notifications held, sites blocked, time logged"))
         self.t_focus_go.append(button("50 min", lambda: self.focus(50), "a long one"))
         ring_box.append(self.t_focus_go)
-        self.t_focus_stop = button("stop", lambda: (subprocess.run(["focus", "stop"], capture_output=True), self.load_today()), "end the block now")
+        self.t_focus_stop = button("stop", lambda: run_async(["focus", "stop"], lambda *_: self.load_today()), "end the block now")
         ring_box.append(self.t_focus_stop)
         right.append(ring_box)
-        self.t_weak_box = vbox(4)
-        self.t_weak_box.add_css_class("panel2")
-        self.t_weak_box.append(section("weakest"))
-        self.t_weak = vbox(4)
-        self.t_weak_box.append(self.t_weak)
-        right.append(self.t_weak_box)
         self.t_drafts = button("", lambda: self.go("draft"), "cards Claude drafted: keep the good ones")
         right.append(self.t_drafts)
-        self.t_fc_box = vbox(4)
-        self.t_fc_box.add_css_class("panel2")
-        self.t_fc_box.append(section("reviews ahead"))
-        self.t_fc = chart(200, 100, lambda cr, w, h: draw_bars(
-            cr, w, h, self.dash.get("forecast") or [0] * 7,
-            ["now"] + [time.strftime("%a", time.localtime(time.time() + i * 86400)) for i in range(1, 7)]))
-        self.t_fc_box.append(self.t_fc)
-        right.append(self.t_fc_box)
         cols.append(right)
         outer.append(cols)
         return scrolled(outer)
@@ -766,11 +962,20 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         n = sum(len(d["cards"]) for d in self.drafts())
         self.t_drafts.set_label(f"{n} drafted cards to check")
         self.t_drafts.set_visible(n > 0)
-        json_async(["dashboard"], self.fill_today)
+        self.dash_at = time.time()
+        json_async(["dashboard"], self.fill_today, self.today_failed)
+
+    def today_failed(self, msg):
+        self.say(msg)
+        if self.stack.get_visible_child_name() == "today":
+            self.t_error_why.set_text(msg)
+            self.t_error.set_visible(True)
 
     def fill_today(self, d):
-        if not d:
-            return self.say("learn did not answer (learn json dashboard)")
+        self.t_error.set_visible(False)
+        probs = d.pop("problems", None) or []
+        self.t_problems.set_text("Not read, so their cards are missing: " + "; ".join(probs[:3]) + (f" and {len(probs) - 3} more" if len(probs) > 3 else ""))
+        self.t_problems.set_visible(bool(probs))
         left = d.pop("focus") or 0
         self.focus_end = time.time() + left * 60 if left > 0 else 0
         for w, on in ((self.t_ring, left > 0), (self.t_focus_stop, left > 0), (self.t_focus_go, left <= 0)):
@@ -827,6 +1032,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
                              + (f"  ·  {sum(b['min'] for b in todo)} MIN LEFT" if todo else ""))
         self.t_start.set_sensitive(bool(todo))
         self.t_start.set_label(f"▶  start  ·  {todo[0]['kind']}, {todo[0]['min']} min" if todo else "✓  done for today" if d["plan"] else "▶  start")
+        self.t_start.get_child().set_ellipsize(Pango.EllipsizeMode.END)  # a long block name must not widen the window
         clear(self.t_plan)
         for b in todo + [b for b in d["plan"] if b["state"] != "todo"]:  # what is left first
             row = hbox(8)
@@ -926,19 +1132,31 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             b.append(w)
 
         def refresh(*_):
-            set_strings(subj, list((learn_json("topics") or {}).keys()))
+            self.with_topics(lambda: set_strings(subj, list(self.topics)))
 
-        def add():
+        msg = label("", "warn", wrap=True)
+        msg.set_max_width_chars(36)
+
+        def added():
+            pop.popdown()
+            date.set_text("")  # the next one starts empty
+            tops.set_text("")
+            (then or self.load_today)()
+
+        def add(*_):
             s_ = picked(subj)
             if not s_ or not date.get_text().strip():
-                return self.say("a date and a subject")
-            pop.popdown()
+                return msg.set_text("a date and a subject")
+            msg.set_text("")
             self.run_then(["test", "add", date.get_text().strip(), s_, tops.get_text().strip(),
-                           ["SA", "Test", "PÜ", "Matura"][kind.get_selected()]], then or self.load_today)
+                           ["SA", "Test", "PÜ", "Matura"][kind.get_selected()]], added, msg.set_text)  # a double is refused: it says so here
 
+        date.connect("activate", add)
+        tops.connect("activate", add)
+        b.append(msg)
         b.append(button("add", add, None, "go"))
         pop.set_child(b)
-        pop.connect("show", refresh)
+        pop.connect("show", lambda *_: (refresh(), msg.set_text(""), date.grab_focus()))
         mb.set_popover(pop)
         return mb
 
@@ -946,10 +1164,24 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         """A block of the plan, on the page it belongs to; it is done when the work there is (worked)."""
         if not n:  # the next one of what is shown
             n = next((str(x["n"]) for x in self.dash.get("plan") or [] if x["state"] == "todo"), "0")
-        d = learn_json("today") or {"plan": []}
-        b = next((x for x in d["plan"] if str(x["n"]) == n and x["state"] == "todo"), None)
-        if not b:
-            return self.say("all done for today: Practice, or ⋯ › plan again")
+        if self.starting:
+            return
+        self.starting = True
+        self.t_start.set_sensitive(False)
+
+        def got(d):
+            self.starting = False
+            self.t_start.set_sensitive(True)
+            b = next((x for x in d["plan"] if str(x["n"]) == n and x["state"] == "todo"), None)
+            if not b:
+                return self.say("all done for today: Practice, or ⋯ › plan again")
+            self.start_block(b)
+
+        json_async(["today"], got, lambda m: (setattr(self, "starting", False), self.t_start.set_sensitive(True), self.say(m)))
+
+    starting = False
+
+    def start_block(self, b):
         k, s_, t_ = b["kind"], b["subject"], b["topic"]
         where = f"{s_}/{t_}" if t_ else s_
         if k == "homework":
@@ -982,12 +1214,16 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             page = "sheet"
             self.bg(["sheet", where], "Claude is writing the sheet (it opens as a PDF)…", lambda: self.worked("sheet"))
         else:
-            row = next((r for r in (learn_json("topics") or {}).get(s_, []) if r["slug"] == t_), {})
-            if k == "new" or b.get("do") == "learn" or (k == "matura" and not row.get("cards") and not row.get("cls")):
-                page = "practice"
-                self.practice("pretest", where)  # nothing to remember yet: guess first, then read
-            else:
-                self.goto_write(where, 1 if k == "feynman" else 0)
+            def go():
+                row = next((r for r in self.topics.get(s_, []) if r["slug"] == t_), {})
+                if k == "new" or b.get("do") == "learn" or (k == "matura" and not row.get("cards") and not row.get("cls")):
+                    self.practice("pretest", where)  # nothing to remember yet: guess first, then read
+                    self.block, self.block_page = block, "practice"
+                else:
+                    self.goto_write(where, 1 if k == "feynman" else 0)
+                    self.block, self.block_page = block, "write"
+
+            return self.with_topics(go, False)
         self.block, self.block_page = block, page
 
     block_page = None
@@ -998,11 +1234,24 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             self.finish_block()
 
     def finish_block(self):
-        if SPACE[0] and self.block == ("review", "", "") and self.left_of(""):
-            self.block = None
-            return self.say(f"the {SPACE[0]} cards are done ✓ (the other cards of that block are still waiting)")
         want, self.block = self.block, None
-        d = learn_json("today") or {"plan": []}
+        if SPACE[0] and want == ("review", "", ""):  # the block is all cards: are the other space's done too?
+            def left(ok, out, _err):
+                try:
+                    n = json.loads(out)["left"] if ok else 1
+                except (ValueError, KeyError, TypeError):
+                    n = 1
+                if n:
+                    return self.say(f"the {SPACE[0]} cards are done ✓ (the other cards of that block are still waiting)")
+                self.block_done(want)
+
+            return learn_async(["json", "next", ""], left)
+        self.block_done(want)
+
+    def block_done(self, want):
+        json_async(["today"], lambda d: self.block_done_in(want, d), self.say)
+
+    def block_done_in(self, want, d):
         b = next((x for x in d["plan"] if x["state"] == "todo" and (x["kind"], x["subject"], x["topic"]) == want), None)
         if b:
             self.run_then(["plan", "done", str(b["n"])], lambda: self.say("that block of the plan is done ✓ (Today has the next)"))
@@ -1019,17 +1268,10 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.t_learned.set_text("")
         self.t_unclear.set_text("")
 
-    def left_of(self, where):
-        p = subprocess.run([LEARN, "json", "next", where], capture_output=True, text=True)
-        try:
-            return json.loads(p.stdout)["left"]
-        except (ValueError, KeyError):
-            return 1
-
     def start_review(self, where, cram=False, block=None):
         self.need_space(where)
         self.where, self.cram, self.block, self.block_page = where, cram, block, "review"
-        self.last_rated = None
+        self.rated = []
         self.session = {"done": 0, "good": 0, "t0": time.time()}
         self.go("review")
 
@@ -1052,7 +1294,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.lesson_subject, self.lesson_text = subj, tv
 
         def refresh(*_):
-            set_strings(subj, [s_ for s_ in (learn_json("topics") or {}) if s_ not in ("coding", "quant")])
+            self.with_topics(lambda: set_strings(subj, [s_ for s_ in self.topics if s_ not in ("coding", "quant")]))
 
         def pick_files():
             dlg = Gtk.FileDialog(title="photos of the board, the book, a worksheet (or a PDF)")
@@ -1101,7 +1343,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         b.append(files_lb)
         b.append(row)
         pop.set_child(b)
-        pop.connect("show", refresh)
+        pop.connect("show", lambda *_: (refresh(), tv.grab_focus()))
         mb.set_popover(pop)
         return mb
 
@@ -1123,11 +1365,11 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.rv_where._items = ["all subjects"]
         self.rv_where.connect("notify::selected", self.on_where)
         top.append(self.rv_where)
-        self.rv_prog = Gtk.ProgressBar(hexpand=True, valign=Gtk.Align.CENTER)
+        self.rv_prog = Gtk.ProgressBar(hexpand=True, valign=Gtk.Align.CENTER, css_classes=["thin"])
         top.append(self.rv_prog)
         self.rv_count = label("", "dim")
         top.append(self.rv_count)
-        self.rv_undo = button("undo", self.undo_rate, "take the last grade back (u)")
+        self.rv_undo = button("undo", self.undo_rate, "take the last grade back (u, again for the one before)")
         top.append(self.rv_undo)
         self.rv_tools = [button("say", self.say_card, "read it aloud (a): languages"),
                          button("edit", self.edit_card, "the card's line in its file (e)"),
@@ -1140,7 +1382,8 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         face.add_css_class("face")
         self.rv_crumb = label("", "crumb")
         face.append(self.rv_crumb)
-        self.rv_space = Gtk.Box(vexpand=True)  # text cards sit in the middle; a picture gets the room
+        # the question stays where it is when the answer opens under it; a picture gets the room
+        self.rv_space = Gtk.Box(height_request=36)
         face.append(self.rv_space)
         self.rv_front = label("", "front", wrap=True)
         self.rv_front.set_selectable(True)
@@ -1165,7 +1408,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.rv_back.set_selectable(True)
         face.append(self.rv_back)
         face.append(Gtk.Box(vexpand=True))
-        box.append(face)
+        box.append(scrolled(face))  # a long card scrolls in a low window
         self.rv_buttons = Gtk.Box(spacing=8, homogeneous=True)
         box.append(self.rv_buttons)
         return box
@@ -1182,13 +1425,19 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
 
     def open_review(self):
         """The subject list (with the topic being reviewed, if it is one), then the first card."""
-        self.topics = learn_json("topics") or {}
+        self.with_topics(self.fill_review_where)
+        self.next_card()
+
+    def fill_review_where(self):
         self.rv_filling = True
         items = ["all subjects"] + list(self.topics) + ([self.where] if "/" in self.where else [])
         set_strings(self.rv_where, items, [self.name_of(x) if "/" in x else x for x in items])
         pick(self.rv_where, self.where or "all subjects")
         self.rv_filling = False
-        self.next_card()
+
+    def next_args(self):
+        """What follows `learn json next` for the cards being reviewed."""
+        return [self.where or (f"@{SPACE[0]}" if SPACE[0] else ""), *(["cram"] if self.cram and self.where else [])]
 
     def next_card(self):
         self.card, self.rv_busy = None, True
@@ -1197,12 +1446,38 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         def got(d):
             if asked == (self.where, self.cram, SPACE[0]):  # not if another subject was picked meanwhile
                 self.rv_busy = False
-                self.show_next(d or {})
+                self.show_next(d)
 
-        json_async(["next", self.where or (f"@{SPACE[0]}" if SPACE[0] else ""), *(["cram"] if self.cram and self.where else [])], got)
+        def failed(msg):
+            if asked == (self.where, self.cram, SPACE[0]):
+                self.rv_busy = False
+                self.rv_failed(msg)
+
+        json_async(["next", *self.next_args()], got, failed)
+
+    def rv_failed(self, msg):
+        """learn could not say what is next: say so, never "nothing due" (that would also finish the plan's block)."""
+        self.card, self.rv_key = None, None
+        self.rv_crumb.set_text("")
+        self.rv_front.set_text("The cards could not be read")
+        self.rv_back.set_text("")
+        self.rv_feedback.set_text(msg)
+        for w in (self.rv_img, self.rv_typed, self.rv_say_box, self.rv_sep):
+            w.set_visible(False)
+        for b in self.rv_tools:
+            b.set_sensitive(False)
+        clear(self.rv_buttons)
+        again = button("try again", self.next_card, None, "go big")
+        self.rv_buttons.append(again)
+        again.grab_focus()
+        self.say(msg)
 
     def show_next(self, d):
+        if self.rv_key == Gdk.KEY_u:
+            self.rv_key = None
+            GLib.idle_add(lambda: (self.undo_rate(), False)[1])
         self.card = d.get("card")
+        self.rv_feedback.remove_css_class("warn")
         self.conf = None
         self.suggested = None
         self.rv_feedback.set_text("")
@@ -1216,7 +1491,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.rv_count.set_text(("cram · " if self.cram else "") + f"{done} done · {left} left")
         if not self.where and not self.cram:
             self.side_box.count("review", left, "acc")
-        self.rv_undo.set_sensitive(bool(self.last_rated))
+        self.rv_undo.set_sensitive(bool(self.rated))
         for b in self.rv_tools:
             b.set_sensitive(bool(self.card))
         self.rv_space.set_visible(not self.card or self.card["kind"] != "image")
@@ -1224,6 +1499,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             took = (time.time() - self.session["t0"]) / 60
             self.rv_crumb.set_text("")
             msg = "Nothing due right now ✓"
+            self.rv_key = None
             if done:
                 msg += f"\n\n{done} reviews, {round(100 * self.session['good'] / done)}% good, {took:.0f} min"
             self.rv_front.set_text(msg)
@@ -1243,9 +1519,8 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.rv_say_box.set_visible(c["kind"] == "explain")
         self.rv_img.set_visible(c["kind"] == "image")
         if c["kind"] == "image":
-            m = learn_json("masked", c["id"]) or {}
-            if m.get("png"):
-                self.rv_img.set_filename(m["png"])
+            self.rv_img.set_paintable(None)
+            json_async(["masked", c["id"]], lambda m: m and m.get("png") and self.card is c and not self.rv_back.get_text() and self.rv_img.set_filename(m["png"]), self.say)
         self.rv_typed.set_visible(c["kind"] == "typed")
         self.rv_typed.set_text("")
         if c["kind"] == "typed":
@@ -1256,6 +1531,12 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
                 self.rv_buttons.append(button(name, lambda n=n: self.reveal(n), "say how sure you are first: Stats shows your calibration"))
             self.rv_buttons.append(button("show answer  ␣", self.reveal, None, "go big"))
         self.t0 = time.time()
+        if d.get("problems"):  # card files that could not be read: their cards are missing
+            self.rv_feedback.add_css_class("warn")
+            self.rv_feedback.set_text("Not read: " + "; ".join(d["problems"][:2]))
+        key, self.rv_key = self.rv_key, None
+        if key and c["kind"] != "typed":  # pressed while this card was on its way
+            self.review_key(key, 0)
 
     def check_typed(self):
         if not self.card or self.card["kind"] != "typed" or self.rv_back.get_text():
@@ -1292,29 +1573,54 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             b.connect("clicked", lambda _b, g=g: self.rate(g))
             self.rv_buttons.append(b)
 
+    rv_key = None  # one key pressed while the next card was on its way: it is used on that card
+    rated = []  # this session's grades, newest last: u takes them back one by one
+
     def rate(self, g):
         if not self.card or self.rv_busy:
             return
         c, self.card, self.rv_busy = self.card, None, True  # a second key press must not grade it twice
+        asked = (self.where, self.cram, SPACE[0])
 
-        def done(ok, _out, err):
+        def done(ok, out, err):
             if not ok:
                 self.card, self.rv_busy = c, False
-                return self.say("the grade was not saved: " + err.strip()[:200])
-            self.last_rated = (c["id"], g)
+                return self.say("the grade was not saved: " + complaint(out, err))
+            self.rated.append((c["id"], g))
             self.session["done"] += 1
             self.session["good"] += g >= 3
-            self.next_card()
+            try:  # learn rate --next answers with the next card (an older learn prints nothing)
+                d = json.loads(out)
+            except ValueError:
+                d = None
+            if isinstance(d, dict) and "left" in d and asked == (self.where, self.cram, SPACE[0]):
+                self.rv_busy = False
+                self.show_next(d)
+            else:
+                self.next_card()
 
-        learn_async(["rate", c["id"], str(g), str(round(time.time() - self.t0)), str(self.conf or ""), c["subject"]], done)
+        learn_async(["rate", c["id"], str(g), str(round(time.time() - self.t0)), str(self.conf or ""), c["subject"], "--next", *self.next_args(), *space_flag()], done)
 
     def undo_rate(self):
-        if not self.last_rated or self.rv_busy:
+        if self.rv_busy and self.stack.get_visible_child_name() == "review":
+            self.rv_key = Gdk.KEY_u  # u u: two grades back
             return
-        (cid, g), self.last_rated = self.last_rated, None
-        self.session["done"] -= 1
-        self.session["good"] -= g >= 3
-        self.run_then(["unrate", cid], self.next_card)
+        if not self.rated or self.rv_busy:
+            return
+        cid, g = self.rated[-1]
+        self.card, self.rv_busy = None, True
+
+        def done(ok, out, err):
+            self.rv_busy = False
+            if not ok:
+                self.say("not taken back: " + complaint(out, err))
+            elif self.rated and self.rated[-1] == (cid, g):
+                self.rated.pop()
+                self.session["done"] -= 1
+                self.session["good"] -= g >= 3
+            self.next_card()
+
+        learn_async(["unrate", cid], done)
 
     def mark_answer(self):
         ans = tv_text(self.rv_say).strip()
@@ -1354,6 +1660,9 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
     def review_key(self, kv, state):
         if kv == Gdk.KEY_u and not self.typing() and not state & Gdk.ModifierType.CONTROL_MASK:
             self.undo_rate()
+            return True
+        if self.rv_busy and not self.card and not self.typing() and kv in (Gdk.KEY_space, Gdk.KEY_j, Gdk.KEY_k, Gdk.KEY_l):
+            self.rv_key = self.rv_key or kv  # the first one counts: grades are never given blind
             return True
         if not self.card or self.typing():
             if self.rv_say.has_focus() and kv == Gdk.KEY_Return and state & Gdk.ModifierType.CONTROL_MASK:
@@ -1531,11 +1840,13 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         box = vbox(8)
         top = hbox(8)
         self.c_subject = Gtk.DropDown.new_from_strings(["…"])
-        self.c_subject.connect("notify::selected", lambda *_: self.fill_topics(self.c_subject, self.c_topic, True))
+        self.c_subject.connect("notify::selected", lambda *_: (self.fill_topics(self.c_subject, self.c_topic, True), self.chat_later()))
         top.append(self.c_subject)
         self.c_topic = topic_dropdown()
         top.append(self.c_topic)
         self.c_mode = Gtk.DropDown.new_from_strings(["Socratic: leads me there", "explain, then check", "quiz me"])
+        self.c_topic.connect("notify::selected", lambda *_: self.chat_later())
+        self.c_mode.connect("notify::selected", lambda *_: self.chat_later())
         top.append(self.c_mode)
         top.append(button("new chat", self.new_chat, "forget this conversation"))
         top.append(button("cards from it", self.chat_cards, "Claude turns the conversation into cards for the topic"))
@@ -1582,12 +1893,91 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.scroll_chat()
         return lb
 
-    def new_chat(self):
+    # every topic and manner has its own conversation, kept in a file: it goes on after the window was closed
+    def chats(self):
+        try:
+            with open(TUTOR, encoding="utf-8") as f:
+                d = json.load(f)
+        except (OSError, ValueError):
+            return {}
+        return {k: v for k, v in d.items() if isinstance(v, dict) and time.time() - v.get("t", 0) < 14 * 86400}  # Claude forgets older sessions
+
+    def chat_keep(self, about, sid, log):
+        d = self.chats()
+        key = "|".join(about)
+        if log:
+            d[key] = {"where": about[0], "mode": about[1], "sid": sid, "log": log, "t": time.time(),
+                      "file": self.chat_file if self.chat_about == about else d.get(key, {}).get("file"),
+                      "name": self.c_about.get_text().removeprefix("about: ") if self.chat_about == about else d.get(key, {}).get("name", "")}
+        else:
+            d.pop(key, None)
+        d = dict(sorted(d.items(), key=lambda kv: -kv[1]["t"])[:30])
+        os.makedirs(os.path.dirname(TUTOR), exist_ok=True)
+        with open(TUTOR + ".new", "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False)
+        os.replace(TUTOR + ".new", TUTOR)
+
+    chat_shown = None  # (where, mode) of what is on the page
+    chat_pending = False
+
+    def chat_later(self):
+        """After the lists changed (several signals at once): the conversation of what they show now."""
+        if not self.chat_pending:
+            self.chat_pending = True
+            GLib.idle_add(self.chat_follow)
+
+    def chat_follow(self):
+        self.chat_pending = False
+        where = self.where_of(self.c_subject, self.c_topic)
+        if not where:
+            return False
+        about = (where, ["socratic", "explain", "quiz"][self.c_mode.get_selected()])
+        if about == self.chat_shown:
+            return False
+        if self.chat_file and not self.chat_log:  # a new conversation about a file was just begun
+            self.chat_shown = about
+            return False
+        old = self.chats().get("|".join(about))
+        self.chat_shown = about
         self.forget_chat()
+        clear(self.c_list)
+        self.chat_with((old or {}).get("file"), (old or {}).get("name", ""))
+        if not old:
+            self.c_ideas.set_visible(True)
+            self.bubble("ai", f"{self.name_of(where)}: ask anything, or say \"quiz me\". In Socratic mode I answer with questions that lead "
+                        "you there; school subjects in German.")
+            return False
+        self.chat_sid, self.chat_log, self.chat_about = old["sid"], [tuple(x) for x in old["log"]], about
+        self.c_ideas.set_visible(False)
+        for who, text in self.chat_log:
+            lb = self.bubble(who, text)
+            if who == "ai":
+                set_rich(lb, text)
+        self.c_list.prepend(label(f"— where you left it, {ago(old['t'])} —", "dim", xalign=0.5))
+        return False
+
+    def new_chat(self):
+        if self.chat_about:
+            self.chat_keep(self.chat_about, None, [])
+        self.forget_chat()
+        where = self.where_of(self.c_subject, self.c_topic)
+        self.chat_shown = (where, ["socratic", "explain", "quiz"][self.c_mode.get_selected()]) if where else None
         self.chat_with(None)
         clear(self.c_list)
         self.c_ideas.set_visible(True)
         self.bubble("ai", "New conversation. What shall we look at?")
+
+    def load_tutor(self):
+        """The pickers; the first time, the conversation you had last."""
+        self.load_pickers()
+        if self.chat_shown is None and not self.chat_log and not self.tutor_aimed:
+            last = max(self.chats().values(), key=lambda v: v["t"], default=None)
+            if last and in_space(last["where"].split("/")[0]):
+                self.c_mode.set_selected(["socratic", "explain", "quiz"].index(last["mode"]) if last["mode"] in ("socratic", "explain", "quiz") else 0)
+                self.set_where(last["where"], self.c_subject, self.c_topic, True)
+        self.tutor_aimed = False
+
+    tutor_aimed = False
 
     def forget_chat(self):
         self.chat_sid = None
@@ -1617,7 +2007,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         if not text:
             self.c_entry.get_buffer().set_text("")
         self.c_ideas.set_visible(False)
-        self.bubble("me", msg)
+        mine = self.bubble("me", msg).get_parent()
         log = self.chat_log
         log.append(("me", msg))
         waiting = self.bubble("ai", "…")
@@ -1625,19 +2015,39 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.c_send.set_sensitive(False)
         args = ["chat", where, f"--mode={mode}"] + ([f"--session={self.chat_sid}"] if self.chat_sid else []) + ([f"--file={self.chat_file}"] if self.chat_file else [])
 
+        about = self.chat_about
+
         def done(ok, out, err):
-            if log is not self.chat_log:
-                return  # another conversation has begun
+            if log is not self.chat_log:  # another conversation is on the page: this one is kept with its answer
+                try:
+                    r = json.loads(out) if ok else None
+                except ValueError:
+                    r = None
+                if r and r.get("reply"):
+                    self.chat_keep(about, r.get("session"), [*log, ("ai", r["reply"])])
+                return
             self.chat_busy = False
             self.c_send.set_sensitive(True)
             try:
-                r = json.loads(out)
+                r = json.loads(out) if ok else None
             except ValueError:
-                waiting.set_text("(no answer: " + (err or out).strip()[:200] + ")")
+                r = None
+            if not r or not r.get("reply"):
+                # nothing of it counts: the question goes back into the field, to send again
+                why = complaint(out, err)
+                if self.chat_sid and ("no conversation" in why.lower() or "session" in why.lower()):
+                    self.chat_sid = None  # Claude has forgotten the old one: the next message begins anew
+                waiting.set_text(f"(no answer: {why}) Your message is back in the field: Ctrl+Enter sends it again.")
+                if log and log[-1] == ("me", msg):
+                    log.pop()
+                now = tv_text(self.c_entry).strip()
+                self.c_entry.get_buffer().set_text(msg + (f"\n\n{now}" if now and now != msg else ""))
+                self.c_list.remove(mine)
                 return
             self.chat_sid = r.get("session") or self.chat_sid
             set_rich(waiting, r.get("reply", ""))
             log.append(("ai", r.get("reply", "")))
+            self.chat_keep(about, self.chat_sid, log)
             self.worked("tutor", where)
             self.scroll_chat()
 
@@ -1685,9 +2095,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         return box
 
     def load_images(self):
-        self.topics = learn_json("topics") or {}
-        set_strings(self.im_subject, list(self.topics))
-        self.fill_topics(self.im_subject, self.im_topic)
+        self.load_pickers()
         try:
             with open(OCC_NEXT) as f:
                 nxt = json.load(f)
@@ -1790,13 +2198,15 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         s_, t_ = picked(self.im_subject), picked(self.im_topic)
         if not self.im_path or not self.im_boxes or not s_ or not t_ or t_.startswith("("):
             return self.say("open an image, draw boxes and pick a subject and topic first")
-        p = subprocess.run([LEARN, "occlusions", self.im_path, f"{s_}/{t_}"], input=json.dumps(self.im_boxes), capture_output=True, text=True)
-        if p.returncode == 0:
-            self.say(f"{p.stdout.strip()} image cards -> {s_}/{t_}")
-            self.im_boxes = []
-            self.im_area.queue_draw()
-        else:
-            self.say(p.stderr.strip()[:200])
+        boxes = self.im_boxes
+
+        def saved():
+            self.say(f"{len(boxes)} image cards -> {s_}/{t_}")
+            if self.im_boxes is boxes:
+                self.im_boxes = []
+                self.im_area.queue_draw()
+
+        self.run_then(["occlusions", self.im_path, f"{s_}/{t_}"], saved, lambda _m: None, json.dumps(boxes))
 
     # -------------------------------------------------------------- topics --
     def page_topics(self):
@@ -1834,7 +2244,11 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         return paned
 
     def load_topics(self):
-        self.topics = learn_json("topics") or {}
+        self.with_topics(self.fill_subjects)
+
+    def fill_subjects(self):
+        if self.stack.get_visible_child_name() != "topics" and self.tp_subjects.get_first_child():
+            return
         at = self.tp_scroll.get_vadjustment().get_value()
         clear(self.tp_subjects)
         sel = None
@@ -1942,10 +2356,9 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
 
     def goto_tutor(self, where):
         self.need_space(where)
+        self.tutor_aimed = True  # this topic, not the last conversation
         self.go("tutor")
         self.set_where(where, self.c_subject, self.c_topic, True)
-        if self.chat_about and self.chat_about[0] != where:
-            self.new_chat()
         self.c_entry.grab_focus()
 
     def cards_from_file(self, where):
@@ -1985,8 +2398,14 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         bar.append(self.new_card_button())
         bar.append(button("image cards…", lambda: self.go("images"), "boxes over a diagram's labels become cards"))
         left.append(bar)
-        self.cb_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
-        self.cb_list.connect("row-selected", lambda _lb, row: row and self.show_card(row.card))
+        # a list view: rows are made only for what is on screen, so every card can be in it
+        self.cb_store = Gio.ListStore(item_type=CardItem)
+        self.cb_sel = Gtk.SingleSelection(model=self.cb_store, autoselect=False, can_unselect=True)
+        self.cb_sel.connect("notify::selected-item", lambda sel, _p: not self.cb_filling and sel.get_selected_item() and self.show_card(sel.get_selected_item().card))
+        fac = Gtk.SignalListItemFactory()
+        fac.connect("setup", self.card_row_setup)
+        fac.connect("bind", self.card_row_bind)
+        self.cb_list = Gtk.ListView(model=self.cb_sel, factory=fac)
         left.append(scrolled(self.cb_list))
         paned.set_start_child(left)
         self.cb_detail = vbox(10)
@@ -2015,14 +2434,16 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             f, k = self.nc_front.get_text().strip(), back.get_text().strip()
             if not where or "/" not in where or not f or not k:
                 return self.say("a topic, a front and a back")
-            p = subprocess.run([LEARN, "add", where, f"{f} {kinds[kind.get_selected()][1]} {k}"], capture_output=True, text=True)
-            if p.returncode:
-                return self.say(p.stderr.strip()[:200])
-            self.say(f"added to {self.name_of(where)}: the next one, or Esc")
-            self.nc_front.set_text("")
-            back.set_text("")
-            self.nc_front.grab_focus()
-            self.load_cards()
+            def added():
+                self.say(f"added to {self.name_of(where)}: the next one, or Esc")
+                if self.nc_front.get_text().strip() == f and back.get_text().strip() == k:
+                    self.nc_front.set_text("")
+                    back.set_text("")
+                self.nc_front.grab_focus()
+                if self.stack.get_visible_child_name() == "cards":
+                    self.load_cards()
+
+            self.run_then(["add", where, f"{f} {kinds[kind.get_selected()][1]} {k}"], added, lambda _m: None)
 
         self.nc_front.connect("activate", lambda *_: back.grab_focus())
         back.connect("activate", add)
@@ -2041,9 +2462,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
 
     def load_cards(self):
         self.draft_button()
-        self.topics = learn_json("topics") or {}
-        set_strings(self.nc_subject, list(self.topics))
-        self.fill_topics(self.nc_subject, self.nc_topic)
+        self.load_pickers()
 
         def done(d):
             self.cb_all = d or []
@@ -2071,33 +2490,55 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
                 continue
             if f in ("explain", "typed", "image") and c["kind"] != f:
                 continue
-            if q and q not in fold(c["front"] + c["back"] + c["topic"]):
+            if q and q not in c.setdefault("_q", fold(c["front"] + c["back"] + c["topic"])):
                 continue
             sel.append(c)
-        self.cb_count.set_text(f"{len(sel)} of {len(self.cb_all)} cards" + (" (first 400 shown)" if len(sel) > 400 else ""))
-        clear(self.cb_list)
-        for c in sel[:400]:
-            row = Gtk.ListBoxRow()
-            row.card = c
-            b = hbox(8)
-            if c["susp"]:
-                b.append(pill("off"))
-            elif not c["reps"]:
-                b.append(pill("new", "acc"))
-            elif c["due"] <= now:
-                b.append(pill("due", "warn"))
-            else:
-                b.append(pill(time.strftime("%d.%m", time.localtime(c["due"]))))
-            if c["lapses"] >= 4:
-                b.append(pill("leech", "down"))
-            info = vbox(0, hexpand=True)
-            info.append(ell(label(c["pfront"] if c["kind"] != "image" else "[image] " + c["back"])))
-            info.append(ell(label(f"{c['subject']} › {c['topic']}  ·  {c['kind']}", "dim")))
-            b.append(info)
-            row.set_child(b)
-            self.cb_list.append(row)
-            if c["id"] == self.cb_shown:
-                self.cb_list.select_row(row)  # its details again, as they are now
+        self.cb_count.set_text(f"{len(sel)} of {len(self.cb_all)} cards")
+        self.cb_filling = True
+        self.cb_store.splice(0, self.cb_store.get_n_items(), [CardItem(c) for c in sel])
+        at = next((i for i, c in enumerate(sel) if c["id"] == self.cb_shown), Gtk.INVALID_LIST_POSITION)
+        self.cb_sel.set_selected(at)
+        self.cb_filling = False
+        if at != Gtk.INVALID_LIST_POSITION:
+            self.show_card(sel[at])  # its details again, as they are now
+
+    cb_filling = False
+
+    def card_row_setup(self, _f, item):
+        b = hbox(8)
+        state, leech = pill(""), pill("leech", "down")
+        state.set_size_request(54, -1)  # every row's text starts in the same place
+        state.set_xalign(0.5)
+        info = vbox(0, hexpand=True)
+        front, where = ell(label("")), ell(label("", "dim"))
+        front.set_margin_top(2)
+        info.append(front)
+        info.append(where)
+        for w in (state, leech, info):
+            b.append(w)
+        item.set_child(b)
+
+    def card_row_bind(self, _f, item):
+        c, state = item.get_item().card, item.get_child().get_first_child()
+        leech = state.get_next_sibling()
+        front = leech.get_next_sibling().get_first_child()
+        where = front.get_next_sibling()
+        for cls in ("acc", "warn"):
+            state.remove_css_class(cls)
+        if c["susp"]:
+            text, cls = "off", ""
+        elif not c["reps"]:
+            text, cls = "new", "acc"
+        elif c["due"] <= time.time():
+            text, cls = "due", "warn"
+        else:
+            text, cls = time.strftime("%d.%m", time.localtime(c["due"])), ""
+        state.set_text(text)
+        if cls:
+            state.add_css_class(cls)
+        leech.set_visible(c["lapses"] >= 4)
+        front.set_text(c["pfront"] if c["kind"] != "image" else "[image] " + c["back"])
+        where.set_text(f"{c['subject']} › {c['topic']}  ·  {c['kind']}")
 
     cb_shown = None
 
@@ -2126,7 +2567,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
     # -------------------------------------------------------------- grades --
     def page_grades(self):
         box = vbox(10)
-        self.gr_tiles = Gtk.Box(spacing=10, homogeneous=True)
+        self.gr_tiles = Tiles()
         box.append(self.gr_tiles)
         cols = Gtk.Box(spacing=14, vexpand=True)
         self.gr_list = vbox(6)
@@ -2168,12 +2609,14 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         for w in (self.gr_nsubject, self.gr_target, nrow, self.gr_need):
             need.append(w)
         side.append(need)
-        cols.append(side)
+        cols.append(scrolled(side, propagate_natural_width=True))  # a low window scrolls the forms, the page stays as it is
         box.append(cols)
         return box
 
     def load_grades(self):
-        d = learn_json("marks") or {"marks": {}, "subjects": []}
+        json_async(["marks"], self.fill_grades, self.say)
+
+    def fill_grades(self, d):
         self.marks = d["marks"]
         set_strings(self.gr_subject, d["subjects"])
         set_strings(self.gr_nsubject, list(self.marks) or ["(no marks yet)"])
@@ -2285,6 +2728,14 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             self.lb_list.append(row)
         if not n:
             self.lb_list.append(label("nothing matches" if self.lb_all else "nothing yet: sheets, mock exams, essays and blurts land here", "dim"))
+
+
+class CardItem(GObject.Object):
+    """A card in the Cards page's list."""
+
+    def __init__(self, card):
+        super().__init__()
+        self.card = card
 
 
 class App(Gtk.Application):

@@ -9,7 +9,7 @@ import subprocess
 from gi.repository import GLib, Gtk
 
 from hubgtk import button, clear, hbox, label, vbox
-from learnkit import SPACE, ell, json_async, learn_async, learn_json, padded, picked, pill, scrolled, section, set_strings, step_async
+from learnkit import SPACE, ell, json_async, learn_async, padded, picked, pill, scrolled, section, set_strings, step_async
 
 DAYS = [("mon", "Monday"), ("tue", "Tuesday"), ("wed", "Wednesday"), ("thu", "Thursday"), ("fri", "Friday"), ("sat", "Saturday")]
 SAY = {"time": "study time a week (minutes)", "reviews": "cards reviewed a week", "work": "exercises a week", "questions": "interview questions a week",
@@ -29,11 +29,12 @@ class PlannerPage:
     pl = None
     pl_busy = {}  # a test's key: what Claude is doing for it
     pl_own = {}  # a test's key: files you added
+    pl_goal_focus = False
 
     def page_planner(self):
         outer = vbox(10)
         bar = hbox(10)
-        tabs = Gtk.Box(css_classes=["linked"])
+        tabs = Gtk.Box(css_classes=["linked", "tabs"])
         self.pl_tabs = {}
         for tid, name in (("tests", "Tests"), ("timetable", "Timetable"), ("goals", "Goals")):
             t = Gtk.ToggleButton(label=name, active=tid == self.pl_tab)
@@ -97,6 +98,9 @@ class PlannerPage:
             n = ell(label(t["note"].replace("\n", " "), "dim"), 40)
             n.set_tooltip_text(f"{t['src']}: {t['note']}")
             head.append(n)
+        if t.get("own") and t.get("key"):
+            head.append(Gtk.Box(hexpand=True))
+            head.append(self.pl_test_menu(t))
         if not t["subject"]:
             return self.panel("", head, label("no subject of yours is in its name, so there is nothing to prepare here", "dim"))
         kids = [head]
@@ -145,6 +149,36 @@ class PlannerPage:
         kids.append(cols)
         kids.append(self.pl_kit(t))
         return self.panel("", *kids)
+
+    def pl_test_menu(self, t):
+        """A test you put in yourself: another day, or away with it (WebUntis' own are changed there)."""
+        mb = Gtk.MenuButton(label="⋯", tooltip_text="another day, or remove it")
+        pop = Gtk.Popover()
+        box = padded(vbox(6))
+        box.append(label("another day", "b"))
+        day = Gtk.Entry(text=t["date"], placeholder_text="2027-01-14 or 14.01.2027", width_chars=16)
+        msg = label("", "warn", wrap=True)
+        msg.set_max_width_chars(30)
+
+        def move(*_):
+            if not day.get_text().strip():
+                return
+            self.run_then(["test", "move", t["key"], day.get_text().strip()], lambda: (pop.popdown(), self.load_planner()), msg.set_text)
+
+        def rm():
+            if gone.get_label() != "really remove it?":
+                return gone.set_label("really remove it?")
+            pop.popdown()
+            self.run_then(["test", "rm", t["key"]], self.load_planner)
+
+        day.connect("activate", move)
+        gone = button("remove this test", rm, "out of the calendar and the plan", "destructive")
+        for w in (day, button("move it", move, None, "go"), msg, Gtk.Separator(), gone):
+            box.append(w)
+        pop.set_child(box)
+        pop.connect("show", lambda *_: (gone.set_label("remove this test"), msg.set_text(""), day.grab_focus()))
+        mb.set_popover(pop)
+        return mb
 
     # -------------------------------------------------- what a test needs --
     def pl_kit(self, t):
@@ -259,10 +293,13 @@ class PlannerPage:
         checks = {}
 
         def fill(*_):
+            self.with_topics(fill_now, False)
+
+        def fill_now():
             clear(box)
             checks.clear()
             lst = vbox(2)
-            for r in (learn_json("topics") or {}).get(t["subject"], []):
+            for r in self.topics.get(t["subject"], []):
                 c = Gtk.CheckButton(label=r["name"], active=r["slug"] in ([] if t["guess"] else [x["slug"] for x in t["rows"]]))
                 checks[r["slug"]] = c
                 lst.append(c)
@@ -289,7 +326,9 @@ class PlannerPage:
         self.pl_body.append(label("Or by hand: your subjects per day, in any order. After school Today asks what you did in each, and the plan prepares what comes next.",
                                   "dim", wrap=True))
         tt = self.pl["timetable"]
-        subjects = [s for s in (learn_json("topics") or {}) if s not in ("quant", "coding")]
+        if not self.topics:  # the subjects first: it comes again then
+            return self.with_topics(lambda: self.pl_tab == "timetable" and self.fill_planner(), False)
+        subjects = [s for s in self.topics if s not in ("quant", "coding")]
         cols = Gtk.Box(spacing=10, homogeneous=True)
         for did, name in DAYS:
             day = vbox(4)
@@ -322,7 +361,9 @@ class PlannerPage:
         kinds = [k for k in SAY if not (SPACE[0] == "school" and k in ("questions", "problems")) and not (SPACE[0] == "quant" and k == "begun")]
         kind = Gtk.DropDown.new_from_strings([SAY[k] for k in kinds])
         of = Gtk.DropDown.new_from_strings(["…"])
-        names = list(learn_json("topics") or {})
+        if not self.topics:
+            return self.with_topics(lambda: self.pl_tab == "goals" and self.fill_planner(), False)
+        names = list(self.topics)
         set_strings(of, ([""] if not SPACE[0] else []) + [x for x in ("school", "quant") if SPACE[0] in ("", x)] + [n for n in names if n != "quant"],
                     (["everything"] if not SPACE[0] else []) + [{"school": "all school", "quant": "quant and coding"}[x] for x in ("school", "quant") if SPACE[0] in ("", x)]
                     + [n for n in names if n != "quant"])
@@ -338,8 +379,10 @@ class PlannerPage:
             k = kinds[kind.get_selected()]
             if not num.get_text().strip().isdigit():
                 return self.say("how many? a whole number")
+            self.pl_goal_focus = True  # the page is made anew: the next goal is typed into the new field
+
             step_async(["goal"], {"kind": k, "of": "quant" if k in ("questions", "problems") else picked(of), "target": int(num.get_text()), "by": by.get_text().strip()},
-                       lambda _r: self.load_planner(), self.say)
+                       lambda _r: (setattr(self, "pl", None), self.load_planner()), self.say)
 
         kind.connect("notify::selected", fit)
         num.connect("activate", add)
@@ -348,6 +391,9 @@ class PlannerPage:
             form.append(w)
         fit()
         self.pl_body.append(self.panel("a new goal", form))
+        if self.pl_goal_focus:
+            self.pl_goal_focus = False
+            num.grab_focus()
         for g in self.pl["goals"]:
             self.pl_body.append(self.panel("", self.goal_row(g, True)))
         if not self.pl["goals"]:

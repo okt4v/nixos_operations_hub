@@ -51,19 +51,68 @@ def learn_async(args, done, stdin=None):
     proc.communicate_utf8_async(stdin, None, fin)
 
 
-def json_async(args, done):
-    """done(JSON or None); an answer for a space that is no longer shown is dropped."""
+def complaint(out, err):
+    """What a failed `learn` said, as one line: its last (a traceback ends in the error)."""
+    lines = [x for x in (err or out or "").strip().splitlines() if x.strip()]
+    return lines[-1].replace("learn: ", "").strip()[:300] if lines else "learn gave no answer"
+
+
+def json_async(args, done, fail=None):
+    """done(JSON); when learn fails, fail(what it said), or done(None) where there is no fail. An answer for a space
+    that is no longer shown is dropped."""
     space = SPACE[0]
 
-    def fin(_ok, out, _err):
+    def fin(ok, out, err):
         if space != SPACE[0]:
             return
         try:
-            done(json.loads(out))
+            d = json.loads(out) if ok else None
         except ValueError:
-            done(None)
+            d = None
+        if d is None and fail:
+            fail(complaint(out, err))
+        else:
+            done(d)
 
     learn_async(["json", *args, *space_flag()], fin)
+
+
+class Tiles(Gtk.FlowBox):
+    """A row of tiles as wide as each other: one row in a wide window, two even ones in a narrow one (a Box would make
+    the window as wide as all of them). The window says which with Tiles.wide(...)."""
+
+    WIDE = [True]
+    shown = []  # the rows that exist, to be told
+
+    def __init__(self, spacing=10):
+        super().__init__(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, column_spacing=spacing, row_spacing=spacing)
+        Tiles.shown = [t for t in Tiles.shown if t.get_root() is not None] + [self]
+
+    def append(self, w):
+        super().append(w)
+        w.get_parent().set_focusable(False)  # the tile's own button takes the focus, not its place in the row
+        inner = w.get_child() if isinstance(w, Gtk.Button) else w
+        c = inner.get_first_child() if inner else None
+        while c is not None:
+            if isinstance(c, Gtk.Label) and c.has_css_class("s"):
+                c.set_max_width_chars(16)  # the small line wraps: six tiles fit beside each other
+            c = c.get_next_sibling()
+        self.fit()
+
+    def fit(self):
+        n, c = 0, self.get_first_child()
+        while c is not None:
+            n, c = n + 1, c.get_next_sibling()
+        # one row when there is room, else two; never so few a row that the window cannot be narrow
+        self.set_min_children_per_line(max((n + 1) // 2, 1))
+        self.set_max_children_per_line(max(n if Tiles.WIDE[0] else (n + 1) // 2, 1))
+
+    @staticmethod
+    def wide(on):
+        if Tiles.WIDE[0] != on:
+            Tiles.WIDE[0] = on
+            for t in Tiles.shown:
+                t.fit()
 
 
 def term(*args):
@@ -181,7 +230,7 @@ def step_async(args, given, done, fail):
         except ValueError:
             res = None
         if res is None:
-            fail((err or out).strip().replace("learn: ", "")[:300] or "no answer")
+            fail(complaint(out, err))
         else:
             done(res)
 
