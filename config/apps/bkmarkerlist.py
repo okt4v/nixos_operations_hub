@@ -268,6 +268,7 @@ class ListPage:
         if self.cat_side.get_visible() == yes:
             self.cat_side.set_visible(not yes)
             self.cat_pick.set_visible(yes)
+            self.detail.set_size_request(320 if yes else 370, -1)  # the list needs the room: with the sidebar folded it is 400 px at 900
 
     def filter_cat(self, c):
         self.flush()
