@@ -381,6 +381,8 @@ class App(Gtk.Application):
     def do_command_line(self, cl):
         """bkmarker app [page] [words to search]: also in a window that is open already."""
         page, *words = cl.get_arguments()[1:] or [""]
+        if page and page not in IDS:  # no page named: all of it is the search
+            page, words = "links", [page, *words]
         win = self.get_active_window()
         if win is None:
             start_css(css)

@@ -229,10 +229,10 @@ def video_factory():
 
     def setup(_f, it):
         v = vbox(5)
-        v.set_size_request(200, -1)
+        v.set_size_request(180, -1)
         over = Gtk.Overlay()
-        frame, v.pic = shot()
-        frame.set_size_request(200, 112)
+        frame, v.pic = shot()  # as wide as the card, the height follows (16:9)
+        frame.set_size_request(180, -1)
         over.set_child(frame)
         v.len = label("", "length")
         v.len.set_halign(Gtk.Align.END)

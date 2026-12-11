@@ -192,8 +192,17 @@ class ListPage:
         self.select(max(0, min(len(self.rows) - 1, self.index() + d)))
 
     def columns(self):
-        """How many videos are side by side, so that ↑ ↓ go a row."""
-        return max(1, min(5, self.gv.get_width() // 214)) if self.section == "videos" else 1
+        """How many videos are side by side, so that ↑ ↓ go a row: as many cards as stand at the height of the first (the grid's own count
+        is not known, and a card is wider than its minimum)."""
+        if self.section != "videos":
+            return 1
+        ys, c = [], self.gv.get_first_child()
+        while c is not None:
+            if c.get_height() > 0:
+                ys.append(c.get_allocation().y)
+            c = c.get_next_sibling()
+        n = ys.count(ys[0]) if ys else 1
+        return max(1, n)
 
     def show_link(self, i):
         """From anywhere: the link in its list."""
