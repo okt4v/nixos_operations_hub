@@ -104,11 +104,25 @@ class ListPage:
             self.want_vector(text, lambda v, text=text: self.got_vector(text, v), True)
         name = ["", *SORTS][self.sort.get_selected()]
         self.show_rows(self.store.search(q, vec, name), top)
-        others = [(s, len(self.store.search(q | {"section": s}, vec, limit=500))) for s in SECTIONS[:2] if text and s != self.section and self.section != "later"]
-        more = next(((s, n) for s, n in others if n), None)
-        n = len(self.rows)
-        self.found.set_label(f"{n} {'found' if text else 'links' if self.section != 'videos' else 'videos'}" + (f"   ·   {more[1]} in {more[0].capitalize()} too →" if more else ""))
+        self.found.set_label(f"{len(self.rows)} {'found' if text else 'links' if self.section != 'videos' else 'videos'}")
+        self.found.other = None
+        if self.others_at:
+            GLib.source_remove(self.others_at)
+            self.others_at = 0
+        if text and self.section != "later":  # "n in Videos too" is two more searches: when typing has paused
+            self.others_at = GLib.timeout_add(150, self.others, q, vec)
+
+    others_at = 0
+
+    def others(self, q, vec):
+        self.others_at = 0
+        if self.query() != q:
+            return False
+        found = [(s, len(self.store.search(q | {"section": s}, vec, limit=500))) for s in SECTIONS[:2] if s != self.section]
+        more = next(((s, n) for s, n in found if n), None)
+        self.found.set_label(f"{len(self.rows)} found" + (f"   ·   {more[1]} in {more[0].capitalize()} too →" if more else ""))
         self.found.other = more and more[0]
+        return False
 
     def got_vector(self, text, vec):
         self.vec_for, self.vec = text, vec
@@ -163,7 +177,7 @@ class ListPage:
             GLib.idle_add(lambda: (view.get_model() and i < len(self.rows) and view.scroll_to(i, Gtk.ListScrollFlags.FOCUS if view.get_focus_child() else Gtk.ListScrollFlags.NONE, None), False)[1])
         if not self.cur or self.cur["id"] != self.rows[i]["id"]:
             self.pick(self.rows[i]["id"])
-        elif not self.editing():
+        elif not self.editing() and any(self.cur.get(k) != v for k, v in self.rows[i].items() if k != "hit"):  # nothing new: do not build it again
             self.pick(self.cur["id"])
 
     def chosen(self):
@@ -192,8 +206,17 @@ class ListPage:
         self.select(max(0, min(len(self.rows) - 1, self.index() + d)))
 
     def columns(self):
-        """How many videos are side by side, so that ↑ ↓ go a row."""
-        return max(1, min(5, self.gv.get_width() // 214)) if self.section == "videos" else 1
+        """How many videos are side by side, so that ↑ ↓ go a row: as many cards as stand at the height of the first (the grid's own count
+        is not known, and a card is wider than its minimum)."""
+        if self.section != "videos":
+            return 1
+        ys, c = [], self.gv.get_first_child()
+        while c is not None:
+            if c.get_height() > 0:
+                ys.append(c.get_allocation().y)
+            c = c.get_next_sibling()
+        n = ys.count(ys[0]) if ys else 1
+        return max(1, n)
 
     def show_link(self, i):
         """From anywhere: the link in its list."""
@@ -245,6 +268,7 @@ class ListPage:
         if self.cat_side.get_visible() == yes:
             self.cat_side.set_visible(not yes)
             self.cat_pick.set_visible(yes)
+            self.detail.set_size_request(320 if yes else 370, -1)  # the list needs the room: with the sidebar folded it is 400 px at 900
 
     def filter_cat(self, c):
         self.flush()
@@ -321,6 +345,8 @@ class ListPage:
         self.d_notes.set_tooltip_text("your notes: found by the search too. Saved by itself")
         form.append(section("tags"))
         form.append(self.d_tags)
+        self.d_chips = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=12, column_spacing=4, row_spacing=4)
+        form.append(self.d_chips)  # the tags as buttons: a click lists the links with it
         form.append(section("notes"))
         form.append(self.d_notes)
         form.append(section("title"))
@@ -471,6 +497,7 @@ class ListPage:
             return
         now = {k: v for k, v in new.items() if v != self.was[k]}
         self.was = new
+        self.remember([self.cur["id"]], *now)  # typed text can be taken back too
         self.store.edit(self.cur["id"], **now)
         self.say("saved")
         GLib.idle_add(lambda: (self.changed(), False)[1])
@@ -502,6 +529,9 @@ class ListPage:
         self.was = {"title": r["title"], "tags": ", ".join(r["tags"].split(",")) if r["tags"] else "", "notes": r["notes"]}
         self.d_title.set_text(self.was["title"])
         self.d_tags.set_text(self.was["tags"])
+        self.d_chips.remove_all()
+        for t in tags_of(r["tags"]):
+            self.d_chips.append(button("#" + t, lambda t=t: self.open_search(f'tag:"{t.replace(chr(34), "")}"'), "the links with this tag", "chip"))
         self.d_notes.get_buffer().set_text(self.was["notes"])
         self.d_cat.show_cat(r["category"])
         rel, hint = self.store.related(i)

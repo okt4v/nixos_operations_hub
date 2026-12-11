@@ -72,7 +72,7 @@ def ago(t):
 
 
 # ------------------------------------------------------------------ icons --
-_tex = {}
+_tex = {}  # the last 200 pictures: a decoded video thumbnail is about 230 KB
 
 
 def texture(path):
@@ -82,7 +82,11 @@ def texture(path):
     except OSError:
         return None
     key = (path, st.st_mtime_ns)
-    if key not in _tex:
+    if key in _tex:
+        _tex[key] = _tex.pop(key)  # last used at the end
+    else:
+        if len(_tex) >= 200:
+            del _tex[next(iter(_tex))]
         try:
             _tex[key] = Gdk.Texture.new_from_filename(path) if st.st_size else None
         except GLib.Error:
@@ -229,10 +233,10 @@ def video_factory():
 
     def setup(_f, it):
         v = vbox(5)
-        v.set_size_request(200, -1)
+        v.set_size_request(180, -1)
         over = Gtk.Overlay()
-        frame, v.pic = shot()
-        frame.set_size_request(200, 112)
+        frame, v.pic = shot()  # as wide as the card, the height follows (16:9)
+        frame.set_size_request(180, -1)
         over.set_child(frame)
         v.len = label("", "length")
         v.len.set_halign(Gtk.Align.END)

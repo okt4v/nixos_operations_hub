@@ -124,7 +124,11 @@ class Window(ListPage, TidyPages, Gtk.ApplicationWindow):
         """Turns searches into vectors. One thread for as long as the window lives: the model's server ends with it."""
         em = self.em = work.Embedder(data)
         while True:
-            text, done, typing = self.wanted.get()
+            try:
+                text, done, typing = self.wanted.get(timeout=300)
+            except queue.Empty:  # 110 MB for a model nobody asks: it starts again in 0.3 s
+                em.down()
+                text, done, typing = self.wanted.get()
             while typing and not self.wanted.empty():  # more was typed since: only the last one counts
                 text, done, typing = self.wanted.get()
             try:
@@ -335,6 +339,9 @@ class Window(ListPage, TidyPages, Gtk.ApplicationWindow):
         box.append(section("categories"))
         self.hm_cats = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=14, column_spacing=4, row_spacing=4)
         box.append(self.hm_cats)
+        box.append(section("tags"))
+        self.hm_tags = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=14, column_spacing=4, row_spacing=4)
+        box.append(self.hm_tags)
         return box
 
     def home_enter(self, e):
@@ -372,6 +379,9 @@ class Window(ListPage, TidyPages, Gtk.ApplicationWindow):
         self.hm_cats.remove_all()
         for name, n in self.store.categories():
             self.hm_cats.append(button(f"{name}  {n}", lambda name=name: self.open_cat(name), None, "chip"))
+        self.hm_tags.remove_all()
+        for t, n in self.store.tags()[:12]:
+            self.hm_tags.append(button(f"#{t}  {n}", lambda t=t: self.open_search(f'tag:"{t.replace(chr(34), "")}"'), None, "chip"))
 
 
 class App(Gtk.Application):
@@ -381,6 +391,8 @@ class App(Gtk.Application):
     def do_command_line(self, cl):
         """bkmarker app [page] [words to search]: also in a window that is open already."""
         page, *words = cl.get_arguments()[1:] or [""]
+        if page and page not in IDS:  # no page named: all of it is the search
+            page, words = "links", [page, *words]
         win = self.get_active_window()
         if win is None:
             start_css(css)

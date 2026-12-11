@@ -2,6 +2,7 @@
 Standard library only; learn and bkmarker are read through their own engines."""
 
 import concurrent.futures
+import contextlib
 import glob
 import hashlib
 import os
@@ -50,7 +51,9 @@ def links():
     from bkmarker import store as B
     s = B.Store()
     for r in s.rows("WHERE deleted_at=0 ORDER BY starred DESC, opened DESC, added_at DESC"):
-        yield "link", f"{r['title'] or r['url']}  ·  {r['host']}", lambda r=r: s.open(r)
+        # fuzzel matches only what it shows, so the category and the tags are shown; `main` cuts at 130, hence the title gives way
+        extra = " ".join(x for x in (r["category"], " ".join(t for t in r["tags"].split(",") if t)) if x)[:50]
+        yield "link", f"{(r['title'] or r['url'])[:130 - len(r['host']) - len(extra) - 8]}  ·  {r['host']}" + (f"  ·  {extra}" if extra else ""), lambda r=r: s.open(r)
 
 
 def cards():
@@ -84,7 +87,13 @@ def grep(words):
         n, colon, text = rest.partition(":")
         if sep and colon and n.isdigit():
             out.append((path, int(n), text.strip()))
-    return out[:2000]
+    def age(hit):
+        try:
+            return -os.stat(hit[0]).st_mtime
+        except OSError:
+            return 0
+
+    return sorted(out, key=age)[:2000]  # a word in many files: the newest, not the first in the alphabet
 
 
 PDFS = os.path.join(os.environ.get("XDG_CACHE_HOME") or f"{HOME}/.cache", "hub", "seek")
@@ -121,6 +130,10 @@ def pdf_texts():
 
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
         list(pool.map(read, new))
+    for old in glob.glob(os.path.join(glob.escape(PDFS), "*.txt")):  # of a PDF that changed or is gone
+        if old not in out:
+            with contextlib.suppress(OSError):
+                os.remove(old)
     return out
 
 

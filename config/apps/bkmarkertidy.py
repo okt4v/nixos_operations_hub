@@ -39,12 +39,16 @@ class TidyPages:
     def new_ask(self):
         self.talk = []
         clear(self.ask_log)
-        b = vbox(8, halign=Gtk.Align.CENTER)
+        self.ask_log.set_valign(Gtk.Align.FILL)  # the beginning in the middle, the talk at the bottom
+        b = vbox(8, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, vexpand=True)
         b.append(label("◐", "big", xalign=0.5))
         b.append(label("Claude answers from the links you saved. It sees the ones that fit your question best.", "dim", xalign=0.5, wrap=True))
-        for q in ("What have I saved and never opened that is worth an evening?", "Which of my links help me get better at chess endgames?",
-                  "I want to set up a home server: where do I begin, with what I have?"):
-            b.append(button(q, lambda q=q: (self.ask_q.set_text(q), self.send_ask()), None, "chip"))
+        big = sorted(self.store.categories(), key=lambda c: -c[1])[:3]  # the questions are about what is in this library
+        for q in ["What have I saved and never opened that is worth an evening?"] + [f"What is the best of what I saved about {c}?" for c, _n in big[:2]] if big else \
+                ["What have I saved and never opened that is worth an evening?", "Where do I begin with something new, with what I have?"]:
+            chip = button(q, lambda q=q: (self.ask_q.set_text(q), self.send_ask()), None, "chip")
+            chip.set_halign(Gtk.Align.CENTER)
+            b.append(chip)
         self.ask_log.append(b)
 
     def bubble(self, who, child):
@@ -65,6 +69,7 @@ class TidyPages:
             return
         if not self.talk:
             clear(self.ask_log)
+        self.ask_log.set_valign(Gtk.Align.END)
         self.ask_q.set_text("")
         self.asking = True
         self.bubble("me", label(q, wrap=True))
@@ -312,7 +317,7 @@ class TidyPages:
 
     # ----------------------------------------------------------------- sort --
     def page_sort(self):
-        self.so_hints, self.so_busy = {}, False
+        self.so_hints, self.so_miss, self.so_busy, self.so_hinting = {}, set(), False, False
         cols = hbox(14)
         left = vbox(8, hexpand=True)
         top = hbox(8)
@@ -333,8 +338,13 @@ class TidyPages:
         side.set_size_request(300, -1)
         side.append(section("categories"))
         self.so_cats = vbox(2)
-        side.append(scrolled(self.so_cats))
+        sc = scrolled(self.so_cats, propagate_natural_height=True, max_content_height=260)  # its own height, the tags get the rest
+        sc.set_vexpand(False)
+        side.append(sc)
         side.append(section("tags"))
+        self.so_find = Gtk.Entry(placeholder_text="find a tag")
+        self.so_find.connect("changed", lambda *_: self.fill_tags())
+        side.append(self.so_find)
         self.so_tags = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=8, column_spacing=4, row_spacing=4, valign=Gtk.Align.START)
         side.append(scrolled(self.so_tags))
         cols.append(side)
@@ -346,10 +356,10 @@ class TidyPages:
         self.so_rows = rows[:SHOWN]
         self.so_n.set_text(f"{len(rows)} links" + (f", {SHOWN} of them here" if len(rows) > SHOWN else "") if rows else "")
         clear(self.so_list)
-        if not tags:
-            for r in self.so_rows:
-                if r["id"] not in self.so_hints and (hint := self.store.related(r["id"])[1]):
-                    self.so_hints[r["id"]] = (hint, "")
+        todo = [r["id"] for r in self.so_rows if r["id"] not in self.so_hints and r["id"] not in self.so_miss]
+        if not tags and todo and not self.so_hinting:  # a proposal costs 6 ms a link: not all at once on the main thread
+            self.so_hinting = True
+            GLib.idle_add(self.hint_step, todo)
         for r in self.so_rows:
             self.so_list.append(self.sort_row(r))
         if not rows:
@@ -369,12 +379,37 @@ class TidyPages:
             row.append(label(str(n), "meta"))
             row.append(self.rename_button(c, "a name that exists already joins the two; empty: its links have none", lambda new, c=c: (self.remember(self.ids_of("category=? COLLATE NOCASE", c), "category"), self.store.rename_category(c, new))))
             self.so_cats.append(row)
+        self.fill_tags()
+
+    def fill_tags(self):
+        """The most used tags that match the box (200 of them: a button each); a rarer one is found by typing."""
         self.so_tags.remove_all()
-        for t, n in self.store.tags()[:150]:
+        word = self.so_find.get_text().strip().lower()
+        for t, n in [x for x in self.store.tags() if word in x[0]][:200]:
             self.so_tags.append(self.rename_button(t, f"{n} links. A name that exists already joins the two; empty: the tag goes", lambda new, t=t: (self.remember(self.ids_of("(','||tags||',') LIKE ?", f"%,{t},%"), "tags"), self.store.rename_tag(t, new)), f"{t} {n}", t))
 
+    def hint_step(self, todo):
+        """The categories that links like these suggest, ten at a time; the list is drawn again when there are new ones."""
+        among = {r[0] for r in self.store.db.execute("SELECT id FROM links WHERE deleted_at=0")}
+        found = False
+        self.store.vec.refresh()
+        for i in todo[:10]:
+            if hint := self.store.related(i, among=among)[1]:
+                self.so_hints[i] = (hint, "")
+                found = True
+            elif i in self.store.vec.v:  # asked and nothing: not again (a link with no vector yet may get one)
+                self.so_miss.add(i)
+        if todo[10:]:
+            GLib.idle_add(self.hint_step, todo[10:])
+            return False
+        self.so_hinting = False
+        if found and self.page == "sort":
+            self.load_sort()
+        return False
+
     def rename_button(self, old, tip, do, text="✎", find=None):
-        mb = Gtk.MenuButton(label=text, tooltip_text=tip)
+        mb = Gtk.MenuButton(tooltip_text=tip, halign=Gtk.Align.START)
+        mb.set_child(Gtk.Label(label=text))  # a child, not a label: no arrow
         mb.add_css_class("chip")
 
         def make(mb):
@@ -444,9 +479,14 @@ class TidyPages:
             row.append(CategoryButton(lambda: self.store.categories(), lambda c: self.file_under(r, c)))
         else:
             e = Gtk.Entry(placeholder_text="tags", width_chars=14)
-            e.connect("activate", lambda e: (self.store.edit(r["id"], tags=e.get_text()), self.changed()))
+            e.connect("activate", lambda e: self.tag_row(r, e.get_text()))
             row.append(e)
         return row
+
+    def tag_row(self, r, text):
+        self.remember([r["id"]], "tags")
+        self.store.edit(r["id"], tags=text)
+        self.changed()
 
     def file_under(self, r, c):
         self.remember([r["id"]], "category")
@@ -534,6 +574,11 @@ class TidyPages:
         if what == "double":
             for g in doubles[:SHOWN]:
                 self.up_list.append(self.upkeep_row(g, [("join", lambda g=g: self.join([g]), "keep the first, with everything you wrote")], ""))
+            titles = self.store.same_title()  # only a guess: no button for all of them
+            if titles:
+                self.up_list.append(label("same title: often different pages of one site, look before you join", "dim"))
+            for g in titles[:SHOWN]:
+                self.up_list.append(self.upkeep_row(g, [("join", lambda g=g: self.join([g]), "keep the first, with everything you wrote")], "same title"))
         if not self.up_list.get_first_child():
             self.up_list.append(label("nothing here", "dim"))
 

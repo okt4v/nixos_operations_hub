@@ -6,7 +6,7 @@ import struct
 import tempfile
 
 from bkmarker import ai, fetch, files
-from bkmarker.store import Store, fts, fuse, parse, vote
+from bkmarker.store import Store, fts, fuse, parse, symbols, vote
 from bkmarker.urls import duration, extract, github_repo, host_of, normalize, same_key, youtube_id
 
 EXPORT = """<!DOCTYPE NETSCAPE-Bookmark-file-1><TITLE>Bookmarks</TITLE><H1>Bookmarks</H1><DL><p>
@@ -72,7 +72,9 @@ def check_store(tmp):
     s.embedded(a, va)
     s.embedded(b, vb)
     assert [r["id"] for r in s.search(parse("sauerkraut"), [1.0, 0.0])] == [a]  # only its meaning fits
-    assert [r["id"] for r in s.related(a)[0]] == [b]
+    assert s.search(parse("sauerkraut"), [0.0, 0.7]) == []  # a best score of 0.56 and no word in common: nothing fits
+    assert [r["id"] for r in s.search(parse("cabbage"), [0.0, 0.7])] == [a, b]
+    assert [r["id"] for r in s.related(a)[0]] == [b] and s.related(a, among={a})[0] == []  # among: only these may be near
     assert s.search(parse("cabbage"))[0]["hit"] == "fermentation of \1cabbage\2 and cowork"
     old = s.snapshot([a, b])
     s.edit(a, category="x", tags="y", later=1)
@@ -110,18 +112,43 @@ def check_store(tmp):
     assert s.get(a)["tags"] == "one,two,three" and s.get(a)["notes"] == "a note\nmore" and not s.duplicates()
     s.rename_tag("three", "two")
     assert s.get(a)["tags"] == "one,two"
+    s.add([{"url": "https://untitled.example"}])
+    s.edit(a, summary="what Claude wrote")
+    s.db.execute("UPDATE links SET opened=3, opened_at=1700000000 WHERE id=?", (a,))
     for kind in ("html", "json"):
         with tempfile.TemporaryDirectory() as t2:
             s2 = Store(t2)
             s2.add(files.read_text(files.export(s, kind))[0])
             pick = lambda st: sorted((r["url"], r["title"], r["category"], r["tags"], r["notes"], r["added_at"]) for r in st.search(parse("")) if r["title"])  # noqa: E731
             assert pick(s) == pick(s2), (pick(s), pick(s2))
+            if kind == "json":
+                every = lambda st: sorted((r["url"], r["summary"], r["opened"], r["opened_at"]) for r in st.search(parse("")))  # noqa: E731
+                assert every(s) == every(s2) and any(x[1] and x[2] for x in every(s)), every(s)
+            else:  # a link without a title comes back without one, so that reading its page can fill it in
+                assert [r["title"] for r in s2.search(parse("")) if r["url"] == "https://untitled.example"] == [""]
             s2.db.close()
     s.db.close()
 
 
+def check_search(tmp):
+    """Short and odd words must not find every page; the same title on one site is a guess, the same address is not."""
+    s = Store(tmp)
+    new, _ = s.add([{"url": "https://a.org/1", "title": "C++ primer for everyone"}, {"url": "https://a.org/2", "title": "Cooking with C and rice"},
+                    {"url": "https://a.org/docs/x", "title": "Documentation - Foo"}, {"url": "https://a.org/docs/y", "title": "Documentation - Foo"},
+                    {"url": "http://www.b.org/z", "title": "Zebra stripes"}, {"url": "https://b.org/z", "title": "Zebra stripes"}])
+    for i in new:
+        s.fetched(i, {"status": "ok", "body": "a page about c and many other things"})
+    ids = lambda t: [r["id"] for r in s.search(parse(t))]  # noqa: E731
+    assert ids("c++") == [new[0]] and sorted(ids("c")) == sorted(new[:2]), (ids("c++"), ids("c"))
+    assert ids("c#") == [] and len(ids("zebra")) == 2
+    assert [[r["id"] for r in g] for g in s.duplicates()] == [new[4:]]
+    assert [[r["id"] for r in g] for g in s.same_title()] == [new[2:4]]
+    s.db.close()
+
+
 def main():
-    assert fts('a "b') == '"a" AND ("""b" OR {title tags category url} : """b"*)' and fts("***") == ""
+    assert fts('a "bc') == '"a" AND ("""bc" OR {title tags category url} : """bc"*)' and fts("***") == ""
+    assert fts("x b") == '"x" AND {title tags} : "b"*' and fts("c++") == "" and symbols("a c++ f# node.js c#sharp") == ["c++", "f#"]
     assert fuse([1, 2], [2, 3]) == [2, 1, 3] and vote([("a", .7)] * 4 + [("b", .99)] * 3 + [("b", .5)]) == "a" and vote([("a", .9)] * 3) == ""
     assert parse('x cat:"a b" is:star tag:t http://y') == {"text": "x http://y", "cat": "a b", "star": True, "tag": "t"}
     check_urls()
@@ -129,6 +156,8 @@ def main():
     check_files()
     with tempfile.TemporaryDirectory() as tmp:
         check_store(tmp)
+    with tempfile.TemporaryDirectory() as tmp:
+        check_search(tmp)
     print("bkmarker: all good")
     return 0
 
