@@ -5,6 +5,7 @@
 # every program that would touch the screen, the clipboard or the network.
 # Run by `hub check` (flake check); nothing of the real home is read.
 set -u
+exec </dev/null # nothing in the tests may wait for input
 hub=$(dirname "$(dirname "$(readlink -f "$0")")")
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
@@ -33,7 +34,7 @@ printf '#!/bin/sh\nexit 1\n' >"$t/stub/slurp" # Escape in the region picker
 printf '#!/bin/sh\nexit 1\n' >"$t/stub/fuzzel" # Escape in the launcher
 printf '#!/bin/sh\necho "- 20 20260101 x"\n' >"$t/stub/cliphist"
 printf '#!/bin/sh\nexit 0\n' >"$t/stub/grim"
-printf '#!/bin/sh\ncat >/dev/null\n' >"$t/stub/tesseract"
+printf '#!/bin/sh\nexit 0\n' >"$t/stub/tesseract"
 cat >"$t/stub/learn" <<'S'
 #!/bin/sh
 [ "$1 $2" = "json topics" ] && echo '{"math":[{"slug":"alpha","m":70},{"slug":"beta","m":20},{"slug":"gamma","m":null},{"slug":"delta","m":45}],"eng":[{"slug":"tenses","m":5}]}'

@@ -11,7 +11,7 @@ case ${1:-} in
   calc) match='app_id="qalculate-gtk"' cmd=(qalculate-gtk) ;;
   pass) match='app_id="org.keepassxc.KeePassXC"' cmd=(keepassxc) ;;
   music) match='app_id="^spotify$"' cmd=(spotify) ;;
-  *) echo "usage: pad term|note|agenda|calc|pass|music" >&2; exit 1 ;;
+  *) echo "usage: pad term|note|mail|agenda|calc|pass|music" >&2; exit 1 ;;
 esac
 
 swaymsg "[$match] scratchpad show" >/dev/null 2>&1 || exec "${cmd[@]}"

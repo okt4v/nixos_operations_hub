@@ -331,8 +331,9 @@ lab *args:
 
 # run a coding agent in a jailed worktree of the current repo: hub agent <name> [command]
 [group('projects')]
+[positional-arguments]
 agent name *cmd:
-    @cd "{{ invocation_directory() }}" && {{ justfile_directory() }}/bin/agent "{{ name }}" {{ cmd }}
+    @cd "{{ invocation_directory() }}" && {{ justfile_directory() }}/bin/agent "$@"
 
 # project services from devenv.nix in the current directory: hub svc up|down
 [group('projects')]
