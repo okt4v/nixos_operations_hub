@@ -19,6 +19,7 @@ import os
 import re
 import signal
 import subprocess
+import threading
 import time
 import urllib.parse
 
@@ -30,7 +31,7 @@ gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("PangoCairo", "1.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, PangoCairo  # noqa: E402
 
-from hubgtk import button, clear, hbox, label, tool, vbox  # noqa: E402
+from hubgtk import button, clear, hbox, in_thread, label, tool, vbox  # noqa: E402
 from hubicons import ibutton, icon, imenu, itoggle, set_icon, set_text  # noqa: E402
 from learnkit import learn_json, set_rich  # noqa: E402
 
@@ -146,6 +147,18 @@ def parse_path(d):
     return subs
 
 
+def near_line(x, y, pts, r):
+    """Is (x, y) within r of a line through these points? Its sides too, not only its corners (a box has four)."""
+    if len(pts) == 1:
+        return math.hypot(pts[0][0] - x, pts[0][1] - y) < r
+    for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+        dx, dy = bx - ax, by - ay
+        t = max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy))) if dx or dy else 0.0
+        if math.hypot(ax + t * dx - x, ay + t * dy - y) < r:
+            return True
+    return False
+
+
 def page_links(markup):
     """The pages Claude names (S. 72, p. 72) as links, outside the markup's own tags."""
     return "".join(x if x.startswith("<") else re.sub(r"\b(S\.|Seite|[Pp]\.|[Pp]age)([ \u00a0]?)(\d{1,3})\b", r'<a href="page:\3">\1\2\3</a>', x)
@@ -201,7 +214,7 @@ class BooksPage:
                    "books": [], "synced": set(), "sync_timer": 0, "toc": [], "marked": {}, "chat": [], "asking": None, "area": None,
                    "focus": False, "edit": False, "offset_asked": set(),
                    "ui": {"left": ui.get("left", True), "right": ui.get("right", False), "tab": ui.get("tab", "books"),
-                          "spread": ui.get("spread", False)},
+                          "spread": ui.get("spread", False), "book_left": ui.get("book_left", False)},
                    "thumbs": {}, "thumb_key": None, "last_w": 0, "busy": False}
         root = vbox(0)
         root.add_css_class("bk")
@@ -336,6 +349,17 @@ class BooksPage:
         sc.set_child(self.bk_grid)
         self.bk_grid_sc = sc
         self.bk_tabs.add_titled(sc, "pages", "Pages")
+
+        found = vbox(6)
+        self.bk_find = Gtk.SearchEntry(placeholder_text="Find in this book (Enter)")
+        self.bk_find.connect("activate", lambda *_: self.book_find())
+        self.bk_find.connect("search-changed", lambda e: None if e.get_text().strip() else self.book_unfind())
+        found.append(self.bk_find)
+        self.bk_found = vbox(4)
+        sc = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        sc.set_child(self.bk_found)
+        found.append(sc)
+        self.bk_tabs.add_titled(found, "find", "Find")
         self.bk_tabs.set_visible_child_name(self.bk["ui"]["tab"])
         self.bk_tabs.connect("notify::visible-child-name", self.bk_tab_changed)
         panel.append(self.bk_tabs)
@@ -635,14 +659,18 @@ class BooksPage:
         btn = self.bk_tl if side == "left" else self.bk_tr
         if btn.get_active() != show:
             btn.set_active(show)
-        self.bk["ui"][side] = show
+        if self.bk.get("folding"):  # the page did it, not you
+            return
+        self.bk["ui"]["book_left" if side == "left" and self.bk["data"] else side] = show  # with a book open it is another wish
         self.save_ui()
         if side == "right" and show:
             self.bk_q.grab_focus()
 
     def bk_show_tab(self, tab):
         self.bk_tabs.set_visible_child_name(tab)
+        self.bk["folding"] = True  # to look at the pages once is no wish to keep the panel
         self.bk_panel("left", True)
+        self.bk["folding"] = False
 
     def bk_tab_changed(self, *_):
         self.bk["ui"]["tab"] = self.bk_tabs.get_visible_child_name()
@@ -662,7 +690,7 @@ class BooksPage:
         self.bk["focus"] = f
         if getattr(self, "side_box", None):
             self.side_box.set_visible(not f)
-        self.bk_left.set_reveal_child(False if f else self.bk["ui"]["left"])
+        self.bk_left.set_reveal_child(False if f else self.bk["ui"]["book_left" if self.bk["data"] else "left"])
         self.bk_right.set_reveal_child(False if f else self.bk["ui"]["right"])
         self.toast("Focus · Esc to come back" if f else "")
 
@@ -797,22 +825,67 @@ class BooksPage:
             subprocess.Popen(["xdg-open", b["url"]], start_new_session=True)
             return self.say(f"{b['title']} opens in the browser")
         same = key == self.bk["key"]
-        self.bk.update(key=key, undo=[])
+        self.bk.update(key=key, **({} if key == self.bk["key"] else {"undo": []}))
         if not same:
             self.set_area(None)
         if not same:
-            self.bk.update(toc=[], marked={}, data=None, pix=None, slots=None, active=0, parity=None)
+            self.bk.update(found={}, toc=[], marked={}, data=None, pix=None, slots=None, active=0, parity=None)
             self.bk_grid_reset()
         self.fill_book_list()
         self.book_page(n or 1, first=True)
         if not same:
             self.load_chat()
             self.load_toc()
-            if self.bk["ui"]["tab"] == "books" and self.bk["ui"]["left"]:
+            if self.bk["ui"]["tab"] == "books":
                 self.bk_tabs.set_visible_child_name("contents")
+            if not self.bk["focus"]:  # a book open: the pages get the room, unless you keep the panel (Ctrl+B)
+                self.bk["folding"] = True
+                self.bk_panel("left", self.bk["ui"]["book_left"])
+                self.bk["folding"] = False
         if key not in self.bk["synced"]:
             self.bk["synced"].add(key)
             self.book_sync(False)
+
+    def book_find(self):
+        """`learn book find`: the pages kept here that have the words (the first time each page is read, a moment)."""
+        q, key = self.bk_find.get_text().strip(), self.bk["key"]
+        if not q or not key:
+            return
+        clear(self.bk_found)
+        self.bk_found.append(label("reading the pages kept here… (the first time a few seconds)", "dim", wrap=True))
+
+        def got(d):
+            if key != self.bk["key"] or self.bk_find.get_text().strip() != q:
+                return
+            clear(self.bk_found)
+            if not d:
+                return self.bk_found.append(label("could not search (the status line says why)", "warn", wrap=True))
+            hits = d["hits"]
+            self.bk["found"] = {h["n"]: h["boxes"] for h in hits}
+            self.bk_found.append(label(f"{len(hits)} page{'s' if len(hits) != 1 else ''}, of the {d['pages']} kept here (the book has {d['of']}). "
+                                       "Pages you have not opened yet are not searched.", "dim", wrap=True))
+            for h in hits:
+                b = Gtk.Button(css_classes=["bkbook"])
+                v = vbox(1)
+                v.append(label(f"S. {h['label']}", "acc"))
+                t = label(h["around"], "dim", wrap=True)
+                t.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+                t.set_lines(3)
+                t.set_ellipsize(Pango.EllipsizeMode.END)
+                t.set_max_width_chars(34)
+                v.append(t)
+                b.set_child(v)
+                b.connect("clicked", lambda _b, n=h["n"]: self.book_page(n))
+                self.bk_found.append(b)
+            self.bk_canvas.queue_draw()
+            return None
+
+        self.bk_json(["book", "find", key, *q.split()], got)
+
+    def book_unfind(self):
+        self.bk["found"] = {}
+        clear(self.bk_found)
+        self.bk_canvas.queue_draw()
 
     def load_toc(self):
         key = self.bk["key"]
@@ -896,31 +969,53 @@ class BooksPage:
             return self.toast("first page" if n < 1 else "last page")
         key = self.bk["key"]
         self.bk_where.set_text("loading…")
+        seq = self.bk["seq"] = self.bk.get("seq", 0) + 1  # a later turn wins over an answer still on its way
+
+        def show(d, ds):
+            if key != self.bk["key"] or seq != self.bk["seq"]:
+                return
+            ds = sorted((x for x in ds if x), key=lambda x: x["n"])
+            # the pictures (15 MB each) are read in a thread: the window does not stop while they are
+            in_thread(lambda: [GdkPixbuf.Pixbuf.new_from_file(x["png"]) for x in ds],
+                      lambda pix, err: seq == self.bk["seq"] and (self.say(err) if err else self.show_pages(d, ds, pix)))
+
+        both = self.bk["ui"].get("spread") and pages and self.bk.get("parity_key") == key and self.bk.get("parity") is not None
+        if both:  # where the other page of the spread is, is known: both at once
+            ns = self.pair({"n": n, "pages": pages, "label": ""})
+            got = {}
+
+            def one(m, d):
+                got[m] = d
+                if len(got) == len(ns):
+                    show(got[n], list(got.values())) if got[n] else None
+
+            for m in ns:
+                self.bk_json(["book", "page", key, f"#{m}"], lambda d, m=m: one(m, d))
+            return None
 
         def got(d):
             if not d or key != self.bk["key"]:
                 return
             if not self.bk["ui"].get("spread"):
-                return self.show_pages(d, [d])
+                return show(d, [d])
             others = [x for x in self.pair(d) if x != d["n"]]
             if not others:
-                return self.show_pages(d, [d])
-            self.bk_json(["book", "page", key, f"#{others[0]}"],
-                         lambda d2: key == self.bk["key"] and self.show_pages(d, sorted([d] + ([d2] if d2 else []), key=lambda x: x["n"])))
+                return show(d, [d])
+            self.bk_json(["book", "page", key, f"#{others[0]}"], lambda d2: show(d, [d, d2]))
 
         self.bk_json(["book", "page", key, f"#{n}"], got)
+        return None
 
-    def show_pages(self, d, pages):
+    def show_pages(self, d, pages, pix):
         """Put the page (or the two of a spread) on screen; d is the one asked for and becomes the active one."""
         key = self.bk["key"]
         back = self.bk["data"] and d["n"] < self.bk["data"]["n"]
-        slots = [{"data": x, "pix": GdkPixbuf.Pixbuf.new_from_file(x["png"])} for x in pages]
+        slots = [{"data": x, "pix": p} for x, p in zip(pages, pix)]
         self.bk["slots"] = slots if len(slots) > 1 else None
         k = next(i for i, x in enumerate(pages) if x["n"] == d["n"])
         self.bk["active"] = k
         self.bk["data"], self.bk["pix"] = slots[k]["data"], slots[k]["pix"]
-        self.bk["n"] = d["n"]
-        self.bk["undo"] = []
+        self.bk["n"] = d["n"]  # the undo list stays: what you erased a page ago comes back with Ctrl+Z
         if self.bk["area"] and self.bk["area"]["n"] not in [x["n"] for x in pages]:
             self.set_area(None)
         self.bk_title.set_text(re.sub(r"\s*(\+|und|mit)\s*E-Book.*", "", d["title"]))
@@ -948,9 +1043,14 @@ class BooksPage:
         with open(LAST, "w") as f:
             json.dump({"key": key, "n": d["n"]}, f)
         last = max(x["n"] for x in pages)
+        ahead = self.bk.setdefault("ahead", set())  # pages being fetched ahead: each once, however fast you turn
         for nxt in range(last + 1, min(last + len(pages), d["pages"]) + 1):  # the next page(s) ready before you turn
-            Gio.Subprocess.new([LEARN, "book", "page", key, f"#{nxt}"],
-                               Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
+            if (key, nxt) in ahead:
+                continue
+            ahead.add((key, nxt))
+            p = Gio.Subprocess.new([LEARN, "book", "page", key, f"#{nxt}"],
+                                   Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
+            p.wait_async(None, lambda p_, res, k=(key, nxt): (p_.wait_finish(res), ahead.discard(k)))
         if self.bk["ui"]["tab"] == "pages" and self.bk_left.get_reveal_child():
             self.load_thumbs()
         self.mark_thumb_current()
@@ -1038,6 +1138,8 @@ class BooksPage:
             GLib.source_remove(self.bk["sync_timer"])
 
         def fire():
+            if self.bk_writing():  # first what is drawn, then the sync
+                return True
             self.bk["sync_timer"] = 0
             self.book_sync(False)
             return False
@@ -1183,40 +1285,83 @@ class BooksPage:
     def marks_of(self, kind):
         return ((self.bk["data"] or {}).get("marks") or {}).setdefault(kind, [])
 
+    def bk_page_data(self, n):
+        """Page n if it is on screen."""
+        return next((x["data"] for x in self.slots() if x["data"]["n"] == n), None)
+
     def keep_undo(self, kind, items=None):
-        self.bk["undo"].append((self.bk["n"], kind, json.loads(json.dumps(self.marks_of(kind) if items is None else items))))
+        """One step back: the marks of a kind as they are now on the active page (or as they were: items)."""
+        self.bk["undo"].append([(self.bk["n"], kind, json.loads(json.dumps(self.marks_of(kind) if items is None else items)))])
 
     def save_kind(self, kind, items, undo=True):
         if not self.bk["edit"]:
             return self.toast("reading: Ctrl+E to edit")
         if undo:
             self.keep_undo(kind)
-        self.bk["data"]["marks"][kind] = items
-        clean = [{k: v for k, v in x.items() if not k.startswith("_") and k != "plain"} for x in items]
-        p = subprocess.run([LEARN, "book", "mark", self.bk["key"], str(self.bk["n"]), kind],
-                           input=json.dumps(clean, ensure_ascii=False), capture_output=True, text=True)
-        if p.returncode != 0:
-            self.say(p.stderr.strip()[:200])
-        self.bk_canvas.queue_draw()
-        has = any(self.marks_of(k) for k in ("sketch", "text", "notes", "stamps"))
-        if has or self.marks_of("claude"):
-            self.bk["marked"][self.bk["n"]] = "mine" if has else "claude"
-        else:
-            self.bk["marked"].pop(self.bk["n"], None)
-        self.fill_marked()
+        self.bk_put_marks(self.bk["n"], kind, items)
         if kind != "claude":
             self.sync_soon()
+        return None
+
+    def bk_put_marks(self, n, kind, items):
+        """A kind of mark on page n: on screen at once, written in the background (one process after the other)."""
+        d = self.bk_page_data(n)
+        if d is not None:
+            d.setdefault("marks", {})[kind] = items
+        clean = [{k: v for k, v in x.items() if not k.startswith("_") and k != "plain"} for x in items]
+        self.bk_write(self.bk["key"], n, kind, clean)
+        self.bk_canvas.queue_draw()
+        if d is not None:
+            m = d["marks"]
+            has = any(m.get(k) for k in ("sketch", "text", "notes", "stamps"))
+            if has or m.get("claude"):
+                self.bk["marked"][n] = "mine" if has else "claude"
+            else:
+                self.bk["marked"].pop(n, None)
+            self.fill_marked()
+
+    def bk_write(self, key, n, kind, items):
+        """`learn book mark` off the main loop: 0.15 s a stroke froze the pen. Of several changes to the same page and kind
+        waiting, only the last is written; the thread is no daemon, so closing the window still writes what waits."""
+        w = self.bk.setdefault("writes", {"todo": {}, "lock": threading.Lock(), "on": False})
+        with w["lock"]:
+            w["todo"][(key, n, kind)] = items
+            if w["on"]:
+                return
+            w["on"] = True
+
+        def go():
+            while True:
+                with w["lock"]:
+                    if not w["todo"]:
+                        w["on"] = False
+                        return
+                    (k, n_, kind_), items_ = w["todo"].popitem()
+                p = subprocess.run([LEARN, "book", "mark", k, str(n_), kind_], input=json.dumps(items_, ensure_ascii=False), capture_output=True, text=True)
+                if p.returncode != 0:
+                    GLib.idle_add(lambda e=p.stderr.strip()[:200]: (self.say(f"a mark was not saved: {e}"), False)[1])
+
+        threading.Thread(target=go).start()
+
+    def bk_writing(self):
+        w = self.bk.get("writes")
+        return bool(w and (w["on"] or w["todo"]))
 
     def book_undo(self):
         if not self.bk["edit"]:
             return self.toast("reading: Ctrl+E to edit")
-        if self.bk["undo"]:
-            n, kind, items = self.bk["undo"].pop()
-            self.activate(next((k for k, x in enumerate(self.slots()) if x["data"]["n"] == n), 0))
-            self.save_kind(kind, items, undo=False)
-            self.toast("undone")
-        else:
-            self.toast("nothing to undo here")
+        if not self.bk["undo"]:
+            return self.toast("nothing to undo")
+        step = self.bk["undo"].pop()
+        for n, kind, items in step:
+            k = next((i for i, x in enumerate(self.slots()) if x["data"]["n"] == n), None)
+            if k is not None:
+                self.activate(k)
+            self.bk_put_marks(n, kind, items)
+        self.sync_soon()
+        on = {x["data"]["n"] for x in self.slots()}
+        self.toast("undone" if step[0][0] in on else f"undone on p. {self.label_of(step[0][0])}")
+        return None
 
     def clear_claude(self):
         """Claude's strokes and labels off the pages you see (here and in digi4school)."""
@@ -1227,10 +1372,10 @@ class BooksPage:
             if not any(x.get("by") == "claude" for k in ("sketch", "text") for x in m.get(k) or []):
                 continue
             gone += 1
+            self.bk["undo"].append([(d["n"], k, json.loads(json.dumps(m.get(k) or []))) for k in ("sketch", "text")])
             for k in ("sketch", "text"):
-                self.bk["undo"].append((d["n"], k, json.loads(json.dumps(m.get(k) or []))))
                 m[k] = [x for x in m.get(k) or [] if x.get("by") != "claude"]
-            subprocess.run([LEARN, "book", "mark", self.bk["key"], str(d["n"]), "claude"], input="[]", text=True, capture_output=True)
+            self.bk_write(self.bk["key"], d["n"], "claude", [])
             if any(m.get(k) for k in ("sketch", "text", "notes", "stamps")):
                 self.bk["marked"][d["n"]] = "mine"
             else:
@@ -1481,6 +1626,10 @@ class BooksPage:
         cr.save()
         cr.scale(z, z)
         m = d.get("marks") or {}
+        for x, y, w, h in (self.bk.get("found") or {}).get(d["n"], []):  # what Find found
+            cr.set_source_rgba(1, 0.6, 0, 0.35)
+            cr.rectangle(x - 2, y - 2, w + 4, h + 4)
+            cr.fill()
 
         def shown(x):  # Claude's marks are digi4school marks too, tagged "by": "claude"
             return self.bk["show_claude"] if isinstance(x, dict) and x.get("by") == "claude" else self.bk["show_mine"]
@@ -1747,6 +1896,10 @@ class BooksPage:
                 self.bk_canvas.set_cursor(Gdk.Cursor.new_from_name("grabbing"))
                 return
         if t == "eraser":
+            if not self.bk["edit"]:
+                return self.toast("reading: Ctrl+E to edit")
+            self.bk["drag"]["before"] = {k: json.loads(json.dumps(self.marks_of(k))) for k in ("sketch", "text", "notes", "stamps")}
+            self.bk["drag"]["erased"] = set()
             self.erase_at(p)
 
     def book_drag_update(self, g, dx, dy):
@@ -1770,7 +1923,7 @@ class BooksPage:
             lx, ly = dr["pts"][-1]
             if abs(p[0] - lx) + abs(p[1] - ly) > 1.2:
                 dr["pts"].append(p)
-        elif self.bk["tool"] == "eraser":
+        elif self.bk["tool"] == "eraser" and "erased" in dr:
             self.erase_at(p)
         self.bk_canvas.queue_draw()
 
@@ -1790,6 +1943,12 @@ class BooksPage:
             return
         t = self.bk["tool"]
         moved = abs(dx) + abs(dy) > 3
+        if t == "eraser" and dr.get("erased"):  # the whole drag is one step back
+            self.bk["undo"].append([(self.bk["n"], k, dr["before"][k]) for k in sorted(dr["erased"])])
+            for k in sorted(dr["erased"]):
+                self.bk_put_marks(self.bk["n"], k, self.marks_of(k))
+            self.sync_soon()
+            return
         if t == "ask":
             rect = self.area_of(dr["start"], dr.get("end") or dr["start"], self.bk["data"])
             if min(rect[2:]) >= 8:
@@ -1831,22 +1990,26 @@ class BooksPage:
         return {"view": "default", "text": "text", "note": "copy", "eraser": "cell"}.get(self.bk["tool"], "crosshair")
 
     def erase_at(self, p):
+        """What the eraser touches goes, on screen; book_drag_end writes it."""
         x, y = p
-        r = 8
+        gone = self.bk["drag"]["erased"]
         sk = self.marks_of("sketch")
-        keep = [s for s in sk if not any(abs(px_ - x) < r and abs(py_ - y) < r for sub in parse_path(s.get("path", "")) for px_, py_ in sub)]
+        keep = [s for s in sk if not any(near_line(x, y, sub, 8) for sub in parse_path(s.get("path", "")))]
         if len(keep) != len(sk):
-            self.save_kind("sketch", keep)
+            sk[:] = keep
+            gone.add("sketch")
         hit = self.hit_at(p)
         if hit:
             kind, i = hit
-            items = list(self.marks_of(kind))
-            del items[i]
-            self.save_kind(kind, items)
+            del self.marks_of(kind)[i]
+            self.bk["hits"] = []  # the boxes of what is left are drawn anew
+            gone.add(kind)
         st = self.marks_of("stamps")
         keep = [t for t in st if not (px(t.get("left")) - 4 <= x <= px(t.get("left")) + 24 and px(t.get("top")) - 4 <= y <= px(t.get("top")) + 24)]
         if len(keep) != len(st):
-            self.save_kind("stamps", keep)
+            st[:] = keep
+            gone.add("stamps")
+        self.bk_canvas.queue_draw()
 
     def item_editor(self, kind, i, p):
         """Write or change a sticky note or a text on the page: its text, colour, size, (notes) pinned open; or delete it."""

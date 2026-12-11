@@ -4,19 +4,21 @@ selected. Highlights and places are in the folder's aba.json (config/learn/aba.p
 
 import os
 
-from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
 
 from hubgtk import button, clear, hbox, label, vbox
 from learnbooks import fixed
+from learncharts import P
 from learnhomework import open_url
 from learnkit import edit_file, ell, padded, scrolled, section, set_rich, set_strings, step_async, text_view, tv_text
 from learnmatura import tabbar
 from learnmd import Doc
-from learnview import PdfView, work
+from learnview import PdfView, keep_side, side_open, work
 
 import pdfs  # learnkit has put config/learn on the path
 
 COLOURS = {"quote": "#ffd400", "idea": "#2ecc71", "method": "#3987e5", "ask": "#ff6b60"}
+EACH = 20  # hits listed of one document; the others are counted
 STATES = [("", "to read"), ("reading", "reading"), ("read", "read ✓")]
 
 
@@ -27,17 +29,19 @@ class ReadPage:
     rd_every = False  # the highlights of all documents
     rd_later = None
     rd_off = 0
+    rd_folding = False  # the list is folded by the page, not by you
 
     def rd_box(self):
         box = vbox(8, visible=False, vexpand=True)
         bar = hbox(6)
         self.rd_side = Gtk.ToggleButton(label="☰", active=True, tooltip_text="the documents")
+        self.rd_side.connect("toggled", lambda b: self.rd and not self.rd_folding and keep_side("read", b.get_active()))
         bar.append(self.rd_side)
         self.rd_title = ell(label("", "b"), 60)
         bar.append(self.rd_title)
         self.rd_toc = Gtk.MenuButton(label="contents", visible=False)
         bar.append(self.rd_toc)
-        pages = hbox(6)  # a note has none
+        pages = hbox(6, visible=False)  # a note has none, and before a document is open nothing has
         self.rd_pages = pages
         pages.append(button("‹", lambda: self.rd_view.goto(self.rd_view.now - 1), "the page before (Page up)"))
         self.rd_page = Gtk.Entry(width_chars=5, max_width_chars=5, xalign=0.5, tooltip_text="the page as it is printed; Enter goes there")
@@ -54,6 +58,7 @@ class ReadPage:
         pages.append(night)
         bar.append(pages)
         self.rd_out = button("open", lambda: self.rd and (edit_file(self.rd["path"]) if self.rd["kind"] == "text" else self.ab_show(self.rd["path"])))
+        self.rd_out.set_visible(False)
         bar.append(self.rd_out)
         self.rd_more = Gtk.ToggleButton(label="▤", active=True, tooltip_text="highlights, Claude, the source")
         bar.append(self.rd_more)
@@ -156,27 +161,36 @@ class ReadPage:
         clear(self.rd_list)
         self.rd_list.append(label("searching…", "acc"))
 
-        def done(hits, err):
+        def done(got, err):
             if self.rd_find.get_text().strip() != find:
                 return
             clear(self.rd_list)
-            self.rd_list.append(label(err or (f"{len(hits)} pages" if hits else "on no page (several words: a page that has them all)"), "dim", wrap=True))
+            hits, count = got or ([], {})
+            pages, cut = sum(count.values()), any(n > EACH for n in count.values())
+            say = f"{pages} page{'s' if pages != 1 else ''} in {len(count)} document{'s' if len(count) != 1 else ''}" + (f" (the first {EACH} of each)" if cut else "")
+            self.rd_list.append(label(err or (say if hits else "on no page (several words: a page that has them all)"), "dim", wrap=True))
             ids, last = {f["path"]: f for f in docs}, None
-            for path, n, around in hits or []:
+            for path, n, around, (a, z) in hits:
+                f = ids[path]
                 if path != last:
                     last = path
-                    nm = ell(label(ids[path]["name"], "b"), 30)
-                    self.rd_list.append(nm)
+                    head = button("", lambda f=f, n=n: self.rd_open(f["id"], n, find), "open it at the first page found", "flat")
+                    head.set_child(ell(label(f"{f['name']}  ·  {count[path]}", "b"), 30))
+                    self.rd_list.append(head)
                 b = Gtk.Button(css_classes=["bkbook"])
                 v = vbox(0)
-                if ids[path]["kind"] == "pdf":
-                    v.append(label(f"page {self.rd_printed(n, ids[path]['id'])}", "acc"))
-                v.append(label(around, "dim", wrap=True))
+                if f["kind"] == "pdf":
+                    v.append(label(f"page {self.rd_printed(n, f['id'])}", "acc"))
+                esc = GLib.markup_escape_text
+                lb = Gtk.Label(use_markup=True, xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, lines=3, ellipsize=Pango.EllipsizeMode.END, max_width_chars=30,
+                               label=f'{esc(around[:a])}<span weight="bold" foreground="{P["acc"]}">{esc(around[a:z])}</span>{esc(around[z:])}')
+                lb.add_css_class("dim")
+                v.append(lb)
                 b.set_child(v)
-                b.connect("clicked", lambda _b, i=ids[path]["id"], n=n: self.rd_open(i, n, find))
+                b.connect("clicked", lambda _b, i=f["id"], n=n: self.rd_open(i, n, find))
                 self.rd_list.append(b)
 
-        work(lambda: pdfs.search([f["path"] for f in docs], find), done)
+        work(lambda: pdfs.search([f["path"] for f in docs], find, EACH), done)
 
     def rd_unfind(self):
         self.rd_view.find = []
@@ -191,6 +205,10 @@ class ReadPage:
         if not f:
             return self.say("that file is gone")
         new = not self.rd or self.rd["id"] != i
+        if not self.rd and not find:  # the first document: the page gets the room, unless you keep the list open
+            self.rd_folding = True
+            self.rd_side.set_active(side_open("read"))
+            self.rd_folding = False
         self.rd = f
         words = [w.casefold() for w in find.replace('"', " ").split() if len(w) > 1]
         if not new and f["kind"] == "pdf" and self.rd_view.path == f["path"] and os.path.getmtime(f["path"]) == self.rd_time:
@@ -210,6 +228,7 @@ class ReadPage:
         if not find:
             self.rd_files()
         self.rd_pages.set_visible(f["kind"] != "text")
+        self.rd_out.set_visible(True)
         self.rd_out.set_label("edit" if f["kind"] == "text" else "open")
         self.rd_out.set_tooltip_text("in the editor; it is read again when you come back" if f["kind"] == "text" else "in another program")
         if f["kind"] == "text":
@@ -223,6 +242,7 @@ class ReadPage:
             self.rd_off = 0
             self.rd_stack.set_visible_child_name("pages")
             self.rd_view.open(f["path"], [(pix.get_width(), pix.get_height())], pix)
+            self.rd_view.goto(1)
             self.rd_view.marks = []
             return self.rd_panel()
         said = self.ab["reading"].get(i) or {}
@@ -233,12 +253,13 @@ class ReadPage:
             if err or not got[0]:
                 return self.say(err or "that PDF cannot be read")
             sizes, off, toc = got
+            at = page or said.get("page") or 1  # before anything is shown: `said` is what rd_at changes
             self.rd_off = said["off"] if said.get("off") is not None else off or 0
             self.rd_stack.set_visible_child_name("pages")
             self.rd_view.open(f["path"], sizes)
             self.rd_view.marks = self.ab["marks"].get(i) or []
             self.rd_view.find = words
-            self.rd_view.goto(page or said.get("page") or 1, y)
+            self.rd_view.goto(at, y)
             self.rd_view.area.grab_focus()
             self.rd_contents(toc)
             self.rd_panel()
@@ -333,7 +354,7 @@ class ReadPage:
         self.rd_page.set_text(str(self.rd_printed(n)))
         pages = len(self.rd_view.pages)
         self.rd_of.set_text(f"{n} of {pages}" if self.rd_off else f"of {pages}")
-        if self.rd and self.rd["kind"] == "pdf":
+        if self.rd and self.rd["kind"] == "pdf" and self.rd["path"] == self.rd_view.path:  # not the one before, while the next is read
             i = self.rd["id"]
             r = self.ab["reading"].setdefault(i, {})
             if r.get("page") == n:
@@ -582,6 +603,9 @@ class ReadPage:
         """Keys of the reader; not while you write."""
         v = self.rd_view
         if ctrl and kv == Gdk.KEY_f:
+            self.rd_folding = True  # the search is in the list
+            self.rd_side.set_active(True)
+            self.rd_folding = False
             self.rd_find.grab_focus()
         elif ctrl and kv == Gdk.KEY_Return:
             self.rd_ask()

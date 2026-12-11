@@ -17,19 +17,20 @@ import zipfile
 CACHE = os.path.expanduser("~/.cache/learn/tables")
 KINDS = (".csv", ".tsv", ".xlsx", ".zip")
 NUM = re.compile(r"[-+]?(?:0|[1-9]\d*|\d{1,3}(?:,\d{3})+)?(?:\.\d+)?(?:[eE][-+]?\d+)?")  # 007 stays text
+NUM_DE = re.compile(r"[-+]?(?:0|[1-9]\d*|\d{1,3}(?:\.\d{3})+)?(?:,\d+)?(?:[eE][-+]?\d+)?")  # 1.234,5: German Excel, Statistik Austria
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 REL = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
 MOST = 1900  # columns: SQLite's limit is 2000
 lock = threading.Lock()
 
 
-def value(s):
-    """A cell of a CSV: a number where it is one, None where it is empty."""
+def value(s, comma=False):
+    """A cell of a CSV: a number where it is one, None where it is empty. comma: the file writes 1,5 for one and a half."""
     s = s.strip()
     if not s:
         return None
-    if s[-1].isdigit() and NUM.fullmatch(s):
-        x = s.replace(",", "")
+    if s[-1].isdigit() and (NUM_DE if comma else NUM).fullmatch(s):
+        x = s.replace(".", "").replace(",", ".") if comma else s.replace(",", "")
         return int(x) if x.lstrip("+-").isdigit() and len(x) < 16 else float(x) if len(x) < 25 else s
     return s
 
@@ -47,21 +48,47 @@ def sheets(path):
     return [""]
 
 
-def csv_rows(raw):
-    """(line in the file, cells) of an open binary CSV."""
+def separator(lines):
+    """The character between the cells: the one that splits the first line and (nearly) every other one into as many cells."""
+    best, most = ",", 0
+    for c in ",;\t|":
+        n = [len(r) for r in csv.reader(lines, delimiter=c)]
+        if n and n[0] > 1 and sum(k == n[0] for k in n) >= 0.9 * len(n) and n[0] > most:
+            best, most = c, n[0]
+    if not most:  # nothing that even: the one seen most, as before
+        best = max(",;\t|", key=lambda c: (sum(min(ln.count(c), 50) for ln in lines), c == ","))
+    return best
+
+
+def decimal_comma(lines, sep):
+    """Does the file write numbers the German way (1,5 and 1.234,5)? Only where the comma does not divide the cells,
+    something looks like 1,5 and nothing like 1.5."""
+    if sep == ",":
+        return False
+    cells = [c.strip() for r in csv.reader(lines, delimiter=sep) for c in r]
+    de = any(re.fullmatch(r"[-+]?\d+,\d+|[-+]?\d{1,3}(?:\.\d{3})+,\d+", c) for c in cells)
+    return de and not any(re.fullmatch(r"[-+]?\d*\.\d+", c) and not re.fullmatch(r"[-+]?\d{1,3}(?:\.\d{3})+", c) for c in cells)
+
+
+def csv_rows(raw, said=None):
+    """(line in the file, cells) of an open binary CSV; said gets what was guessed about it (sep, decimal)."""
     head = raw.read(65536)
     try:
         head.decode("utf-8-sig")
         enc = "utf-8-sig"
     except UnicodeDecodeError as e:
         enc = "utf-8-sig" if e.start > len(head) - 4 else "cp1252"  # only a letter cut in two at the end
-    lines = [ln for ln in head.decode(enc, "replace").splitlines()[:30] if ln]
-    sep = max(",;\t|", key=lambda c: (sum(min(ln.count(c), 50) for ln in lines), c == ","))
+    lines = [ln for ln in head.decode(enc, "replace").splitlines() if ln][:400]
+    lines = lines[:-1] if len(lines) > 1 else lines  # the last may be cut off at the 64 KB
+    sep = separator(lines[:30])
+    comma = decimal_comma(lines, sep)
+    if said is not None:
+        said.update(sep=sep, decimal="," if comma else ".")
     csv.field_size_limit(10_000_000)
     rd = csv.reader(io.TextIOWrapper(Rest(head, raw), encoding=enc, errors="replace", newline=""), delimiter=sep)
     start = 1
     for cells in rd:
-        yield start, [value(c) for c in cells[:MOST]]
+        yield start, [value(c, comma) for c in cells[:MOST]]
         start = rd.line_num + 1
 
 
@@ -156,17 +183,17 @@ def xlsx_rows(z, sheet):
             root.clear()
 
 
-def rows_of(path, sheet):
+def rows_of(path, sheet, said=None):
     low = path.lower()
     if low.endswith(".xlsx"):
         with zipfile.ZipFile(path) as z:
             yield from xlsx_rows(z, sheet)
     elif low.endswith(".zip"):
         with zipfile.ZipFile(path) as z, z.open(sheet) as f:
-            yield from csv_rows(f)
+            yield from csv_rows(f, said)
     else:
         with open(path, "rb") as f:
-            yield from csv_rows(f)
+            yield from csv_rows(f, said)
 
 
 def header_of(first):
@@ -183,7 +210,8 @@ def header_of(first):
 
 
 def build(path, sheet, out):
-    rows = iter(rows_of(path, sheet))
+    said = {"sep": "", "decimal": "."}
+    rows = iter(rows_of(path, sheet, said))
     first = list(itertools.islice(rows, 400))
     wide = max([len(r) for _n, r in first] or [0]) or 1
     tmp = f"{out}.{os.getpid()}.{threading.get_ident()}"
@@ -194,8 +222,8 @@ def build(path, sheet, out):
         db.execute(f"CREATE TABLE t (n INTEGER PRIMARY KEY, {', '.join(f'c{i}' for i in range(wide))})")
         db.executemany(f"INSERT OR REPLACE INTO t VALUES ({','.join('?' * (wide + 1))})",
                        ((n, *(r[:wide] + [None] * (wide - len(r)))) for n, r in itertools.chain(first, rows) if any(v is not None for v in r)))
-        db.execute("CREATE TABLE meta (head INTEGER, wide INTEGER)")
-        db.execute("INSERT INTO meta VALUES (?, ?)", (header_of(first[:60]), wide))
+        db.execute("CREATE TABLE meta (head INTEGER, wide INTEGER, sep TEXT, decimal TEXT)")
+        db.execute("INSERT INTO meta VALUES (?, ?, ?, ?)", (header_of(first[:60]), wide, said["sep"], said["decimal"]))
         db.commit()
     except BaseException:
         db.close()
@@ -221,7 +249,8 @@ class Table:
     def __init__(self, path, sheet="", head=None):
         os.makedirs(CACHE, mode=0o700, exist_ok=True)
         st = os.stat(path)
-        self.file = os.path.join(CACHE, hashlib.sha1(f"2|{os.path.realpath(path)}|{sheet}|{st.st_mtime_ns}|{st.st_size}".encode()).hexdigest()[:20] + ".db")
+        # 3|: the copy knows the decimal sign; older ones read 1,381 as 1381 and go
+        self.file = os.path.join(CACHE, hashlib.sha1(f"3|{os.path.realpath(path)}|{sheet}|{st.st_mtime_ns}|{st.st_size}".encode()).hexdigest()[:20] + ".db")
         with lock:  # two clicks: not twice
             if not os.path.exists(self.file):
                 clean()
@@ -229,7 +258,7 @@ class Table:
         os.utime(self.file)
         self.db = sqlite3.connect(self.file, check_same_thread=False)
         self.use = threading.Lock()
-        self.guess, self.wide = self.db.execute("SELECT head, wide FROM meta").fetchone()
+        self.guess, self.wide, self.sep, self.decimal = self.db.execute("SELECT head, wide, sep, decimal FROM meta").fetchone()
         self.find, self.only, self.sort, self.down = "", {}, None, False
         self.set_head(self.guess if head is None else head)
 
@@ -267,12 +296,17 @@ class Table:
         return self.ask(f"SELECT * FROM t WHERE {w} ORDER BY {by} LIMIT ? OFFSET ?", (*a, n, at))
 
     def column(self, c):
-        """What a column holds: {n, empty, kinds, numbers: how many, min, max, mean, median, top: [(value, n)], bins: [(from, to, n)]}."""
+        """What a column holds: {n, empty, kinds, numbers: how many, min, max, mean, median, top: [(value, n)], bins: [(from, to, n)],
+        days: (the first, the last) where its text is dates (2024-05-31, 31.05.2024)}."""
         w, a = self.where()
         col = f"c{c}"
         n, kinds = self.ask(f"SELECT count({col}), count(DISTINCT {col}) FROM t WHERE {w}", a)[0]
         out = {"n": n, "empty": self.count() - n, "kinds": kinds, "numbers": 0, "bins": [],
                "top": self.ask(f"SELECT {col}, count(*) k FROM t WHERE {w} AND {col} IS NOT NULL GROUP BY {col} ORDER BY k DESC, {col} LIMIT 12", a)}
+        days = [v for v, _k in out["top"] if isinstance(v, str) and re.match(r"\d{4}-\d\d-\d\d|\d\d?\.\d\d?\.\d{4}", v)]
+        if out["top"] and len(days) == len(out["top"]):
+            iso = f"CASE WHEN {col} LIKE '__.__.____%' THEN substr({col}, 7, 4) || '-' || substr({col}, 4, 2) || '-' || substr({col}, 1, 2) ELSE {col} END"
+            out["days"] = self.ask(f"SELECT min({iso}), max({iso}) FROM t WHERE {w} AND typeof({col}) = 'text'", a)[0]
         xs = sorted(x for x, in self.ask(f"SELECT {col} FROM t WHERE {w} AND typeof({col}) IN ('integer', 'real')", a))
         if xs and len(xs) >= 0.5 * n:
             k = len(xs)

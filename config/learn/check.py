@@ -360,6 +360,7 @@ web.rate_batch([{"id": "ph1", "undo": T0, "t": L.NOW}])
 same("taken back on the phone", [r for r in L.read_log("reviews") if r["id"] == "ph1"], [])
 web.rate_batch([g])
 same("and stays so when the grade comes again", [r for r in L.read_log("reviews") if r["id"] == "ph1"], [])
+__import__("check_material").run(same)  # books, PDFs, tables
 
 print(f"{fails} failed" if fails else "learn: all good")
 sys.exit(1 if fails else 0)

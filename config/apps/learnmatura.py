@@ -389,22 +389,44 @@ class MaturaPage:
         """The draw of an oral exam: two topics of n, you need one of them."""
         n, k = Gtk.SpinButton.new_with_range(4, 18, 1), Gtk.SpinButton.new_with_range(0, 18, 1)
         n.set_value(self.mt_draw[0])
+        k.set_range(0, self.mt_draw[0])  # you cannot know more topics than there are
         k.set_value(self.mt_draw[1])
         say = label("", "title")
 
         def count(*_):
-            a, b = int(n.get_value()), int(k.get_value())
+            a = int(n.get_value())
+            k.set_range(0, a)
+            b = int(k.get_value())
             self.mt_draw = (a, b)
             miss = max(a - b, 0)
             say.set_text(f"{100 - round(100 * miss * (miss - 1) / (a * (a - 1)))} %")
 
+        subs = self.mt["subjects"]
+        oral = [s_ for s_ in self.mt_plan()["oral"] if s_ in subs]
+        names = ["your own numbers"] + [subs[s_]["name"] for s_ in oral]
+        which = Gtk.DropDown.new_from_strings(names)
+        which.set_tooltip_text("an oral subject of this plan: its topics, and as many known as its mastery says")
+
+        def take(dd, _p):
+            if not dd.get_selected():
+                return
+            e = subs[oral[dd.get_selected() - 1]]
+            many = max(4, min(18, e["topics"][1]))
+            known = round(many * e["m"] / 100) if e["m"] is not None else int(k.get_value())
+            GLib.idle_add(lambda: (n.set_value(many), k.set_value(min(known, many)), False)[2])
+
+        which.connect("notify::selected", take)
         row = hbox(8)
         for w in (label("of"), n, label("topics I know"), k, label("well: one of the two I draw is among them with"), say):
             row.append(w)
         n.connect("value-changed", count)
         k.connect("value-changed", count)
         count()
-        return self.panel("the draw", row, label("You draw two topics and choose one, so you may leave out one topic and are still safe.", "dim", wrap=True))
+        top = hbox(8)
+        top.append(label("for", "dim"))
+        top.append(which)
+        top.set_visible(bool(oral))  # no oral subject in this plan yet: only your own numbers
+        return self.panel("the draw", top, row, label("You draw two topics and choose one, so you may leave out one topic and are still safe.", "dim", wrap=True))
 
     # ----------------------------------------------------------------- how --
     def mt_how(self):

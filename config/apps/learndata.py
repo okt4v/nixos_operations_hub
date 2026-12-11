@@ -12,7 +12,7 @@ from learncharts import bars, chart, columns, curve, points
 from learnkit import edit_file, ell, pill, rich, scrolled, section, set_strings
 from learnmatura import tabbar
 from learnmd import Doc
-from learnview import TableView, work
+from learnview import TableView, keep_side, side_open, work
 
 import tables  # learnkit has put config/learn on the path
 
@@ -39,6 +39,8 @@ class DataPage:
         box = vbox(8, visible=False, vexpand=True)
         bar = hbox(6)
         self.tb_side = Gtk.ToggleButton(label="☰", active=True, tooltip_text="the files")
+        self.tb_side.connect("toggled", lambda b: self.tb and not self.tb_folding and keep_side("data", b.get_active()))
+        self.tb_folding = False
         bar.append(self.tb_side)
         self.tb_title = ell(label("", "b"), 46)
         bar.append(self.tb_title)
@@ -51,10 +53,13 @@ class DataPage:
         self.tb_find.connect("search-changed", lambda *_: self.tb_filling or self.tb_ask())
         bar.append(self.tb_find)
         self.tb_verify = button("to verify", lambda: self.tb_find.set_text("" if self.tb_find.get_text() == "VERIFY" else "VERIFY"), "only rows that say VERIFY")
+        self.tb_verify.set_visible(False)  # shown for a table that has rows to verify
         bar.append(self.tb_verify)
         self.tb_info = label("", "dim")
         bar.append(self.tb_info)
-        more = Gtk.MenuButton(label="⋯", tooltip_text="header row, open, ask")
+        more = Gtk.MenuButton(label="⋯", tooltip_text="header row, open, ask", visible=False)
+        self.tb_only = [self.tb_find, more]  # what does something only with a table open
+        self.tb_find.set_visible(False)
         pop, v = Gtk.Popover(), vbox(6)
         hr = hbox(6)
         hr.append(label("names of the columns are in row", "dim"))
@@ -88,6 +93,8 @@ class DataPage:
         row.append(self.tb_stack)
         right = vbox(8)
         tabs, self.tb_tabs = tabbar([("row", "Row"), ("col", "Column"), ("chart", "Chart"), ("about", "About")], self.tb_tab, lambda t: (setattr(self, "tb_tab", t), self.tb_panel()))
+        tabs.set_visible(False)
+        self.tb_only.append(tabs)
         right.append(tabs)
         self.tb_right = vbox(8)
         right.append(scrolled(self.tb_right))
@@ -120,6 +127,10 @@ class DataPage:
 
     # -------------------------------------------------------------- a table --
     def tb_open(self, f, sheet=None, find=""):
+        if not self.tb:  # the first table: the page gets the room, unless you keep the list open
+            self.tb_folding = True
+            self.tb_side.set_active(side_open("data"))
+            self.tb_folding = False
         self.tb = f
         self.tb_title.set_text(f["name"])
         self.tb_title.set_tooltip_text(f["id"])
@@ -179,6 +190,8 @@ class DataPage:
             self.tb_head.set_value(self.tb_t.head)
             self.tb_filling = False
             self.tb_stack.set_visible_child_name("table")
+            for w in self.tb_only:
+                w.set_visible(True)
             self.tb_view.open(self.tb_t, n, sample, numeric)
             self.tb_verify.set_visible(bool(f["verify"]))
             self.tb_count(n)
@@ -188,7 +201,8 @@ class DataPage:
 
     def tb_count(self, n):
         t = self.tb_t
-        self.tb_info.set_text(f"{n:,} of {t.total:,} rows" if n != t.total else f"{n:,} rows, {t.wide} columns")
+        self.tb_info.set_text((f"{n:,} of {t.total:,} rows" if n != t.total else f"{n:,} rows, {t.wide} columns") + ("  ·  1,5 read as 1.5" if t.decimal == "," else ""))
+        self.tb_info.set_tooltip_text("The numbers in this file are written the German way (decimal comma), and read that way." if t.decimal == "," else None)
 
     def tb_ask(self):
         """Another search or filter, a moment after the last key."""
@@ -285,7 +299,12 @@ class DataPage:
             if len(d["bins"]) > 1:
                 rows = [(num(a), [n], f"{num(a)} to {num(b)}: {n:,} rows") for a, b, n in d["bins"]]
                 self.tb_right.append(self.panel("how they are spread", chart(290, 170, lambda cr, w, h, hits: columns(cr, w, h, hits, rows, ["acc"], lambda v: f"{v:g}"))))
-            if d["top"] and (d["kinds"] < 0.7 * d["n"] or not d["numbers"]):
+            if d.get("days"):
+                g.attach(label("first", "dim"), 0, len(facts), 1, 1)
+                g.attach(label(str(d["days"][0]), "b"), 1, len(facts), 1, 1)
+                g.attach(label("last", "dim"), 0, len(facts) + 1, 1, 1)
+                g.attach(label(str(d["days"][1]), "b"), 1, len(facts) + 1, 1, 1)
+            if d["top"] and d["top"][0][1] > 1 and d["kinds"] < 0.5 * d["n"]:  # only where values come again
                 top = [(" ".join(tables.show(v).split()), n, f"{n:,}", f"{tables.show(v)}: {n:,} rows") for v, n in d["top"]]
                 self.tb_right.append(self.panel("most often", chart(290, 24 * len(top), lambda cr, w, h, hits: bars(cr, w, h, hits, top))))
 

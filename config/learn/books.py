@@ -14,6 +14,8 @@ The login (email, password) is kept encrypted with your age key (~/.config/sops/
 again; learn book login sets it."""
 
 import base64
+import contextlib
+import fcntl
 import getpass
 import glob
 import hashlib
@@ -27,6 +29,7 @@ import shutil
 import subprocess
 import textwrap
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -43,6 +46,11 @@ CACHE = os.path.expanduser("~/.cache/learn/books")
 CRED = os.path.expanduser("~/.config/learn/digi4school.age")
 JAR = os.path.join(CACHE, "cookies.txt")
 BOOKS = os.path.join(L.ROOT, "books")
+
+
+def beside(path, ext=""):
+    """A temporary name next to a file, of this process and thread alone: the window asks for the same page twice at times."""
+    return f"{path}.{os.getpid()}-{threading.get_ident()}.tmp{ext}"
 
 
 # ---------------------------------------------------------------- login --
@@ -266,7 +274,7 @@ def registry():
 
 def save_registry(reg):
     os.makedirs(BOOKS, exist_ok=True)
-    tmp = os.path.join(BOOKS, ".books.json.tmp")
+    tmp = beside(os.path.join(BOOKS, ".books.json"))
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(reg, f, ensure_ascii=False, indent=1)
     os.replace(tmp, os.path.join(BOOKS, "books.json"))
@@ -437,15 +445,21 @@ def fetch_page(key, n, web=None):
             return f'{m.group(1)}"data:{mime};base64,{base64.b64encode(data).decode()}"'
 
         body = re.sub(r'(<image\b[^>]*?(?:xlink:)?href=)"([^"]*)"', inline, body)
-        with open(svg + ".tmp", "w", encoding="utf-8") as f:
+        tmp = beside(svg)
+        with open(tmp, "w", encoding="utf-8") as f:
             f.write(body)
-        os.replace(svg + ".tmp", svg)
+        os.replace(tmp, svg)
     if not os.path.exists(png):
-        p = subprocess.run(["magick", "-density", "192", svg, "-background", "white", "-flatten", png + ".tmp.png"],
-                           capture_output=True, text=True)
-        if p.returncode != 0:
-            die("could not draw the page: " + p.stderr.strip()[:200])
-        os.replace(png + ".tmp.png", png)
+        # one drawing at a time: magick hands SVGs to inkscape, and inkscapes started side by side fail
+        with open(os.path.join(CACHE, ".draw.lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if not os.path.exists(png):  # drawn meanwhile by whoever had it
+                tmp = beside(png, ".png")  # magick goes by the ending
+                p = subprocess.run(["magick", "-density", "192", svg, "-background", "white", "-flatten", tmp],
+                                   capture_output=True, text=True)
+                if p.returncode != 0:
+                    die("could not draw the page: " + p.stderr.strip()[:200])
+                os.replace(tmp, png)
     return svg, png
 
 
@@ -459,9 +473,9 @@ def fetch_many(web, jobs, threads=6):
             return path
         st, _u, data = web.req(url, headers={"Referer": ref})
         if st == 200 and (data[:2] == b"\xff\xd8" or data[:4] == b"\x89PNG"):
-            with open(path + ".tmp", "wb") as f:
+            with open(beside(path), "wb") as f:
                 f.write(data)
-            os.replace(path + ".tmp", path)
+            os.replace(beside(path), path)
             return path
         return None
 
@@ -577,10 +591,22 @@ def load_marks(key):
 
 def save_marks(key, m):
     os.makedirs(BOOKS, exist_ok=True)
-    tmp = marks_path(key) + ".tmp"
+    tmp = beside(marks_path(key))
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(m, f, ensure_ascii=False, indent=1)
     os.replace(tmp, marks_path(key))
+
+
+@contextlib.contextmanager
+def changing(key):
+    """with changing(key) as m: a book's marks read, changed and written by one process at a time (the window marks
+    while a sync runs). Nothing slow inside: no request to digi4school."""
+    os.makedirs(BOOKS, exist_ok=True)
+    with open(os.path.join(BOOKS, f".{key}.lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        m = load_marks(key)
+        yield m
+        save_marks(key, m)
 
 
 # digi4school's viewer reads text boxes, notes and stamps with patterns that expect the keys in this order
@@ -641,9 +667,14 @@ def claude_native(marks):
     return sketch, texts
 
 
-def add_native(key, b, n, sketch, texts, m=None):
-    """Append strokes and text boxes to a page's digi4school marks (to be synced)."""
-    m = m or load_marks(key)
+def add_native(key, b, n, sketch, texts):
+    """Append strokes and text boxes to a page's digi4school marks (to be synced); the marks as they are now."""
+    with changing(key) as m:
+        add_items(m, b, n, sketch, texts)
+    return m
+
+
+def add_items(m, b, n, sketch, texts):
     for kind, items in (("sketch", sketch), ("text", texts)):
         if not items:
             continue
@@ -655,16 +686,15 @@ def add_native(key, b, n, sketch, texts, m=None):
             cur = []
         m["para"][name] = {"val": json.dumps(cur + items, ensure_ascii=False, separators=(",", ":")), "t": time.time() * 1000,
                            "dirty": True, "server_t": prev.get("server_t", 0)}
-    save_marks(key, m)
-    return m
 
 
 def page_marks(key, b, n, m=None):
     """Everything on page n: {sketch, notes, text, stamps} in digi4school's own form (Claude's among them, "by": "claude")."""
     m = m or load_marks(key)
     if m["claude"].get(str(n)):  # Claude's marks from before they went to digi4school: there now
-        sk, tx = claude_native(m["claude"].pop(str(n)))
-        m = add_native(key, b, n, sk, tx, m)
+        with changing(key) as m:
+            if m["claude"].get(str(n)):
+                add_items(m, b, n, *claude_native(m["claude"].pop(str(n))))
     out = {}
     for k in KINDS:
         v = m["para"].get(f"{b.get('para_id')}pg{n}{k}")
@@ -683,7 +713,11 @@ def page_marks(key, b, n, m=None):
 def set_mark(key, n, kind, items):
     """Replace one kind of mark on a page (the window sends the whole list), to be synced."""
     b = registry()[key]
-    m = load_marks(key)
+    with changing(key) as m:
+        change_mark(m, b, n, kind, items)
+
+
+def change_mark(m, b, n, kind, items):
     items = [in_order(kind, {k: v for k, v in x.items() if k != "plain" and not k.startswith("_")}) for x in items]
     name = f"{b.get('para_id')}pg{n}{'' if kind == 'sketch' else kind}"
     if kind == "claude":  # "remove Claude's marks": his strokes and text boxes off the page
@@ -705,7 +739,6 @@ def set_mark(key, n, kind, items):
         prev = m["para"].get(name, {})
         m["para"][name] = {"val": json.dumps(items, ensure_ascii=False, separators=(",", ":")), "t": time.time() * 1000,
                            "dirty": True, "server_t": prev.get("server_t", 0)}
-    save_marks(key, m)
 
 
 def para_call(web, b, what, data=None):
@@ -737,30 +770,34 @@ def sync(key, web=None, quiet=False):
         except ValueError:
             die(f"digi4school did not hand over your marks ({st})")
     para_call(web, b, "code_request")  # the viewer asks this first; set_para wants it
-    m = load_marks(key)
     pulled = pushed = 0
-    for it in server:
-        name = it.get("name", "")
-        if "pg" not in name:
-            continue
-        t = float(it.get("timestamp") or 0)
-        mine = m["para"].get(name)
-        if mine and mine.get("dirty") and mine["t"] >= t:
-            continue  # ours is newer: pushed below
-        if not mine or t > mine.get("server_t", 0) or mine.get("dirty"):
-            m["para"][name] = {"val": urllib.parse.unquote(it.get("val", "")), "t": t, "server_t": t, "dirty": False}
-            pulled += 1
-    for name, mine in m["para"].items():
-        if not mine.get("dirty"):
-            continue
-        st, out = para_call(web, b, "set_para", {"name": name, "val": enc(enc(mine["val"]))})
+    with changing(key) as m:
+        for it in server:
+            name = it.get("name", "")
+            if "pg" not in name:
+                continue
+            t = float(it.get("timestamp") or 0)
+            mine = m["para"].get(name)
+            if mine and mine.get("dirty") and mine["t"] >= t:
+                continue  # ours is newer: pushed below
+            if not mine or t > mine.get("server_t", 0) or mine.get("dirty"):
+                m["para"][name] = {"val": urllib.parse.unquote(it.get("val", "")), "t": t, "server_t": t, "dirty": False}
+                pulled += 1
+        out = {name: dict(mine) for name, mine in m["para"].items() if mine.get("dirty")}
+    sent = {}
+    for name, mine in out.items():  # the requests take a while: meanwhile a mark may change again
+        st, said = para_call(web, b, "set_para", {"name": name, "val": enc(enc(mine["val"]))})
         if st == 200:
-            mine.update(dirty=False, server_t=time.time() * 1000)
-            pushed += 1
+            sent[name] = mine["t"]
         elif not quiet:
-            print(f"could not save {name} ({st}: {out[:80]})", file=sys.stderr)
-    m["synced"] = time.time()
-    save_marks(key, m)
+            print(f"could not save {name} ({st}: {said[:80]})", file=sys.stderr)
+    with changing(key) as m:
+        for name, t in sent.items():
+            now = m["para"].get(name)
+            if now and now.get("t") == t:  # still what was sent; a newer one stays to be sent
+                now.update(dirty=False, server_t=time.time() * 1000)
+            pushed += 1
+        m["synced"] = time.time()
     return pulled, pushed
 
 
@@ -876,9 +913,9 @@ def load_chat(key):
 
 def save_chat(key, c):
     c["log"] = c["log"][-200:]
-    with open(chat_path(key) + ".tmp", "w", encoding="utf-8") as f:
+    with open(beside(chat_path(key)), "w", encoding="utf-8") as f:
         json.dump(c, f, ensure_ascii=False)
-    os.replace(chat_path(key) + ".tmp", chat_path(key))
+    os.replace(beside(chat_path(key)), chat_path(key))
 
 
 # asking for marks, as a request ("markier …", "please circle …"), not the nouns (Beschriftung, the circle's area)
@@ -1192,6 +1229,62 @@ def resume(key):
     return sync(key)
 
 
+# ----------------------------------------------------------------- find --
+OCR_LANG = {"englisch": "eng", "französisch": "fra", "latein": "lat", "spanisch": "spa", "italienisch": "ita"}
+
+
+def page_words(key, b, n):
+    """The words of a page kept here, read off its picture (the book's SVGs have no letters, only shapes):
+    [[x, y, w, h, word, line]] in page units; kept beside the page. None: the page is not kept here."""
+    png = os.path.join(book_dir(key), f"{n}.png")
+    out = os.path.join(book_dir(key), f"{n}.words.json")
+    if os.path.exists(out):
+        with open(out, encoding="utf-8") as f:
+            return json.load(f)
+    if not os.path.exists(png):
+        return None
+    lang = "+".join(dict.fromkeys([OCR_LANG.get(b.get("subject") or "", "deu"), "deu", "eng"]))
+    p = subprocess.run(["tesseract", png, "-", "-l", lang, "tsv"], capture_output=True, text=True, env={**os.environ, "OMP_THREAD_LIMIT": "1"})
+    if p.returncode != 0:
+        die("could not read the page: " + p.stderr.strip()[-200:])
+    words, k = [], 0.5  # the PNG is drawn at twice the page units
+    for ln in p.stdout.splitlines()[1:]:
+        c = ln.split("\t")
+        if len(c) == 12 and c[0] == "5" and c[11].strip():
+            words.append([round(int(c[6]) * k, 1), round(int(c[7]) * k, 1), round(int(c[8]) * k, 1), round(int(c[9]) * k, 1), c[11], f"{c[2]}.{c[3]}.{c[4]}"])
+    with open(beside(out), "w", encoding="utf-8") as f:
+        json.dump(words, f, ensure_ascii=False)
+    os.replace(beside(out), out)
+    return words
+
+
+def find(key, words):
+    """Pages kept here that have all the words: {"hits": [{n, label, around, boxes}], "pages": how many were looked at,
+    "of": the book's pages}. Only what was fetched once (opened, or kept by Release) can be searched."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    b = ensure_open(key)
+    if not shutil.which("tesseract"):
+        die("searching a book needs tesseract (home/desktop.nix has it)")
+    want = [L.plain(w) for w in words.split() if L.plain(w)]
+    if not want:
+        die("which words?")
+    kept = sorted(int(f[:-4]) for f in os.listdir(book_dir(key)) if re.fullmatch(r"\d+\.png", f))
+    with ThreadPoolExecutor(max(1, (os.cpu_count() or 2) // 2)) as ex:  # the first time: a second or two a page
+        pages = dict(zip(kept, ex.map(lambda n: page_words(key, b, n), kept)))
+    hits = []
+    for n, ws in pages.items():
+        plain = [L.plain(w[4]) for w in ws or []]
+        at = [[i for i, x in enumerate(plain) if q in x] for q in want]
+        if not ws or not all(at):
+            continue
+        first = at[0][0]
+        around = " ".join(w[4] for w in ws[max(0, first - 8):first + 16])
+        boxes = [ws[i][:4] for xs in at for i in xs]
+        hits.append({"n": n, "label": index_to_label(b, n), "around": ("… " if first > 8 else "") + around + " …", "boxes": boxes})
+    return {"hits": hits, "pages": len(kept), "of": b.get("pages") or 0}
+
+
 def waiting(key):
     return sum(1 for v in load_marks(key)["para"].values() if v.get("dirty"))
 
@@ -1357,6 +1450,15 @@ def main(args, as_json=False, draft=False):
             return print(json.dumps({"toc": items, "marked": marked}, ensure_ascii=False))
         for x in items:
             print(f"{'  ' * x['depth']}{x['title']}  {dim(x['label'])}")
+    elif sub == "find":  # learn book find <book> <words>: pages kept here that have them
+        if len(rest) < 2:
+            die("learn book find <book> <words>")
+        got = find(find_book(rest[0])[0], " ".join(rest[1:]))
+        if as_json:
+            return print(json.dumps(got, ensure_ascii=False))
+        for h in got["hits"]:
+            print(f"  S. {h['label']:<6} {h['around']}")
+        print(dim(f"{len(got['hits'])} of the {got['pages']} pages kept here (of {got['of']}); open more pages to search them too"))
     elif sub == "add":
         add_web(rest)
     elif sub == "shelf":
@@ -1365,7 +1467,7 @@ def main(args, as_json=False, draft=False):
     else:
         die("learn book login|list [--refresh]|open <book> [page]|page <book> <page>|ask <book> <page or 43-44> \"question\"|chat <book> [clear]|"
             "cards <book> <pages> <subject>/<topic>|sync [book]|clear <book> <page>|audio <book> [track]|"
-            "subject <book> <subject>|offset <book> <n>|add <url> [subject] [title]")
+            "subject <book> <subject>|offset <book> <n>|find <book> <words>|add <url> [subject] [title]")
 
 
 OPEN_NEXT = os.path.expanduser("~/.cache/learn/book-open.json")  # learn book open hands the page to the window
