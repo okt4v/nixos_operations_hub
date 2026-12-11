@@ -561,7 +561,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             box.append(self.jump_list)
             self.jump_pop.set_child(box)
             self.jump_entry.connect("search-changed", lambda *_: self.jump_fill())
-            self.jump_entry.connect("activate", lambda *_: self.jump_to(self.jump_list.get_selected_row() or self.jump_list.get_row_at_index(0)))
+            self.jump_entry.connect("activate", lambda *_: self.jump_go())
             self.jump_entry.connect("stop-search", lambda *_: self.jump_pop.popdown())
             self.jump_entry.connect("next-match", lambda *_: self.jump_move(1))
             self.jump_entry.connect("previous-match", lambda *_: self.jump_move(-1))
@@ -607,6 +607,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
 
     def jump_fill(self):
         clear(self.jump_list)
+        self.jump_filled = self.jump_entry.get_text()
         want = " ".join(self.jump_entry.get_text().lower().split())
 
         def rank(it):
@@ -632,6 +633,13 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             self.jump_list.append(row)
         self.jump_list.select_row(self.jump_list.get_row_at_index(0))
 
+    def jump_go(self):
+        if self.jump_entry.get_text() != self.jump_filled:  # typed and Enter before the search caught up
+            self.jump_fill()
+        self.jump_to(self.jump_list.get_selected_row() or self.jump_list.get_row_at_index(0))
+
+    jump_filled = ""
+
     def jump_move(self, d):
         row = self.jump_list.get_selected_row()
         nxt = self.jump_list.get_row_at_index((row.get_index() if row else -1) + d)
@@ -641,8 +649,8 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
     def jump_to(self, row):
         self.jump_pop.popdown()
         self.head_box.set_visible(self.stack.get_visible_child_name() != "books")
-        if row:
-            row.do()
+        if row:  # once the box has given the focus back: then nothing has it, so Enter and the page's keys work at once
+            GLib.timeout_add(60, lambda: (self.set_focus(None), row.do(), False)[2])
 
     def on_key(self, _c, kv, _code, state):
         self.tr_moved = time.time()
