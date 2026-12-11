@@ -75,7 +75,7 @@ pj -s wip             # inside it: mark it in progress
 ```
 
 `Super+p` jumps between projects. `mode` (`Super+o`) switches the whole machine to a context such
-as `school`, `dev` or `game`.
+as `school`, `dev` or `game`; **none** in the same list leaves it.
 
 ## Step 7: change the system
 

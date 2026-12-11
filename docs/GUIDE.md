@@ -96,6 +96,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | go to bed earlier | `day wind at 22:30 23:30` (the second: before a day without school), or the settings window, *system*. Not yet: `day wind later`; not tonight: `day wind skip` |
 | add a calendar event | in your calendar app (phone, Thunderbird): with the feature `calendar`, iCloud calendars sync here (`vdirsyncer sync`); or `khal new 2026-12-10 14:00 15:00 Dentist`. The *agenda* widget and the bar show what is next |
 | switch to a mode (work, school, game…) | `Super+O`, or the settings window, *system* (each mode's tooltip says what it does) |
+| leave a mode (be in none) | `Super+O` → *none*, the *none* button in the settings window, or `mode -` |
 | arrange the wallpaper widgets | the widgets app (`Super+Ctrl+W`): on/off, place, order, what each shows; it says when a side of the screen gets too full (`widgets check`) |
 | change the quote on the wallpaper | click it (or `widgets quote`). How often it changes by itself: the widgets app, *quote*, or `widgets opt quote every 60` (minutes; 0 = only on a click). Your own quotes: a line in `config/quotes/quotes` |
 | connect to one of my machines | `Super+Ctrl+S` or `hub ssh`; add one with `hub ssh add <name> <user@address>` |
@@ -413,7 +414,7 @@ Which monitor each workspace prefers is in `config/sway/output.conf`, named the 
 
 **Wallpaper widgets**: welcome (the setup steps still open, with a guided setup button; it goes
 away when everything is set up), agenda, tasks, focus, projects, system, net, markets, weather, music,
-inbox, month, services, hosts (your machines, up or down), study (`learn`: cards due, streak, today's plan, tests), quote (hard words; a click shows the next), time (where today's hours went), ai (what you used of each AI). They show only on empty workspaces, each as small as its contents, with
+inbox, month, services, hosts (your machines, up or down), study (`learn`: cards due, streak, today's plan, tests), quote (hard words; a click shows the next), time (where today's hours went), ai (what you used of each AI). They show only on empty workspaces, each as small as its contents; the three places of a band (top, middle, bottom) sit side by side and never overlap: when one gets wide it pushes the middle one aside. With
 colours from the palette (gains green, losses red, due tasks amber or red, a busy cpu amber).
 
 **The widgets app** (`Super+Ctrl+W`, `widgets app`, also in the settings window) arranges them, in
