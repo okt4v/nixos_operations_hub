@@ -28,7 +28,7 @@ A NixOS distribution as a flake. **First check which machine you are on:**
   (`osConfig.hub.user` in home/); never hardcode a user name, home path, email or server.
 - `config/` dotfiles linked live (no rebuild); `bin/` scripts on PATH; `justfile` = `hub <recipe>`.
 - `logo/` the logo (the hub: six nodes wired to an amber centre); `modules/branding.nix` + `pkgs/ophub-logo.nix`
-  put it before the desktop, `theme` writes it in each palette's colours (bar `look logo`, wallpaper while none is chosen).
+  put it before the desktop, `theme` writes it in each palette's colours (bar `look logo`, from `ophub-small.svg`, a pixel-grid copy: change both; wallpaper while none is chosen).
   Every hub app is in the launcher as "hub <Name>" with its icon `logo/apps/hub-<name>.svg` (`home/desktop.nix`): a new app gets both.
 - `hosts/iso/` the installer ISO; `hosts/iso/hub-install.sh` the installer TUI.
 - `docs/GUIDE.md` (user guide; `hub docs` renders it with every key and command), `docs/INSTALL.md`.

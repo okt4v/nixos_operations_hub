@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 15 15" width="15" height="15">
+  <!-- logo/ophub.svg redrawn on a 15-pixel grid for the bar: every edge on a whole pixel,
+       so it stays sharp at 15 px (and at 30 on a doubled screen). Same colours, which
+       bin/theme replaces. -->
+  <g fill="#e6e6e6">
+    <rect x="7" y="3" width="1" height="2"/>
+    <rect x="7" y="10" width="1" height="2"/>
+    <rect x="10" y="5" width="1" height="2"/>
+    <rect x="10" y="8" width="1" height="2"/>
+    <rect x="4" y="5" width="1" height="2"/>
+    <rect x="4" y="8" width="1" height="2"/>
+  </g>
+  <g fill="#e6e6e6">
+    <circle cx="7.5" cy="1.5" r="1.5"/>
+    <circle cx="12.5" cy="4.5" r="1.5"/>
+    <circle cx="12.5" cy="10.5" r="1.5"/>
+    <circle cx="7.5" cy="13.5" r="1.5"/>
+    <circle cx="2.5" cy="10.5" r="1.5"/>
+    <circle cx="2.5" cy="4.5" r="1.5"/>
+  </g>
+  <circle cx="7.5" cy="7.5" r="2.5" fill="#ff9900"/>
+</svg>

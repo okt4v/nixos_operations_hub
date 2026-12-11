@@ -139,6 +139,8 @@ EOT
   # the logo in this palette's colours (the bar, the docs), and a wallpaper with it for as
   # long as no picture is chosen; made again only when the logo or the palette changed
   sed "s/#e6e6e6/#$fg/g; s/#ff9900/#$acc/" "$hub/logo/ophub.svg" >"$out/logo.svg"
+  # the bar's: drawn on its 15-pixel grid, as the big one shrunk to 16 px blurs
+  sed "s/#e6e6e6/#$fg/g; s/#ff9900/#$acc/" "$hub/logo/ophub-small.svg" >"$out/logo-small.svg"
   if [ ! -s "$out/wall.png" ] || [ "$(palfile "$name")" -nt "$out/wall.png" ] || [ "$hub/logo/ophub.svg" -nt "$out/wall.png" ]; then
     sed "s/#e6e6e6/#$sel/g; s/fill=\"#ff9900\"/fill=\"#$acc\" fill-opacity=\".55\"/" "$hub/logo/ophub.svg" |
       magick -size 3840x2160 "xc:#$bg" \( -background none -density 1100 svg:- -resize 560x560 \) \

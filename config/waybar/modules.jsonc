@@ -299,8 +299,8 @@
     // (bars watch) the full bar on one screen, the small one on the others: nothing to show
     // the ophub logo in the palette's colours (theme writes it; look logo); signal 20
     "image#hub": {
-        "exec": "grep -qx logo=off ~/.config/pal/look 2>/dev/null || echo \"$HOME/.config/pal/current/logo.svg\"",
-        "size": 16,
+        "exec": "grep -qx logo=off ~/.config/pal/look 2>/dev/null || echo \"$HOME/.config/pal/current/logo-small.svg\"",
+        "size": 15, // logo/ophub-small.svg is drawn on this grid: any other size blurs it
         "interval": 3600, // without one waybar runs `exec` in a loop and the bar never draws
         "signal": 20,
         "on-click": "menu",
