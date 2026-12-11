@@ -1,42 +1,46 @@
 #!/usr/bin/env bash
-# new [template] [name] — create ~/dev/active/<name> from templates/<template>.
-# `new tex` / `new typst` instead pick one of your LaTeX / Typst templates and create it in ~/doc.
-# Missing arguments are asked for.
+# new [template] [name] — create ./<name> (in the folder you are in) from a template.
+#   new <template> <name>   templates/<template>: a devshell (direnv) and what it needs
+#   new tex|typst <name>    a document from your own LaTeX / Typst templates
+# Missing arguments are asked for, and always whether it gets a git repository.
 set -eu
 
 hub=$(dirname "$(dirname "$(readlink -f "$0")")")
 tpl=${1:-}
 name=${2:-}
 
-[ -n "$tpl" ] || tpl=$(ls "$hub/templates" | fzf --prompt='template> ' --height=40%)
+[ -n "$tpl" ] || tpl=$(find "$hub/templates" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | fzf --prompt='template> ' --height=40%)
 [ -d "$hub/templates/$tpl" ] || { echo "new: no template '$tpl' (have: $(echo "$hub"/templates/*/ | xargs -n1 basename | xargs))" >&2; exit 1; }
 src=$hub/templates/$tpl
-root=$HOME/dev/active
 
 # Documents (LaTeX, Typst) come from your own templates: every folder in
 # ~/tpl/latex or ~/tpl/typst is one (add a folder = add a template; the first
-# run copies this repo's). They land in ~/doc, not ~/dev.
+# run copies this repo's).
 case $tpl in
 tex | typst)
   lib=$HOME/tpl/$([ "$tpl" = tex ] && echo latex || echo typst)
   [ -n "$(ls -A "$lib" 2>/dev/null)" ] || { mkdir -p "$lib" && cp -r "$hub/templates/$tpl" "$lib/$([ "$tpl" = tex ] && echo article || echo paper)"; }
   kind=$(find "$lib" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | fzf --prompt="$tpl template> " --height=40% --select-1)
   src=$lib/$kind
-  root=$HOME/doc/$(printf '%s\n' school work personal | fzf --prompt='where> ' --height=40%)
   ;;
 esac
 
-[ -n "$name" ] || { printf 'project name> '; read -r name; }
+[ -n "$name" ] || { printf 'name> '; read -r name; }
 case $name in '' | */* | .*) echo "new: invalid name '$name'" >&2; exit 1 ;; esac
 
-dest=$root/$name
+dest=$PWD/$name
 [ ! -e "$dest" ] || { echo "new: $dest already exists" >&2; exit 1; }
 
-mkdir -p "$(dirname "$dest")"
+printf 'git repository in %s? [Y/n] ' "$dest"
+read -r answer
+case $answer in [nN]*) git=no ;; *) git=yes ;; esac
+
 cp -r "$src" "$dest"
 cd "$dest"
 if [ -x .hub-init ]; then ./.hub-init "$name"; rm .hub-init; fi
-git init -q
-git add -A # flakes only see tracked files
+if [ "$git" = yes ]; then
+  git init -q
+  git add -A # flakes only see tracked files
+fi
 [ ! -f .envrc ] || direnv allow
 echo "$dest"

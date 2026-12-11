@@ -81,8 +81,8 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | see what a command takes | type it and press Tab: subcommands with what they do, then names (`hub feature on <Tab>`, `look blur <Tab>`, `theme <Tab>`). The header of `bin/<command>` is the full help |
 | add a symbol to the markets watchlist | `hub mkt watch add AAPL` (checked with Yahoo first); `hub mkt watch rm AAPL`, `hub mkt watch` lists it, `hub mkt watch edit` opens `config/market/watchlist`. Symbols as on finance.yahoo.com: `VWCE.DE`, `BTC-EUR`, `EURUSD=X`, `^GSPC` |
 | choose what the markets widget shows | the widgets app (`Super+Ctrl+W`), *markets*: 1d 1w 1m 3m 6m ytd 1y, day range, 52-week position, sparkline; or `hub mkt cols` |
-| start a project | `hub new <template> <name>` (templates: c dsa go node pen py quant rust tex typst; `hub new` alone asks) creates `~/dev/active/<name>` with its devshell and git. Then, inside it, `pj -s wip`: the *projects* widget shows wip, plan and paused projects |
-| write a paper or a school document | `hub new typst <name>` (a title page, contents, numbered headings, citations from `refs.bib`, German typography) lands in `~/doc/school`, `work` or `personal`. Then `typst watch main.typ` and `zathura main.pdf` beside it: every save redraws the PDF; nvim checks and formats it (tinymist). LaTeX: `hub new tex` |
+| start a project | `hub new <template> <name>` (templates: c dsa go node pen py quant rust tex typst; `hub new` alone asks) creates `<name>` in the folder you are in, with its devshell, and asks whether it gets git. In `~/dev/active` it is a project `pj` knows. Then, inside it, `pj -s wip`: the *projects* widget shows wip, plan and paused projects |
+| write a paper or a school document | `hub new typst <name>` (a title page, contents, numbered headings, citations from `refs.bib`, German typography) lands in the folder you are in. Then `typst watch main.typ` and `zathura main.pdf` beside it: every save redraws the PDF; nvim checks and formats it (tinymist). LaTeX: `hub new tex` |
 | click something without the mouse | `Super+;`: a label on every button and link, type it and it is clicked. `Super+Shift+;` points anywhere: pick a tile, narrow it down, `Enter` moves the pointer there, `g`/`h`/`b` clicks left/right/middle; Backspace goes a step back, Escape stops |
 | see a clearer diff | `git dft` (also `git dlog`, `git dshow`): difftastic compares by syntax, so a reformat or a moved block is not a wall of red and green. In lazygit, `\|` switches between delta and difftastic |
 | jump into a project | `Super+P` (`pj`): its tmux session with nvim, as you left it |
@@ -501,7 +501,7 @@ A mode is one file, `config/mode/<name>.sh`, with an `up()` and a `down()` funct
 
 ## Projects
 
-- `hub new <template> <name>` creates `~/dev/active/<name>` with its own devshell, direnv and git.
+- `hub new <template> <name>` creates `<name>` in the folder you are in, with its own devshell and direnv, and always asks whether it gets a git repository (Enter: yes). `pj` lists the projects in `~/dev/<status>/`, so make code projects in `~/dev/active`.
   Templates: `py`, `quant`, `dsa` (coding problems with tests, `solve`), `node`, `c`, `go`, `rust`, `pen`; `tex` and `typst` make documents in `~/doc` instead (see *Documents*).
   Libraries belong in the project's `flake.nix`, never in the system.
 - `pj [query]` opens or resumes the project's tmux session (nvim plus a shell) and starts time tracking.
@@ -1037,8 +1037,8 @@ In a terminal: `bkmarker <words>`, `bkmarker open <number>`, `bkmarker add`, `bk
 
 ## Documents
 
-- `hub new typst` picks one of your Typst templates (every folder in `~/tpl/typst` is one; the first run copies this repo's `paper`) and creates the document in `~/doc/school|work|personal`, with your name and the title filled in. Typst is a newer LaTeX: readable markup, compiles in milliseconds. `typst watch main.typ` rebuilds the PDF on every save; `main.typ` explains itself at the top. Sources go into `refs.bib`, cited as `@key[S. 12]`.
-- `hub new tex` picks one of your templates (every folder in `~/tpl/latex` is one) and creates the document in `~/doc/school|work|personal`.
+- `hub new typst` picks one of your Typst templates (every folder in `~/tpl/typst` is one; the first run copies this repo's `paper`) and creates the document in the folder you are in, with your name and the title filled in. Typst is a newer LaTeX: readable markup, compiles in milliseconds. `typst watch main.typ` rebuilds the PDF on every save; `main.typ` explains itself at the top. Sources go into `refs.bib`, cited as `@key[S. 12]`.
+- `hub new tex` picks one of your templates (every folder in `~/tpl/latex` is one) and creates the document in the folder you are in.
 - `fig <name>` draws a figure in Inkscape and puts the `\includegraphics` line in the clipboard.
 - `hub untex <file.pdf>` turns a PDF or scan back into LaTeX source. The first run downloads several GB of models.
 

@@ -370,7 +370,7 @@ install name ip:
 deploy name:
     nixos-rebuild switch --flake .#{{ name }} --target-host {{ name }} --sudo
 
-# create a project from a template: hub new [template] [name]
+# create a project from a template in the folder you are in: hub new [template] [name]
 [group('projects')]
 new tpl="" name="":
-    @bin/new "{{ tpl }}" "{{ name }}"
+    @cd "{{ invocation_directory() }}" && {{ justfile_directory() }}/bin/new "{{ tpl }}" "{{ name }}"

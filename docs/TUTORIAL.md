@@ -69,7 +69,7 @@ weather, month and AI use on the right, machines, markets and today's hours alon
 ## Step 6: projects
 
 ```
-hub new py hello      # a new project in ~/dev/active/hello, with git and its own tools
+cd ~/dev/active && hub new py hello   # ./hello with its own tools; it asks whether to make it a git repository
 pj hello              # open it: editor and shell, as you left them
 pj -s wip             # inside it: mark it in progress
 ```
