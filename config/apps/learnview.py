@@ -118,6 +118,7 @@ class PdfView(Canvas):
         self.marks, self.colours, self.find = [], {}, []
         self.pics, self.words, self.asked = collections.OrderedDict(), {}, set()
         self.sel = self.start = None  # (page, first word, last word)
+        self.last = (-9, -9)  # where the pointer was looked at last
         self.now, self.image, self.todo, self.wake = 0, None, [], threading.Condition()
         self.still = False  # it is being laid out: what is at the top now is not where somebody went
         self.on_page = self.on_select = self.on_mark = self.on_zoom = lambda *_: None
@@ -354,8 +355,9 @@ class PdfView(Canvas):
         self.area.queue_draw()
 
     def hover(self, x, y):
-        if not self.pages:
+        if not self.pages or abs(x - self.last[0]) + abs(y - self.last[1]) < 3:  # a dense page has thousands of words
             return
+        self.last = (x, y)
         i, px, py = self.at(x, y)
         m = self.mark_at(i, px, py)
         self.area.set_tooltip_text((m.get("note") or None) if m else None)
@@ -365,12 +367,13 @@ class PdfView(Canvas):
 # ---------------------------------------------------------------------- table --
 class TableView(Canvas):
     """A tables.Table. A click on a name sorts, its edge can be pulled. on_cell(row, column), on_column(c)."""
-    ROW, HEAD, CHUNK = 25, 32, 200
+    ROW, HEAD, CHUNK, KEEP = 25, 32, 200, 12  # KEEP chunks of rows at most: a big table scrolled through took 150 MB
 
     def __init__(self):
         super().__init__()
-        self.t, self.n, self.widths, self.chunks, self.asked, self.numeric = None, 0, [], {}, set(), set()
+        self.t, self.n, self.widths, self.chunks, self.asked, self.numeric = None, 0, [], collections.OrderedDict(), set(), set()
         self.cell = None  # (line in the file, column)
+        self.cell_i = None  # the chosen cell's row in what is found
         self.edge = None
         self.fixed = 0  # columns that stay on the left
         self.on_cell = self.on_column = self.on_sort = lambda *_: None
@@ -393,7 +396,7 @@ class TableView(Canvas):
 
     def fresh(self, n):
         """Another search or order: the rows anew."""
-        self.n, self.chunks, self.asked = n, {}, set()
+        self.n, self.chunks, self.asked, self.cell_i = n, collections.OrderedDict(), set(), None
         self.seen += 1
         self.refit()
         self.v.set_value(0)
@@ -408,13 +411,23 @@ class TableView(Canvas):
         """Row i of what is found, or None while it is fetched."""
         c = i // self.CHUNK
         if c in self.chunks:
+            self.chunks.move_to_end(c)
             got = self.chunks[c]
             return got[i % self.CHUNK] if i % self.CHUNK < len(got) else None
         if c not in self.asked:
             self.asked.add(c)
             t, seen = self.t, self.seen
-            work(lambda: t.rows(c * self.CHUNK, self.CHUNK), lambda r, _e: seen == self.seen and (self.chunks.__setitem__(c, r or []), self.area.queue_draw()))
+            work(lambda: t.rows(c * self.CHUNK, self.CHUNK), lambda r, _e: seen == self.seen and self.keep(c, r or []))
         return None
+
+    def keep(self, c, rows):
+        self.chunks[c] = rows
+        self.asked.discard(c)
+        if self.cell and self.cell_i is None:  # sorted or searched anew: where the chosen row is now
+            self.cell_i = next((c * self.CHUNK + k for k, r in enumerate(rows) if r[0] == self.cell[0]), None)
+        while len(self.chunks) > self.KEEP:
+            self.chunks.popitem(last=False)
+        self.area.queue_draw()
 
     def columns(self, w):
         """What is seen: [(column, x, width)], the ones that stay last, so that they are drawn over the others."""
@@ -526,7 +539,7 @@ class TableView(Canvas):
         i = int((y - self.HEAD + self.v.get_value()) // self.ROW)
         r = self.row(i) if i < self.n else None
         if r:
-            self.cell = (r[0], got[0])
+            self.cell, self.cell_i = (r[0], got[0]), i
             self.area.queue_draw()
             self.on_cell(r, got[0])
 
@@ -547,13 +560,13 @@ class TableView(Canvas):
         """The arrow keys: the cell beside the chosen one."""
         if not self.t or not self.cell:
             return
-        i = next((c * self.CHUNK + k for c, got in self.chunks.items() for k, r in enumerate(got) if r[0] == self.cell[0]), None)
+        i = self.cell_i
         if i is None:
             return
         i, c = min(max(i + rows, 0), self.n - 1), min(max(self.cell[1] + cols, 0), len(self.widths) - 1)
         r = self.row(i)
         if r:
-            self.cell = (r[0], c)
+            self.cell, self.cell_i = (r[0], c), i
             y, x = i * self.ROW, sum(self.widths[:c])
             self.v.clamp_page(y, y + self.ROW + self.HEAD)
             if c >= self.fixed:
