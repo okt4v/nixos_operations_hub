@@ -118,6 +118,19 @@ def tests(days=60, mast=None):
     return out
 
 
+def test_page(k):
+    """One test's own page: the test (as tests() has it), and what is there for it: what you made for it (sheets,
+    mock exams, blurts of its topics or with its name, of the last two months) and the subject's open homework."""
+    t = next((x for x in tests(400) if x["key"] == k), None)
+    if not t:
+        sys.exit("learn: that test is not in the calendar or WebUntis any more")
+    s, tag, tops = t["subject"], L.slug(t["title"])[:40], [r["slug"] for r in t["rows"]]
+    since = L.NOW - 60 * L.DAY
+    made = [e for e in L.library() if s and e["subject"] == s and e["kind"] in ("sheets", "exams", "blurts", "essays") and e["t"] >= since
+            and (tag in e["name"] or any(x in e["name"] for x in tops))] if s else []
+    return {**t, "made": made[:20], "homework": [h for h in open_homework() if s and h["subject"] == s][:8]}
+
+
 def set_topics(k, topics):
     with change() as d:
         d["tests"][k] = {**(d["tests"].get(k) or {}), "topics": topics}

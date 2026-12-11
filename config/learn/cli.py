@@ -1101,6 +1101,8 @@ def json_cmd(args, space=""):
         jdump(planner.courses())
     elif what == "planner":
         jdump(planner.overview(space))
+    elif what == "test":  # one test's page: learn json test <key>
+        jdump(planner.test_page(args[1] if len(args) > 1 else ""))
     elif what == "overview":
         jdump(T.overview(int(args[1]) if len(args) > 1 else 30, space))
     elif what == "cards":  # the card browser: every card with its state

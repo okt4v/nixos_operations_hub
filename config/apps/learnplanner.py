@@ -9,7 +9,7 @@ import subprocess
 from gi.repository import Gdk, GLib, Gtk
 
 from hubgtk import button, clear, hbox, label, vbox
-from learnkit import SPACE, ell, json_async, learn_async, padded, picked, pill, scrolled, section, set_strings, step_async
+from learnkit import SPACE, edit_file, ell, json_async, learn_async, padded, picked, pill, scrolled, section, set_strings, step_async
 
 DAYS = [("mon", "Monday"), ("tue", "Tuesday"), ("wed", "Wednesday"), ("thu", "Thursday"), ("fri", "Friday"), ("sat", "Saturday")]
 SAY = {"time": "study time a week (minutes)", "reviews": "cards reviewed a week", "work": "exercises a week", "questions": "interview questions a week",
@@ -99,7 +99,9 @@ class PlannerPage:
         head = hbox(10)
         d = t["days"]
         head.append(pill("today" if d <= 0 else "tomorrow" if d == 1 else f"{d} days", "down" if d <= 3 else "warn" if d <= 7 else ""))
-        head.append(ell(label(t["title"], "title"), 40))
+        name = Gtk.Button(child=ell(label(t["title"], "title"), 40), css_classes=["flat"], tooltip_text="its page: material and preparing")
+        name.connect("clicked", lambda *_: self.open_test(t["key"]))
+        head.append(name)
         head.append(label(nice(t["date"]), "dim"))
         if t.get("note"):
             n = ell(label(t["note"].replace("\n", " "), "dim"), 40)
@@ -154,10 +156,14 @@ class PlannerPage:
             right.append(label("nothing to do: choose its topics", "dim"))
         cols.append(right)
         kids.append(cols)
-        kids.append(self.pl_kit(t))
+        go = hbox(8)
+        k = t.get("kit") or {}
+        go.append(label(k.get("say") or "Its page has what to study from (eduvidual, the books, your photos) and every way to prepare.", "dim", wrap=True, hexpand=True))
+        go.append(button("prepare ›", lambda: self.open_test(t["key"]), "the test's own page: its material and every way to prepare", "go"))
+        kids.append(go)
         return self.panel("", *kids)
 
-    def pl_test_menu(self, t):
+    def pl_test_menu(self, t, after=None):
         """⋯ of every test: change its name, day, subject or note, or remove it. One of your calendar is changed there;
         one of WebUntis only here (removing hides it: show again is below the tests)."""
         own = t.get("own")
@@ -187,13 +193,13 @@ class PlannerPage:
             args = ["test", "edit", t["key"], f"--title={title.get_text().strip()}", f"--date={day.get_text().strip()}", f"--note={note.get_text().strip()}"]
             if 0 < i <= len(subs):
                 args.append(f"--subject={subs[i - 1]}")
-            self.run_then(args, lambda: (pop.popdown(), self.load_planner()), msg.set_text)
+            self.run_then(args, lambda: (pop.popdown(), (after or self.load_planner)()), msg.set_text)
 
         def rm():
             if gone.get_label() != "really?":
                 return gone.set_label("really?")
             pop.popdown()
-            self.run_then(["test", "rm", t["key"]], self.load_planner)
+            self.run_then(["test", "rm", t["key"]], after or self.load_planner)
 
         for e in (title, day, note):
             e.connect("activate", save)
@@ -213,12 +219,167 @@ class PlannerPage:
         mb.set_popover(pop)
         return mb
 
+    # ------------------------------------------------------ a test's page --
+    ts_key = ""
+    ts = None
+
+    def page_test(self):
+        outer = vbox(10)
+        bar = hbox(8)
+        bar.append(button("‹ Planner", lambda: self.go("planner"), "all tests (Escape)"))
+        bar.append(Gtk.Box(hexpand=True))
+        self.ts_menu = Gtk.Box()
+        bar.append(self.ts_menu)
+        outer.append(bar)
+        self.ts_body = vbox(12)
+        outer.append(scrolled(self.ts_body))
+        return outer
+
+    def open_test(self, key):
+        self.ts_key, self.ts = key, None
+        self.go("test")
+
+    def load_test(self):
+        if not self.ts_key:  # learn app test, Ctrl+K: the next test
+            return json_async(["planner"], lambda d: (setattr(self, "ts_key", next((t["key"] for t in (d or {}).get("tests") or [] if t["subject"]), "")),
+                                                      self.load_test() if self.ts_key else self.go("planner")))
+        if not self.ts:
+            clear(self.ts_body)
+            self.ts_body.append(label("…", "dim"))
+
+        def done(d):
+            if self.stack.get_visible_child_name() == "test" and d and d.get("key") == self.ts_key:
+                self.ts = d
+                self.fill_test()
+
+        json_async(["test", self.ts_key], done, lambda m: (clear(self.ts_body), self.ts_body.append(label(m, "warn", wrap=True))))
+
+    def fill_test(self):
+        t = self.ts
+        if not t:
+            return
+        self.title.set_text(t["title"])
+        self.subtitle.set_text(f"{nice(t['date'])}  ·  " + ("today" if t["days"] <= 0 else "tomorrow" if t["days"] == 1 else f"in {t['days']} days"))
+        clear(self.ts_menu)
+        self.ts_menu.append(self.pl_test_menu(t, lambda: self.go("planner")))
+        clear(self.ts_body)
+        b = self.ts_body
+        head = hbox(10)
+        head.append(pill("today" if t["days"] <= 0 else "tomorrow" if t["days"] == 1 else f"{t['days']} days", "down" if t["days"] <= 3 else "warn" if t["days"] <= 7 else ""))
+        head.append(label("ready", "dim"))
+        head.append(Gtk.ProgressBar(fraction=(t["ready"] or 0) / 100, hexpand=True, valign=Gtk.Align.CENTER))
+        head.append(label("–" if t["ready"] is None else f"{t['ready']}%", "b", level(t["ready"])))
+        kids = [head]
+        if t.get("note"):
+            kids.append(label(t["note"], "dim", wrap=True))
+        b.append(self.panel("", *kids))
+        if not t["subject"]:
+            b.append(self.panel("", label("No subject of yours is in its name: give it one (⋯ › subject), then everything for it is here.", "warn", wrap=True)))
+            return
+        b.append(self.ts_prepare(t))
+        b.append(self.panel("", self.pl_kit(t)))
+        b.append(self.ts_have(t))
+        b.append(self.ts_steps(t))
+
+    def ts_prepare(self, t):
+        """Every way to prepare: for the whole test, then per topic; the steps up to the day."""
+        s_ = t["subject"]
+        v = vbox(8)
+        v.append(section("prepare"))
+        today = [st for st in t["steps"] if not st["in"]]
+        tools = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=6, column_spacing=6, row_spacing=6)
+        if today:
+            st = today[0]
+            names = {x["slug"]: x["name"] for x in t["rows"]}
+            bt = button("▶ today: " + st["say"], lambda: self.test_step(t, st), "today's step for this test" + (f": {names.get(st['topic'], st['topic'])}" if st["topic"] else ""), "go")
+            tools.append(bt)
+        for text, cb, tip in (("review its cards", lambda: self.start_review(s_, True), "every card of the subject, due or not, the weakest first"),
+                              ("practice test", lambda: self.bg(["sheet", s_], "Claude is writing a practice test (it opens as a PDF)…"),
+                               "a sheet like the test, with solutions"),
+                              ("ask the tutor", lambda: self.goto_tutor(s_), "explain, quiz you, go through what you do not get"),
+                              ("write what you know", lambda: self.goto_write(s_), "a blurt: everything you remember, then Claude marks the gaps")):
+            tools.append(button(text, cb, tip))
+        v.append(tools)
+        th = hbox(8)
+        th.append(section("its topics"))
+        th.append(Gtk.Box(hexpand=True))
+        th.append(self.pl_topics_button(t))
+        v.append(th)
+        if t["guess"]:
+            v.append(label("No topics chosen, this is a guess: choose them, or let Claude find them below.", "warn", wrap=True))
+        for x in t["rows"]:
+            w = f"{s_}/{x['slug']}"
+            row = hbox(6)
+            row.append(pill("new" if x["m"] is None else f"{x['m']}%", level(x["m"])))
+            nm = ell(label(x["name"], hexpand=True), 34)
+            nm.set_tooltip_text(x["name"] + (f"  ·  {x['cards']} cards" if x.get("cards") else "  ·  no cards yet"))
+            row.append(nm)
+            for text, cb, tip in (("learn", lambda w=w: self.practice("pretest", w), "guess first, then read: it sticks better"),
+                                  ("cards", lambda w=w: self.start_review(w, True), "its cards, due or not"),
+                                  ("blurt", lambda w=w: self.goto_write(w), "write what you remember"),
+                                  ("tutor", lambda w=w: self.goto_tutor(w), "talk it through"),
+                                  ("sheet", lambda w=w: self.bg(["sheet", w], "Claude is writing the sheet (it opens as a PDF)…"), "exercises with solutions")):
+                bt = button(text, cb, tip)
+                if text == "cards" and not x.get("cards"):
+                    bt.set_sensitive(False)
+                row.append(bt)
+            v.append(row)
+        return self.panel("", v)
+
+    def ts_steps(self, t):
+        """The schedule up to the day, each step to do now."""
+        v = vbox(6)
+        v.append(section("up to the day"))
+        if not t["steps"]:
+            v.append(label("nothing to do: choose its topics", "dim"))
+        names = {x["slug"]: x["name"] for x in t["rows"]}
+        if t["steps"]:
+            for st in t["steps"]:
+                row = hbox(8)
+                lb = label("today" if not st["in"] else "tomorrow" if st["in"] == 1 else nice(st["day"]), "acc" if not st["in"] else "dim")
+                lb.set_width_chars(11)
+                row.append(lb)
+                row.append(ell(label(st["say"] + (f": {names.get(st['topic'], st['topic'])}" if st["topic"] else ""), hexpand=True), 50))
+                row.append(button("▶", lambda st=st: self.test_step(t, st), "do it now"))
+                v.append(row)
+        return self.panel("", v)
+
+    def ts_have(self, t):
+        """What there is for it already: what you made for it, cards waiting to be kept, the subject's homework."""
+        v = vbox(6)
+        v.append(section("made for it"))
+        heads = (f"Für {t['title']}", f"For {t['title']}")
+        waiting = sum(len(d["cards"]) for d in self.drafts() if d.get("subject") == t["subject"] and str(d.get("heading", "")).startswith(heads))
+        if waiting:
+            r = hbox(8)
+            r.append(label(f"{waiting} drafted cards wait for you", "acc", hexpand=True))
+            r.append(button("keep the good ones", lambda: self.go("draft"), None, "go"))
+            v.append(r)
+        for e in t["made"]:
+            r = hbox(8)
+            r.append(pill(e["kind"], {"exams": "down", "sheets": "acc", "essays": "warn"}.get(e["kind"], "")))
+            r.append(ell(label(os.path.splitext(e["name"])[0], hexpand=True), 60))
+            p = e["path"]
+            r.append(button("open", lambda p=p: subprocess.Popen(["xdg-open", p], start_new_session=True) if p.endswith(".pdf") else edit_file(p)))
+            v.append(r)
+        if not waiting and not t["made"]:
+            v.append(label("nothing yet: the practice tests, sheets and blurts you make for it show up here", "dim"))
+        if t["homework"]:
+            v.append(section("homework in " + t["subject"]))
+            for h in t["homework"]:
+                r = hbox(8)
+                r.append(pill("late" if h["days"] < 0 else "today" if h["days"] == 0 else f"{h['days']} d", "down" if h["days"] <= 0 else ""))
+                r.append(ell(label(" ".join((h.get("title") or h.get("text") or h.get("show") or "").split()), hexpand=True), 60))
+                r.append(button("open", lambda: self.go("homework")))
+                v.append(r)
+        return self.panel("", v)
+
     # -------------------------------------------------- what a test needs --
     def pl_kit(self, t):
         """What the test covers, the files and book pages for it, and one button that makes cards and a practice test from them."""
         k, kit, v = t["key"], t["kit"], vbox(6)
         top = hbox(8)
-        top.append(section("get it ready"))
+        top.append(section("material"))
         v.append(top)
         if k in self.pl_busy:
             v.append(label(self.pl_busy[k], "acc"))
@@ -240,7 +401,7 @@ class PlannerPage:
             r = hbox(6)
             r.append(label("🖼 " + os.path.basename(p), "dim"))
             r.append(button("open", lambda p=p: subprocess.Popen(["xdg-open", p], start_new_session=True)))
-            r.append(button("✕", lambda p=p: (pics.remove(p), self.fill_planner()), "Claude does not get this picture"))
+            r.append(button("✕", lambda p=p: (pics.remove(p), self.pl_redraw()), "Claude does not get this picture"))
             v.append(r)
         if not kit:
             return v
@@ -278,13 +439,20 @@ class PlannerPage:
             except GLib.Error:
                 return
             own.extend(p for i in range(fl.get_n_items()) if (p := fl.get_item(i).get_path()) and p not in own)
-            self.fill_planner()
+            self.pl_redraw()
 
         dlg.open_multiple(self, None, done)
 
+    def pl_redraw(self):
+        """The test's page or the Planner, whichever shows (the kit is on the test's page)."""
+        if self.stack.get_visible_child_name() == "test":
+            self.fill_test()
+        else:
+            self.fill_planner()
+
     def kit_run(self, t, msg, args, given, then):
         self.pl_busy[t["key"]] = msg
-        self.fill_planner()
+        self.pl_redraw()
 
         def done(ok, out, err):
             self.pl_busy.pop(t["key"], None)
@@ -299,6 +467,8 @@ class PlannerPage:
             self.pl = None  # shown anew also when nothing in it changed
             if self.stack.get_visible_child_name() == "planner":
                 self.load_planner()
+            elif self.stack.get_visible_child_name() == "test":
+                self.load_test()
 
         learn_async(["prepare", *args, "--json"], done, stdin=given)
 
@@ -321,7 +491,7 @@ class PlannerPage:
             path = os.path.join(d, f"{k.replace('/', '-')}-{dt.datetime.now():%Y%m%d-%H%M%S}.png")
             tex.save_to_png(path)
             self.pl_said[k][1].append(path)
-            self.fill_planner()
+            self.pl_redraw()
             self.say("picture added: Claude reads it when it finds what the test covers")
 
         clip.read_texture_async(None, got)
@@ -341,7 +511,7 @@ class PlannerPage:
             self.draft_button()
             n = sum(len(x["cards"]) for x in d["drafts"])
             subprocess.Popen(["xdg-open", d["pdf"]], start_new_session=True)
-            if self.stack.get_visible_child_name() == "planner":
+            if self.stack.get_visible_child_name() in ("planner", "test"):
                 self.go("draft")
             self.say(f"{n} cards drafted: keep the good ones (Cards › drafts). The practice test is in the Library")
 
@@ -383,7 +553,8 @@ class PlannerPage:
         def save():
             pop.popdown()
             step_async(["topics"], {"key": t["key"], "topics": [k for k, c in checks.items() if c.get_active()]},
-                       lambda _r: (self.say("the schedule follows; today's plan takes it in with ⋯ › plan again"), self.load_planner()), self.say)
+                       lambda _r: (self.say("the schedule follows; today's plan takes it in with ⋯ › plan again"),
+                                   self.load_test() if self.stack.get_visible_child_name() == "test" else self.load_planner()), self.say)
 
         pop.set_child(box)
         pop.connect("show", fill)

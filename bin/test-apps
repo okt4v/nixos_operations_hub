@@ -56,7 +56,7 @@ PY
     fi
   }
   : >"$log"
-  for p in $(pages learnapp.py PAGES); do one "learn $p" learn-app "$p"; done
+  for p in $(pages learnapp.py PAGES) test; do one "learn $p" learn-app "$p"; done # test: a page behind the Planner, the next test
   for p in $(pages bkmarkerapp.py PAGES); do one "bkmarker $p" bkmarker-app "$p"; done
   for p in $(pages dayapp.py PAGES); do one "day $p" day-app "$p"; done
   for p in $(pages settings.py TABS); do

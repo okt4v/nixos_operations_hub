@@ -77,7 +77,8 @@ PAGES = [("today", "⌂", "Today", "study", ""), ("planner", "◷", "Planner", "
          ("grades", "✓", "Grades", "progress", "your marks and what the next one needs"), ("stats", "▲", "Stats", "", "how it is going")]
 MORE_KEYS = {"planner": "P", "homework": "H", "courses": "U", "aba": "L", "matura": "M"}  # Ctrl+ these
 KEYS = [p[0] for p in PAGES if p[0] != "library" and p[0] not in MORE_KEYS]  # Ctrl+1…0: ten pages have a key
-SUB = {"images": ("Image cards", "cards", "boxes over labels become cards"), "draft": ("Drafted cards", "cards", "keep the good ones")}  # pages behind another one: title, its parent, what for
+SUB = {"images": ("Image cards", "cards", "boxes over labels become cards"), "draft": ("Drafted cards", "cards", "keep the good ones"),
+       "test": ("Test", "planner", "its material and every way to prepare")}  # pages behind another one: title, its parent, what for
 ALIAS = {"vwa": "aba", "exams": "matura", "tests": "planner", "goals": "planner", "edu": "courses", "eduvidual": "courses", "timetable": "planner", "blurt": "write", "chat": "tutor", "home": "today"}
 KINDS = {"review": "acc", "test": "down", "recheck": "warn", "weak": "warn", "unclear": "warn", "matura": "acc",
          "new": "", "mixed": "acc", "code": "", "quant": "", "class": "up", "cram": "down", "homework": "warn", "aba": "acc"}
@@ -285,7 +286,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
 
         builders = {"today": self.page_today, "review": self.page_review, "practice": self.page_practice, "write": self.page_write, "tutor": self.page_tutor,
                     "images": self.page_images, "topics": self.page_topics, "cards": self.page_cards,
-                    "planner": self.page_planner, "draft": self.page_draft, "grades": self.page_grades, "library": self.page_library, "stats": self.page_stats,
+                    "planner": self.page_planner, "test": self.page_test, "draft": self.page_draft, "grades": self.page_grades, "library": self.page_library, "stats": self.page_stats,
                     "books": self.page_books, "homework": self.page_homework, "courses": self.page_courses, "aba": self.page_aba, "matura": self.page_matura}
         for pid, build in builders.items():
             self.stack.add_named(build(), pid)
@@ -504,7 +505,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         {"today": self.load_today, "review": self.open_review, "write": self.load_pickers, "tutor": self.load_tutor,
          "images": self.load_images, "topics": self.load_topics, "cards": self.load_cards, "grades": self.load_grades,
          "library": self.load_library, "stats": self.load_stats, "books": self.load_books, "practice": self.load_practice,
-         "planner": self.load_planner, "draft": self.load_draft, "homework": self.load_homework, "courses": self.load_courses, "aba": self.load_aba, "matura": self.load_matura}[pid]()
+         "planner": self.load_planner, "test": self.load_test, "draft": self.load_draft, "homework": self.load_homework, "courses": self.load_courses, "aba": self.load_aba, "matura": self.load_matura}[pid]()
         field = self.page_field(pid)
         if focus and field is not None:
             field.grab_focus()
