@@ -312,7 +312,7 @@ class TidyPages:
 
     # ----------------------------------------------------------------- sort --
     def page_sort(self):
-        self.so_hints, self.so_busy = {}, False
+        self.so_hints, self.so_miss, self.so_busy, self.so_hinting = {}, set(), False, False
         cols = hbox(14)
         left = vbox(8, hexpand=True)
         top = hbox(8)
@@ -346,10 +346,10 @@ class TidyPages:
         self.so_rows = rows[:SHOWN]
         self.so_n.set_text(f"{len(rows)} links" + (f", {SHOWN} of them here" if len(rows) > SHOWN else "") if rows else "")
         clear(self.so_list)
-        if not tags:
-            for r in self.so_rows:
-                if r["id"] not in self.so_hints and (hint := self.store.related(r["id"])[1]):
-                    self.so_hints[r["id"]] = (hint, "")
+        todo = [r["id"] for r in self.so_rows if r["id"] not in self.so_hints and r["id"] not in self.so_miss]
+        if not tags and todo and not self.so_hinting:  # a proposal costs 6 ms a link: not all at once on the main thread
+            self.so_hinting = True
+            GLib.idle_add(self.hint_step, todo)
         for r in self.so_rows:
             self.so_list.append(self.sort_row(r))
         if not rows:
@@ -372,6 +372,25 @@ class TidyPages:
         self.so_tags.remove_all()
         for t, n in self.store.tags()[:150]:
             self.so_tags.append(self.rename_button(t, f"{n} links. A name that exists already joins the two; empty: the tag goes", lambda new, t=t: (self.remember(self.ids_of("(','||tags||',') LIKE ?", f"%,{t},%"), "tags"), self.store.rename_tag(t, new)), f"{t} {n}", t))
+
+    def hint_step(self, todo):
+        """The categories that links like these suggest, ten at a time; the list is drawn again when there are new ones."""
+        among = {r[0] for r in self.store.db.execute("SELECT id FROM links WHERE deleted_at=0")}
+        found = False
+        self.store.vec.refresh()
+        for i in todo[:10]:
+            if hint := self.store.related(i, among=among)[1]:
+                self.so_hints[i] = (hint, "")
+                found = True
+            elif i in self.store.vec.v:  # asked and nothing: not again (a link with no vector yet may get one)
+                self.so_miss.add(i)
+        if todo[10:]:
+            GLib.idle_add(self.hint_step, todo[10:])
+            return False
+        self.so_hinting = False
+        if found and self.page == "sort":
+            self.load_sort()
+        return False
 
     def rename_button(self, old, tip, do, text="✎", find=None):
         mb = Gtk.MenuButton(label=text, tooltip_text=tip)

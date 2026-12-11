@@ -74,7 +74,7 @@ def check_store(tmp):
     assert [r["id"] for r in s.search(parse("sauerkraut"), [1.0, 0.0])] == [a]  # only its meaning fits
     assert s.search(parse("sauerkraut"), [0.0, 0.7]) == []  # a best score of 0.56 and no word in common: nothing fits
     assert [r["id"] for r in s.search(parse("cabbage"), [0.0, 0.7])] == [a, b]
-    assert [r["id"] for r in s.related(a)[0]] == [b]
+    assert [r["id"] for r in s.related(a)[0]] == [b] and s.related(a, among={a})[0] == []  # among: only these may be near
     assert s.search(parse("cabbage"))[0]["hit"] == "fermentation of \1cabbage\2 and cowork"
     old = s.snapshot([a, b])
     s.edit(a, category="x", tags="y", later=1)

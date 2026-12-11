@@ -318,13 +318,13 @@ class Store:
             meaning = [i for _s, i in self.vec.near(vec, n, among={r[0] for r in self.db.execute("SELECT id FROM links WHERE deleted_at=0")})]
         return [self.get(i) for i in fuse(meaning, words)[:n]]
 
-    def related(self, i, n=8):
-        """(the links most like this one, the category they suggest)."""
+    def related(self, i, n=8, among=None):
+        """(the links most like this one, the category they suggest). among: the ids of the live links, when asking for many."""
         self.vec.refresh()
         v = self.vec.v.get(i)
         if not v:
             return [], ""
-        near = self.vec.near(v, n, i, among={r[0] for r in self.db.execute("SELECT id FROM links WHERE deleted_at=0")})
+        near = self.vec.near(v, n, i, among=among or {r[0] for r in self.db.execute("SELECT id FROM links WHERE deleted_at=0")})
         score = {j: s for s, j in near}
         rows = self.many(score)
         return rows, vote([(r["category"], score[r["id"]]) for r in rows])
