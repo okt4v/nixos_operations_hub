@@ -50,7 +50,7 @@ only names the bindings you need daily.
 | Command | What it does |
 |---|---|
 | `hub` | Fuzzy menu of every operation, with a preview of what each one runs. `hub <recipe>` runs one directly; `h` and `ophub` are aliases. `hub --list` shows them grouped. |
-| `seek` | One search over documents and notes, projects, saved links and cards (`Super+I`, or *search* in the menu). |
+| `seek` | One search over documents and notes, projects, saved links (matched by category and tags too) and cards (`Super+I`, or *search* in the menu). |
 | `pj` | Jump to a project (`Super+P`: if it is open in a window already, you go there). |
 | `mode` | Switch context (`Super+O`). |
 
@@ -939,18 +939,18 @@ Its pages are `Ctrl+1` … `Ctrl+9`:
 
 | Page | What is on it |
 |---|---|
-| Home | one field that searches, or saves a link you paste; what you saved last, what waits for later, and a handful you saved and never opened (others every day); your categories |
-| Links | categories on the left, the list, and the link you picked on the right: open, favourite, later, category (with a guess when enough of the links most like it agree), tags, notes (saved by themselves), what it is, the saved text, *more like this*. *find more* looks for similar ones on GitHub or the web. Drag a link onto a category to file it. **Several at once**: `Ctrl`+click, `Shift`+click or `Shift`+`↑` `↓`, `Ctrl+A` for all that are shown; then file, tag, mark, open, copy or throw them away together. A search shows under each link the place in your note or the page that has the words |
+| Home | one field that searches, or saves a link you paste; what you saved last, what waits for later, and a handful you saved and never opened (others every day); your categories and the twelve most used tags |
+| Links | categories on the left, the list, and the link you picked on the right: open, favourite, later, category (with a guess when enough of the links most like it agree), tags, notes (saved by themselves), what it is, the saved text, *more like this*. *find more* looks for similar ones on GitHub or the web. Drag a link onto a category to file it. **Several at once**: `Ctrl`+click, `Shift`+click or `Shift`+`↑` `↓`, `Ctrl+A` for all that are shown; then file, tag, mark, open, copy or throw them away together. A search shows under each link the place in your note or the page that has the words, and says *Nothing fits* when no word is there and nothing is close in meaning. The tags of the link are buttons: a click lists the links with it (`tag:x`) |
 | Videos | YouTube links with their pictures; what is said in them is found, too |
 | Read later | what you put there with `l` |
 | Ask | ask in your own words ("what do I have for…"): Claude answers from your links and names them |
 | Discover | Claude searches the web for pages you do not have yet; *save* keeps one |
 | Add | paste any text with links in it; import from a browser on this machine, a file (a browser's export, a copy from here, any text) or GitHub stars; export as HTML (for a browser) or JSON (a copy) into `~/dl` |
 | Sort | links without a category or without tags. Those without a category get a proposal when enough links like them agree on one; *let Claude propose* does up to 40 at once, and nothing changes until you accept. Rename or join categories and tags |
-| Upkeep | pages that are gone (*check every link now*; each has its archived copy), that could not be read (*read their archived copies* gets the text from the Wayback Machine, so the search knows it: slowly, one after the other), that are saved twice (*join*), and the trash, which keeps a deleted link for 30 days |
+| Upkeep | pages that are gone (*check every link now*; each has its archived copy), that could not be read (*read their archived copies* gets the text from the Wayback Machine, so the search knows it: slowly, one after the other), that are saved twice (*join*; links with only the same title on one site are listed apart, as a guess, and are joined one by one), and the trash, which keeps a deleted link for 30 days |
 
 Keys on Links, Videos and Read later: `/` search, `↑` `↓` (or `j` `k`), `Enter` open, `s` favourite, `l` later, `c` category, `t` tags, `n` notes,
-`Ctrl+C` copy the address, `Delete`. `Ctrl+Z` takes back the last changes: the trash, categories, tags, marks, renaming, joining; what you wrote since stays. On every page: `Ctrl+F` search, `Ctrl+V` save the links in the clipboard
+`Ctrl+C` copy the address, `Delete`. `Ctrl+Z` takes back the last changes: the trash, categories, tags, marks, renaming, joining; what you wrote since stays (also the title, tags and notes you typed). On every page: `Ctrl+F` search, `Ctrl+V` save the links in the clipboard
 (`Ctrl+Shift+V` while you are in a field), or drop a link or a file on the window; `Escape` leaves a field, then clears the search, then closes the window. Filters in the
 search: `cat:chess`, `tag:nix`, `site:github.com`, `is:star`, `is:later`, `is:unread`, `is:dead`, `is:failed`.
 

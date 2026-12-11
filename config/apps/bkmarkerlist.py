@@ -345,6 +345,8 @@ class ListPage:
         self.d_notes.set_tooltip_text("your notes: found by the search too. Saved by itself")
         form.append(section("tags"))
         form.append(self.d_tags)
+        self.d_chips = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=12, column_spacing=4, row_spacing=4)
+        form.append(self.d_chips)  # the tags as buttons: a click lists the links with it
         form.append(section("notes"))
         form.append(self.d_notes)
         form.append(section("title"))
@@ -527,6 +529,9 @@ class ListPage:
         self.was = {"title": r["title"], "tags": ", ".join(r["tags"].split(",")) if r["tags"] else "", "notes": r["notes"]}
         self.d_title.set_text(self.was["title"])
         self.d_tags.set_text(self.was["tags"])
+        self.d_chips.remove_all()
+        for t in tags_of(r["tags"]):
+            self.d_chips.append(button("#" + t, lambda t=t: self.open_search(f'tag:"{t.replace(chr(34), "")}"'), "the links with this tag", "chip"))
         self.d_notes.get_buffer().set_text(self.was["notes"])
         self.d_cat.show_cat(r["category"])
         rel, hint = self.store.related(i)
