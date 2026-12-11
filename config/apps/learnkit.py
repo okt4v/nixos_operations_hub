@@ -122,9 +122,15 @@ def term(*args):
 edited = [False]  # a file was opened in the editor: the page reads its data again when the window is back
 
 
+def editor_cmd():
+    """$EDITOR, but never nano: nvim then (as ui.editor_cmd, which the window does not import: it loads learn)."""
+    e = os.environ.get("EDITOR", "").strip()
+    return "nvim" if not e or os.path.basename(e.split()[0]) in ("nano", "pico", "rnano") else e
+
+
 def edit_file(path, line=1):
     edited[0] = True
-    subprocess.Popen(["kitty", "--class", "hub.learn.term", os.environ.get("EDITOR", "nvim"), f"+{line}", path],
+    subprocess.Popen(["kitty", "--class", "hub.learn.term", editor_cmd(), f"+{line}", path],
                      start_new_session=True)
 
 

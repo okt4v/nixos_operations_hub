@@ -98,7 +98,7 @@ class Later:
 
 
 M, P, planner, T, S, B, C, aba, matura = (Later(n) for n in ("more", "practice", "planner", "stats", "school", "books", "classroom", "aba", "matura"))
-from ui import TTY, acc, bad, bold, busy, dim, die, editor, key, known, need_root, ok, sent, wrap, where_arg, written  # noqa: E402
+from ui import TTY, acc, bad, bold, busy, dim, die, editor, editor_cmd, key, known, need_root, ok, sent, wrap, where_arg, written  # noqa: E402
 
 
 # ------------------------------------------------------------------ today --
@@ -204,7 +204,7 @@ def go(args):
         if b["topic"]:
             if input("tutor now? [Y/n] ").strip().lower() in ("", "y", "j"):
                 return tutor([where])
-            subprocess.run([os.environ.get("EDITOR", "nvim"), L.topic_file(b["subject"], b["topic"])])
+            subprocess.run([editor_cmd(), L.topic_file(b["subject"], b["topic"])])
     elif k == "mixed":
         M.sheet_mixed([b["subject"]])
     elif k == "cram":
@@ -236,7 +236,7 @@ def go(args):
         r = L.material(b["subject"], b["topic"])
         if not r.strip() and input("find resources first? [Y/n] ").strip().lower() in ("", "y", "j"):
             find(where)
-        subprocess.run([os.environ.get("EDITOR", "nvim"), L.topic_file(b["subject"], b["topic"])])
+        subprocess.run([editor_cmd(), L.topic_file(b["subject"], b["topic"])])
     elif k == "code":
         print("coding: solve a problem (learn problem \"<name>\" ok|fail logs it), or an exercise (exercism)")
         M.dsa([])
@@ -351,7 +351,7 @@ def review(where="", cram=False):
                 if ch == "a":
                     M.say(cd["back"] if cd["kind"] != "cloze" else cd["front"].replace("[…]", cd["back"]), cd["subject"])
                 if ch == "e":
-                    subprocess.run([os.environ.get("EDITOR", "nvim"), f"+{cd['line']}", cd["file"]])
+                    subprocess.run([editor_cmd(), f"+{cd['line']}", cd["file"]])
                     print(dim("\n(edited: changes count from the next review)"), end="")
                 if ch in ("q", "\x1b"):
                     raise StopIteration
@@ -411,7 +411,7 @@ def edit(args):
             with open(path, "w", encoding="utf-8") as f:
                 f.write(f"# {t.replace('-', ' ').title()}\n\n<!-- notes, and cards: front :: back | front ::: back | "
                         "question ::? model answer | a {{gap}} -->\n\n")
-    os.execvp(os.environ.get("EDITOR", "nvim"), [os.environ.get("EDITOR", "nvim"), path])
+    os.execvp(editor_cmd(), [editor_cmd(), path])
 
 
 def show_topics(args):

@@ -298,6 +298,15 @@ same("and show brings it back", [x["key"] for x in L.tests(21)], [wk])
 os.unlink(f"{home.name}/.cache/learn/untis.json")
 put(os.environ["KHAL_OUT"], "")
 
+# L38: never nano, even where the system says so (NixOS sets EDITOR=nano for what zsh did not start)
+import ui  # noqa: E402
+
+was_editor = os.environ["EDITOR"]
+os.environ["EDITOR"] = "/run/current-system/sw/bin/nano"
+same("nano is never the editor", ui.editor_cmd(), "nvim")
+os.environ["EDITOR"] = was_editor
+same("another one is", ui.editor_cmd(), was_editor)
+
 # L32: the bar's drafts count, without Python
 if shutil.which("jq"):
     put(f"{home.name}/.cache/learn/drafts.json", json.dumps([{"cards": ["a :: b", "c :: d"]}, {"cards": ["e :: f"]}]))

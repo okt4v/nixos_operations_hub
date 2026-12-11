@@ -130,6 +130,12 @@ def written(text):
     return "\n".join(ln for ln in text.splitlines() if not ln.startswith("%%")).strip()
 
 
+def editor_cmd():
+    """The editor: $EDITOR, but never nano (or pico): nvim then."""
+    e = os.environ.get("EDITOR", "").strip()
+    return "nvim" if not e or os.path.basename(e.split()[0]) in ("nano", "pico", "rnano") else e
+
+
 def editor(text="", suffix=".md", again="", raw=False):
     """Your text from $EDITOR: (text, seconds), with raw also the file as it was. The file stays in UNSENT until sent() is called:
     when Claude fails or the program stops, nothing typed is lost (again: the command that takes it, with {path})."""
@@ -138,7 +144,7 @@ def editor(text="", suffix=".md", again="", raw=False):
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
     t0 = time.time()
-    subprocess.run([os.environ.get("EDITOR", "nvim"), path])
+    subprocess.run([editor_cmd(), path])
     with open(path, encoding="utf-8") as f:
         out = f.read()
     if written(out) == written(text):  # nothing typed: nothing to keep

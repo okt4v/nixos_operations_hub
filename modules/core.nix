@@ -113,6 +113,12 @@
 
     zramSwap.enable = true;
 
+    # nvim is the editor everywhere, also for what is not started from zsh (NixOS sets EDITOR=nano otherwise)
+    environment.variables = {
+      EDITOR = "nvim";
+      VISUAL = "nvim";
+    };
+
     environment.systemPackages = with pkgs; [
       git
       neovim
