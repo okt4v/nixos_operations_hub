@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- hub docs: a page. The ophub app icons (logo/apps): a dark tile, the sign in light grey, one part amber.
+       Installed as the icon hub-docs (pkgs/ophub-logo.nix). -->
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="#1a1a1a" stroke="#333333" stroke-width="1.5"/>
+  <g stroke="#e6e6e6" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M20 14 H38 L46 22 V50 H20 Z"/><path d="M38 14 V22 H46"/><line x1="26" y1="37" x2="40" y2="37"/><line x1="26" y1="44" x2="36" y2="44"/></g>
+<line x1="26" y1="30" x2="40" y2="30" stroke="#ff9900" stroke-width="4" stroke-linecap="round"/>
+</svg>

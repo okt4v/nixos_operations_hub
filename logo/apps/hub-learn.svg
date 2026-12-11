@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- hub learn: an open book with a ribbon. The ophub app icons (logo/apps): a dark tile, the sign in light grey, one part amber.
+       Installed as the icon hub-learn (pkgs/ophub-logo.nix). -->
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="#1a1a1a" stroke="#333333" stroke-width="1.5"/>
+  <g stroke="#e6e6e6" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M32 22 C26 18 20 18 15 19 V46 C20 45 26 45 32 48 C38 45 44 45 49 46 V19 C44 18 38 18 32 22 Z"/><line x1="32" y1="22" x2="32" y2="47"/></g>
+<path d="M38 17 H45 V31 L41.5 28 L38 31 Z" fill="#ff9900"/>
+</svg>

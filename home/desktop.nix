@@ -66,56 +66,74 @@ let
   '';
 in
 {
-  # the launcher (fuzzel, Super+Space) lists these; the system's own under the
-  # ophub logo (the icon "ophub", modules/branding.nix)
-  xdg.desktopEntries.hub-settings = {
-    name = "ophub Settings";
-    genericName = "Look, apps, system, desktop, help";
-    comment = "Palette, wallpaper, fonts, default apps, features, updates, the bar (settings, Super+Shift+W)";
-    exec = "settings-app";
-    icon = "ophub";
-    categories = [ "Settings" ];
-    terminal = false;
-  };
-
-  xdg.desktopEntries.hub-docs = {
-    name = "ophub Docs";
-    genericName = "The guide, every key and command";
-    comment = "Everything about this system as one page, with search (docs, Super+F1)";
-    exec = "docs";
-    icon = "ophub";
-    categories = [ "Documentation" ];
-    terminal = false;
-  };
-
-  xdg.desktopEntries.hub-learn = {
-    name = "Learn";
-    genericName = "Study: cards, today's plan, AI tutor";
-    comment = "Spaced-repetition cards, today's plan, blurt and practice sheets with Claude, stats (learn app)";
-    exec = "learn-app";
-    icon = "accessories-dictionary";
-    categories = [ "Education" ];
-    terminal = false;
-  };
-
-  xdg.desktopEntries.hub-bkmarker = {
-    name = "bkmarker";
-    genericName = "Bookmarks: every page you saved, searchable";
-    comment = "Save links, find them by what they say, ask Claude about them (bkmarker app)";
-    exec = "bkmarker-app";
-    icon = "user-bookmarks";
-    categories = [ "Network" ];
-    terminal = false;
-  };
-
-  xdg.desktopEntries.hub-screentime = {
-    name = "Screen Time";
-    genericName = "Where the hours went: apps, programs, websites";
-    comment = "The Time page of the day window (day app time)";
-    exec = "day-app time";
-    icon = "appointment-soon";
-    categories = [ "Utility" ];
-    terminal = false;
+  # the launcher (fuzzel, Super+Space): every hub app as "hub <Name>", with its icon
+  # hub-<icon> (logo/apps, installed by modules/branding.nix). Each GTK app's entry is
+  # named by its app_id, so whatever shows a window's icon finds it.
+  xdg.desktopEntries = lib.mapAttrs (
+    _: e:
+    e
+    // {
+      name = "hub ${e.name}";
+      icon = "hub-${e.icon}";
+      terminal = false;
+    }
+  ) {
+    "hub.settings" = {
+      name = "Settings";
+      genericName = "Look, apps, system, desktop, help";
+      comment = "Palette, wallpaper, fonts, default apps, features, updates, the bar (settings, Super+Shift+W)";
+      exec = "settings-app";
+      icon = "settings";
+      categories = [ "Settings" ];
+    };
+    "hub.widgets" = {
+      name = "Widgets";
+      genericName = "The wallpaper dashboard: what shows where";
+      comment = "Switch widgets on and off, move them, pick their fields (widgets app, Super+Ctrl+W)";
+      exec = "widgets-app";
+      icon = "widgets";
+      categories = [ "Settings" ];
+    };
+    "hub.learn" = {
+      name = "Learn";
+      genericName = "Study: cards, today's plan, AI tutor";
+      comment = "Spaced-repetition cards, today's plan, blurt and practice sheets with Claude, stats (learn app, Super+Ctrl+L)";
+      exec = "learn-app";
+      icon = "learn";
+      categories = [ "Education" ];
+    };
+    "hub.bkmarker" = {
+      name = "bkmarker";
+      genericName = "Bookmarks: every page you saved, searchable";
+      comment = "Save links, find them by what they say, ask Claude about them (bkmarker app, Super+Ctrl+B)";
+      exec = "bkmarker-app";
+      icon = "bkmarker";
+      categories = [ "Network" ];
+    };
+    "hub.day" = {
+      name = "Day";
+      genericName = "Today: three things, sessions, reminders, the evening";
+      comment = "The morning page, the week's study plan, habits, the evening close (day, Super+Ctrl+T)";
+      exec = "day-app";
+      icon = "day";
+      categories = [ "Utility" ];
+    };
+    "hub.screentime" = {
+      name = "Screen Time";
+      genericName = "Where the hours went: apps, programs, websites";
+      comment = "The Time page of the day window (day app time)";
+      exec = "day-app time";
+      icon = "screentime";
+      categories = [ "Utility" ];
+    };
+    "hub.docs" = {
+      name = "Docs";
+      genericName = "The guide, every key and command";
+      comment = "Everything about this system as one page, with search (docs, Super+F1)";
+      exec = "docs";
+      icon = "docs";
+      categories = [ "Documentation" ];
+    };
   };
 
   xdg.configFile = {

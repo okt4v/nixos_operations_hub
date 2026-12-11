@@ -1,5 +1,6 @@
 # The logo (logo/*.svg) for what runs before or outside the palette:
-#   share/icons/hicolor/*/apps/ophub.{svg,png}  the icon "ophub" (os-release LOGO, launchers)
+#   share/icons/hicolor/*/apps/ophub.{svg,png}  the icon "ophub" (os-release LOGO)
+#   share/icons/hicolor/*/apps/hub-<app>.{svg,png}  the apps' icons (logo/apps; the launcher's hub entries)
 #   share/ophub/boot.png       the mark and name under the boot spinner (plymouth)
 #   share/ophub/efi.png        the installer's UEFI boot screen (1920x1080)
 #   share/ophub/bios.png       its legacy BIOS boot screen (800x600)
@@ -19,10 +20,13 @@ runCommand "ophub-logo"
   ''
     src=${../logo}
     icons=$out/share/icons/hicolor
-    install -Dm644 $src/ophub.svg $icons/scalable/apps/ophub.svg
-    for s in 16 24 32 48 64 128 256 512; do
-      mkdir -p $icons/''${s}x''${s}/apps
-      rsvg-convert -w $s -h $s $src/ophub.svg -o $icons/''${s}x''${s}/apps/ophub.png
+    for svg in $src/ophub.svg $src/apps/*.svg; do
+      name=$(basename $svg .svg)
+      install -Dm644 $svg $icons/scalable/apps/$name.svg
+      for s in 16 24 32 48 64 128 256 512; do
+        mkdir -p $icons/''${s}x''${s}/apps
+        rsvg-convert -w $s -h $s $svg -o $icons/''${s}x''${s}/apps/$name.png
+      done
     done
     mkdir -p $out/share/pixmaps $out/share/ophub
     cp $icons/256x256/apps/ophub.png $out/share/pixmaps/ophub.png

@@ -304,7 +304,10 @@ the learn, bkmarker and day windows' sidebar, as the docs page's icon, in `fastf
 wallpaper chosen (or the chosen one deleted) the desktop shows the palette's own: the logo, quietly, in
 the middle. Before the desktop it is fixed in black and amber (`pkgs/ophub-logo.nix`): under the boot
 spinner (feature `splash`), on the installer's boot menu, as the icon `ophub` (`/etc/os-release`'s
-`LOGO`, the launcher's *ophub Settings* and *ophub Docs*); the login says "ophub NixOS".
+`LOGO`); the login says "ophub NixOS".
+**Every hub app is in the launcher** (`Super+Space`, type `hub`): hub Settings, hub Widgets, hub Learn,
+hub bkmarker, hub Day, hub Screen Time, hub Docs, each with its own icon from the same family (a dark
+tile, the sign in light grey, one part amber; `logo/apps/`).
 
 **Switches** (`look`, or click them in the settings window, tabs *look* and *desktop*): each part
 can be switched off completely, and every app follows at once. `look` (or `hub look`) lists them, `look <name>

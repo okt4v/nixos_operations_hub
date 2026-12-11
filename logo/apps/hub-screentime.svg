@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- hub screentime: bars of hours. The ophub app icons (logo/apps): a dark tile, the sign in light grey, one part amber.
+       Installed as the icon hub-screentime (pkgs/ophub-logo.nix). -->
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="#1a1a1a" stroke="#333333" stroke-width="1.5"/>
+  <rect x="17" y="33" width="8" height="16" rx="2" fill="#e6e6e6"/><rect x="28" y="19" width="8" height="30" rx="2" fill="#ff9900"/><rect x="39" y="27" width="8" height="22" rx="2" fill="#e6e6e6"/>
+</svg>
