@@ -562,7 +562,7 @@ case ${1:-menu} in
           open[$out]=$(cat "$state/widgets-places")
           for p in ${open[$out]}; do
             [ ! -e "$state/widgets-hidden" ] || break # switched off while opening
-            timeout 5 eww open "dash-$p" --id "dash-$p-$out" --screen "$out" >/dev/null 2>&1
+            timeout 5 eww --no-daemonize open "dash-$p" --id "dash-$p-$out" --screen "$out" >/dev/null 2>&1
           done
           apply
         elif [ "$empty" != true ] && [ -n "${open[$out]+x}" ]; then

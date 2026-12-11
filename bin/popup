@@ -21,25 +21,29 @@ st=${XDG_RUNTIME_DIR:-/tmp}/hub-popups
 is() { grep -qx "$1" "$st" 2>/dev/null; }
 known() { case $1 in quick | calendar) ;; *) echo "popup: no popup '$1' (quick, calendar)" >&2; exit 1 ;; esac; }
 shut() {
-  pkill -f "^eww open $1( |\$)" 2>/dev/null # a client stuck on a busy daemon
+  pkill -f "^eww (--no-daemonize )?open $1( |\$)" 2>/dev/null # a client stuck on a busy daemon
   timeout 3 eww close "$1" >/dev/null 2>&1
   [ "$1" != quick ] || timeout 3 eww update quick_open=false quick_list= quick_items='[]' >/dev/null 2>&1
   sed -i "/^$1\$/d" "$st" 2>/dev/null
 }
+# Every `eww open` here is `eww --no-daemonize open`: without it, an open that gets no
+# answer from a busy daemon starts a daemon of its own (eww's main.rs), which takes the
+# socket over while the old one keeps drawing: every window twice.
+daemons() { ss -xlp 2>/dev/null | grep -c 'eww-server_'; } # the daemons listening
 daemon() {
-  timeout 2 eww ping >/dev/null 2>&1 && return 0
+  [ "$(daemons)" -gt 1 ] || { timeout 2 eww ping >/dev/null 2>&1 && return 0; }
   (
-    flock 9                                              # a held volume key calls this many times at once
-    timeout 2 eww ping >/dev/null 2>&1 && exit 0         # another caller started it meanwhile
-    if pgrep -u "$(id -u)" -f '^([^ ]*/)?eww daemon' >/dev/null; then
-      timeout 5 eww ping >/dev/null 2>&1 && exit 0       # only slow
+    flock -w 10 9 || exit 0                              # a held volume key calls this many times at once
+    [ "$(daemons)" -gt 1 ] || { timeout 2 eww ping >/dev/null 2>&1 && exit 0; } # another caller started it meanwhile
+    if [ "$(daemons)" -gt 1 ] || pgrep -u "$(id -u)" -f '^([^ ]*/)?eww daemon' >/dev/null; then
+      [ "$(daemons)" -gt 1 ] || { timeout 5 eww ping >/dev/null 2>&1 && exit 0; } # only slow
       pkill -u "$(id -u)" -f '^([^ ]*/)?eww ' 2>/dev/null # stuck: it, and the clients waiting on it
       sleep 1
-      pkill -9 -u "$(id -u)" -f '^([^ ]*/)?eww daemon' 2>/dev/null
+      pkill -9 -u "$(id -u)" -f '^([^ ]*/)?eww ' 2>/dev/null # the daemons an `eww open` started too
       : >"$st" # its popups went with it
       stuck=1
     fi
-    eww daemon >/dev/null 2>&1
+    eww daemon >/dev/null 2>&1 9>&- # not the lock: the daemon would hold it as long as it runs
     for _ in $(seq 30); do timeout 1 eww ping >/dev/null 2>&1 && break; sleep 0.1; done
     if [ -n "${stuck:-}" ]; then # and the dashboard: the watcher opens it again, now that one answers
       touch "${XDG_STATE_HOME:-$HOME/.local/state}/hub/widgets-reopen"
@@ -63,7 +67,7 @@ case ${1:-sync} in
   is) known "${2:?usage: popup is <name>}"; is "$2" ;;
   open)
     known "${2:?usage: popup open <name>}"
-    timeout 5 eww open "$2" --screen "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused).name')" >/dev/null 2>&1 # where you are
+    timeout 5 eww --no-daemonize open "$2" --screen "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused).name')" >/dev/null 2>&1 # where you are
     is "$2" || echo "$2" >>"$st"
     sync
     ;;

@@ -39,7 +39,7 @@ case ${1:-} in
     if eww active-windows 2>/dev/null | grep -q '^overview'; then close; exit 0; fi
     popup daemon # one daemon, answering
     eww update overview="$(json)"
-    eww open overview --screen "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused).name')"
+    eww --no-daemonize open overview --screen "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused).name')"
     swaymsg mode overview >/dev/null # Escape closes (config/sway/keybindings.conf)
     ;;
   *) sed -n '2,8p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;

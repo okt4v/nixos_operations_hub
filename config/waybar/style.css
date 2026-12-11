@@ -25,12 +25,12 @@ window#waybar {
     padding: 0 8px;
     background: transparent;
 }
-#workspaces button label { color: alpha(@fg, 0.45); }
+#workspaces button label { color: alpha(@fg, 0.8); }   /* has windows */
 #workspaces button.visible label { color: @fg; }          /* shown on another screen */
 #workspaces button.focused { background: @acc; }
 #workspaces button.focused label { color: @bg; font-weight: 600; }
 #workspaces button.urgent label { color: @crit; }
-#workspaces button.empty label { color: alpha(@fg, 0.2); }
+#workspaces button.empty label { color: @mute; }        /* readable, a step below */
 
 #mode {
     color: @warn;
