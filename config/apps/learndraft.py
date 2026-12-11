@@ -15,6 +15,18 @@ FORM = re.compile(r"^(.+?) (::[:?=]?) (.+)$", re.S)
 KIND = {"::": "", ":::": "both ways", "::?": "explain", "::=": "typed"}
 
 
+def shown_gaps(line):
+    """A cloze line with its gaps in bold brackets, found the way the engine finds them (L.gaps: braces inside a gap,
+    LaTeX's {{ in a formula is no gap)."""
+    try:
+        from learn import gaps  # config/learn is on the path (learnkit); only the text is used
+    except ImportError:
+        return re.sub(r"\{\{(.+?)\}\}", r"**[\1]**", line)
+    for a, b, body in reversed(gaps(line)):
+        line = line[:a] + f"**[{body}]**" + line[b:]
+    return line
+
+
 class DraftPage:
     dr_busy = 0  # drafts on their way
     def page_draft(self):
@@ -178,7 +190,7 @@ class DraftPage:
 
         def show():
             m = FORM.match(r["line"])
-            set_rich(front, m.group(1) if m else re.sub(r"\{\{(.+?)\}\}", r"**[\1]**", r["line"]))
+            set_rich(front, m.group(1) if m else shown_gaps(r["line"]))
             set_rich(back, m.group(3) if m else "")
             back.set_visible(bool(m))
             k = KIND.get(m.group(2), "") if m else "gap"
