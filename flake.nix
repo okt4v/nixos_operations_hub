@@ -72,6 +72,23 @@
         pkgs.runCommand "shellcheck-scripts" { nativeBuildInputs = [ pkgs.shellcheck ]; }
           ''
             shellcheck --severity=warning ${./bin}/* ${./config/sway/scripts}/*.sh ${./hosts/iso/hub-install.sh}
+            # the modes have no shebang: they are sourced by bin/mode
+            shellcheck -s bash --severity=warning ${./config/mode}/*.sh
+            touch $out
+          '';
+
+      # the small tools with invented data (bin/check-tools), and every key binding described
+      checks.x86_64-linux.tools =
+        pkgs.runCommand "check-tools"
+          {
+            nativeBuildInputs = with pkgs; [ bash coreutils findutils gnugrep gnused gawk jq util-linux python3 git ];
+          }
+          ''
+            cp -r ${./.}/. repo && chmod -R u+w repo
+            export HOME=$TMPDIR/home
+            mkdir -p $HOME
+            patchShebangs repo/bin repo/config/sway/scripts
+            repo/bin/check-tools
             touch $out
           '';
 
