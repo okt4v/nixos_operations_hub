@@ -124,7 +124,11 @@ class Window(ListPage, TidyPages, Gtk.ApplicationWindow):
         """Turns searches into vectors. One thread for as long as the window lives: the model's server ends with it."""
         em = self.em = work.Embedder(data)
         while True:
-            text, done, typing = self.wanted.get()
+            try:
+                text, done, typing = self.wanted.get(timeout=300)
+            except queue.Empty:  # 110 MB for a model nobody asks: it starts again in 0.3 s
+                em.down()
+                text, done, typing = self.wanted.get()
             while typing and not self.wanted.empty():  # more was typed since: only the last one counts
                 text, done, typing = self.wanted.get()
             try:

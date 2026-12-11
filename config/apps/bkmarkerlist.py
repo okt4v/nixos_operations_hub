@@ -104,11 +104,25 @@ class ListPage:
             self.want_vector(text, lambda v, text=text: self.got_vector(text, v), True)
         name = ["", *SORTS][self.sort.get_selected()]
         self.show_rows(self.store.search(q, vec, name), top)
-        others = [(s, len(self.store.search(q | {"section": s}, vec, limit=500))) for s in SECTIONS[:2] if text and s != self.section and self.section != "later"]
-        more = next(((s, n) for s, n in others if n), None)
-        n = len(self.rows)
-        self.found.set_label(f"{n} {'found' if text else 'links' if self.section != 'videos' else 'videos'}" + (f"   ·   {more[1]} in {more[0].capitalize()} too →" if more else ""))
+        self.found.set_label(f"{len(self.rows)} {'found' if text else 'links' if self.section != 'videos' else 'videos'}")
+        self.found.other = None
+        if self.others_at:
+            GLib.source_remove(self.others_at)
+            self.others_at = 0
+        if text and self.section != "later":  # "n in Videos too" is two more searches: when typing has paused
+            self.others_at = GLib.timeout_add(150, self.others, q, vec)
+
+    others_at = 0
+
+    def others(self, q, vec):
+        self.others_at = 0
+        if self.query() != q:
+            return False
+        found = [(s, len(self.store.search(q | {"section": s}, vec, limit=500))) for s in SECTIONS[:2] if s != self.section]
+        more = next(((s, n) for s, n in found if n), None)
+        self.found.set_label(f"{len(self.rows)} found" + (f"   ·   {more[1]} in {more[0].capitalize()} too →" if more else ""))
         self.found.other = more and more[0]
+        return False
 
     def got_vector(self, text, vec):
         self.vec_for, self.vec = text, vec
@@ -163,7 +177,7 @@ class ListPage:
             GLib.idle_add(lambda: (view.get_model() and i < len(self.rows) and view.scroll_to(i, Gtk.ListScrollFlags.FOCUS if view.get_focus_child() else Gtk.ListScrollFlags.NONE, None), False)[1])
         if not self.cur or self.cur["id"] != self.rows[i]["id"]:
             self.pick(self.rows[i]["id"])
-        elif not self.editing():
+        elif not self.editing() and any(self.cur.get(k) != v for k, v in self.rows[i].items() if k != "hit"):  # nothing new: do not build it again
             self.pick(self.cur["id"])
 
     def chosen(self):
