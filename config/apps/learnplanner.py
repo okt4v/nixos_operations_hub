@@ -88,6 +88,12 @@ class PlannerPage:
                 "then has that day's step. Tests in your calendar and in WebUntis show up by themselves.", "dim", wrap=True)))
         for t in self.pl["tests"]:
             self.pl_body.append(self.pl_test(t))
+        hid = self.pl.get("hidden") or []
+        if hid:
+            r = hbox(8)
+            r.append(label(f"hidden: {', '.join(t['title'] + ' ' + nice(t['date']) for t in hid)}", "dim", wrap=True, hexpand=True))
+            r.append(button("show again", lambda: self.run_then(["test", "show", "all"], self.load_planner), "the tests you removed from WebUntis' list"))
+            self.pl_body.append(r)
 
     def pl_test(self, t):
         head = hbox(10)
@@ -97,9 +103,9 @@ class PlannerPage:
         head.append(label(nice(t["date"]), "dim"))
         if t.get("note"):
             n = ell(label(t["note"].replace("\n", " "), "dim"), 40)
-            n.set_tooltip_text(f"{t['src']}: {t['note']}")
+            n.set_tooltip_text(f"{t.get('src') or 'your calendar'}: {t['note']}")
             head.append(n)
-        if t.get("own") and t.get("key"):
+        if t.get("key"):
             head.append(Gtk.Box(hexpand=True))
             head.append(self.pl_test_menu(t))
         if not t["subject"]:
@@ -152,32 +158,58 @@ class PlannerPage:
         return self.panel("", *kids)
 
     def pl_test_menu(self, t):
-        """A test you put in yourself: another day, or away with it (WebUntis' own are changed there)."""
-        mb = Gtk.MenuButton(label="⋯", tooltip_text="another day, or remove it")
+        """⋯ of every test: change its name, day, subject or note, or remove it. One of your calendar is changed there;
+        one of WebUntis only here (removing hides it: show again is below the tests)."""
+        own = t.get("own")
+        mb = Gtk.MenuButton(label="⋯", tooltip_text="change or remove this test")
         pop = Gtk.Popover()
         box = padded(vbox(6))
-        box.append(label("another day", "b"))
+        box.append(label("this test", "b"))
+        if not own:
+            box.append(label(f"from {t.get('src') or 'WebUntis'}: changed only here", "dim"))
+        title = Gtk.Entry(text=t["title"], placeholder_text="name, e.g. Mathe SA", width_chars=28)
         day = Gtk.Entry(text=t["date"], placeholder_text="2027-01-14 or 14.01.2027", width_chars=16)
+        subj = Gtk.DropDown.new_from_strings(["…"])
+        note = Gtk.Entry(text=t.get("note") or "", placeholder_text="a note: room, time, what comes")
         msg = label("", "warn", wrap=True)
         msg.set_max_width_chars(30)
+        subs = []
 
-        def move(*_):
-            if not day.get_text().strip():
-                return
-            self.run_then(["test", "move", t["key"], day.get_text().strip()], lambda: (pop.popdown(), self.load_planner()), msg.set_text)
+        def fill_subjects():
+            subs[:] = sorted(set(self.topics) | ({t["subject"]} if t["subject"] else set()))
+            set_strings(subj, ["(none)"] + subs)
+            subj.set_selected(subs.index(t["subject"]) + 1 if t["subject"] in subs else 0)
+
+        def save(*_):
+            if not title.get_text().strip() or not day.get_text().strip():
+                return msg.set_text("a name and a day")
+            i = subj.get_selected()
+            args = ["test", "edit", t["key"], f"--title={title.get_text().strip()}", f"--date={day.get_text().strip()}", f"--note={note.get_text().strip()}"]
+            if 0 < i <= len(subs):
+                args.append(f"--subject={subs[i - 1]}")
+            self.run_then(args, lambda: (pop.popdown(), self.load_planner()), msg.set_text)
 
         def rm():
-            if gone.get_label() != "really remove it?":
-                return gone.set_label("really remove it?")
+            if gone.get_label() != "really?":
+                return gone.set_label("really?")
             pop.popdown()
             self.run_then(["test", "rm", t["key"]], self.load_planner)
 
-        day.connect("activate", move)
-        gone = button("remove this test", rm, "out of the calendar and the plan", "destructive")
-        for w in (day, button("move it", move, None, "go"), msg, Gtk.Separator(), gone):
+        for e in (title, day, note):
+            e.connect("activate", save)
+        gone = button("remove this test" if own else "hide this test", rm, "out of the calendar and the plan" if own else "out of the plan; WebUntis keeps it", "destructive")
+        for lb, w in (("name", title), ("day", day), ("subject", subj), ("note", note)):
+            r = hbox(8)
+            x = label(lb, "dim")
+            x.set_width_chars(7)
+            r.append(x)
+            w.set_hexpand(True)
+            r.append(w)
+            box.append(r)
+        for w in (button("save", save, None, "go"), msg, Gtk.Separator(), gone):
             box.append(w)
         pop.set_child(box)
-        pop.connect("show", lambda *_: (gone.set_label("remove this test"), msg.set_text(""), day.grab_focus()))
+        pop.connect("show", lambda *_: (gone.set_label("remove this test" if own else "hide this test"), msg.set_text(""), self.with_topics(fill_subjects, False), title.grab_focus()))
         mb.set_popover(pop)
         return mb
 

@@ -1236,9 +1236,28 @@ def marks_cmd(args):
     die("learn marks [add <subject> <1-5> [what] [weight] | rm <subject> <n> | need <subject> <target> [weight]]")
 
 
-def test_cmd(args):
+def test_cmd(args, opt=None):
     """learn tests: the next 3 weeks;  learn test add <date> <subject> ["topics"] [SA|Test|PÜ];  learn test rm <key>;
-    learn test move <key> <YYYY-MM-DD> (key: date|title, as learn json planner gives it; only your own calendar's tests)"""
+    learn test move <key> <YYYY-MM-DD>;  learn test edit <key> [--title=…] [--date=…] [--subject=…] [--note=…];  learn test show <key>|all
+    (key: date|title, as learn json planner gives it. Your own calendar's tests are changed in their file; WebUntis' only here:
+    rm hides one, show brings it back)"""
+    if args and args[0] == "show":
+        good, msg = L.show_test(args[1] if len(args) > 1 else "all")
+        return print(msg) if good else die(msg)
+    if args and args[0] == "edit":
+        if len(args) < 2:
+            die("learn test edit <key> [--title=…] [--date=…] [--subject=…] [--note=…]")
+        o = {k[2:]: v for k, v in (opt or {}).items()}
+        day = None
+        if o.get("date", "").strip():
+            day = L.parse_date(o["date"])
+            if not day:
+                die(f"not a date: {o['date']} (2027-01-14 or 14.01.2027)")
+        subject = o.get("subject")
+        if subject and subject.strip():
+            subject = where_arg(subject.strip(), need_topic=False)[0]
+        good, msg = L.edit_test(args[1], o.get("title"), day, subject, o.get("note"))
+        return print(msg) if good else die(msg)
     if args and args[0] in ("rm", "move"):
         if len(args) < (2 if args[0] == "rm" else 3):
             die("learn test rm <key>   or   learn test move <key> <YYYY-MM-DD>   (key: 2026-12-15|Mathe SA)")
@@ -1421,7 +1440,7 @@ def main(argv):
     elif cmd == "marks":
         marks_cmd(args)
     elif cmd in ("test", "tests"):
-        test_cmd(args)
+        test_cmd(args, opt)
     elif cmd == "chat":
         chat(args, opt)
     elif cmd == "leeches":

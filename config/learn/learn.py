@@ -1197,9 +1197,10 @@ def calendar_events(days=60, fresh=False):
     return [e for e in events if (dt.date.fromisoformat(e["date"]) - dt.date.today()).days <= days]
 
 
-def tests(days=21):
+def tests(days=21, hidden=False):
     """Upcoming tests from khal and WebUntis: [{date, days, title, subject, topics, key, own}]. own: an entry of your calendar
-    (learn test rm|move change it), not one of WebUntis."""
+    (learn test edit|rm change it), not one of WebUntis, whose changes are kept in planner.json under its key (title, date,
+    subject, note; `hidden`: removed here). hidden: only the hidden ones."""
     import planner
     res = []
     for e in calendar_events(days):
@@ -1209,7 +1210,8 @@ def tests(days=21):
         subj = subject_of(e["title"], e["description"])
         text = f"{e['title']} {e['description']}".lower()
         tps = [t["slug"] for t in topics(subj) if t["name"].lower() in text] if subj else []
-        res.append({"date": e["date"], "days": (when - dt.date.today()).days, "title": e["title"], "subject": subj, "topics": tps, "own": True})
+        res.append({"date": e["date"], "days": (when - dt.date.today()).days, "title": e["title"], "subject": subj, "topics": tps, "own": True,
+                    "note": " ".join(e["description"].split())})
     for t in planner.school_tests(days):
         text = t.pop("text")
         tps = [x["slug"] for x in topics(t["subject"]) if x["name"].lower() in text.lower()] if t["subject"] else []
@@ -1219,13 +1221,17 @@ def tests(days=21):
             same.update(note=t["note"], src=t["src"])
         else:
             res.append({**t, "topics": tps, "own": False})
-    res.sort(key=lambda t: t["date"])
-    chosen = planner.load()["tests"]  # topics picked on the Planner page
+    chosen = planner.load()["tests"]  # topics picked on the Planner page, and what you changed of a test
+    for t in res:
+        t["key"] = planner.key(t)  # stays what it was: the changes are kept under it
+        c = chosen.get(t["key"]) or {}
+        t.update({f: c[f] for f in ("title", "date", "subject", "note") if isinstance(c.get(f), str) and (c[f] or f == "note")})
+        t["days"] = (dt.date.fromisoformat(t["date"]) - dt.date.today()).days
+        t["hidden"] = bool(c.get("hidden"))
+        t["topics"] = c.get("topics") or t["topics"]
+    res = sorted((t for t in res if t["hidden"] == hidden and (hidden or t["days"] >= 0)), key=lambda t: t["date"])
     seen, uniq = set(), []
     for t in res:
-        t["key"] = planner.key(t)
-        if t["key"] in chosen:
-            t["topics"] = chosen[t["key"]].get("topics") or t["topics"]
         if (t["date"], t["title"]) not in seen:
             seen.add((t["date"], t["title"]))
             uniq.append(t)
@@ -1254,22 +1260,51 @@ def own_test(key):
     return None, "its calendar file was not found"
 
 
-def move_test(key, day):
-    """One of your tests to another day: the calendar file changed (its times stay), and the topics chosen for it go along."""
+def ics_text(v):
+    return v.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+
+
+def ics_fold(ln):
+    """A line of at most 75 bytes, the rest on lines that begin with a space (never inside a letter)."""
+    out, cur = [], ""
+    for ch in ln:
+        if len((cur + ch).encode()) > (75 if not out else 74):
+            out.append(cur)
+            cur = ""
+        cur += ch
+    return "\r\n ".join(out + [cur])
+
+
+def edit_test(key, title=None, day=None, subject=None, note=None):
+    """A test changed: one of your calendar in its file (title, day: its times stay; note: the description), one of WebUntis
+    in planner.json under its key; subject in planner.json for both. The topics chosen for it go along."""
     import planner
     path, text = own_test(key)
     if not path:
-        return False, text
-    old = dt.date.fromisoformat(key[:10])
-    shift = (day - old).days
+        if not any(t["key"] == key for t in tests(400) + tests(400, hidden=True)):
+            return False, f"no test {key}"
+        with planner.change() as d:
+            c = d["tests"].setdefault(key, {})
+            for f, v in (("title", title), ("date", day.isoformat() if day else None), ("subject", subject), ("note", note)):
+                if v is not None:
+                    c[f] = v.strip()
+        return True, "changed here (WebUntis keeps its own)"
+    old_day, old_title = dt.date.fromisoformat(key[:10]), key[11:]
+    shift = (day - old_day).days if day else 0
+    title = title.strip() if title and title.strip() else old_title
     now = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    lines = re.sub(r"\r?\n[ \t]", "", text).splitlines()  # unfolded
     out, inside, seq = [], False, False
-    for ln in text.splitlines():
+    for ln in lines:
         if ln.startswith("BEGIN:VEVENT"):
             inside = True
         elif ln.startswith("END:VEVENT"):
             if not seq:
                 out.append("SEQUENCE:1")
+            if title != old_title:
+                out.append("SUMMARY:" + ics_text(title))
+            if note is not None and note.strip():
+                out.append("DESCRIPTION:" + ics_text(note.strip()))
             inside = False
         elif inside:  # only the event: a time zone has its own DTSTART
             m = re.match(r"(DTSTART|DTEND)([^:]*):(\d{8})(.*)$", ln)
@@ -1281,26 +1316,51 @@ def move_test(key, day):
             elif ln.startswith("SEQUENCE:"):
                 seq = True
                 ln = f"SEQUENCE:{int(ln[9:].strip() or 0) + 1}"
+            elif (title != old_title and re.match(r"SUMMARY[:;]", ln)) or (note is not None and re.match(r"DESCRIPTION[:;]", ln)):
+                continue
         out.append(ln)
     with open(path + ".new", "w", encoding="utf-8", newline="") as f:
-        f.write("\r\n".join(out) + "\r\n")
+        f.write("\r\n".join(ics_fold(x) for x in out) + "\r\n")
     os.replace(path + ".new", path)
-    new = f"{day.isoformat()}|{key[11:]}"
+    new = f"{(day or old_day).isoformat()}|{title}"
     with planner.change() as d:
-        if key in d["tests"]:
+        if key in d["tests"] and new != key:
             d["tests"][new] = d["tests"].pop(key)
-    return True, f"{key[11:]} is on {day:%d.%m.%Y} now"
+        if subject is not None:
+            d["tests"].setdefault(new, {})["subject"] = subject.strip()
+    return True, f"{title} on {(day or old_day):%d.%m.%Y}"
+
+
+def move_test(key, day):
+    return edit_test(key, day=day)
 
 
 def remove_test(key):
+    """One of your calendar: its file goes. One of WebUntis: hidden here (show_test brings it back)."""
     import planner
     path, why = own_test(key)
     if not path:
-        return False, why
+        if not any(t["key"] == key for t in tests(400)):
+            return False, why
+        with planner.change() as d:
+            d["tests"].setdefault(key, {})["hidden"] = True
+        return True, f"{key[11:]} is hidden here (WebUntis keeps it): learn test show brings it back"
     os.unlink(path)
     with planner.change() as d:
         d["tests"].pop(key, None)
     return True, f"{key[11:]} on {dt.date.fromisoformat(key[:10]):%d.%m.%Y} is gone from the calendar"
+
+
+def show_test(key):
+    """A hidden test shown again (key, or all)."""
+    import planner
+    with planner.change() as d:
+        n = 0
+        for k, c in d["tests"].items():
+            if (key in (k, "all")) and c.get("hidden"):
+                c.pop("hidden")
+                n += 1
+    return (True, f"{n} shown again") if n else (False, f"no hidden test {key}")
 
 
 def parse_date(s):

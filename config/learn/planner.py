@@ -461,6 +461,7 @@ def drop_goal(i):
 def overview(space=""):
     """The Planner page, and what Today shows of it."""
     return {"tests": [t for t in tests(60) if L.in_space(t["subject"] or "school", space)] if space != "quant" else [], "timetable": load()["timetable"],
+            "hidden": [{k: t[k] for k in ("key", "title", "date")} for t in L.tests(60, hidden=True)] if space != "quant" else [],
             "school": school() if space != "quant" else {"on": False}, "day": school_day() if space != "quant" else None, "homework": open_homework() if space != "quant" else [],
             "edu": edu(), "lessons": lessons(), "goals": [g for g in goals() if not space or not g["of"] or g["of"] == space or (g["of"] not in ("school", "quant") and L.in_space(g["of"], space))],
             "kinds": {k: {"unit": u, "per": p} for k, (u, p) in GOALS.items()}}

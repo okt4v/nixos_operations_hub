@@ -271,8 +271,31 @@ later = day + dt.timedelta(days=2)
 code, out, err = learn("test", "move", f"{day}|Chemie Test", later.isoformat())
 same("a test moved", (code, f"DTSTART;VALUE=DATE:{later:%Y%m%d}" in open(f"{cal}/t1.ics").read()), (0, True))
 put(os.environ["KHAL_OUT"], json.dumps([{"start-date-long": f"{later:%d.%m.%Y}", "title": "Chemie Test", "uid": "t1", "calendar": "home", "description": ""}]) + "\n")
-code, out, err = learn("test", "rm", f"{later}|Chemie Test")
+# L36: ⋯ › change: your own test's name and note in its file (escaped, folded), the topics chosen for it go along
+learn("json", "planner")
+planner.set_topics(f"{later}|Chemie Test", ["säuren"])
+code, out, err = learn("test", "edit", f"{later}|Chemie Test", "--title=Chemie SA", f"--date={later}", "--note=Raum 12, 2. Stunde; " + "lang " * 20, "--subject=chemie")
+ics = open(f"{cal}/t1.ics").read()
+same("an own test changed in its file", (code, "SUMMARY:Chemie SA" in ics, "Raum 12\\, 2. Stunde\\;" in ics, max(len(x.encode()) for x in ics.splitlines()) <= 75),
+     (0, True, True, True))
+same("its topics go along", planner.load()["tests"].get(f"{later}|Chemie SA", {}).get("topics"), ["säuren"])
+put(os.environ["KHAL_OUT"], json.dumps([{"start-date-long": f"{later:%d.%m.%Y}", "title": "Chemie SA", "uid": "t1", "calendar": "home", "description": ""}]) + "\n")
+code, out, err = learn("test", "rm", f"{later}|Chemie SA")
 same("and removed", (code, os.path.exists(f"{cal}/t1.ics")), (0, False))
+put(os.environ["KHAL_OUT"], "")
+
+# L37: a WebUntis test is changed and removed only here (hidden), and shown again
+exam = {"name": "CH", "long": "Chemie", "kind": "SA", "title": "", "date": day.isoformat(), "start": "", "end": "", "room": "", "text": ""}
+put(f"{home.name}/.cache/learn/untis.json", json.dumps({"exams": [exam]}))
+wk = next((t["key"] for t in L.tests(21) if not t["own"]), "")
+code, out, err = learn("test", "edit", wk, "--title=Chemie Wiederholung", f"--date={later}", "--note=nur Kapitel 3")
+t = next((t for t in L.tests(21) if t["key"] == wk), {})
+same("a WebUntis test changed here", (code, t.get("title"), t.get("date"), t.get("note")), (0, "Chemie Wiederholung", later.isoformat(), "nur Kapitel 3"))
+code, out, err = learn("test", "rm", wk)
+same("removing one hides it", (code, [x["key"] for x in L.tests(21)], [x["key"] for x in L.tests(21, hidden=True)]), (0, [], [wk]))
+learn("test", "show", "all")
+same("and show brings it back", [x["key"] for x in L.tests(21)], [wk])
+os.unlink(f"{home.name}/.cache/learn/untis.json")
 put(os.environ["KHAL_OUT"], "")
 
 # L32: the bar's drafts count, without Python
