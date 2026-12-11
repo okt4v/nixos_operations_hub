@@ -40,7 +40,10 @@ case ${1:-} in
     what=$(printf '%s\n' 25 50 90 stop | pick 'focus minutes') || exit 0
     exec focus "$what"
     ;;
-  clipboard) cliphist list | pick clip | cliphist decode | wl-copy ;;
+  clipboard) # Escape must not touch the clipboard
+    sel=$(cliphist list | pick clip) || exit 0
+    cliphist decode <<<"$sel" | wl-copy
+    ;;
   calc)
     expr=$(pick calc </dev/null) || exit 0
     res=$(qalc -t "$expr")
