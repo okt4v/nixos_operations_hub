@@ -58,8 +58,8 @@ status:
 
 # is this machine fully set up? lists every open one-time step
 [group('machine')]
-doctor:
-    @bin/doctor
+doctor *args:
+    @bin/doctor {{ args }}
 
 # guided setup: each open step of `hub doctor`, with an offer to run its fix
 [group('machine')]
@@ -73,13 +73,13 @@ docs page="":
 
 # the settings window: look, apps, features, setup steps (Super+Shift+W)
 [group('desktop')]
-settings:
-    @bin/settings
+settings *args:
+    @bin/settings {{ args }}
 
 # network: wifi, address, VPN, tailnet
 [group('machine')]
-net:
-    @bin/net
+net *args:
+    @bin/net {{ args }}
 
 # build this config and show which packages would change, without activating
 [group('system')]
@@ -109,8 +109,8 @@ edit:
 
 # all key bindings (sway, tmux, keyboard layer, nvim, hub) in one searchable list
 [group('desktop')]
-keys:
-    @bin/keys
+keys *args:
+    @bin/keys {{ args }}
 
 # wallpaper widgets: menu, or hub widgets app|list|on|off|move|row|fields|opt|quote|edit|show|hide
 [group('desktop')]
@@ -165,8 +165,8 @@ apps *args:
 
 # homelab services from config/homelab/services: which are up
 [group('machine')]
-probe:
-    @bin/probe
+probe *args:
+    @bin/probe {{ args }}
 
 # record a call and transcribe it into ~/doc/notes/meetings (run again to stop)
 [group('desktop')]
@@ -223,8 +223,8 @@ disk:
 
 # what needs attention (failed units, disk, snapshots, backups, updates)
 [group('machine')]
-health:
-    @bin/health
+health *args:
+    @bin/health {{ args }}
 
 # evaluate everything, lint scripts and Python, run the day and bkmarker tests
 [group('system')]
@@ -261,8 +261,8 @@ bak:
 
 # prove restores work: random file from snapshot and from each backup (monthly by itself)
 [group('machine')]
-restore-test:
-    @bin/restore-test
+restore-test *args:
+    @bin/restore-test {{ args }}
 
 # monitors: arrange by drag and drop, or `hub mon save <name>` / `hub mon list`
 [group('machine')]
