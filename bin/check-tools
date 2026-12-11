@@ -150,7 +150,7 @@ expect "complete: a placeholder after the last word" "$(comp day remind)" "list 
 expect "complete: a command without arguments offers nothing" "$(comp status)" ""
 expect "complete: a whole word typed offers only itself" "$(HUB_CUR=test comp hub)" "test "
 expect "complete: a recipe without parameters takes nothing" "$(comp hub status)" ""
-expect "complete: hub health, then its options" "$(comp hub health)" "seen --bar "
+expect "complete: hub health, then its options" "$(comp hub health)" "--bar seen "
 
 echo
 [ "$fails" -eq 0 ] && echo "all passed" || echo "$fails failed"
