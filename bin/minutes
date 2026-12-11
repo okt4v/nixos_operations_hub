@@ -11,13 +11,26 @@ command -v whisper-cli >/dev/null || { echo "minutes: the feature is off — hub
 run=${XDG_RUNTIME_DIR:-/tmp}/minutes
 out=$HOME/doc/notes/meetings
 say() { notify-send -t 4000 "minutes" "$1" 2>/dev/null || true; echo "$1"; }
+model=${XDG_DATA_HOME:-$HOME/.local/share}/whisper/ggml-${MINUTES_MODEL:-small}.bin
 
 if [ ! -f "$run/pids" ]; then
+  # the model first: fetched after the meeting, an offline first use would lose the recording
+  if [ ! -f "$model" ]; then
+    say "downloading the speech model once…"
+    mkdir -p "$(dirname "$model")"
+    curl -fL --progress-bar -o "$model.part" "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$(basename "$model")" || {
+      rm -f "$model.part"
+      say "no speech model and no network: not recording"
+      exit 1
+    }
+    mv "$model.part" "$model"
+  fi
   mkdir -p "$run"
-  pw-record "$run/mic.wav" &
+  # 16 kHz mono is what whisper wants and about 2 MB a minute instead of 11, in RAM
+  pw-record --rate 16000 --channels 1 "$run/mic.wav" &
   echo $! >"$run/pids"
   # the monitor of the default output: the other side of the call
-  pw-record -P '{ stream.capture.sink = true }' "$run/sys.wav" &
+  pw-record --rate 16000 --channels 1 -P '{ stream.capture.sink = true }' "$run/sys.wav" &
   echo $! >>"$run/pids"
   say "recording — run minutes again to stop"
   exit 0
@@ -26,18 +39,16 @@ fi
 xargs kill -INT <"$run/pids" 2>/dev/null || true
 rm -f "$run/pids"
 sleep 1
+# the recording goes to disk first and stays until the note is written
+keep=$out/.audio/$(date +%F-%H%M)
+mkdir -p "$keep"
+mv "$run"/mic.wav "$run"/sys.wav "$keep"/
 say "transcribing…"
 
-model=${XDG_DATA_HOME:-$HOME/.local/share}/whisper/ggml-${MINUTES_MODEL:-small}.bin
-if [ ! -f "$model" ]; then
-  mkdir -p "$(dirname "$model")"
-  curl -fL --progress-bar -o "$model.part" "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$(basename "$model")"
-  mv "$model.part" "$model"
-fi
-
+fail() { say "failed ($1): the recording is in $keep"; exit 1; }
 # whisper wants 16 kHz mono; mix both sides into one track
-ffmpeg -loglevel error -y -i "$run/mic.wav" -i "$run/sys.wav" -filter_complex amix=inputs=2:normalize=0 -ar 16000 -ac 1 "$run/mix.wav"
-whisper-cli -m "$model" -l auto -np -otxt -of "$run/mix" "$run/mix.wav" >/dev/null 2>&1
+ffmpeg -loglevel error -y -i "$keep/mic.wav" -i "$keep/sys.wav" -filter_complex amix=inputs=2:normalize=0 -ar 16000 -ac 1 "$keep/mix.wav" || fail ffmpeg
+whisper-cli -m "$model" -l auto -np -otxt -of "$keep/mix" "$keep/mix.wav" >/dev/null 2>&1 || fail whisper
 
 mkdir -p "$out"
 note=$out/$(date +%F-%H%M).md
@@ -45,10 +56,10 @@ note=$out/$(date +%F-%H%M).md
   echo "# Meeting $(date '+%F %H:%M')"
   if command -v ollama >/dev/null && ollama list >/dev/null 2>&1; then
     printf '\n## Summary\n\n'
-    ask "Summarise this meeting transcript: decisions, action items with owners, open questions. Be brief." <"$run/mix.txt" || true
+    ask "Summarise this meeting transcript: decisions, action items with owners, open questions. Be brief." <"$keep/mix.txt" || true
   fi
   printf '\n## Transcript\n\n'
-  cat "$run/mix.txt"
+  cat "$keep/mix.txt"
 } >"$note"
-rm -rf "$run"
+rm -rf "$run" "$keep"
 say "written: $note"
