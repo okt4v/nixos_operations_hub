@@ -8,10 +8,13 @@ import shutil
 import signal
 import subprocess
 
-from gi.repository import Gdk, GLib, Gtk, Pango
+import gi
 
-from hubgtk import button, clear, hbox, label, vbox
-from learnkit import SPACE, edit_file, ell, json_async, learn_async, learn_lines, menu_button, padded, picked, pill, rich, scrolled, section, set_rich, set_strings, step_async, text_view, tv_text
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango  # noqa: E402
+
+from hubgtk import button, clear, hbox, label, vbox  # noqa: E402
+from learnkit import SPACE, edit_file, ell, json_async, learn_async, learn_lines, menu_button, padded, picked, pill, rich, scrolled, section, set_rich, set_strings, step_async, text_view, tv_text  # noqa: E402
 
 DAYS = [("mon", "Monday"), ("tue", "Tuesday"), ("wed", "Wednesday"), ("thu", "Thursday"), ("fri", "Friday"), ("sat", "Saturday")]
 SAY = {"time": "study time a week (minutes)", "reviews": "cards reviewed a week", "work": "exercises a week", "questions": "interview questions a week",
@@ -160,6 +163,14 @@ class PlannerPage:
             right.append(label("nothing to do: choose its topics", "dim"))
         cols.append(right)
         kids.append(cols)
+        if t.get("talk"):
+            tr = hbox(8)
+            tr.append(pill(f"chat · {t['talk']['n']}", "acc"))
+            last = ell(label(t["talk"]["last"], "dim", hexpand=True), 90)
+            last.set_tooltip_text(t["talk"]["last"])
+            tr.append(last)
+            tr.append(button("go on ›", lambda: self.open_test(t["key"]), "where you left the conversation"))
+            kids.append(tr)
         go = hbox(8)
         k = t.get("kit") or {}
         go.append(label(k.get("say") or "Prepare with Claude: it finds what comes and what to study from (eduvidual, the books, your photos), then explains and quizzes you.",
@@ -288,6 +299,10 @@ class PlannerPage:
             self.ts_side_btn.set_active(not narrow)
 
     def open_test(self, key):
+        """A test's page; what you had typed to another test's chat waits there for you."""
+        if self.ts_key and self.ts_key != key:
+            self.ts_talk(self.ts_key)["draft"] = tv_text(self.ts_entry)
+            self.ts_entry.get_buffer().set_text(self.ts_talk(key).get("draft", ""))
         self.ts_key, self.ts = key, None
         self.go("test")
 
@@ -422,9 +437,7 @@ class PlannerPage:
             v.append(r)
         bar = hbox(6)
         if kit.get("files") or kit.get("pages") or own:
-            mk = button("make cards + practice test", lambda: self.kit_make(t, [f["url"] for f in kit.get("files") or [] if f["url"] not in off],
-                                                                          [i for i, p in enumerate(kit.get("pages") or []) if f"{p['book']}|{p['from']}" not in off], own),
-                        "from what is ticked; a few minutes, and you choose which cards to keep", "go")
+            mk = button("make cards + practice test", lambda: self.ts_make(t), "from what is ticked; a few minutes, and you choose which cards to keep", "go")
             mk.set_hexpand(True)
             bar.append(mk)
         bar.append(button("add files…", lambda: self.kit_own(own), "photos of handouts, your notes, a PDF: into the cards"))
@@ -506,6 +519,35 @@ class PlannerPage:
                 v.append(r)
         return self.panel("", v)
 
+    def ts_make(self, t):
+        kit, off, own = t.get("kit") or {}, self.ts_off.get(t["key"], set()), self.pl_own.get(t["key"], [])
+        self.kit_make(t, [f["url"] for f in kit.get("files") or [] if f["url"] not in off],
+                      [i for i, p in enumerate(kit.get("pages") or []) if f"{p['book']}|{p['from']}" not in off], own)
+
+    def ts_do(self, t, x):
+        """A thing to do that Claude offered in the chat: {do, topic}."""
+        w = f"{t['subject']}/{x['topic']}" if x.get("topic") else t["subject"]
+        if x["do"] == "make":
+            if not (t.get("kit") or {}).get("files") and not (t.get("kit") or {}).get("pages") and not self.pl_own.get(t["key"]):
+                return self.say("nothing is chosen to make them from yet")
+            self.ts_make(t)
+        elif x["do"] == "cards":
+            self.start_review(w, True)
+        elif x["do"] == "blurt":
+            self.goto_write(w)
+        elif x["do"] == "sheet":
+            self.bg(["sheet", w], "Claude is writing the sheet (it opens as a PDF)…")
+        elif x["do"] == "learn":
+            self.practice("pretest", w)
+
+    def ts_cards(self, t):
+        """Cards from what was said in the conversation: they wait on the drafts page."""
+        log = [m for m in self.ts_talk(t["key"])["log"] if not m.get("err")]
+        if len(log) < 2:
+            return self.say("talk first: the cards come from the conversation")
+        text = "\n\n".join(f"{'Student' if m['who'] == 'me' else 'Tutor'}: {m['text']}" for m in log[-40:])
+        self.draft(["cards", "-", t["subject"], "12"], "Claude is making cards from the conversation…", text)
+
     # ---- the conversation
     def ts_talk(self, k):
         return self.ts_talks.setdefault(k, {"log": [], "asking": None, "pics": [], "loaded": False})
@@ -574,15 +616,51 @@ class PlannerPage:
         lb.set_max_width_chars(70)
         b.append(lb)
         if m.get("images"):
-            b.append(label("🖼 " + ", ".join(os.path.basename(p) for p in m["images"]), wrap=True))
+            b.append(self.ts_thumbs(m["images"]))
         if m.get("read"):
-            b.append(label("opened: " + ", ".join(m["read"]), "dim", wrap=True))
+            r = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=3, column_spacing=4, row_spacing=4)
+            for x in m["read"]:
+                r.append(self.ts_ref(x))
+            b.append(r)
+        for x in m.get("scores") or []:
+            r = hbox(6)
+            r.set_tooltip_text("counts for how well you know the topic, and so for how ready you are")
+            r.append(pill(f"{x['score']}%", level(x["score"])))
+            r.append(label(f"{x.get('name') or x['topic']}" + (f"  ·  {x['of']}" if x.get("of") else ""), "dim", wrap=True, hexpand=True))
+            b.append(r)
         if m.get("kit"):
             r = hbox(6)
             r.append(pill("material chosen", "up"))
-            r.append(label("beside the chat", "dim"))
+            r.append(label("beside the chat", "dim", wrap=True))
             b.append(r)
         return b
+
+    def ts_thumbs(self, paths):
+        """Pictures as small pictures (click: open), other files by name."""
+        r = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=4, column_spacing=6, row_spacing=6)
+        for p in paths:
+            try:  # scaled once: a picture's natural size would be the photo's own
+                child = Gtk.Picture.new_for_paintable(Gdk.Texture.new_for_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(p, 160, 120, True)))
+            except GLib.Error:
+                child = label("📄 " + os.path.basename(p))
+            bt = Gtk.Button(child=child, css_classes=["flat"], tooltip_text=os.path.basename(p))
+            bt.connect("clicked", lambda *_, p=p: subprocess.Popen(["xdg-open", p], start_new_session=True))
+            r.append(bt)
+        return r
+
+    def ts_ref(self, x):
+        """What Claude opened, as a link: a book's page opens in Books, a file of eduvidual as itself."""
+        if isinstance(x, str):
+            return label(x, "dim")
+        if x.get("book"):
+            bt = button("📖 " + x["name"], lambda: (self.go("books"), self.open_book(x["book"], x["n"])), "Claude read this page: open it in Books")
+        else:
+            bt = button("📄 " + x["name"], lambda: self.ed_get(x, "get", lambda p: subprocess.Popen(["xdg-open", p], start_new_session=True)), "Claude read this file: open it")
+        bt.add_css_class("chip")
+        bt.add_css_class("flat")
+        bt.get_child().set_ellipsize(Pango.EllipsizeMode.END)
+        bt.get_child().set_max_width_chars(30)
+        return bt
 
     def ts_fill_chips(self):
         clear(self.ts_chips)
@@ -594,12 +672,22 @@ class PlannerPage:
         short = {"find": "Such das Material" if de else "Find the material", "plan": "Mach mir einen Plan" if de else "Make me a plan",
                  "quiz": "Frag mich ab" if de else "Quiz me", "gaps": "Was fehlt mir noch?" if de else "What am I missing?"}
         starts = ("find", "plan", "quiz") if not (t.get("kit") or {}).get("files") and not (t.get("kit") or {}).get("pages") else ("quiz", "gaps", "plan")
-        ideas = [(x, x) for x in (last or {}).get("next") or []] or ([(short[w], self.ts_say(t, w)) for w in starts] if not last else [])
-        for x, msg in ideas:
-            c = button(x, lambda msg=msg: self.ts_send(msg), msg)
+        ideas = (last or {}).get("next") or ([self.ts_say(t, w) for w in starts] if not last else [])
+        names = {x["slug"]: x["name"] for x in t["rows"]}
+        for x in ideas:
+            if isinstance(x, dict):  # a thing to do, offered by Claude
+                c = button("▶ " + x.get("label", x["do"]), lambda x=x: self.ts_do(t, x), f"{x['do']}" + (f": {names.get(x['topic'], x['topic'])}" if x.get("topic") else ""))
+                c.add_css_class("claude")
+            else:
+                c = button(next((v for k, v in short.items() if self.ts_say(t, k) == x), x), lambda x=x: self.ts_send(x), x)
             c.add_css_class("chip")
             c.get_child().set_ellipsize(Pango.EllipsizeMode.END)
             c.get_child().set_max_width_chars(48)
+            self.ts_chips.append(c)
+        if sum(m["who"] == "ai" and not m.get("err") for m in tk["log"]) >= 2:
+            c = button("cards from this chat", lambda: self.ts_cards(t), "Claude turns what was said into cards; you choose which to keep")
+            c.add_css_class("chip")
+            c.add_css_class("flat")
             self.ts_chips.append(c)
         if tk["log"]:
             c = button("new conversation", self.ts_forget, "Claude forgets this conversation; what is chosen for the test stays")
@@ -676,7 +764,7 @@ class PlannerPage:
         d = a["res"]
         me = {"who": "me", "text": a["q"], **({"images": a["images"]} if a["images"] else {})}
         if d:
-            tk["log"] += [me, {"who": "ai", "text": d["reply"], "next": d.get("next") or [], "read": d.get("read") or [], "kit": bool(d.get("kit"))}]
+            tk["log"] += [me, {"who": "ai", "text": d["reply"], "next": d.get("next") or [], "read": d.get("read") or [], "kit": bool(d.get("kit")), "scores": d.get("scores") or []}]
         else:
             why = (err.splitlines() or ["learn stopped"])[-1].replace("learn: ", "")[:300]
             tk["log"] += [me, {"who": "ai", "text": f"(no answer: {why})", "err": True}]
@@ -686,7 +774,8 @@ class PlannerPage:
             if d and d.get("kit"):
                 self.say("Claude chose the material: it is beside the chat")
                 self.ts_off.pop(a["key"], None)
-                self.load_test()
+            if d and (d.get("kit") or d.get("scores")):
+                self.load_test()  # the material, the topics, how ready you are
             self.ts_fill_chat()
 
     def ts_stop(self):

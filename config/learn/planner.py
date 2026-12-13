@@ -6,6 +6,7 @@ timetable is the one you clicked together."""
 import contextlib
 import datetime as dt
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -96,6 +97,29 @@ def schedule(days, rows, has_cards=True, per_day=2):
     return out + ([(days - 1, "cram", "")] if has_cards else [])
 
 
+PREP = os.path.expanduser("~/.cache/learn/prep")  # a test's conversation (classroom.chat), a file per test: {sid, log: [...], images}
+
+
+def prep_path(k):
+    os.makedirs(PREP, exist_ok=True)
+    return os.path.join(PREP, hashlib.sha1(k.encode()).hexdigest()[:16] + ".json")
+
+
+def load_prep(k):
+    try:
+        with open(prep_path(k), encoding="utf-8") as f:
+            c = json.load(f)
+        return c if isinstance(c, dict) and isinstance(c.get("log"), list) else {"sid": "", "log": [], "images": []}
+    except (OSError, ValueError):
+        return {"sid": "", "log": [], "images": []}
+
+
+def talk(k):
+    """Where the test's conversation stands: {n, last, t}, or None."""
+    log = [m for m in load_prep(k)["log"] if isinstance(m, dict) and m.get("who") == "ai" and not m.get("err")]
+    return {"n": len(log), "last": " ".join(str(log[-1].get("text", "")).split())[:160], "t": log[-1].get("t", 0)} if log else None
+
+
 def tests(days=60, mast=None):
     """The tests of the calendar with their topics, readiness and schedule."""
     mast = mast if mast is not None else L.mastery()
@@ -113,7 +137,7 @@ def tests(days=60, mast=None):
                 or sorted((r for r in table if r["m"] is not None), key=lambda r: r["m"])[:2] or table[:2]
         rows = [{k: r.get(k) for k in ("slug", "name", "m", "cards", "due")} for r in rows]
         steps = schedule(t["days"], rows, any(r["cards"] for r in rows))
-        out.append({**t, "key": key(t), "rows": rows, "guess": guess, "ready": ready(rows),
+        out.append({**t, "key": key(t), "rows": rows, "guess": guess, "ready": ready(rows), "talk": talk(key(t)),
                     "steps": [{"in": d, "day": (today() + dt.timedelta(days=d)).isoformat(), "do": w, "say": STEPS[w], "topic": s} for d, w, s in steps]})
     return out
 

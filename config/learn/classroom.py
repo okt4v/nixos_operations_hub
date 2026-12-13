@@ -4,7 +4,6 @@ test needs, its topics, files and book pages, then cards and a practice sheet fr
 
 import datetime as dt
 import glob
-import hashlib
 import json
 import os
 import re
@@ -324,7 +323,6 @@ Reply with the Markdown only.""", ["Read"], [p for _n, p in todo[:16]]))
 
 
 # ---------------------------------------------------- a conversation about a test --
-PREP = os.path.expanduser("~/.cache/learn/prep")  # one file per test: {sid, log: [{who: me|ai, text, t, images?, read?, kit?}], images}
 STOFF = os.path.expanduser("~/.cache/learn/stoff")
 MOST_READS = 2  # times Claude may open files or pages before it answers
 PREP_SYSTEM = """{tutor}
@@ -344,9 +342,15 @@ When you know better what the test covers and what to study from, or the student
 KIT: {{"topics": ["slug"], "files": [{{"id": "F1", "why": "a few words"}}], "pages": [{{"book": "B1", "from": "12", "to": "15", "why": "a few words"}}], "say": "one or two sentences: what it covers, how sure"}}
 It replaces the whole choice: at most {files} files and {pages} pages, the ones worth studying from (the Stoff, summaries, worksheets, practice
 tests with solutions; the pages that explain it, not a chapter of exercises), topic slugs only from the list. No KIT line when nothing changed.
-Making cards and a practice test from the choice, reviewing cards and a blurt are buttons beside the chat: suggest them, the student clicks.
-Last, always, one line with two to four short things the student might say next, in their language:
-NEXT: ["Frag mich ab", "Was ist auf S. 34?"]
+When you quiz the student: one question at a time, wait, then say briefly what was right and what was missing. After you have checked
+three or more of their answers on a topic, end that answer with one line (only then, once per topic and round):
+SCORE: [{{"topic": "slug", "score": 0-100, "of": "3 questions"}}]
+(how much of it they knew; it counts towards how ready they are, so be fair, not kind).
+Last, always, one line with two to four short things the student might say next, in their language, or things to do, as objects:
+NEXT: ["Frag mich ab", "Was ist auf S. 34?", {{"do": "make", "label": "Karten + Probetest machen"}}, {{"do": "blurt", "topic": "slug", "label": "Blurt: Säuren"}}]
+The things to do: "make" (cards and a practice test from the chosen material: once it is chosen), "cards" (review the cards of a topic,
+or of the subject without one), "blurt" (write down what they know of a topic), "sheet" (exercises with solutions on a topic), "learn"
+(a topic new to them: guess first, then read). Offer one when it is the right next step, not every time.
 
 === the topics of {s} (slug: in class) ===
 {topics}
@@ -358,23 +362,9 @@ NEXT: ["Frag mich ab", "Was ist auf S. 34?"]
 {evidence}"""
 
 
-def prep_path(key):
-    os.makedirs(PREP, exist_ok=True)
-    return os.path.join(PREP, hashlib.sha1(key.encode()).hexdigest()[:16] + ".json")
-
-
-def load_prep(key):
-    try:
-        with open(prep_path(key), encoding="utf-8") as f:
-            c = json.load(f)
-        return c if isinstance(c, dict) and isinstance(c.get("log"), list) else {"sid": "", "log": [], "images": []}
-    except (OSError, ValueError):
-        return {"sid": "", "log": [], "images": []}
-
-
 def save_prep(key, c):
     c["log"] = c["log"][-200:]
-    path = prep_path(key)
+    path = planner.prep_path(key)
     with open(f"{path}.{os.getpid()}", "w", encoding="utf-8") as f:
         json.dump({**c, "key": key}, f, ensure_ascii=False)
     os.replace(f"{path}.{os.getpid()}", path)
@@ -394,7 +384,7 @@ def kit_text(kit, files, bks):
 
 
 def opened(line, files, bks):
-    """READ: F2, B1 S. 34-36 -> (paths for Claude, names of what was opened, what could not be)."""
+    """READ: F2, B1 S. 34-36 -> (paths for Claude, what was opened: [{name, url} | {name, book, n}], what could not be)."""
     paths, names, missing = [], [], []
     for i in dict.fromkeys(re.findall(r"\bF\d+\b", line))[:4]:
         f = files.get(i)
@@ -402,7 +392,7 @@ def opened(line, files, bks):
             if not f:
                 raise E.Refused("", "no such file")
             paths.append(f"- {i} {f['name']}: {E.readable(E.get(f['url']))}")
-            names.append(f["name"])
+            names.append({"name": f["name"], "url": f["url"]})
         except (E.Refused, U.Refused) as e:
             missing.append(f"{i} ({e})")
     left = 8
@@ -416,24 +406,46 @@ def opened(line, files, bks):
                 paths.append(f"- {m.group(1)} S. {B.index_to_label(b, n)}: {B.fetch_page(key, n)[1]}")
             if ns:
                 left -= len(ns)
-                names.append(f"{b['title']} S. {B.span_label(b, ns)}")
+                names.append({"name": f"{b['title']} S. {B.span_label(b, ns)}", "book": key, "n": ns[0]})
         except SystemExit:
             missing.append(f"{m.group(1)} {m.group(2)}")
     return paths, names, missing
 
 
-def tail(out):
-    """Claude's answer split: (the text for the student, the KIT object or None, the NEXT list)."""
-    kit, nxt = None, []
-    m = re.search(r"\n?`*\s*NEXT:\s*(\[.*\])\s*`*\s*$", out, re.S)
-    if m:
-        nxt = [str(x)[:80] for x in (L.json_from(m.group(1), list) or []) if str(x).strip()][:4]
-        out = out[:m.start()]
-    m = re.search(r"\n?`*\s*KIT:\s*(\{.*\})\s*`*\s*$", out, re.S)
-    if m:
-        kit = L.json_from(m.group(1))
-        out = out[:m.start()]
-    return re.sub(r"\n?```\w*\s*$", "", out).strip(), kit, nxt
+DOES = ("make", "cards", "blurt", "sheet", "learn")
+
+
+def tail(out, slugs=()):
+    """Claude's answer split: (the text for the student, the KIT object or None, the NEXT list, the SCORE list). The lines for learn
+    are at the end, in any order. NEXT holds texts and {do, topic, label} (things the window does)."""
+    kit, nxt, scores = None, [], []
+    lines = out.rstrip().splitlines()
+    while lines:
+        ln = lines[-1].strip()
+        m = re.match(r"`*\s*(KIT|NEXT|SCORE):\s*(.+?)\s*`*$", ln)
+        if not ln or re.fullmatch(r"```\w*", ln):
+            lines.pop()
+            continue
+        if not m:
+            break
+        lines.pop()
+        kind, val = m.groups()
+        if kind == "KIT":
+            kit = L.json_from(val)
+        elif kind == "SCORE":
+            for x in L.json_from(val, list) or []:
+                sc = L.score(x.get("score")) if isinstance(x, dict) else None
+                if sc is not None and x.get("topic") in slugs:
+                    scores.append({"topic": x["topic"], "score": max(0, min(100, int(sc))), "of": str(x.get("of") or "")[:40]})
+        else:
+            for x in L.json_from(val, list) or []:
+                if isinstance(x, dict) and x.get("do") in DOES and (not x.get("topic") or x["topic"] in slugs):
+                    nxt.append({"do": x["do"], "topic": str(x.get("topic") or ""), "label": str(x.get("label") or x["do"])[:60]})
+                elif isinstance(x, str) and x.strip():
+                    nxt.append(x.strip()[:80])
+            nxt = nxt[:5]
+    out = "\n".join(lines)
+    return re.sub(r"\n?```\w*\s*$", "", out).strip(), kit, nxt, scores
 
 
 def chat(t, msg, images=(), live=False):
@@ -441,7 +453,7 @@ def chat(t, msg, images=(), live=False):
     key, s = t["key"], t["subject"]
     if not s:
         die("the test has no subject: give it one (⋯ › subject)")
-    c = load_prep(key)
+    c = planner.load_prep(key)
     images = [p for p in images if os.path.isfile(p)]
     c["images"] = list(dict.fromkeys([*c.get("images", []), *images]))
 
@@ -452,7 +464,7 @@ def chat(t, msg, images=(), live=False):
     def growing(x):
         x = x.lstrip()
         if x and not "READ:".startswith(x[:5]):
-            say(text=re.split(r"\n?`*\s*(?:KIT|NEXT):", x)[0])
+            say(text=re.split(r"\n?`*\s*(?:KIT|NEXT|SCORE):", x)[0])
 
     say(status="going through your material…")
     text, files, bks = evidence(s)
@@ -490,8 +502,8 @@ def chat(t, msg, images=(), live=False):
         out = turn("Here they are, read each:\n" + ("\n".join(paths) or "(none)") + (f"\nNot available: {', '.join(missing)}" if missing else "")
                    + "\nNow answer the student (with KIT and NEXT lines as said).")
     if out.startswith("READ:"):
-        out = "I could not open what I needed: " + (", ".join(read) or "nothing came")
-    reply, new, nxt = tail(out)
+        out = "I could not open what I needed: " + (", ".join(x["name"] for x in read) or "nothing came")
+    reply, new, nxt, scores = tail(out, {r["slug"] for r in rows})
     if new is not None:
         new = L.fit(new, {"topics": [str], "files": [{"id": str, "why": str}], "pages": [{"book": str, "from": str, "to": str, "why": str}], "say": str})
         tps = [x for x in new["topics"] if x in {r["slug"] for r in rows}]
@@ -503,8 +515,13 @@ def chat(t, msg, images=(), live=False):
     c["log"] += [{"who": "me", "text": msg, "t": now, **({"images": images} if images else {})},
                  {"who": "ai", "text": reply, "t": now, "next": nxt, **({"read": read} if read else {}), **({"kit": True} if new is not None else {})}]
     save_prep(key, c)
+    for x in scores:  # the quiz in the chat counts like a blurt: mastery, readiness, when the topic is due again
+        L.log("events", {"kind": "quiz", "subject": s, "topic": x["topic"], "score": x["score"], "test": t["title"]})
+    if scores:
+        c["log"][-1]["scores"] = [{**x, "name": next((r["name"] for r in rows if r["slug"] == x["topic"]), x["topic"])} for x in scores]
+        save_prep(key, c)
     L.log("events", {"kind": "prep-chat", "subject": s, "topic": "", "test": t["title"]})
-    res = {"reply": reply, "next": nxt, "kit": new, "read": read}
+    res = {"reply": reply, "next": nxt, "kit": new, "read": read, "scores": c["log"][-1].get("scores", [])}
     say(**res)
     return res
 
@@ -514,10 +531,10 @@ def chat_cmd(args, as_json):
     sub, words = args[0], " ".join(args[1:])
     t = the_test(words)
     if sub == "log":
-        c = load_prep(t["key"])
+        c = planner.load_prep(t["key"])
         return print(json.dumps({"log": c["log"], "images": c.get("images", [])}, ensure_ascii=False))
     if sub == "forget":
-        c = load_prep(t["key"])
+        c = planner.load_prep(t["key"])
         save_prep(t["key"], {"sid": "", "log": [], "images": c.get("images", [])})
         return print(json.dumps({"ok": True}) if as_json else "the conversation about it is forgotten (the material chosen for it stays)")
     live = "--live" in sys.argv

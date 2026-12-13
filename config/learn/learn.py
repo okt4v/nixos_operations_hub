@@ -723,7 +723,7 @@ def mastery(cards=None, st=None):
     return out
 
 
-SCORED = ("blurt", "feynman", "sheet", "exam", "pretest", "essay", "translate")
+SCORED = ("blurt", "feynman", "sheet", "exam", "pretest", "essay", "translate", "quiz")
 
 
 def spacing(sc, n):
@@ -1027,7 +1027,7 @@ def topic_table(subject, mast=None):
 # ------------------------------------------------------------- xp, streak --
 BOOKKEEPING = {"nolesson", "draft", "class", "suspend", "unsuspend", "seed", "vocab", "follow"}  # events that are not studying: no xp, no streak
 XP = {"review": 1, "blurt": 15, "feynman": 15, "sheet": 25, "grade": 3, "drill": 10, "tutor": 15, "block": 5, "problem": 10, "translate": 15,
-      "lesson": 10}
+      "lesson": 10, "quiz": 15, "prep-chat": 2}
 
 
 def progress(space=""):
