@@ -78,7 +78,7 @@ PAGES = [("today", "⌂", "Today", "study", ""), ("planner", "◷", "Planner", "
 MORE_KEYS = {"planner": "P", "homework": "H", "courses": "U", "aba": "L", "matura": "M"}  # Ctrl+ these
 KEYS = [p[0] for p in PAGES if p[0] != "library" and p[0] not in MORE_KEYS]  # Ctrl+1…0: ten pages have a key
 SUB = {"images": ("Image cards", "cards", "boxes over labels become cards"), "draft": ("Drafted cards", "cards", "keep the good ones"),
-       "test": ("Test", "planner", "its material and every way to prepare")}  # pages behind another one: title, its parent, what for
+       "test": ("Test", "planner", "prepare for it with Claude: its material, every way to learn it")}  # pages behind another one: title, its parent, what for
 ALIAS = {"vwa": "aba", "exams": "matura", "tests": "planner", "goals": "planner", "edu": "courses", "eduvidual": "courses", "timetable": "planner", "blurt": "write", "chat": "tutor", "home": "today"}
 KINDS = {"review": "acc", "test": "down", "recheck": "warn", "weak": "warn", "unclear": "warn", "matura": "acc",
          "new": "", "mixed": "acc", "code": "", "quant": "", "class": "up", "cram": "down", "homework": "warn", "aba": "acc"}
@@ -311,6 +311,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.t_cols.set_orientation(Gtk.Orientation.VERTICAL if narrow else Gtk.Orientation.HORIZONTAL)
         self.t_right.set_size_request(-1 if narrow else 270, -1)
         self.t_right.set_hexpand(narrow)
+        self.ts_width(w)
 
     # --------------------------------------------------- school or quant --
     def space_switch(self):
@@ -472,13 +473,14 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
     def unsaved(self):
         """What closing the window now would lose (Escape asks first)."""
         fields = [(self.w_text, "your text on Write"), (self.c_entry, "your message to the tutor"), (self.lesson_text, "the lesson you were putting in"),
-                  (self.nc_front, "the card you were writing")]
+                  (self.nc_front, "the card you were writing"),
+                  (self.ts_entry, "your message about the test")]
         lost = [what for w, what in fields if (tv_text(w) if isinstance(w, Gtk.TextView) else w.get_text()).strip()]
         if self.im_boxes:
             lost.append("the image boxes")
         if self.practice_unsaved():
             lost.append(self.practice_unsaved())
-        if self.chat_busy or self.dr_busy or self.jobs:
+        if self.chat_busy or self.dr_busy or self.jobs or any(x["asking"] for x in self.ts_talks.values()):
             lost.append("what is still on its way")
         return ", ".join(lost)
 

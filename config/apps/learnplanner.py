@@ -4,16 +4,21 @@ day), the timetable (from WebUntis: learnuntis.py), goals; and what Today shows 
 import datetime as dt
 import json
 import os
+import shutil
+import signal
 import subprocess
 
-from gi.repository import Gdk, GLib, Gtk
+from gi.repository import Gdk, GLib, Gtk, Pango
 
 from hubgtk import button, clear, hbox, label, vbox
-from learnkit import SPACE, edit_file, ell, json_async, learn_async, padded, picked, pill, scrolled, section, set_strings, step_async
+from learnkit import SPACE, edit_file, ell, json_async, learn_async, learn_lines, menu_button, padded, picked, pill, rich, scrolled, section, set_rich, set_strings, step_async, text_view, tv_text
 
 DAYS = [("mon", "Monday"), ("tue", "Tuesday"), ("wed", "Wednesday"), ("thu", "Thursday"), ("fri", "Friday"), ("sat", "Saturday")]
 SAY = {"time": "study time a week (minutes)", "reviews": "cards reviewed a week", "work": "exercises a week", "questions": "interview questions a week",
        "begun": "Matura topics begun, by a day", "mastery": "mastery in %, by a day", "problems": "Blind 75 problems solved, by a day"}
+
+
+STOFF = os.path.expanduser("~/.cache/learn/stoff")  # pictures and files for Claude about a test (learn reads them only there)
 
 
 def nice(iso):
@@ -29,7 +34,6 @@ class PlannerPage:
     pl = None
     pl_busy = {}  # a test's key: what Claude is doing for it
     pl_own = {}  # a test's key: files you added
-    pl_said = {}  # a test's key: [what you typed of what comes, the pictures of it you pasted]
     pl_goal_focus = False
 
     def page_planner(self):
@@ -158,8 +162,9 @@ class PlannerPage:
         kids.append(cols)
         go = hbox(8)
         k = t.get("kit") or {}
-        go.append(label(k.get("say") or "Its page has what to study from (eduvidual, the books, your photos) and every way to prepare.", "dim", wrap=True, hexpand=True))
-        go.append(button("prepare ›", lambda: self.open_test(t["key"]), "the test's own page: its material and every way to prepare", "go"))
+        go.append(label(k.get("say") or "Prepare with Claude: it finds what comes and what to study from (eduvidual, the books, your photos), then explains and quizzes you.",
+                        "dim", wrap=True, hexpand=True))
+        go.append(button("prepare ›", lambda: self.open_test(t["key"]), "the test's own page: a chat with Claude beside its material and every way to prepare", "go"))
         kids.append(go)
         return self.panel("", *kids)
 
@@ -220,20 +225,67 @@ class PlannerPage:
         return mb
 
     # ------------------------------------------------------ a test's page --
+    # A conversation with Claude about the test, beside what is chosen for it: Claude finds the material (it opens eduvidual's files and
+    # the books' pages itself), and what it settles on is the material column; then it explains and quizzes. `learn prepare chat <key> --live`.
     ts_key = ""
     ts = None
+    ts_talks = {}  # a test's key: {log, asking (the answer on its way), pics (for the next message), loaded}
+    ts_off = {}  # a test's key: the material you unticked (file urls, "book|from" of pages)
+    ts_narrow = None
 
     def page_test(self):
         outer = vbox(10)
-        bar = hbox(8)
+        bar = hbox(10)
         bar.append(button("‹ Planner", lambda: self.go("planner"), "all tests (Escape)"))
-        bar.append(Gtk.Box(hexpand=True))
+        self.ts_head = hbox(10, hexpand=True)
+        bar.append(self.ts_head)
+        self.ts_side_btn = Gtk.ToggleButton(label="material ›", active=True, tooltip_text="what is chosen for the test, its topics and steps, beside the chat")
+        self.ts_side_btn.connect("toggled", lambda b: (self.ts_reveal.set_visible(b.get_active()), self.ts_paned.set_position(100000)))
+        bar.append(self.ts_side_btn)
         self.ts_menu = Gtk.Box()
         bar.append(self.ts_menu)
         outer.append(bar)
-        self.ts_body = vbox(12)
-        outer.append(scrolled(self.ts_body))
+        chat = vbox(8, hexpand=True)
+        self.ts_list = vbox(10)
+        for s_ in ("start", "end"):
+            getattr(self.ts_list, f"set_margin_{s_}")(4)
+        self.ts_sc = scrolled(self.ts_list)
+        chat.append(self.ts_sc)
+        self.ts_chips = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=4, column_spacing=6, row_spacing=6)
+        chat.append(self.ts_chips)
+        self.ts_pics = hbox(6)
+        chat.append(self.ts_pics)
+        row = hbox(8)
+        self.ts_entry = text_view()
+        self.ts_entry.set_size_request(-1, 64)
+        self.ts_entry.set_vexpand(False)
+        self.ts_entry.set_hexpand(True)
+        keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        keys.connect("key-pressed", self.ts_key_pressed)
+        self.ts_entry.add_controller(keys)
+        row.append(self.ts_entry)
+        side = vbox(6, valign=Gtk.Align.END)
+        self.ts_send_btn = button("send", lambda: self.ts_send(), "Enter sends, Shift+Enter is a new line", "go")
+        side.append(self.ts_send_btn)
+        side.append(button("🖼", self.ts_attach, "add a photo, a screenshot or a file for Claude to read (Ctrl+V pastes a picture)"))
+        row.append(side)
+        chat.append(row)
+        self.ts_side = vbox(12)
+        sc = scrolled(self.ts_side)
+        sc.set_size_request(340, -1)
+        self.ts_reveal = sc
+        # the chat takes the room; the material column keeps its least width (drag the line between them for more), whatever is in it
+        self.ts_paned = Gtk.Paned(start_child=chat, end_child=sc, resize_start_child=True, resize_end_child=False,
+                                  shrink_start_child=False, shrink_end_child=False, vexpand=True, position=100000)
+        outer.append(self.ts_paned)
         return outer
+
+    def ts_width(self, w):
+        """A narrow window: the chat alone, the material behind its button."""
+        narrow = w < 1050
+        if narrow != self.ts_narrow:
+            self.ts_narrow = narrow
+            self.ts_side_btn.set_active(not narrow)
 
     def open_test(self, key):
         self.ts_key, self.ts = key, None
@@ -244,15 +296,17 @@ class PlannerPage:
             return json_async(["planner"], lambda d: (setattr(self, "ts_key", next((t["key"] for t in (d or {}).get("tests") or [] if t["subject"]), "")),
                                                       self.load_test() if self.ts_key else self.go("planner")))
         if not self.ts:
-            clear(self.ts_body)
-            self.ts_body.append(label("…", "dim"))
+            clear(self.ts_side)
+            clear(self.ts_list)
+            clear(self.ts_head)
+            self.ts_list.append(label("…", "dim"))
 
         def done(d):
             if self.stack.get_visible_child_name() == "test" and d and d.get("key") == self.ts_key:
                 self.ts = d
                 self.fill_test()
 
-        json_async(["test", self.ts_key], done, lambda m: (clear(self.ts_body), self.ts_body.append(label(m, "warn", wrap=True))))
+        json_async(["test", self.ts_key], done, lambda m: (clear(self.ts_list), self.ts_list.append(label(m, "warn", wrap=True))))
 
     def fill_test(self):
         t = self.ts
@@ -262,67 +316,144 @@ class PlannerPage:
         self.subtitle.set_text(f"{nice(t['date'])}  ·  " + ("today" if t["days"] <= 0 else "tomorrow" if t["days"] == 1 else f"in {t['days']} days"))
         clear(self.ts_menu)
         self.ts_menu.append(self.pl_test_menu(t, lambda: self.go("planner")))
-        clear(self.ts_body)
-        b = self.ts_body
-        head = hbox(10)
-        head.append(pill("today" if t["days"] <= 0 else "tomorrow" if t["days"] == 1 else f"{t['days']} days", "down" if t["days"] <= 3 else "warn" if t["days"] <= 7 else ""))
-        head.append(label("ready", "dim"))
-        head.append(Gtk.ProgressBar(fraction=(t["ready"] or 0) / 100, hexpand=True, valign=Gtk.Align.CENTER))
-        head.append(label("–" if t["ready"] is None else f"{t['ready']}%", "b", level(t["ready"])))
-        kids = [head]
-        if t.get("note"):
-            kids.append(label(t["note"], "dim", wrap=True))
-        b.append(self.panel("", *kids))
-        if not t["subject"]:
-            b.append(self.panel("", label("No subject of yours is in its name: give it one (⋯ › subject), then everything for it is here.", "warn", wrap=True)))
-            return
-        b.append(self.ts_prepare(t))
-        b.append(self.panel("", self.pl_kit(t)))
-        b.append(self.ts_have(t))
-        b.append(self.ts_steps(t))
+        clear(self.ts_head)
+        self.ts_head.append(pill("today" if t["days"] <= 0 else "tomorrow" if t["days"] == 1 else f"{t['days']} days", "down" if t["days"] <= 3 else "warn" if t["days"] <= 7 else ""))
+        if t["subject"]:
+            self.ts_head.append(label("ready", "dim"))
+            self.ts_head.append(Gtk.ProgressBar(fraction=(t["ready"] or 0) / 100, hexpand=True, valign=Gtk.Align.CENTER))
+            self.ts_head.append(label("–" if t["ready"] is None else f"{t['ready']}%", "b", level(t["ready"])))
+        self.ts_fill_side(t)
+        tk = self.ts_talk(t["key"])
+        if tk["loaded"]:
+            return self.ts_fill_chat()
+        self.ts_fill_chat()
 
-    def ts_prepare(self, t):
-        """Every way to prepare: for the whole test, then per topic; the steps up to the day."""
-        s_ = t["subject"]
-        v = vbox(8)
+        def got(ok, out, _err):
+            try:
+                log = json.loads(out)["log"] if ok else []
+            except (ValueError, KeyError):
+                log = []
+            tk["log"], tk["loaded"] = [m for m in log if isinstance(m, dict)] + tk["log"], True
+            if self.ts_key == t["key"]:
+                self.ts_fill_chat()
+
+        learn_async(["prepare", "log", t["key"], "--json"], got)
+
+    # ---- the side: today, the material, the topics, what was made, the steps
+    def ts_fill_side(self, t):
+        clear(self.ts_side)
+        if t.get("note"):
+            self.ts_side.append(self.panel("", label(t["note"], "dim", wrap=True)))
+        if not t["subject"]:
+            self.ts_side.append(self.panel("", label("No subject of yours is in its name: give it one (⋯ › subject), then everything for it is here.", "warn", wrap=True)))
+            return
+        self.ts_side.append(self.ts_now(t))
+        self.ts_side.append(self.ts_material(t))
+        self.ts_side.append(self.ts_topics(t))
+        self.ts_side.append(self.ts_have(t))
+        self.ts_side.append(self.ts_steps(t))
+
+    def ts_now(self, t):
+        """Today's step and the ways to prepare for the whole test."""
+        s_, v = t["subject"], vbox(8)
         v.append(section("prepare"))
         today = [st for st in t["steps"] if not st["in"]]
-        tools = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=6, column_spacing=6, row_spacing=6)
         if today:
             st = today[0]
             names = {x["slug"]: x["name"] for x in t["rows"]}
-            bt = button("▶ today: " + st["say"], lambda: self.test_step(t, st), "today's step for this test" + (f": {names.get(st['topic'], st['topic'])}" if st["topic"] else ""), "go")
-            tools.append(bt)
-        for text, cb, tip in (("review its cards", lambda: self.start_review(s_, True), "every card of the subject, due or not, the weakest first"),
-                              ("practice test", lambda: self.bg(["sheet", s_], "Claude is writing a practice test (it opens as a PDF)…"),
-                               "a sheet like the test, with solutions"),
-                              ("ask the tutor", lambda: self.goto_tutor(s_), "explain, quiz you, go through what you do not get"),
-                              ("write what you know", lambda: self.goto_write(s_), "a blurt: everything you remember, then Claude marks the gaps")):
+            bt = button("▶ today: " + st["say"] + (f": {names.get(st['topic'], st['topic'])}" if st["topic"] else ""), lambda: self.test_step(t, st),
+                        "today's step for this test", "go")
+            bt.get_child().set_ellipsize(Pango.EllipsizeMode.END)
+            v.append(bt)
+        tools = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=2, min_children_per_line=2, column_spacing=6, row_spacing=6, homogeneous=True)
+        for text, cb, tip in (("its cards", lambda: self.start_review(s_, True), "every card of the subject, due or not, the weakest first"),
+                              ("practice test", lambda: self.bg(["sheet", s_], "Claude is writing a practice test (it opens as a PDF)…"), "a sheet like the test, with solutions"),
+                              ("blurt", lambda: self.goto_write(s_), "write everything you remember, then Claude marks the gaps"),
+                              ("quiz me", lambda: self.ts_send(self.ts_say(t, "quiz")), "Claude asks, here in the chat, one question at a time")):
             tools.append(button(text, cb, tip))
         v.append(tools)
+        return self.panel("", v)
+
+    def ts_material(self, t):
+        """What Claude (or you) chose to study from: ticked goes into the cards and the practice test."""
+        k, kit, v = t["key"], t.get("kit") or {}, vbox(6)
+        v.append(section("material"))
+        if k in self.pl_busy:
+            r = hbox(8)
+            r.append(Gtk.Spinner(spinning=True))
+            r.append(label(self.pl_busy[k], "acc", wrap=True, hexpand=True))
+            v.append(r)
+            return self.panel("", v)
+        off = self.ts_off.setdefault(k, set())
+        if kit.get("say"):
+            say = rich(kit["say"], "dim")
+            say.set_lines(5)
+            say.set_ellipsize(Pango.EllipsizeMode.END)
+            say.set_tooltip_text(kit["say"])
+            v.append(say)
+        if not kit.get("files") and not kit.get("pages"):
+            v.append(label("Nothing chosen yet. Tell Claude in the chat what comes, or let it look: it goes through eduvidual, your homework "
+                           "and the school books and opens what it needs.", "dim", wrap=True))
+            v.append(button("find the material", lambda: self.ts_send(self.ts_say(t, "find")), "Claude looks through everything you have for this subject", "go"))
+
+        def tick(what, name, why, opener):
+            r = hbox(6)
+            c = Gtk.CheckButton(active=what not in off, tooltip_text="into the cards and the practice test")
+            c.connect("toggled", lambda c: off.discard(what) if c.get_active() else off.add(what))
+            r.append(c)
+            col = vbox(0, hexpand=True)
+            col.append(ell(label(name), 30))
+            if why:
+                col.append(ell(label(why, "dim"), 34))
+            col.set_tooltip_text(f"{name}\n{why}" if why else name)
+            r.append(col)
+            r.append(button("open", opener))
+            v.append(r)
+
+        for f in kit.get("files") or []:
+            tick(f["url"], f["name"], f.get("why", ""), lambda f=f: self.ed_get(f, "get", lambda p: subprocess.Popen(["xdg-open", p], start_new_session=True)))
+        for p in kit.get("pages") or []:
+            tick(f"{p['book']}|{p['from']}", f"{p['title'][:40]}, S. {p['label']}", p.get("why", ""), lambda p=p: (self.go("books"), self.open_book(p["book"], p["from"])))
+        own = self.pl_own.setdefault(k, [])
+        for path in own:
+            r = hbox(6)
+            r.append(ell(label("+ " + os.path.basename(path), hexpand=True), 34))
+            r.append(button("✕", lambda path=path: (own.remove(path), self.pl_redraw()), "not into the cards"))
+            v.append(r)
+        bar = hbox(6)
+        if kit.get("files") or kit.get("pages") or own:
+            mk = button("make cards + practice test", lambda: self.kit_make(t, [f["url"] for f in kit.get("files") or [] if f["url"] not in off],
+                                                                          [i for i, p in enumerate(kit.get("pages") or []) if f"{p['book']}|{p['from']}" not in off], own),
+                        "from what is ticked; a few minutes, and you choose which cards to keep", "go")
+            mk.set_hexpand(True)
+            bar.append(mk)
+        bar.append(button("add files…", lambda: self.kit_own(own), "photos of handouts, your notes, a PDF: into the cards"))
+        v.append(bar)
+        return self.panel("", v)
+
+    def ts_topics(self, t):
+        s_, v = t["subject"], vbox(6)
         th = hbox(8)
-        th.append(section("its topics"))
+        th.append(section("topics"))
         th.append(Gtk.Box(hexpand=True))
         th.append(self.pl_topics_button(t))
         v.append(th)
         if t["guess"]:
-            v.append(label("No topics chosen, this is a guess: choose them, or let Claude find them below.", "warn", wrap=True))
+            v.append(label("A guess (what class does, or your weakest): choose them, or tell Claude what comes.", "warn", wrap=True))
         for x in t["rows"]:
             w = f"{s_}/{x['slug']}"
             row = hbox(6)
             row.append(pill("new" if x["m"] is None else f"{x['m']}%", level(x["m"])))
-            nm = ell(label(x["name"], hexpand=True), 34)
+            nm = ell(label(x["name"], hexpand=True), 26)
             nm.set_tooltip_text(x["name"] + (f"  ·  {x['cards']} cards" if x.get("cards") else "  ·  no cards yet"))
             row.append(nm)
-            for text, cb, tip in (("learn", lambda w=w: self.practice("pretest", w), "guess first, then read: it sticks better"),
-                                  ("cards", lambda w=w: self.start_review(w, True), "its cards, due or not"),
-                                  ("blurt", lambda w=w: self.goto_write(w), "write what you remember"),
-                                  ("tutor", lambda w=w: self.goto_tutor(w), "talk it through"),
-                                  ("sheet", lambda w=w: self.bg(["sheet", w], "Claude is writing the sheet (it opens as a PDF)…"), "exercises with solutions")):
-                bt = button(text, cb, tip)
-                if text == "cards" and not x.get("cards"):
-                    bt.set_sensitive(False)
-                row.append(bt)
+            acts = [("ask in the chat", lambda x=x: self.ts_send(self.ts_say(t, "topic", x["name"])), "Claude explains it and asks you, here"),
+                    ("learn it", lambda w=w: self.practice("pretest", w), "guess first, then read: it sticks better"),
+                    ("blurt", lambda w=w: self.goto_write(w), "write what you remember"),
+                    ("a sheet", lambda w=w: self.bg(["sheet", w], "Claude is writing the sheet (it opens as a PDF)…"), "exercises with solutions")]
+            if x.get("cards"):
+                acts.insert(1, ("its cards", lambda w=w: self.start_review(w, True), "its cards, due or not"))
+            row.append(menu_button("learn", "ways to learn it", acts))
             v.append(row)
         return self.panel("", v)
 
@@ -333,15 +464,16 @@ class PlannerPage:
         if not t["steps"]:
             v.append(label("nothing to do: choose its topics", "dim"))
         names = {x["slug"]: x["name"] for x in t["rows"]}
-        if t["steps"]:
-            for st in t["steps"]:
-                row = hbox(8)
-                lb = label("today" if not st["in"] else "tomorrow" if st["in"] == 1 else nice(st["day"]), "acc" if not st["in"] else "dim")
-                lb.set_width_chars(11)
-                row.append(lb)
-                row.append(ell(label(st["say"] + (f": {names.get(st['topic'], st['topic'])}" if st["topic"] else ""), hexpand=True), 50))
-                row.append(button("▶", lambda st=st: self.test_step(t, st), "do it now"))
-                v.append(row)
+        for st in t["steps"]:
+            row = hbox(8)
+            lb = label("today" if not st["in"] else "tomorrow" if st["in"] == 1 else nice(st["day"]), "acc" if not st["in"] else "dim")
+            lb.set_width_chars(10)
+            row.append(lb)
+            what = st["say"] + (f": {names.get(st['topic'], st['topic'])}" if st["topic"] else "")
+            row.append(ell(label(what, hexpand=True), 26))
+            row.set_tooltip_text(what)
+            row.append(button("▶", lambda st=st: self.test_step(t, st), "do it now"))
+            v.append(row)
         return self.panel("", v)
 
     def ts_have(self, t):
@@ -352,84 +484,280 @@ class PlannerPage:
         waiting = sum(len(d["cards"]) for d in self.drafts() if d.get("subject") == t["subject"] and str(d.get("heading", "")).startswith(heads))
         if waiting:
             r = hbox(8)
-            r.append(label(f"{waiting} drafted cards wait for you", "acc", hexpand=True))
+            r.append(label(f"{waiting} drafted cards wait", "acc", hexpand=True))
             r.append(button("keep the good ones", lambda: self.go("draft"), None, "go"))
             v.append(r)
         for e in t["made"]:
             r = hbox(8)
             r.append(pill(e["kind"], {"exams": "down", "sheets": "acc", "essays": "warn"}.get(e["kind"], "")))
-            r.append(ell(label(os.path.splitext(e["name"])[0], hexpand=True), 60))
+            r.append(ell(label(os.path.splitext(e["name"])[0], hexpand=True), 26))
             p = e["path"]
             r.append(button("open", lambda p=p: subprocess.Popen(["xdg-open", p], start_new_session=True) if p.endswith(".pdf") else edit_file(p)))
             v.append(r)
         if not waiting and not t["made"]:
-            v.append(label("nothing yet: the practice tests, sheets and blurts you make for it show up here", "dim"))
+            v.append(label("nothing yet: practice tests, sheets and blurts for it show up here", "dim", wrap=True))
         if t["homework"]:
             v.append(section("homework in " + t["subject"]))
             for h in t["homework"]:
                 r = hbox(8)
                 r.append(pill("late" if h["days"] < 0 else "today" if h["days"] == 0 else f"{h['days']} d", "down" if h["days"] <= 0 else ""))
-                r.append(ell(label(" ".join((h.get("title") or h.get("text") or h.get("show") or "").split()), hexpand=True), 60))
+                r.append(ell(label(" ".join((h.get("title") or h.get("text") or h.get("show") or "").split()), hexpand=True), 26))
                 r.append(button("open", lambda: self.go("homework")))
                 v.append(r)
         return self.panel("", v)
 
-    # -------------------------------------------------- what a test needs --
-    def pl_kit(self, t):
-        """What the test covers, the files and book pages for it, and one button that makes cards and a practice test from them."""
-        k, kit, v = t["key"], t["kit"], vbox(6)
-        top = hbox(8)
-        top.append(section("material"))
-        v.append(top)
-        if k in self.pl_busy:
-            v.append(label(self.pl_busy[k], "acc"))
-            return v
-        typed, pics = self.pl_said.setdefault(k, [(kit or {}).get("said", ""), [p for p in (kit or {}).get("images", []) if os.path.isfile(p)]])
-        said = Gtk.Entry(placeholder_text="what comes? e.g. Units 2 and 3, language in use, a blog post; Ctrl+V pastes a picture of it (empty: Claude works it out)",
-                         hexpand=True, text=typed)
-        said.connect("changed", lambda e: self.pl_said[k].__setitem__(0, e.get_text()))
-        keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
-        keys.connect("key-pressed", lambda _c, kv, _code, st: bool(kv in (Gdk.KEY_v, Gdk.KEY_V) and st & Gdk.ModifierType.CONTROL_MASK and self.kit_paste(k)))
-        said.add_controller(keys)
-        ask = button("find again" if kit else "find what it covers", lambda: self.kit_find(t), "Claude goes through eduvidual, your homework and the school books", "" if kit else "go")
-        said.connect("activate", lambda *_: self.kit_find(t))
-        row = hbox(6)
-        row.append(said)
-        row.append(ask)
-        v.append(row)
-        for p in pics:
+    # ---- the conversation
+    def ts_talk(self, k):
+        return self.ts_talks.setdefault(k, {"log": [], "asking": None, "pics": [], "loaded": False})
+
+    def ts_say(self, t, what, topic=""):
+        """What a button says in the chat, in the subject's language."""
+        de = t.get("lang") == "de"
+        return {"find": "Such du das Material für den Test: Was kommt, und woraus lerne ich?" if de else "Find the material for the test: what comes, and what do I study from?",
+                "quiz": "Frag mich zum Stoff des Tests ab, eine Frage nach der anderen." if de else "Quiz me on what the test covers, one question at a time.",
+                "plan": "Wie soll ich mich bis zum Test vorbereiten? Mach mir einen kurzen Plan." if de else "How should I prepare until the test? A short plan.",
+                "gaps": "Was kann ich noch nicht gut genug für den Test?" if de else "What am I not good enough at yet for this test?",
+                "topic": f"Erklär mir kurz {topic} und frag mich dann dazu ab." if de else f"Explain {topic} briefly, then quiz me on it."}[what]
+
+    def ts_fill_chat(self):
+        t = self.ts
+        if not t:
+            return
+        tk = self.ts_talk(t["key"])
+        clear(self.ts_list)
+        if not tk["log"] and not tk["asking"]:
+            self.ts_list.append(self.ts_bubble({"who": "ai", "text": self.ts_hello(t)}))
+        for m in tk["log"]:
+            self.ts_list.append(self.ts_bubble(m))
+        a = tk["asking"]
+        if a:
+            self.ts_list.append(self.ts_bubble({"who": "me", "text": a["q"], "images": a["images"]}))
+            bub = self.ts_bubble({"who": "ai", "text": a["text"]})
+            a["lb"] = bub.get_first_child()
+            a["lb"].set_visible(bool(a["text"]))
+            row = hbox(8)
+            row.append(Gtk.Spinner(spinning=True))
+            a["st"] = label(a["status"], "dim")
+            row.append(a["st"])
+            bub.append(row)
+            self.ts_list.append(bub)
+        self.ts_fill_chips()
+        self.ts_fill_pics()
+        self.ts_busy_look()
+        self.ts_end()
+
+    def ts_hello(self, t):
+        """The first bubble, before anything was said: what Claude can do here."""
+        has = bool((t.get("kit") or {}).get("files") or (t.get("kit") or {}).get("pages"))
+        if t.get("lang") == "de":
+            when = "heute" if t["days"] <= 0 else "morgen" if t["days"] == 1 else f"in {t['days']} Tagen"
+            return (f"**{t['title']}** ist {when}. " + ("Was du lernen sollst, habe ich schon herausgesucht (rechts). Frag mich dazu, oder ich frag dich ab." if has else
+                    "Was kommt? Sag mir, was die Lehrerin oder der Lehrer gesagt hat, oder füg ein Foto vom Stoff ein (Strg+V). Ich kann auch selbst "
+                    "suchen: eduvidual, deine Hausübungen und die Schulbücher durchgehen, öffnen, was passt, und auswählen, woraus du lernst."))
+        when = "today" if t["days"] <= 0 else "tomorrow" if t["days"] == 1 else f"in {t['days']} days"
+        return (f"**{t['title']}** is {when}. " + ("I have found what to study from already (on the right): ask me about it, or let me quiz you." if has else
+                "What comes? Tell me what the teacher said, or paste a photo of the Stoff (Ctrl+V). Or I look myself: I go through eduvidual, "
+                "your homework and the school books, open what fits and choose what to study from."))
+
+    def ts_bubble(self, m):
+        me = m["who"] == "me"
+        b = vbox(4)
+        b.add_css_class("bubble")
+        b.add_css_class("me" if me else "ai")
+        b.set_halign(Gtk.Align.END if me else Gtk.Align.START)
+        if me:
+            lb = label(m["text"], wrap=True)
+            lb.set_selectable(True)
+            lb.set_focusable(False)
+        else:
+            lb = rich(m["text"], "warn" if m.get("err") else "")
+        lb.set_max_width_chars(70)
+        b.append(lb)
+        if m.get("images"):
+            b.append(label("🖼 " + ", ".join(os.path.basename(p) for p in m["images"]), wrap=True))
+        if m.get("read"):
+            b.append(label("opened: " + ", ".join(m["read"]), "dim", wrap=True))
+        if m.get("kit"):
             r = hbox(6)
-            r.append(label("🖼 " + os.path.basename(p), "dim"))
-            r.append(button("open", lambda p=p: subprocess.Popen(["xdg-open", p], start_new_session=True)))
-            r.append(button("✕", lambda p=p: (pics.remove(p), self.pl_redraw()), "Claude does not get this picture"))
-            v.append(r)
-        if not kit:
-            return v
-        v.append(label(kit["say"], "dim", wrap=True))
-        files, pages = {}, {}
-        for f in kit["files"]:
-            files[f["url"]] = c = Gtk.CheckButton(active=True, label=f["name"])
-            v.append(self.kit_row(c, f["why"], lambda f=f: self.ed_get(f, "get", lambda p: subprocess.Popen(["xdg-open", p], start_new_session=True))))
-        for i, p in enumerate(kit["pages"]):
-            pages[i] = c = Gtk.CheckButton(active=True, label=f"{p['title'][:44]}, S. {p['label']}")
-            v.append(self.kit_row(c, p["why"], lambda p=p: (self.go("books"), self.open_book(p["book"], p["from"]))))
-        own = self.pl_own.setdefault(k, [])
-        for path in own:
-            v.append(label("+ " + os.path.basename(path)))
-        bar = hbox(8)
-        bar.append(button("make cards and a practice test", lambda: self.kit_make(t, [u for u, c in files.items() if c.get_active()], [i for i, c in pages.items() if c.get_active()], own),
-                          "from what is ticked; it takes a few minutes, and you choose which cards to keep", "go"))
-        bar.append(button("add files…", lambda: self.kit_own(own), "photos of handouts, your notes, a PDF"))
-        v.append(bar)
-        return v
+            r.append(pill("material chosen", "up"))
+            r.append(label("beside the chat", "dim"))
+            b.append(r)
+        return b
 
-    def kit_row(self, check, why, cb):
-        r = hbox(8)
-        r.append(check)
-        r.append(ell(label(why, "dim"), 50))
-        r.append(button("open", cb))
-        return r
+    def ts_fill_chips(self):
+        clear(self.ts_chips)
+        t, tk = self.ts, self.ts_talk(self.ts["key"])
+        if tk["asking"] or not t["subject"]:
+            return
+        last = next((m for m in reversed(tk["log"]) if m["who"] == "ai"), None)
+        de = t.get("lang") == "de"
+        short = {"find": "Such das Material" if de else "Find the material", "plan": "Mach mir einen Plan" if de else "Make me a plan",
+                 "quiz": "Frag mich ab" if de else "Quiz me", "gaps": "Was fehlt mir noch?" if de else "What am I missing?"}
+        starts = ("find", "plan", "quiz") if not (t.get("kit") or {}).get("files") and not (t.get("kit") or {}).get("pages") else ("quiz", "gaps", "plan")
+        ideas = [(x, x) for x in (last or {}).get("next") or []] or ([(short[w], self.ts_say(t, w)) for w in starts] if not last else [])
+        for x, msg in ideas:
+            c = button(x, lambda msg=msg: self.ts_send(msg), msg)
+            c.add_css_class("chip")
+            c.get_child().set_ellipsize(Pango.EllipsizeMode.END)
+            c.get_child().set_max_width_chars(48)
+            self.ts_chips.append(c)
+        if tk["log"]:
+            c = button("new conversation", self.ts_forget, "Claude forgets this conversation; what is chosen for the test stays")
+            c.add_css_class("chip")
+            c.add_css_class("flat")
+            self.ts_chips.append(c)
 
+    def ts_fill_pics(self):
+        clear(self.ts_pics)
+        pics = self.ts_talk(self.ts["key"])["pics"] if self.ts else []
+        for p in pics:
+            self.ts_pics.append(label("🖼 " + os.path.basename(p), "dim"))
+            self.ts_pics.append(button("✕", lambda p=p: (pics.remove(p), self.ts_fill_pics()), "not with the message"))
+        self.ts_pics.set_visible(bool(pics))
+
+    def ts_busy_look(self):
+        busy = bool(self.ts and self.ts_talk(self.ts["key"])["asking"])
+        self.ts_send_btn.set_label("stop" if busy else "send")
+        self.ts_send_btn.set_tooltip_text("stop Claude's answer: your message goes back into the field" if busy else "Enter sends, Shift+Enter is a new line")
+
+    def ts_end(self):
+        adj = self.ts_sc.get_vadjustment()
+        GLib.timeout_add(60, lambda: (adj.set_value(adj.get_upper()), False)[1])  # once the new text has its height
+
+    def ts_key_pressed(self, _c, kv, _code, st):
+        if kv in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and not st & Gdk.ModifierType.SHIFT_MASK:
+            self.ts_send()
+            return True
+        if kv in (Gdk.KEY_v, Gdk.KEY_V) and st & Gdk.ModifierType.CONTROL_MASK:
+            return self.ts_paste()
+        return False
+
+    def ts_send(self, text=None):
+        t = self.ts
+        if not t or not t["subject"]:
+            return
+        tk = self.ts_talk(t["key"])
+        if tk["asking"]:
+            if text is None:
+                self.ts_stop()
+            return
+        msg = (text or tv_text(self.ts_entry)).strip()
+        pics = list(tk["pics"])
+        if not msg and not pics:
+            return self.ts_entry.grab_focus()
+        if text is None:
+            self.ts_entry.get_buffer().set_text("")
+        tk["pics"] = []
+        a = {"key": t["key"], "q": msg or "(a picture)", "images": pics, "text": "", "status": "going through your material…", "res": None, "typed": text is None}
+        tk["asking"] = a
+        a["proc"] = learn_lines(["prepare", "chat", t["key"], "--live"], json.dumps({"msg": msg, "images": pics}),
+                                lambda d: self.ts_line(a, d), lambda err: self.ts_done(a, err))
+        self.ts_fill_chat()
+
+    def ts_line(self, a, d):
+        if "reply" in d:
+            a["res"] = d
+            return
+        a["text"], a["status"] = d.get("text", a["text"]), d.get("status", "writing…")
+        if self.ts_talk(a["key"])["asking"] is a and self.ts and self.ts["key"] == a["key"] and a.get("lb"):
+            adj = self.ts_sc.get_vadjustment()
+            low = adj.get_value() + adj.get_page_size() > adj.get_upper() - 60  # follow it, unless you scrolled up to read
+            a["st"].set_text(a["status"])
+            set_rich(a["lb"], a["text"])
+            a["lb"].set_visible(bool(a["text"]))
+            if low:
+                self.ts_end()
+
+    def ts_done(self, a, err):
+        tk = self.ts_talk(a["key"])
+        if tk["asking"] is not a:
+            return  # stopped
+        tk["asking"] = None
+        d = a["res"]
+        me = {"who": "me", "text": a["q"], **({"images": a["images"]} if a["images"] else {})}
+        if d:
+            tk["log"] += [me, {"who": "ai", "text": d["reply"], "next": d.get("next") or [], "read": d.get("read") or [], "kit": bool(d.get("kit"))}]
+        else:
+            why = (err.splitlines() or ["learn stopped"])[-1].replace("learn: ", "")[:300]
+            tk["log"] += [me, {"who": "ai", "text": f"(no answer: {why})", "err": True}]
+            if a["typed"] and not tv_text(self.ts_entry).strip() and self.ts and self.ts["key"] == a["key"]:
+                self.ts_entry.get_buffer().set_text(a["q"])
+        if self.ts and self.ts["key"] == a["key"] and self.stack.get_visible_child_name() == "test":
+            if d and d.get("kit"):
+                self.say("Claude chose the material: it is beside the chat")
+                self.ts_off.pop(a["key"], None)
+                self.load_test()
+            self.ts_fill_chat()
+
+    def ts_stop(self):
+        tk = self.ts_talk(self.ts["key"])
+        a = tk["asking"]
+        if not a:
+            return
+        tk["asking"] = None
+        a["proc"].send_signal(signal.SIGINT)  # learn then stops claude too
+        tk["pics"] = a["images"] + tk["pics"]
+        if a["typed"] and not tv_text(self.ts_entry).strip():
+            self.ts_entry.get_buffer().set_text(a["q"])
+        self.ts_fill_chat()
+
+    def ts_forget(self):
+        t = self.ts
+        tk = self.ts_talk(t["key"])
+        if tk["asking"]:
+            return
+        tk["log"] = []
+        self.ts_fill_chat()
+        learn_async(["prepare", "forget", t["key"], "--json"], lambda *_: None)
+
+    def ts_paste(self):
+        """Ctrl+V in the chat's field: a picture in the clipboard (a photo of the Stoff, a screenshot of the teacher's message) goes with
+        the next message; text is pasted as always."""
+        clip = self.get_clipboard()
+        if not clip.get_formats().contain_gtype(Gdk.Texture) or not self.ts:
+            return False
+        k = self.ts["key"]
+
+        def got(c, res):
+            try:
+                tex = c.read_texture_finish(res)
+            except GLib.Error as e:
+                return self.say(f"no picture: {e.message}")
+            if tex is None:
+                return self.say("no picture in the clipboard")
+            os.makedirs(STOFF, exist_ok=True)
+            path = os.path.join(STOFF, f"{k.replace('/', '-').replace('|', '-')}-{dt.datetime.now():%Y%m%d-%H%M%S}.png")
+            tex.save_to_png(path)
+            self.ts_talk(k)["pics"].append(path)
+            self.ts_fill_pics()
+
+        clip.read_texture_async(None, got)
+        return True
+
+    def ts_attach(self):
+        """Files for Claude to read with the next message: copied where it may read them."""
+        if not self.ts:
+            return
+        k = self.ts["key"]
+        dlg = Gtk.FileDialog(title="for Claude: a photo of the Stoff, a screenshot, a PDF")
+
+        def done(d, res):
+            try:
+                fl = d.open_multiple_finish(res)
+            except GLib.Error:
+                return
+            os.makedirs(STOFF, exist_ok=True)
+            for i in range(fl.get_n_items()):
+                p = fl.get_item(i).get_path()
+                if p and os.path.isfile(p):
+                    to = os.path.join(STOFF, f"{dt.datetime.now():%Y%m%d-%H%M%S}-{os.path.basename(p)}")
+                    shutil.copyfile(p, to)
+                    self.ts_talk(k)["pics"].append(to)
+            self.ts_fill_pics()
+
+        dlg.open_multiple(self, None, done)
+
+    # -------------------------------------------------- what a test needs --
     def kit_own(self, own):
         dlg = Gtk.FileDialog(title="for this test: photos, notes, PDFs")
 
@@ -444,9 +772,10 @@ class PlannerPage:
         dlg.open_multiple(self, None, done)
 
     def pl_redraw(self):
-        """The test's page or the Planner, whichever shows (the kit is on the test's page)."""
+        """The test's page or the Planner, whichever shows (the material is on the test's page)."""
         if self.stack.get_visible_child_name() == "test":
-            self.fill_test()
+            if self.ts:
+                self.ts_fill_side(self.ts)
         else:
             self.fill_planner()
 
@@ -471,36 +800,6 @@ class PlannerPage:
                 self.load_test()
 
         learn_async(["prepare", *args, "--json"], done, stdin=given)
-
-    def kit_paste(self, k):
-        """Ctrl+V in the field of what comes: a picture in the clipboard (a photo of the Stoff, a screenshot of the teacher's message)
-        goes with it to Claude; text is pasted as always."""
-        clip = self.get_clipboard()
-        if not clip.get_formats().contain_gtype(Gdk.Texture):
-            return False
-
-        def got(c, res):
-            try:
-                tex = c.read_texture_finish(res)
-            except GLib.Error as e:
-                return self.say(f"no picture: {e.message}")
-            if tex is None:
-                return self.say("no picture in the clipboard")
-            d = os.path.expanduser("~/.cache/learn/stoff")
-            os.makedirs(d, exist_ok=True)
-            path = os.path.join(d, f"{k.replace('/', '-')}-{dt.datetime.now():%Y%m%d-%H%M%S}.png")
-            tex.save_to_png(path)
-            self.pl_said[k][1].append(path)
-            self.pl_redraw()
-            self.say("picture added: Claude reads it when it finds what the test covers")
-
-        clip.read_texture_async(None, got)
-        return True
-
-    def kit_find(self, t):
-        typed, pics = self.pl_said.get(t["key"]) or ["", []]
-        self.kit_run(t, "Claude is going through your material…", ["find", t["key"]], json.dumps({"said": typed, "images": pics}),
-                     lambda _d: (self.pl_said.pop(t["key"], None), self.say(f"{t['title']}: look through it, then make the cards")))
 
     def kit_make(self, t, files, pages, own):
         if not files and not pages and not own:

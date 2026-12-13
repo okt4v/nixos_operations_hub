@@ -15,6 +15,7 @@ School:
   learn untis [week [n]|sync|login|logout]   WebUntis: your lessons with their changes, homework, tests, messages
   learn follow <subject>|all|undo <subject>   the topic list from what class really does (eduvidual, homework, books), with where class is
   learn prepare [subject|test]       what the next test covers: its files and book pages, then cards and a practice test from them
+  learn prepare chat [test]          prepare for it in a conversation: Claude finds the material (opens files and book pages), explains, quizzes you
   learn homework [done|todo <n>]     what is to do (WebUntis and eduvidual); done also ticks it in today's plan
   learn edu [find|get|text <words>|sync|login|logout]   eduvidual: your courses, their material, assignments.
                              get: fetches a file and prints its path (learn cards "$(learn edu get integral skript)" mathe/integralrechnung)

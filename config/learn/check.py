@@ -262,6 +262,16 @@ code, out, err = learn("prepare", "find", t.get("key", ""), "--json", stdin=json
                        answer='{"topics": ["chemische-bindung"], "files": [], "pages": [], "say": "Bindungen"}')
 sent = open(f"{home.name}/prompt").read()
 same("a pasted picture goes to claude", (code, pic in sent, "--allowedTools\nRead" in sent, json.loads(out or "{}").get("images")), (0, True, True, [pic]))
+# L37: the test's conversation: streamed as JSON lines, the KIT line changes what is chosen for it (topics too), NEXT are replies, the log stays
+reply = "Laut deinem Foto: Bindungen und Säuren.\nKIT: {\"topics\": [\"säuren\", \"gibt-es-nicht\"], \"files\": [], \"pages\": [], \"say\": \"Bindungen, Säuren\"}\nNEXT: [\"Frag mich ab\", \"Was fehlt mir?\"]"
+code, out, err = learn("prepare", "chat", t.get("key", ""), "--live", stdin=json.dumps({"msg": "Was kommt?", "images": [pic]}),
+                       answer=json.dumps({"type": "result", "subtype": "success", "result": reply, "session_id": "p1"}) + "\n")
+last = json.loads((out.strip().splitlines() or ["{}"])[-1])
+same("the test's chat answers", (code, last.get("reply"), last.get("next"), (last.get("kit") or {}).get("say")),
+     (0, "Laut deinem Foto: Bindungen und Säuren.", ["Frag mich ab", "Was fehlt mir?"], "Bindungen, Säuren"))
+same("its KIT chooses the topics there are", planner.load()["tests"][t["key"]]["topics"], ["säuren"])
+code, out, err = learn("prepare", "log", t.get("key", ""), "--json")
+same("and the conversation is kept", [(x["who"], x.get("images")) for x in json.loads(out)["log"]], [("me", [pic]), ("ai", None)])
 put(os.environ["KHAL_OUT"], "")
 same("khal once while the calendar is unchanged", [x["title"] for x in L.tests(21)], ["Chemie Test"])
 put(os.environ["KHAL_OUT"], json.dumps([{"start-date-long": f"{day:%d.%m.%Y}", "title": "Chemie Test", "uid": "t1", "calendar": "home", "description": ""}]) + "\n")

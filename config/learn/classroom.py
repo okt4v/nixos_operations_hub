@@ -4,6 +4,7 @@ test needs, its topics, files and book pages, then cards and a practice sheet fr
 
 import datetime as dt
 import glob
+import hashlib
 import json
 import os
 import re
@@ -194,6 +195,29 @@ def the_test(words):
     return hit
 
 
+def kit_from(res, files, bks, said, images):
+    """Claude's choice ({files: [{id, why}], pages: [{book, from, to, why}], say}) as the test's kit: files and pages by what they are, not by id."""
+    kit = {"files": [], "pages": [], "say": str(res.get("say") or ""), "said": said, "images": images, "at": dt.date.today().isoformat()}
+    for f in res.get("files") or []:
+        x = files.get(str(f.get("id")))
+        if x and len(kit["files"]) < MOST_FILES and x["url"] not in [y["url"] for y in kit["files"]]:
+            kit["files"].append({**x, "why": str(f.get("why") or "")})
+    left = MOST_PAGES
+    for p in res.get("pages") or []:
+        key, b = bks.get(str(p.get("book")), (None, None))
+        if not key or not p.get("from"):
+            continue
+        try:
+            ns = B.pages_of(b, f"{p['from']}-{p.get('to') or p['from']}" if str(p.get("to") or p["from"]) != str(p["from"]) else str(p["from"]))[:left]
+        except (SystemExit, KeyError, ValueError):
+            continue
+        ns = [n for n in ns if 1 <= n <= (b.get("pages") or 0)]
+        if ns:
+            left -= len(ns)
+            kit["pages"].append({"book": key, "title": b["title"], "from": ns[0], "to": ns[-1], "label": B.span_label(b, ns), "why": str(p.get("why") or "")})
+    return kit
+
+
 def find(t, said="", images=None):
     """Claude picks what the test is about: its topics, files and pages. Kept with the test. said: what you know of it (the Stoff);
     images: pictures of it (a photo of the Stoff on the board, a screenshot of the teacher's message), None: the ones it had."""
@@ -219,31 +243,13 @@ Reply with JSON only: {{"topics": ["slug"], "files": [{{"id": "F1", "why": "in a
 {chr(10).join(f"{r['slug']} ({ {'now': 'in class now', 'done': 'taught'}.get(r['cls'], 'not yet')})" for r in rows)}
 
 {text or '(no material is known)'}""", *((["Read"], images) if images else ()))
-    slugs = {r["slug"] for r in rows}
-    kit = {"files": [], "pages": [], "say": str(res.get("say") or ""), "said": said, "images": images, "at": dt.date.today().isoformat()}
-    for f in res.get("files") or []:
-        x = files.get(str(f.get("id")))
-        if x and len(kit["files"]) < MOST_FILES and x["url"] not in [y["url"] for y in kit["files"]]:
-            kit["files"].append({**x, "why": str(f.get("why") or "")})
-    left = MOST_PAGES
-    for p in res.get("pages") or []:
-        key, b = bks.get(str(p.get("book")), (None, None))
-        if not key:
-            continue
-        try:
-            ns = B.pages_of(b, f"{p['from']}-{p.get('to') or p['from']}" if str(p.get("to") or p["from"]) != str(p["from"]) else str(p["from"]))[:left]
-        except (SystemExit, KeyError, ValueError):
-            continue
-        ns = [n for n in ns if 1 <= n <= (b.get("pages") or 0)]
-        if ns:
-            left -= len(ns)
-            kit["pages"].append({"book": key, "title": b["title"], "from": ns[0], "to": ns[-1], "label": B.span_label(b, ns), "why": str(p.get("why") or "")})
-    tps = [x for x in res.get("topics") or [] if x in slugs]
+    kit = kit_from(res, files, bks, said, images)
+    tps = [x for x in res.get("topics") or [] if x in {r["slug"] for r in rows}]
     if not tps and not kit["files"] and not kit["pages"]:
         die("nothing was found for this test: choose its topics yourself")
     with planner.change() as d:
         was = d["tests"].get(t["key"]) or {}
-        d["tests"][t["key"]] = {"topics": tps if (said or images) and tps else was.get("topics") or tps, "kit": kit}  # topics you chose stay, unless you said more
+        d["tests"][t["key"]] = {**was, "topics": tps if (said or images) and tps else was.get("topics") or tps, "kit": kit}  # topics you chose stay, unless you said more
     return kit
 
 
@@ -317,9 +323,234 @@ Reply with the Markdown only.""", ["Read"], [p for _n, p in todo[:16]]))
     return M.pdf(base, L.lang(s))
 
 
-def prepare(args, as_json=False):
-    """learn prepare [<subject or test>]: find, then make. The window: `prepare find <key>`, `prepare make` with {key, files, pages} on stdin."""
+# ---------------------------------------------------- a conversation about a test --
+PREP = os.path.expanduser("~/.cache/learn/prep")  # one file per test: {sid, log: [{who: me|ai, text, t, images?, read?, kit?}], images}
+STOFF = os.path.expanduser("~/.cache/learn/stoff")
+MOST_READS = 2  # times Claude may open files or pages before it answers
+PREP_SYSTEM = """{tutor}
+You and the student prepare for a test in {s}: "{title}" on {date} ({when}; today is {today}). {note} {speak}
+This is a chat. First you find out together what the test covers and what of the student's material to study from; then you help them
+learn it: explain, quiz them (one question at a time, then wait for their answer), check what they write, say what to do next. Be brief:
+a few sentences or a short list, Markdown, formulas in $...$. Never invent what the test covers: say where you have it from (a file, the
+homework, what the teacher wrote down, the student) and how sure you are. When you do not know, ask the student (what did the teacher say?
+is there a photo of the Stoff?). A test covers what class did since the last one; a file or homework that names the test or its content
+(Stoff, Schularbeit, Übungsschularbeit) says it best.
+
+To look inside files and book pages, reply with only this line, and you get them to read (then answer):
+READ: F2, F5, B1 S. 34-36
+(ids from the list below, at most 4 files and 8 pages at once). Pictures the student pasted are named in their message: read them with the Read tool.
+
+When you know better what the test covers and what to study from, or the student tells you, end your answer with one line
+KIT: {{"topics": ["slug"], "files": [{{"id": "F1", "why": "a few words"}}], "pages": [{{"book": "B1", "from": "12", "to": "15", "why": "a few words"}}], "say": "one or two sentences: what it covers, how sure"}}
+It replaces the whole choice: at most {files} files and {pages} pages, the ones worth studying from (the Stoff, summaries, worksheets, practice
+tests with solutions; the pages that explain it, not a chapter of exercises), topic slugs only from the list. No KIT line when nothing changed.
+Making cards and a practice test from the choice, reviewing cards and a blurt are buttons beside the chat: suggest them, the student clicks.
+Last, always, one line with two to four short things the student might say next, in their language:
+NEXT: ["Frag mich ab", "Was ist auf S. 34?"]
+
+=== the topics of {s} (slug: in class) ===
+{topics}
+
+=== chosen for this test so far ===
+{kit}
+
+=== what there is (ids: files F…, school books B…) ===
+{evidence}"""
+
+
+def prep_path(key):
+    os.makedirs(PREP, exist_ok=True)
+    return os.path.join(PREP, hashlib.sha1(key.encode()).hexdigest()[:16] + ".json")
+
+
+def load_prep(key):
     try:
+        with open(prep_path(key), encoding="utf-8") as f:
+            c = json.load(f)
+        return c if isinstance(c, dict) and isinstance(c.get("log"), list) else {"sid": "", "log": [], "images": []}
+    except (OSError, ValueError):
+        return {"sid": "", "log": [], "images": []}
+
+
+def save_prep(key, c):
+    c["log"] = c["log"][-200:]
+    path = prep_path(key)
+    with open(f"{path}.{os.getpid()}", "w", encoding="utf-8") as f:
+        json.dump({**c, "key": key}, f, ensure_ascii=False)
+    os.replace(f"{path}.{os.getpid()}", path)
+
+
+def kit_text(kit, files, bks):
+    """The kit as Claude sees it: by the ids of this turn's list."""
+    if not kit:
+        return "(nothing yet)"
+    ids = {f["url"]: i for i, f in files.items()}
+    bid = {k: i for i, (k, _b) in bks.items()}
+    out = [f"said: {kit['say']}"] if kit.get("say") else []
+    out += [f"- {ids.get(f['url'], '(gone)')} {f['name']}: {f.get('why', '')}" for f in kit.get("files") or []]
+    out += [f"- {bid.get(p['book'], p['book'])} {p['title']} S. {p['label']}: {p.get('why', '')}" for p in kit.get("pages") or []]
+    out += [f"the student said what comes: {kit['said']}"] if kit.get("said") else []
+    return "\n".join(out)
+
+
+def opened(line, files, bks):
+    """READ: F2, B1 S. 34-36 -> (paths for Claude, names of what was opened, what could not be)."""
+    paths, names, missing = [], [], []
+    for i in dict.fromkeys(re.findall(r"\bF\d+\b", line))[:4]:
+        f = files.get(i)
+        try:
+            if not f:
+                raise E.Refused("", "no such file")
+            paths.append(f"- {i} {f['name']}: {E.readable(E.get(f['url']))}")
+            names.append(f["name"])
+        except (E.Refused, U.Refused) as e:
+            missing.append(f"{i} ({e})")
+    left = 8
+    for m in re.finditer(r"\b(B\d+)\s*(?:S\.|p\.|pp?\.|Seiten?)?\s*(#?[\w]+(?:\s*[-–]\s*#?[\w]+)?)", line):
+        key, b = bks.get(m.group(1), (None, None))
+        try:
+            if not key:
+                raise SystemExit
+            ns = [n for n in B.pages_of(b, re.sub(r"\s+", "", m.group(2))) if 1 <= n <= (b.get("pages") or 0)][:left]
+            for n in ns:
+                paths.append(f"- {m.group(1)} S. {B.index_to_label(b, n)}: {B.fetch_page(key, n)[1]}")
+            if ns:
+                left -= len(ns)
+                names.append(f"{b['title']} S. {B.span_label(b, ns)}")
+        except SystemExit:
+            missing.append(f"{m.group(1)} {m.group(2)}")
+    return paths, names, missing
+
+
+def tail(out):
+    """Claude's answer split: (the text for the student, the KIT object or None, the NEXT list)."""
+    kit, nxt = None, []
+    m = re.search(r"\n?`*\s*NEXT:\s*(\[.*\])\s*`*\s*$", out, re.S)
+    if m:
+        nxt = [str(x)[:80] for x in (L.json_from(m.group(1), list) or []) if str(x).strip()][:4]
+        out = out[:m.start()]
+    m = re.search(r"\n?`*\s*KIT:\s*(\{.*\})\s*`*\s*$", out, re.S)
+    if m:
+        kit = L.json_from(m.group(1))
+        out = out[:m.start()]
+    return re.sub(r"\n?```\w*\s*$", "", out).strip(), kit, nxt
+
+
+def chat(t, msg, images=(), live=False):
+    """One turn of the test's conversation: {reply, next, kit (the new one, or None), read}. live: JSON lines as it grows."""
+    key, s = t["key"], t["subject"]
+    if not s:
+        die("the test has no subject: give it one (⋯ › subject)")
+    c = load_prep(key)
+    images = [p for p in images if os.path.isfile(p)]
+    c["images"] = list(dict.fromkeys([*c.get("images", []), *images]))
+
+    def say(**kw):
+        if live:
+            print(json.dumps(kw, ensure_ascii=False), flush=True)
+
+    def growing(x):
+        x = x.lstrip()
+        if x and not "READ:".startswith(x[:5]):
+            say(text=re.split(r"\n?`*\s*(?:KIT|NEXT):", x)[0])
+
+    say(status="going through your material…")
+    text, files, bks = evidence(s)
+    rows = L.topics(s)
+    kit = t.get("kit") or {}
+    system = PREP_SYSTEM.format(
+        tutor=L.TUTOR, s=s, title=t["title"], date=t["date"], today=dt.date.today(), note=t.get("note") or "", speak=L.speak(s),
+        when="today" if t["days"] <= 0 else "tomorrow" if t["days"] == 1 else f"in {t['days']} days", files=MOST_FILES, pages=MOST_PAGES,
+        topics="\n".join(f"{r['slug']}: {({'now': 'now', 'done': 'taught'}).get(r['cls'], 'not yet')}" + (" (chosen for the test)" if r["slug"] in [x["slug"] for x in t["rows"]] and not t["guess"] else "")
+                         for r in rows) or "(none)",
+        kit=kit_text(kit, files, bks), evidence=text or "(no material is known: no eduvidual course, homework or school book of the subject)")
+    first = msg + (("\nPictures I pasted (read them): " + ", ".join(images)) if images else "")
+    dirs = [d for d in (E.FILES, B.CACHE, STOFF) if os.path.isdir(d)]
+
+    def turn(m):
+        out, c["sid"] = L.talk(m, system, c["sid"], ["Read"], dirs, growing if live else None)
+        return out.strip()
+
+    try:
+        out = turn(first)
+    except SystemExit as e:
+        if not c["sid"] or "No conversation found" not in str(e):
+            raise
+        c["sid"] = ""  # claude no longer has it: a new one, told what was said
+        said = "\n".join(f"{'Student' if x['who'] == 'me' else 'You'}: {x['text'][:1500]}" for x in c["log"][-10:])
+        out = turn(f"What was said before:\n{said}\n\n{first}")
+    read = []
+    for _ in range(MOST_READS):
+        m = re.match(r"`*\s*READ:\s*(.+)", out)
+        if not m:
+            break
+        say(status="opening " + m.group(1).strip("` .")[:80] + "…", text="")
+        paths, names, missing = opened(m.group(1), files, bks)
+        read += names
+        out = turn("Here they are, read each:\n" + ("\n".join(paths) or "(none)") + (f"\nNot available: {', '.join(missing)}" if missing else "")
+                   + "\nNow answer the student (with KIT and NEXT lines as said).")
+    if out.startswith("READ:"):
+        out = "I could not open what I needed: " + (", ".join(read) or "nothing came")
+    reply, new, nxt = tail(out)
+    if new is not None:
+        new = L.fit(new, {"topics": [str], "files": [{"id": str, "why": str}], "pages": [{"book": str, "from": str, "to": str, "why": str}], "say": str})
+        tps = [x for x in new["topics"] if x in {r["slug"] for r in rows}]
+        new = kit_from(new, files, bks, kit.get("said", ""), list(dict.fromkeys([*kit.get("images", []), *c["images"]])))
+        with planner.change() as d:
+            was = d["tests"].get(key) or {}
+            d["tests"][key] = {**was, "topics": tps or was.get("topics") or [], "kit": new}
+    now = int(dt.datetime.now().timestamp())
+    c["log"] += [{"who": "me", "text": msg, "t": now, **({"images": images} if images else {})},
+                 {"who": "ai", "text": reply, "t": now, "next": nxt, **({"read": read} if read else {}), **({"kit": True} if new is not None else {})}]
+    save_prep(key, c)
+    L.log("events", {"kind": "prep-chat", "subject": s, "topic": "", "test": t["title"]})
+    res = {"reply": reply, "next": nxt, "kit": new, "read": read}
+    say(**res)
+    return res
+
+
+def chat_cmd(args, as_json):
+    """learn prepare chat <test> (stdin: {msg, images} or the text), prepare log|forget <test>; in the terminal a conversation."""
+    sub, words = args[0], " ".join(args[1:])
+    t = the_test(words)
+    if sub == "log":
+        c = load_prep(t["key"])
+        return print(json.dumps({"log": c["log"], "images": c.get("images", [])}, ensure_ascii=False))
+    if sub == "forget":
+        c = load_prep(t["key"])
+        save_prep(t["key"], {"sid": "", "log": [], "images": c.get("images", [])})
+        return print(json.dumps({"ok": True}) if as_json else "the conversation about it is forgotten (the material chosen for it stays)")
+    live = "--live" in sys.argv
+    if as_json or live:
+        given = sys.stdin.read() if not sys.stdin.isatty() else ""
+        g = json.loads(given) if given.lstrip().startswith("{") else {"msg": given}
+        if not str(g.get("msg") or "").strip() and not g.get("images"):
+            die("say something")
+        res = chat(t, str(g.get("msg") or "").strip() or "(a picture)", [str(p) for p in g.get("images") or []], live)
+        return None if live else print(json.dumps(res, ensure_ascii=False))
+    print(bold(t["title"]) + f"  {t['date']}  " + dim("(Enter on an empty line ends it)"))
+    while True:
+        try:
+            msg = input(acc("you: ")).strip()
+        except (EOFError, KeyboardInterrupt):
+            return print()
+        if not msg:
+            return
+        busy("Claude is thinking…")
+        res = chat(the_test(t["key"]), msg)
+        print(L.pretty(res["reply"]))
+        if res["kit"]:
+            print(dim(f"material: {len(res['kit']['files'])} files, {len(res['kit']['pages'])} page spans — {res['kit']['say']}"))
+        if res["next"]:
+            print(dim("  · ".join(res["next"])))
+
+
+def prepare(args, as_json=False):
+    """learn prepare [<subject or test>]: find, then make. The window: `prepare find <key>`, `prepare make` with {key, files, pages} on stdin,
+    `prepare chat <key> --live` (the test's conversation), `prepare log|forget <key>`."""
+    try:
+        if args and args[0] in ("chat", "log", "forget"):
+            return chat_cmd(args, as_json)
         if as_json and args and args[0] == "find":
             given = sys.stdin.read() if not sys.stdin.isatty() else ""
             g = json.loads(given) if given.lstrip().startswith("{") else {"said": given}  # the window: {said, images}

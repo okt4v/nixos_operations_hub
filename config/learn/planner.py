@@ -128,7 +128,7 @@ def test_page(k):
     since = L.NOW - 60 * L.DAY
     made = [e for e in L.library() if s and e["subject"] == s and e["kind"] in ("sheets", "exams", "blurts", "essays") and e["t"] >= since
             and (tag in e["name"] or any(x in e["name"] for x in tops))] if s else []
-    return {**t, "made": made[:20], "homework": [h for h in open_homework() if s and h["subject"] == s][:8]}
+    return {**t, "made": made[:20], "homework": [h for h in open_homework() if s and h["subject"] == s][:8], "lang": L.lang(s) if s else "en"}
 
 
 def set_topics(k, topics):

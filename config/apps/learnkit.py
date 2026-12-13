@@ -51,6 +51,41 @@ def learn_async(args, done, stdin=None):
     proc.communicate_utf8_async(stdin, None, fin)
 
 
+def learn_lines(args, stdin, line, done):
+    """`learn ...` that answers in JSON lines as it goes (--live): line(dict) for each, done(what it said on stderr) at the end.
+    Returns the process, to stop it (SIGINT: learn stops claude too)."""
+    proc = Gio.Subprocess.new([LEARN, *args], Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE)
+    pipe = proc.get_stdin_pipe()
+    pipe.write_all(stdin.encode(), None)  # a message: far less than a pipe holds
+    pipe.close(None)
+    out = Gio.DataInputStream.new(proc.get_stdout_pipe())
+
+    def got(st, res):
+        try:
+            raw, _n = st.read_line_finish_utf8(res)
+        except GLib.Error:
+            raw = None
+        if raw is None:
+            return proc.get_stderr_pipe().read_bytes_async(8192, GLib.PRIORITY_DEFAULT, None, ended)
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            d = None
+        if isinstance(d, dict):
+            line(d)
+        st.read_line_async(GLib.PRIORITY_DEFAULT, None, got)
+
+    def ended(st, res):
+        try:
+            err = st.read_bytes_finish(res).get_data() or b""
+        except GLib.Error:
+            err = b""
+        done(err.decode("utf-8", "replace").strip())
+
+    out.read_line_async(GLib.PRIORITY_DEFAULT, None, got)
+    return proc
+
+
 def complaint(out, err):
     """What a failed `learn` said, as one line: its last (a traceback ends in the error)."""
     lines = [x for x in (err or out or "").strip().splitlines() if x.strip()]
