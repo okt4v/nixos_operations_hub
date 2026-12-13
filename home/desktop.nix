@@ -154,6 +154,11 @@ in
       save_filename_format=%Y%m%d-%H%M%S.png
     '';
 
+    # selected text goes to the clipboard (Ctrl+V), not only the primary selection
+    "zathura/zathurarc".text = ''
+      set selection-clipboard clipboard
+    '';
+
     "fuzzel/fuzzel.ini".text = ''
       include=${pal}/fuzzel.ini
 
