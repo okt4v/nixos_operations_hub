@@ -17,7 +17,8 @@ let
       }
     } $out/share/fonts/truetype/ShareTechMono-Regular.ttf
   '';
-  session = "${pkgs.zsh}/bin/zsh -lc 'exec sway'";
+  # sway through the wrapper below, so that it gets CAP_SYS_NICE
+  session = "${pkgs.zsh}/bin/zsh -lc 'exec ${config.security.wrapperDir}/sway-priority'";
   splash = config.hub.features.splash or false;
   # the default palette (config/palette/dark) as key = value; the console and
   # tuigreet run before anyone logs in, so they cannot follow `theme`
@@ -58,7 +59,20 @@ in
   programs.sway = {
     enable = true;
     wrapperFeatures.gtk = true;
-    package = pkgs.swayfx;
+    # sway clears its ambient capabilities before it starts anything (see
+    # sway-priority below): what it runs must not inherit CAP_SYS_NICE, and
+    # bubblewrap (Steam, Flatpak, `agent`) refuses to run with it
+    package = pkgs.swayfx.override {
+      swayfx-unwrapped = pkgs.swayfx-unwrapped.overrideAttrs (old: {
+        postPatch = (old.postPatch or "") + ''
+          substituteInPlace sway/realtime.c \
+            --replace-fail '#include <sched.h>' '#include <sched.h>
+          #include <sys/prctl.h>' \
+            --replace-fail 'void set_rr_scheduling(void) {' 'void set_rr_scheduling(void) {
+          	prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0);'
+        '';
+      });
+    };
     extraPackages = with pkgs; [
       brightnessctl
       grim
@@ -77,6 +91,17 @@ in
       hyprpicker
       jq
     ];
+  };
+  # The compositor before the apps. With CAP_SYS_NICE sway runs its main loop
+  # realtime and gets a high-priority GPU context: when a page or game keeps
+  # the GPU at 100 % (a chess site at 4K did), sway's frames and the cursor no
+  # longer queue behind the app's and stutter. Own name, not `sway`: test-apps
+  # and sandbox start sway inside bubblewrap, where file capabilities fail.
+  security.wrappers.sway-priority = {
+    owner = "root";
+    group = "root";
+    source = "${config.programs.sway.package}/bin/sway";
+    capabilities = "cap_sys_nice+ep";
   };
   security.pam.services.swaylock = { };
   # Polkit prompt agent, started by sway so it inherits the session.
