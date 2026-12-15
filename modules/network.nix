@@ -1,8 +1,9 @@
-# Network trust. On wifi networks not listed in `hub.net.trusted` the VPN is
-# forced on and local sharing (AirPlay, LocalSend discovery) is stopped.
+# Network trust. On wifi networks not listed in `hub.net.trusted` local sharing
+# (AirPlay, LocalSend discovery, phone link) is stopped. The VPN is forced only in
+# `mode travel`; with no mode Mullvad stays off.
 # With an empty list this does nothing, so nothing changes until you opt in:
 #   hub.net.trusted = [ "home-ssid" "school-ssid" ];
-# `mode travel` forces the untrusted behaviour everywhere.
+# `mode travel` forces the untrusted behaviour (and the VPN) everywhere.
 {
   config,
   lib,
@@ -43,12 +44,21 @@ let
           [ "$state" = trusted ] || "$ipt" -w -I "''${r[@]}" -j DROP || true
         done
       done
-      if [ "$state" = trusted ]; then
-        mullvad lockdown-mode set off || true
-        systemctl start avahi-daemon.socket avahi-daemon.service || true
-      else
+      # the VPN is forced only by `net-trust untrusted` (mode travel); with no mode it is
+      # off, also on untrusted wifi. Leaving travel, or the first run after boot (Mullvad
+      # may auto-connect), disconnects it; otherwise a VPN you turned on yourself stays on.
+      if [ "''${1:-auto}" = untrusted ]; then
         mullvad lockdown-mode set on || true
         mullvad connect || true
+        touch /run/net-trust-vpn
+      else
+        mullvad lockdown-mode set off || true
+        if [ -e /run/net-trust-vpn ] || [ ! -e /run/net-trust ]; then mullvad disconnect || true; fi
+        rm -f /run/net-trust-vpn
+      fi
+      if [ "$state" = trusted ]; then
+        systemctl start avahi-daemon.socket avahi-daemon.service || true
+      else
         systemctl stop avahi-daemon.socket avahi-daemon.service || true
         pkill -x uxplay || true # AirPlay: its firewall ports stay open, nothing listens
       fi
@@ -88,6 +98,37 @@ in
     # the user may turn it on and off without sudo (`hub ssh` asks when a machine needs it)
     services.tailscale.extraSetFlags = [ "--operator=${config.hub.user.name}" ];
     environment.systemPackages = [ trust ];
+
+    # Tailscale beside Mullvad: Mullvad's firewall drops everything outside its tunnel,
+    # and Tailscale's DNS (100.100.100.100) with it, so turning Tailscale on broke every
+    # name lookup. Marking tailnet traffic with Mullvad's split-tunnel marks lets it pass;
+    # all other traffic still goes through the VPN.
+    systemd.services.mullvad-tailscale = {
+      description = "Let Tailscale traffic past the Mullvad firewall";
+      wantedBy = [ "multi-user.target" ];
+      after = [ "mullvad-daemon.service" ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        ExecStart = "${pkgs.nftables}/bin/nft -f ${pkgs.writeText "mullvad-tailscale.nft" ''
+          table inet mullvad-tailscale
+          delete table inet mullvad-tailscale
+          table inet mullvad-tailscale {
+            chain outgoing {
+              type route hook output priority -100; policy accept;
+              ip daddr 100.64.0.0/10 ct mark set 0x00000f41 meta mark set 0x6d6f6c65
+              ip6 daddr fd7a:115c:a1e0::/48 ct mark set 0x00000f41 meta mark set 0x6d6f6c65
+            }
+            chain incoming {
+              type filter hook input priority -100; policy accept;
+              iifname "tailscale0" ct mark set 0x00000f41
+              ip saddr 100.64.0.0/10 ct mark set 0x00000f41
+            }
+          }
+        ''}";
+        ExecStop = "${pkgs.nftables}/bin/nft delete table inet mullvad-tailscale";
+      };
+    };
 
     # Re-evaluate whenever an address appears or disappears.
     systemd.services.net-trust = lib.mkIf (trusted != [ ]) {

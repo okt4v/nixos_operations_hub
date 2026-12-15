@@ -57,7 +57,7 @@ A NixOS distribution as a flake. **First check which machine you are on:**
   `day` (the day manager: study sessions in a week plan, reminders and habits (`sessions.py`, data in `~/.local/share/hub/day/plan.json`), today's things (no limit), evening close, hours, screen time, wind-down; window `config/apps/day*.py`) is Python in `config/day/` behind `bin/day`; `day test`
   checks it; after a change restart its watcher: `swaymsg exec day watch`.
   The phone link (feature `phone`) is KDE Connect, patched in `modules/phone.nix`, with our own RemoteDesktop portal for sway
-  (`modules/phone-input.py`); on untrusted wifi `net-trust` (`modules/network.nix`) blocks its ports.
+  (`modules/phone-input.py`); on untrusted wifi `net-trust` (`modules/network.nix`) blocks its ports; it forces Mullvad only in `mode travel`, and Tailscale traffic is let past Mullvad there.
   The settings, widgets, learn, bkmarker and day windows are GTK 4 apps in Python (`config/apps/`), not eww.
   They share one kit, `hubgtk.py` (look, `Sidebar`, Escape in steps, `fit`, `page_keys`, `run_async`; open windows
   follow `theme`/`font`/`look`); they run the hub commands and read their JSON, never on the main loop.
