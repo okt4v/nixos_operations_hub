@@ -171,4 +171,5 @@ Leader key = `Space`
 - **Git signs** — `│` / `_` / `~` in the gutter for added / deleted / changed lines
 - **Colour preview** — hex codes like `#ff8c00` are shown with their actual colour as background
 - **TODO highlighting** — `TODO`, `FIXME`, `HACK`, `NOTE` are highlighted in comments
+- **Python environments** — pyright and the test runner use the project's `.venv` (found upward from the file, else `$VIRTUAL_ENV`), so a uv project's packages resolve and complete without direnv. A uv project without `.venv` gets `uv sync` when you open it; `uv add`/`uv remove` in a terminal restart pyright by themselves; `:UvSync` syncs and restarts by hand
 - **Cross-file completions** — Python (pyright) works automatically; C++ needs `compile_commands.json` in project root (run `bear -- make` or enable in CMake)

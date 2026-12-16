@@ -46,6 +46,14 @@ return {
         },
       })
 
+      -- pyright: the project's own interpreter (uv's .venv), so its packages
+      -- resolve and complete; see lua/config/pyenv.lua
+      vim.lsp.config("pyright", {
+        before_init = function(params, config)
+          require("config.pyenv").before_init(params, config)
+        end,
+      })
+
       -- texlab: zathura forward search + chktex on save
       vim.lsp.config("texlab", {
         settings = {

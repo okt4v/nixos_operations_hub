@@ -20,13 +20,9 @@ return {
         adapters = {
           require("neotest-python")({
             runner = "pytest",
-            python = function()
-              -- use venv python if one is active, otherwise fall back to system python
-              local venv = os.getenv("VIRTUAL_ENV")
-              if venv then
-                return venv .. "/bin/python"
-              end
-              return vim.fn.exepath("python3") or vim.fn.exepath("python") or "python"
+            python = function(root)
+              -- the project's venv (uv's .venv), else the system python
+              return require("config.pyenv").python(root)
             end,
           }),
           require("neotest-go"),

@@ -514,6 +514,7 @@ A mode is one file, `config/mode/<name>.sh`, with an `up()` and a `down()` funct
 - `hub report` shows the week's tracked time by mode and project.
 - Commits are SSH-signed, and a pre-commit hook blocks commits that contain secrets.
   Folders `~/dev/work`, `~/doc/work` and `~/doc/school` use their own git identity.
+- In nvim, Python uses the project's `.venv`: a uv project's packages resolve and complete (`uv add` in a terminal is picked up by itself, `:UvSync` by hand).
 - In nvim: `<leader>hh` hub menu, `<leader>hs` project status, `:Hub <recipe>`, `:Ask <question>`.
 
 Shell: `Ctrl+R` searches history (atuin), `cd <fragment>` jumps to a known directory when the
