@@ -50,7 +50,7 @@ let
     zotero = zotero;
     onlyoffice = callPackage ../pkgs/onlyoffice.nix { };
     libreoffice = libreoffice;
-    vscode = unstable.vscode; # ponytail: fails to build on 26.05 (patchPhase); back to stable once fixed
+    vscode = vscode;
     opencode = unstable.opencode; # moves fast, like claude-code
     gimp = gimp;
     inkscape = inkscape; # also `fig`

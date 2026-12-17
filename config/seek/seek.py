@@ -37,7 +37,8 @@ def files():
             open_it = (lambda p=path: edit(p)) if name.lower().endswith(TEXT) else (lambda p=path: spawn("xdg-open", p))
             yield "file", os.path.relpath(path, f"{HOME}/doc"), open_it
             n += 1
-            if n >= 20000:  # ponytail: a bigger folder needs an index, not a walk
+            if n >= 20000:  # ponytail: a bigger folder needs an index, not a walk (1,300 files take 50 ms in Dec 2026)
+                print("seek: ~/doc has more than 20000 files, the rest are not listed", file=sys.stderr)
                 return
 
 

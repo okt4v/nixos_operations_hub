@@ -67,7 +67,7 @@ And for what is installed:
 **Setting up** a new machine: `hub setup` goes through every open one-time step and offers to run its
 fix; the settings window (`Super+Shift+W`) shows the same steps with a **fix** button each.
 
-If something looks wrong: `hub status` (overview), `hub health` (problems), `hub doctor`
+If something looks wrong: `hub status` (overview, with the age of the newest snapshot and of each backup), `hub health` (problems), `hub doctor`
 (one-time setup steps still open, plus: disk space, unpushed repo changes, programs in
 `~/.local/bin` that hide the Nix ones). `hub selftest` checks that every tool in `bin/` runs and
 finds the programs it needs (read-only; also good in `hub vm` after a change).

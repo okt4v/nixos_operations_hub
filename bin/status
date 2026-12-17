@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# status — one-screen overview of this machine.
+# status — one-screen overview of this machine (the newest snapshot and each backup with their age).
 set -u
 
 state=${XDG_STATE_HOME:-$HOME/.local/state}/hub
@@ -19,7 +19,20 @@ row projects "$(pj -l 2>/dev/null | awk '{ n[$1]++ } END { printf "%d wip, %d pl
 row tasks "$(task rc.verbose=nothing +PENDING count 2>/dev/null) pending, inbox $(grep -c '^- ' "$HOME/doc/notes/inbox.md" 2>/dev/null || echo 0)"
 hub=$(dirname "$(dirname "$(readlink -f "$0")")")
 row repo "$(git -C "$hub" status --porcelain 2>/dev/null | wc -l) uncommitted, $(git -C "$hub" rev-list --count '@{u}..' 2>/dev/null || echo '?') unpushed"
-row snapshots "$(find /home/.snapshots -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)"
+# how long ago an epoch second was: 40m, 5h, 3d
+ago() { local s=$(($(date +%s) - $1)); if [ "$s" -lt 3600 ]; then echo "$((s / 60))m"; elif [ "$s" -lt 172800 ]; then echo "$((s / 3600))h"; else echo "$((s / 86400))d"; fi; }
+snaps=$(find /home/.snapshots -mindepth 1 -maxdepth 1 -type d -printf '%T@\n' 2>/dev/null | sort -n)
+row snapshots "$(printf '%s' "$snaps" | grep -c .)$([ -n "$snaps" ] && printf ', newest %s ago' "$(ago "$(tail -1 <<<"$snaps" | cut -d. -f1)")")"
+# each restic target: when it last ran and whether that run worked (none: hub feature on backupExternal|backupHomelab|backupCloud)
+backups=()
+for unit in $(timeout 5 systemctl list-unit-files 'restic-backups-*.service' --no-legend 2>/dev/null | awk '{print $1}'); do
+  name=${unit#restic-backups-} name=${name%.service}
+  ts=$(timeout 5 systemctl show "$unit" -p ExecMainExitTimestamp --value)
+  if [ -z "$ts" ]; then backups+=("$name never ran"); continue; fi
+  [ "$(timeout 5 systemctl show "$unit" -p Result --value)" = success ] && ok="" || ok=" FAILED"
+  backups+=("$name $(ago "$(date -d "$ts" +%s)") ago$ok")
+done
+row backups "$([ ${#backups[@]} -gt 0 ] && (IFS=,; printf '%s' "${backups[*]}" | sed 's/,/, /g') || echo 'none set up')"
 
 problems=$(health 2>/dev/null)
 if [ -n "$problems" ]; then printf '\n\033[31mneeds attention\033[0m\n%s\n' "$problems"; else printf '\n\033[32mall good\033[0m\n'; fi
