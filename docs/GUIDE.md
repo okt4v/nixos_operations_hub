@@ -78,6 +78,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 
 | I want to… | How |
 |---|---|
+| make it louder than 100 % | keep pressing volume up (or scroll on the bar, or drag the side panel's slider): it goes on to 150 %, PipeWire's software gain above what the speakers do at 100 %; very loud sound can distort up there |
 | see what a command takes | type it and press Tab: subcommands with what they do, then names (`hub feature on <Tab>`, `look blur <Tab>`, `theme <Tab>`). The header of `bin/<command>` is the full help |
 | add a symbol to the markets watchlist | `hub mkt watch add AAPL` (checked with Yahoo first); `hub mkt watch rm AAPL`, `hub mkt watch` lists it, `hub mkt watch edit` opens `config/market/watchlist`. Symbols as on finance.yahoo.com: `VWCE.DE`, `BTC-EUR`, `EURUSD=X`, `^GSPC` |
 | choose what the markets widget shows | the widgets app (`Super+Ctrl+W`), *markets*: 1d 1w 1m 3m 6m ytd 1y, day range, 52-week position, sparkline; or `hub mkt cols` |

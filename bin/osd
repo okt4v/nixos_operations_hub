@@ -2,15 +2,17 @@
 # osd — the volume, mic and brightness keys: change the level, then show it
 # for a moment (eww window osd), unless `look osd off`.
 #   osd vol up|down|mute   osd mic mute   osd bright up|down
-# Volume stays within 0-100% (pactl's +5% would go past 100 and distort).
+# Volume stays within 0-150%: past 100% is PipeWire's software gain (the laptop
+# speakers are quiet at 100%, the hardware mixer is already at 0 dB there); it
+# can distort at the top, so the OSD shows the number above 100.
 set -u
 # one at a time: a fast scroll or a held key must not race the level or the popup
 exec 9>"${XDG_RUNTIME_DIR:-/tmp}/hub-osd.lock"
 flock 9
 pct() { grep -o '[0-9]*%' | head -1 | tr -d %; }
-step() { # step +5|-5: the sink volume, kept within 0..100
+step() { # step +5|-5: the sink volume, kept within 0..150
   local v; v=$(pactl get-sink-volume @DEFAULT_SINK@ | pct)
-  v=$((${v:-0} + $1)); [ "$v" -le 100 ] || v=100; [ "$v" -ge 0 ] || v=0
+  v=$((${v:-0} + $1)); [ "$v" -le 150 ] || v=150; [ "$v" -ge 0 ] || v=0
   pactl set-sink-volume @DEFAULT_SINK@ "$v%"
 }
 case "${1:-} ${2:-}" in

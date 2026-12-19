@@ -207,7 +207,7 @@
         (box :visible {quick.pad} (qbtn :on {!quick.dwt} :label "touchpad while typing" :cmd "dwt")))
       (box :class "body" :space-evenly false :spacing 8
         (button :class "row ${quick.muted ? 'on' : ''}" :width 70 :tooltip "a click mutes or unmutes" :timeout "10s" :onclick "quick do mute" {quick.muted ? "muted" : "volume"})
-        (scale :hexpand true :min 0 :max 101 :value {quick.vol} :timeout "10s" :onchange "quick do vol {}")
+        (scale :hexpand true :min 0 :max 151 :value {quick.vol} :timeout "10s" :onchange "quick do vol {}")
         (label :width 36 :xalign 1 :text "${quick.vol}%")
         (more :kind "audio"))
       (items :kinds "audio")

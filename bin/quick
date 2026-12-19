@@ -10,7 +10,7 @@
 #   quick awake     "awake" in the bar while the screen is kept on
 #   quick kept      does anything keep the screen on (stay awake, mode meet|present)? exit code, for swayidle
 #   quick bar       "quick" in the bar (without look compact)
-#   quick do wifi|bt|night|dnd|mute|awake|dwt|profile <name>|vol <0-100>|bright <1-100>
+#   quick do wifi|bt|night|dnd|mute|awake|dwt|profile <name>|vol <0-150>|bright <1-100>
 #   quick do play|next|prev     quick do power lock|suspend|logout|reboot|poweroff
 #   quick do charge             the battery charge cap: 80% (kind to the battery) or 100% (once, until reboot)
 #   quick do warm <n>           the night light's warmth slider: 8000 - n kelvin (right = warmer)
