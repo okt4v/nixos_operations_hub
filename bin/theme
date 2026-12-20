@@ -226,12 +226,11 @@ include=~/.config/pal/mako-muted
 invisible=1
 EOT
   [ -e "$dir/mako-muted" ] || : >"$dir/mako-muted" # mako stops at a missing include
-  # the lock screen (lock, look lock): blurred wallpaper (lock passes it), clock, palette colours
+  # the lock screen (lock, look lock): blurred wallpaper (lock passes it), clock, palette colours. No fade-in: swaylock-effects screenshots the screen for it, which fails as the screens sleep before suspend, and its handler of that crashes (a red screen)
   cat >"$out/swaylock" <<EOT
 scaling=fill
 effect-blur=9x4
 effect-vignette=0.4:0.9
-fade-in=0.2
 clock
 timestr=%H:%M
 datestr=%A %d %B
