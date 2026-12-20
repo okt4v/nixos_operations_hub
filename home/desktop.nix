@@ -193,6 +193,9 @@ in
       enable_audio_bell = false;
       visual_bell_duration = "0.0";
       allow_remote_control = true;
+      # `theme` and `look term` set the opacity of open windows through it (a config reload does not);
+      # in the runtime dir, which only the user can open
+      listen_on = "unix:\${XDG_RUNTIME_DIR}/kitty-{kitty_pid}";
       font_size = "12.0";
     };
     keybindings = {

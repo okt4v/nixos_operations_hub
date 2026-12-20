@@ -626,6 +626,10 @@ logo_wall
 sway_reload
 pkill -USR2 waybar || true
 pkill -USR1 kitty || true
+# a reload leaves the opacity of open windows as it was: set it through each kitty's socket (listen_on, home/desktop.nix)
+for sock in "${XDG_RUNTIME_DIR:-/run/user/$UID}"/kitty-*; do
+  [ -S "$sock" ] && timeout 2 kitty @ --to "unix:$sock" set-background-opacity --all "$kitty" >/dev/null 2>&1 || true
+done
 tmux source-file "${XDG_CONFIG_HOME:-$HOME/.config}/tmux/tmux.conf" 2>/dev/null || true
 makoctl reload 2>/dev/null || true
 eww reload 2>/dev/null && widgets apply || true
