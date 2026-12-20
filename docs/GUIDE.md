@@ -311,7 +311,7 @@ each as its wallpaper with a small terminal in its colours; a click sets everyth
 (`theme use <theme>`). It ships `midnight` (deep navy for coding: its own wave wallpaper, Inter and
 JetBrains Mono, the terminal 88 % solid over blur, nvim in the palette's own colours) and `ophub` (the
 default). **Edit** on a card opens the editor: palette, wallpaper, fonts, effects (blur, shadows,
-dim, lock screen, corners, the terminal) and the desktop (the widgets on the wallpaper on or off, the tidy
+dim, lock screen, and corners and the terminal on sliders, any value) and the desktop (the widgets on the wallpaper on or off, the tidy
 bar, app icons, the logo, media); each part on, off or *as is* (the theme leaves it alone). Editing
 one of the shipped themes makes it yours; *original* forgets your changes. *Copy* starts a new theme
 from one, *+ new theme* from what you see now. On the command line: `theme set <theme> widgets off

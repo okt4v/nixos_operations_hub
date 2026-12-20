@@ -1,9 +1,9 @@
-"""hubgtk: what the hub's GTK 4 apps (settings, widgets, learn, bkmarker, day) share.
+"""hubgtk: what the hub's GTK 4 apps (settings, themes, widgets, learn, bkmarker, day) share.
 
 Colours, fonts and the radius come from the palette (~/.config/pal/current/eww.scss, written by
 `theme`, `font` and `look`). An app calls start_css(<its own rules>) once; from then on an open
 window follows every change of the palette. Here too: the sidebar, tiles and pills, Escape
-(close_on_escape), sizes that fit the screen (fit), the keys of pages (page_keys), work off the
+(close_on_escape), sizes that fit the screen (fit), the keys of pages (page_keys), free values (slider), work off the
 main loop (run_async, in_thread). Commands run as the command line would run them.
 """
 
@@ -112,6 +112,10 @@ def css(p):
     row:selected {{ background: {p['sel']}; }}
     list {{ background: transparent; }}
     switch:checked {{ background: {p['acc']}; }}
+    scale trough {{ background: {p['sel']}; border: none; min-height: 6px; }}
+    scale highlight {{ background: {p['acc']}; border: none; }}
+    scale slider {{ background: {p['fg']}; border: none; min-width: 16px; min-height: 16px; }}
+    scale value {{ color: {p['mute']}; }}
     levelbar trough {{ background: {p['sel']}; border: none; min-height: 6px; }}
     levelbar block.filled {{ background: {p['acc']}; border: none; }}
     levelbar block.empty {{ background: transparent; border: none; }}
@@ -393,6 +397,40 @@ def button(text, cb, tip=None, cls=None):
     for c in (cls or "").split():
         b.add_css_class(c)
     return b
+
+
+def slider(lo, hi, value, done, fmt=None, marks=(), tip=None, moved=None, delay=400):
+    """A free value from lo to hi (whole numbers). moved(v) at once while it moves (a preview), done(v) once it
+    rests for `delay` ms: the command runs once, not for every step of a drag."""
+    sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, lo, hi, 1)
+    sc.set_hexpand(True)
+    sc.set_value(value)
+    sc.set_draw_value(True)
+    sc.set_value_pos(Gtk.PositionType.RIGHT)
+    if fmt:
+        sc.set_format_value_func(lambda _s, v: fmt(int(round(v))))
+    for m in marks:
+        sc.add_mark(m, Gtk.PositionType.BOTTOM, None)
+    if tip:
+        sc.set_tooltip_text(tip)
+    later = [0]
+
+    def changed(w):
+        v = int(round(w.get_value()))
+        if moved:
+            moved(v)
+        if later[0]:
+            GLib.source_remove(later[0])
+
+        def fire():
+            later[0] = 0
+            done(v)
+            return False
+
+        later[0] = GLib.timeout_add(delay, fire)
+
+    sc.connect("value-changed", changed)
+    return sc
 
 
 def label(text, *classes, xalign=0.0, hexpand=False, wrap=False):

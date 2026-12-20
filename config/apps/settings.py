@@ -19,7 +19,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import GLib, Gtk, Pango  # noqa: E402
 
 from hubgtk import (  # noqa: E402
-    button, clear, close_on_escape, ell, fit, hbox, label, page_keys, run_async, section, start_css, tool, vbox)
+    button, clear, close_on_escape, ell, fit, hbox, label, page_keys, run_async, section, slider, start_css, tool, vbox)
 
 SETTINGS = tool("settings")
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")), "hub")
@@ -263,17 +263,20 @@ class Window(Gtk.ApplicationWindow):
         p.append(self.look_switch("shadows", "shadows under windows and popups", "a soft dark edge that lifts them off the wallpaper"))
         p.append(self.look_switch("dim", "dim windows without focus", "every window but the one you type in gets a little darker"))
         row = hbox(8)
-        row.append(label("corners"))
-        row.append(self.choice([(c, "square" if c == 0 else f"{c}px") for c in (0, 4, 8, 12)], s["look"].get("corners"),
-                               lambda c: self.act("look", "corners", str(c)),
-                               tips={c: "how round the corners of windows, popups and widgets are" for c in (0, 4, 8, 12)}))
+        lb = label("corners")
+        lb.set_width_chars(9)
+        row.append(lb)
+        row.append(slider(0, 24, s["look"].get("corners") or 0, lambda v: self.act("look", "corners", str(v)),
+                          lambda v: "square" if v == 0 else f"{v}px", (0, 8, 12),
+                          "how round the corners of windows, popups and widgets are (look corners)"))
         p.append(row)
         row = hbox(8)
-        row.append(label("terminal"))
-        term = s["look"].get("term")
-        row.append(self.choice([(t, "solid" if t == 100 else f"{t}%") for t in (100, 95, 90, 85, 80)], term,
-                               lambda t: self.act("look", "term", str(t)),
-                               tips={t: "how solid the terminal is; below 100 the wallpaper shows through (look term)" for t in (100, 95, 90, 85, 80)}))
+        lb = label("terminal")
+        lb.set_width_chars(9)
+        row.append(lb)
+        row.append(slider(30, 100, s["look"].get("term") or 90, lambda v: self.act("look", "term", str(v)),
+                          lambda v: "solid" if v >= 100 else f"{v}%", (80, 90, 100),
+                          "how solid the terminal is; below 100 the wallpaper shows through (look term)"))
         p.append(row)
 
         p = self.group(page, "lock screen and apps")

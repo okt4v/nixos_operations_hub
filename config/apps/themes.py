@@ -21,7 +21,7 @@ gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 
 from hubgtk import (  # noqa: E402
-    button, clear, close_on_escape, ell, fit, hbox, label, pill, run_async, scrolled, section, start_css, tool, vbox)
+    button, clear, close_on_escape, ell, fit, hbox, label, pill, run_async, scrolled, section, slider, start_css, tool, vbox)
 
 THEME = tool("theme")
 LOOK = tool("look")
@@ -52,7 +52,6 @@ DESKTOP = [
     ("logo", "the ophub logo at the bar's left end", None),
     ("media", "what plays, in the bar and the panel", None),
 ]
-TERMS = [100, 95, 90, 88, 85, 80, 70]
 
 
 def rgb(h):
@@ -65,10 +64,6 @@ def own_css(p):
     .card {{ padding: 6px; }}
     .name {{ font-weight: 800; font-size: 15px; color: {p['fg']}; }}
     .shot {{ border-radius: 8px; }}
-    scale trough {{ background: {p['sel']}; border: none; min-height: 6px; }}
-    scale highlight {{ background: {p['acc']}; border: none; }}
-    scale slider {{ background: {p['fg']}; border: none; min-width: 16px; min-height: 16px; }}
-    scale value {{ color: {p['mute']}; }}
     """
 
 
@@ -144,7 +139,6 @@ class Window(Gtk.ApplicationWindow):
         fit(self, 780, 860)
         self.s = {}
         self.busy = 0
-        self.term_later = 0
         self.draft = None   # the theme being edited: {how: edit|new|copy, from, name, desc, palette, wall, ui, mono, widgets, look}
 
         outer = vbox(10)
@@ -312,15 +306,9 @@ class Window(Gtk.ApplicationWindow):
 
         trow = hbox(10)
         trow.append(label("terminal"))
-        sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 50, 100, 1)
-        sc.set_hexpand(True)
-        sc.set_value(n.get("term", 90))
-        sc.set_draw_value(True)
-        sc.set_format_value_func(lambda _s, v: "solid" if v >= 100 else f"{int(v)}%")
-        for mark in (80, 90, 100):
-            sc.add_mark(mark, Gtk.PositionType.BOTTOM, None)
-        sc.set_tooltip_text("how solid the terminal is now: 100 = not see-through (look term); a theme's edit decides it for the theme")
-        sc.connect("value-changed", self.on_term)
+        sc = slider(30, 100, n.get("term", 90), lambda v: self.act([LOOK, "term", str(v)], what="terminal…"),
+                    lambda v: "solid" if v >= 100 else f"{v}%", (80, 90, 100),
+                    "how solid the terminal is now: 100 = not see-through (look term); a theme's edit decides it for the theme")
         trow.append(sc)
         box.append(trow)
         if not n.get("blur"):
@@ -331,17 +319,6 @@ class Window(Gtk.ApplicationWindow):
         box.append(more)
         box.append(label("same as: theme use, theme set, theme save, theme copy, theme drop, look term", "dim"))
         return box
-
-    def on_term(self, sc):
-        if self.term_later:
-            GLib.source_remove(self.term_later)
-
-        def go():
-            self.term_later = 0
-            self.act([LOOK, "term", str(int(sc.get_value()))], what="terminal…")
-            return False
-
-        self.term_later = GLib.timeout_add(350, go)
 
     # ---- the editor ----
     def start_editor(self, how, t, name=""):
@@ -406,6 +383,28 @@ class Window(Gtk.ApplicationWindow):
             lb.set_tooltip_text(tip)
         return row
 
+    def free(self, key, text, lo, hi, default, fmt, marks, tip):
+        """A value of the theme anywhere from lo to hi, or as is (the slider rests then)."""
+        row = hbox(8)
+        lb = label(text)
+        lb.set_width_chars(9)
+        lb.set_xalign(0)
+        row.append(lb)
+        cur = self.draft["look"].get(key, KEEP)
+        sc = slider(lo, hi, int(cur) if cur.isdigit() else default, lambda _v: None, fmt, marks, tip,
+                    moved=lambda v: self.slide(key, v))
+        sc.set_sensitive(cur != KEEP)
+        row.append(sc)
+        row.append(button("as is", lambda: self.set_draft(key, KEEP if cur != KEEP else str(int(sc.get_value())), look=True),
+                          "on: the theme leaves this alone; off again: it sets the slider's value", ("on " if cur == KEEP else "") + "chip"))
+        return row
+
+    def slide(self, key, v):
+        """A slider moved: the draft and the preview follow, the rest of the page stays (a rebuild would end the drag)."""
+        self.draft["look"][key] = str(v)
+        clear(self.pv)
+        self.pv.append(preview(self.draft_preview(), 300))
+
     def group(self, page, title, sub=None):
         head = hbox(10)
         head.append(section(title))
@@ -432,7 +431,9 @@ class Window(Gtk.ApplicationWindow):
         GLib.idle_add(lambda: (adj.set_value(where), False)[1])
         clear(e)
         top = hbox(12)
-        top.append(preview(self.draft_preview(), 300))
+        self.pv = vbox(0)
+        self.pv.append(preview(self.draft_preview(), 300))
+        top.append(self.pv)
         names = vbox(6, hexpand=True)
         if d["how"] != "edit":
             names.append(label("name", "dim"))
@@ -505,21 +506,10 @@ class Window(Gtk.ApplicationWindow):
         p = self.group(e, "effects")
         for key, text, tip in EFFECTS:
             p.append(self.tri(key, text, tip))
-        row = hbox(4)
-        row.append(label("corners", hexpand=True))
-        cur = d["look"].get("corners", KEEP)
-        for v in ("0", "4", "8", "12", KEEP):
-            row.append(button("square" if v == "0" else ("as is" if v == KEEP else f"{v}px"),
-                              lambda v=v: self.set_draft("corners", v, look=True), None, ("on " if v == cur else "") + "chip"))
-        p.append(row)
-        row = hbox(4)
-        row.append(label("terminal", hexpand=True))
-        cur = d["look"].get("term", KEEP)
-        for v in [*map(str, TERMS), KEEP]:
-            row.append(button("solid" if v == "100" else ("as is" if v == KEEP else f"{v}%"),
-                              lambda v=v: self.set_draft("term", v, look=True),
-                              "how solid the terminal is; below 100 the wallpaper shows through", ("on " if v == cur else "") + "chip"))
-        p.append(row)
+        p.append(self.free("corners", "corners", 0, 24, 8, lambda v: "square" if v == 0 else f"{v}px", (0, 8, 12),
+                           "how round the corners of windows, popups and widgets are"))
+        p.append(self.free("term", "terminal", 30, 100, 90, lambda v: "solid" if v >= 100 else f"{v}%", (80, 90, 100),
+                           "how solid the terminal is; below 100 the wallpaper shows through"))
 
         p = self.group(e, "desktop")
         row = hbox(4)
