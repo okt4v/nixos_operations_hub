@@ -50,7 +50,8 @@ read_look() {
   # see-through, so the blur shows: alpha of the bar, popups, launcher, notifications, terminal
   if [ "$blur" = on ]; then glass=0.82 hexa=d9; else glass=1 hexa=ff; fi
   # the terminal's own: `look term <percent>` (blur on makes what shows through soft)
-  kitty=$(awk -v t="$term" 'BEGIN { printf "%.2f", (t >= 30 && t <= 100 ? t : 90) / 100 }')
+  # plain bash: home-manager's activation runs `theme gen` with a PATH that has no awk
+  case $term in [3-9][0-9]) kitty=0.$term ;; 100) kitty=1 ;; *) kitty=0.90 ;; esac
 }
 read_look
 walls=$HOME/med/img/wall # sway shows walls/current; walls/current-<palette> is each palette's
