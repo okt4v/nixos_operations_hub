@@ -2,7 +2,7 @@
 # look — the switches for how the desktop looks and behaves (also in the
 # settings window, Look and Desktop). Each can be switched off completely.
 #   look                    every switch and its value
-#   look <name> on|off      set one (corners takes 0, 4, 8 or 12); every app follows at once
+#   look <name> on|off      set one (corners takes 0, 4, 8 or 12, term a percent); every app follows at once
 #   look on <name>          exit 0 if it is on (for scripts and key bindings)
 #   look json               all of it as JSON (settings window)
 #   look daily              a random wallpaper, once a day, if `daily` is on
@@ -13,6 +13,7 @@
 #   shadows  shadows under windows and popups
 #   dim      dim the windows that do not have focus
 #   corners  rounded corners in pixels: windows, popups, panels (0 = square)
+#   term     how solid the terminal is, in percent (100 = not see-through; default 90)
 #   osd      a popup with the level on the volume, mic and brightness keys (osd)
 #   notifs   notifications in the side panel: by app, their buttons, dismiss (notifs)
 #   quick    quick settings in the side panel: wifi, bluetooth, volume, brightness,
@@ -46,8 +47,8 @@
 set -eu
 
 f=${XDG_CONFIG_HOME:-$HOME/.config}/pal/look
-names="lock blur shadows dim corners osd notifs quick pickers search wsicons logo toolkit wallpal daily onebar compact calendar media overview updates vault quiet nudges day wind track exams lessons sessions breaks"
-default() { case $1 in corners) REPLY=8 ;; wallpal | daily | quiet) REPLY=off ;; *) REPLY=on ;; esac; }
+names="lock blur shadows dim corners term osd notifs quick pickers search wsicons logo toolkit wallpal daily onebar compact calendar media overview updates vault quiet nudges day wind track exams lessons sessions breaks"
+default() { case $1 in corners) REPLY=8 ;; term) REPLY=90 ;; wallpal | daily | quiet) REPLY=off ;; *) REPLY=on ;; esac; }
 get() { sed -n "s/^$1=//p" "$f" 2>/dev/null | grep . || { default "$1"; echo "$REPLY"; }; }
 
 set_one() { # set_one <name> <value>
@@ -56,11 +57,15 @@ set_one() { # set_one <name> <value>
   case "$1 $v" in
     "corners "[0-9] | "corners "[0-9][0-9]) ;;
     "corners "*) echo "look: corners takes pixels, e.g. 0 4 8 12" >&2; exit 1 ;;
+    "term "[3-9][0-9] | "term 100") ;;
+    "term "*) echo "look: term takes a percent from 30 to 100 (100 = not see-through)" >&2; exit 1 ;;
     *" on" | *" off") ;;
     *) echo "look: $1 is on or off" >&2; exit 1 ;;
   esac
   mkdir -p "$(dirname "$f")"
   { grep -v "^$1=" "$f" 2>/dev/null || true; echo "$1=$v"; } >"$f.new" && mv "$f.new" "$f"
+  # LOOK_QUIET=1: only stored; the caller (theme use) applies all of it once
+  [ -z "${LOOK_QUIET:-}" ] || { echo "$1 $v"; return 0; }
   case $1 in
     daily) [ "$v" = off ] || { rm -f "${XDG_STATE_HOME:-$HOME/.local/state}/hub/wall-day"; "$0" daily; } ;;
     wallpal) [ "$v" = off ] || theme wall-palette >/dev/null ;;

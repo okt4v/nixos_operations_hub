@@ -1,0 +1,15 @@
+# Midnight: deep navy for long coding sessions. Soft contrast on the background,
+# clear colours for syntax. The theme "midnight" adds its wallpaper. Edit a value, then run `theme apply`.
+kind=dark
+bg=0f1219
+fg=d4d9e3
+sel=232a38
+mute=7a8499
+acc=82aaff
+ok=8bd49c
+warn=e5c07b
+crit=f07178
+# the 16 terminal colours (black red green yellow blue magenta cyan white, then bright)
+ansi="1b2130 f07178 8bd49c e5c07b 82aaff c792ea 5ccfe6 c3cad8 4a5468 ff8b92 a6e3b3 f0d399 a3c1ff d7a9f5 8ee0f0 eef1f6"
+# the editor's colour scheme: pal = built from these colours (config/nvim/colors/pal.lua)
+nvim=pal

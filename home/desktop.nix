@@ -86,6 +86,14 @@ in
       icon = "settings";
       categories = [ "Settings" ];
     };
+    "hub.themes" = {
+      name = "Themes";
+      genericName = "Palette, wallpaper, fonts and effects as one choice";
+      comment = "Pick a theme, make the terminal see-through, save what you see as a theme (theme app, Super+Shift+T)";
+      exec = "themes-app";
+      icon = "themes";
+      categories = [ "Settings" ];
+    };
     "hub.widgets" = {
       name = "Widgets";
       genericName = "The wallpaper dashboard: what shows where";
@@ -347,6 +355,7 @@ in
   home.packages = with pkgs; [
     computerHelper
     (hubApp "settings-app" "settings.py") # the settings window (settings, Super+Shift+W)
+    (hubApp "themes-app" "themes.py") # themes: palette, wallpaper, fonts, effects (theme app, Super+Shift+T)
     (hubApp "widgets-app" "widgets.py") # the widgets app (widgets app, Super+Ctrl+W)
     (hubApp "learn-app" "learnapp.py") # the study window (learn app, Super+Ctrl+L)
     (hubApp "bkmarker-app" "bkmarkerapp.py") # the link library (bkmarker app, Super+Ctrl+B)

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# theme [name|apply|gen|list|wall <image>] — one palette for every app.
+# theme [name|apply|gen|list|wall <image>|use <theme>|save <theme>] — one palette for every app,
+# and themes: a palette with its wallpaper, fonts and effects as one choice (hub Themes, Super+Shift+T).
 #   theme          toggle dark/light
 #   theme <name>   switch to config/palette/<name>
 #   theme apply    re-read the current palette after editing its file
@@ -9,11 +10,20 @@
 #                  palette's own: the ophub logo on its background (wall.png)
 #   theme wall-palette  make the palette "wallpaper" from the current
 #                  wallpaper and switch to it (automatic with `look wallpal on`)
+#   theme use <theme>   palette, wallpaper, fonts and effects of a theme at once
+#   theme save <theme> [<description>]  the current setup as a theme of your own
+#   theme drop <theme>  delete a theme of your own
+#   theme sets     themes that exist (config/themes/, yours in ~/.config/pal/themes/)
+#   theme json     themes and the current setup, as JSON (hub Themes)
+#   theme app      the window (hub Themes, Super+Shift+T)
 # A palette is a file of eight colours in config/palette/; add a file to add
 # one. From it the colour files for sway, waybar, kitty, tmux, fuzzel, mako,
 # fastfetch, eww, swaylock, wl-kbptr, GTK and Qt are written to ~/.config/pal/<name>/,
 # with the fonts from `font` and the effects and switches from `look`. No rebuild.
 # Generated palettes (wallpaper) live in ~/.config/pal/palettes/.
+# A theme is a folder with a file `theme` (palette=, wall=, ui=, mono=, look="blur=on term=88 ...",
+# the first comment its description) and maybe its wallpaper (wall.svg or an image); wall= names
+# that file or one in ~/med/img/wall, empty = the palette's logo wallpaper.
 set -eu
 
 hub=$(dirname "$(dirname "$(readlink -f "$0")")")
@@ -26,7 +36,7 @@ ln -sfn "$dir/current/bar.css" "$hub/config/waybar/pal.css" 2>/dev/null || true
 
 ui=$("$hub/bin/font" get ui) mono=$("$hub/bin/font" get mono)
 lk() { "$hub/bin/look" get "$1"; }
-blur=$(lk blur) shadows=$(lk shadows) dim=$(lk dim) corners=$(lk corners) wsicons=$(lk wsicons)
+blur=$(lk blur) term=$(lk term) shadows=$(lk shadows) dim=$(lk dim) corners=$(lk corners) wsicons=$(lk wsicons)
 # the bar's right side (look compact, media); the left and centre are in config/waybar
 if [ "$(lk compact)" = on ]; then
   right='"privacy", "custom/rec", "custom/computer", "custom/awake", "custom/vpn", "custom/health", "custom/mail", "custom/vault", "custom/hosts#down", "custom/upd", MEDIA "group/load", "custom/status", "group/tray"'
@@ -36,7 +46,9 @@ fi
 media=; [ "$(lk media)" = off ] || media='"custom/media", '
 right=${right/MEDIA /$media}
 # see-through, so the blur shows: alpha of the bar, popups, launcher, notifications, terminal
-if [ "$blur" = on ]; then glass=0.82 hexa=d9 kitty=0.9; else glass=1 hexa=ff kitty=1; fi
+if [ "$blur" = on ]; then glass=0.82 hexa=d9; else glass=1 hexa=ff; fi
+# the terminal's own: `look term <percent>` (blur on makes what shows through soft)
+kitty=$(awk -v t="$term" 'BEGIN { printf "%.2f", (t >= 30 && t <= 100 ? t : 90) / 100 }')
 walls=$HOME/med/img/wall # sway shows walls/current; walls/current-<palette> is each palette's
 # sway forgets the displays' layout on a reload (it applies only what its config
 # says, and kanshi acts only when a display comes or goes): note how they are
@@ -53,7 +65,7 @@ palfile() { if [ -f "$src/$1" ]; then echo "$src/$1"; else echo "$dir/palettes/$
 
 gen() { # gen <name>: write every app's colour and font file for one palette
   # shellcheck disable=SC2034 # the colours are read through ${!k} below
-  local name=$1 out=$dir/$1 kind=dark bg fg sel mute acc ok warn crit ansi=''
+  local name=$1 out=$dir/$1 kind=dark bg fg sel mute acc ok warn crit ansi='' nvim=''
   # shellcheck source=/dev/null
   . "$(palfile "$name")"
   mkdir -p "$out"
@@ -128,6 +140,10 @@ EOT
   # the 16 terminal colours, if the palette has them (else kitty's own)
   local i=0 c
   for c in $ansi; do echo "color$i #$c"; i=$((i + 1)); done >>"$out/kitty.conf"
+  # the editor: the scheme the palette names (nvim=), else by kind; `pal` is made from these colours
+  [ -n "$nvim" ] || { [ "$kind" = light ] && nvim=catppuccin-latte || nvim=blackorange; }
+  echo "$nvim" >"$out/nvim"
+  nvim_lua "$out/nvim.lua"
   rgb() { printf '38;2;%d;%d;%d' "0x${1:0:2}" "0x${1:2:2}" "0x${1:4:2}"; }
   cat >"$out/fastfetch.jsonc" <<EOT
 {
@@ -279,6 +295,27 @@ EOT
       error_color "$crit" destructive_color "$crit"
   } >"$out/gtk.css"
 }
+mixc() { # mixc <hex> <hex> <percent of the second>
+  local a=$1 b=$2 t=$3 i o=
+  for i in 0 2 4; do o+=$(printf '%02x' $(((0x${a:i:2} * (100 - t) + 0x${b:i:2} * t) / 100))); done
+  echo "$o"
+}
+nvim_lua() { # the colours of config/nvim/colors/pal.lua (aether's names), from the palette in scope
+  local a
+  # shellcheck disable=SC2206 # the 16 colours are words
+  a=(${ansi:-$sel $crit $ok $warn $acc $acc $acc $fg $mute $crit $ok $warn $acc $acc $acc $fg})
+  {
+    echo "-- written by theme from the palette $name"
+    echo "return {"
+    printf '  %s = "#%s",\n' bg "$bg" dark_bg "$(mixc "$bg" 000000 25)" darker_bg "$(mixc "$bg" 000000 45)" \
+      lighter_bg "$(mixc "$bg" "$fg" 6)" selection "$sel" black "$(mixc "$bg" 000000 50)" \
+      muted "$mute" dark_fg "$(mixc "$fg" "$bg" 30)" fg "$fg" light_fg "$(mixc "$fg" ffffff 30)" bright_fg "${a[15]}" \
+      blue "${a[4]}" bright_blue "${a[12]}" purple "${a[5]}" bright_purple "${a[13]}" cyan "${a[6]}" bright_cyan "${a[14]}" \
+      green "${a[2]}" bright_green "${a[10]}" orange "$(mixc "${a[3]}" "${a[1]}" 45)" red "${a[1]}" bright_red "${a[9]}" \
+      yellow "${a[3]}" bright_yellow "${a[11]}"
+    echo "}"
+  } >"$1"
+}
 fonts_conf() { # every other app (browsers, office): the default sans-serif and monospace
   local fc=${XDG_CONFIG_HOME:-$HOME/.config}/fontconfig/conf.d f
   mkdir -p "$fc"
@@ -314,8 +351,137 @@ wall_palette() { # matugen: Material colours from the wallpaper, as a palette fi
 # no picture chosen (or it is gone): the palette's logo wallpaper, through pal/current so it follows the palette
 logo_wall() { [ -e "$walls/current" ] || { mkdir -p "$walls" && ln -sfn "$dir/current/wall.png" "$walls/current"; }; }
 
+# ---- themes: a palette with its wallpaper, fonts and effects ----
+tsrc=$hub/config/themes
+tdir() { if [ -f "$dir/themes/$1/theme" ]; then echo "$dir/themes/$1"; else echo "$tsrc/$1"; fi; } # yours first
+tval() { sed -n "s/^$2=//p" "$1/theme" | head -n1 | sed 's/^"\(.*\)"$/\1/'; }
+tdesc() { sed -n '1s/^# *//p' "$1/theme"; }
+tnames() { for t in "$tsrc"/*/theme "$dir"/themes/*/theme; do [ ! -f "$t" ] || basename "$(dirname "$t")"; done | sort -u; }
+# the look switches a theme carries: how it looks, not what the desktop does
+tlooks="blur shadows dim corners term compact wsicons logo"
+thumbs=${XDG_CACHE_HOME:-$HOME/.cache}/hub/thumbs
+# tsrcwall <theme dir>: the theme's wallpaper as it is (its own file or one in ~/med/img/wall), or nothing
+tsrcwall() {
+  local w
+  w=$(tval "$1" wall)
+  [ -n "$w" ] || return 0
+  if [ -f "$1/$w" ]; then echo "$1/$w"; elif [ -f "$walls/$w" ]; then echo "$walls/$w"; fi
+}
+# twall <theme dir>: the wallpaper file the theme means (rendered from its svg into ~/med/img/wall), or nothing
+twall() {
+  local d=$1 w t out
+  w=$(tval "$d" wall) t=$(basename "$d")
+  [ -n "$w" ] || return 0
+  if [ -f "$d/$w" ]; then
+    case $w in *.svg) out=$walls/theme-$t.png ;; *) out=$walls/theme-$t.${w##*.} ;; esac
+    if [ ! -s "$out" ] || [ "$d/$w" -nt "$out" ]; then
+      mkdir -p "$walls"
+      case $w in
+        *.svg) magick -background none "svg:$d/$w" -resize '3840x2160^' "$out" ;;
+        *) cp "$d/$w" "$out" ;;
+      esac
+    fi
+    echo "$out"
+  elif [ -f "$walls/$w" ]; then echo "$walls/$w"
+  else echo "theme: the wallpaper $w of $t is gone; the palette's own instead" >&2
+  fi
+}
+thumb() { # thumb <image>: a 480x270 copy, made once (named by the path: a palette's wall.png all have one name)
+  local t
+  t=$thumbs/theme-$(printf %s "$1" | md5sum | cut -c1-16).png
+  [ -s "$t" ] && [ "$t" -nt "$1" ] || {
+    mkdir -p "$thumbs"
+    case $1 in
+      *.svg) magick -background none -density 14 "svg:$1" -thumbnail '480x270^' -gravity center -extent 480x270 "$t" 2>/dev/null || return 0 ;;
+      *) magick "$1[0]" -thumbnail '480x270^' -gravity center -extent 480x270 "$t" 2>/dev/null || return 0 ;;
+    esac
+  }
+  echo "$t"
+}
+use_theme() { # everything but the palette switch, which the main part does
+  local d pal kv ui_ mono_ w
+  d=$(tdir "$1")
+  [ -f "$d/theme" ] || { echo "theme: no theme '$1' (have: $(tnames | tr '\n' ' '))" >&2; exit 1; }
+  pal=$(tval "$d" palette)
+  [ -f "$(palfile "$pal")" ] || { echo "theme: $1 wants the palette '$pal', which does not exist" >&2; exit 1; }
+  for kv in $(tval "$d" look); do LOOK_QUIET=1 "$hub/bin/look" "${kv%%=*}" "${kv#*=}" >/dev/null || true; done
+  ui_=$(tval "$d" ui) mono_=$(tval "$d" mono)
+  [ -z "$ui_" ] || FONT_QUIET=1 "$hub/bin/font" ui "$ui_" || true
+  [ -z "$mono_" ] || FONT_QUIET=1 "$hub/bin/font" mono "$mono_" || true
+  mkdir -p "$walls"
+  w=$(twall "$d")
+  if [ -n "$w" ]; then ln -sfn "$w" "$walls/current-$pal"; else ln -sfn "$dir/current/wall.png" "$walls/current-$pal"; fi
+  echo "$1" >"$dir/theme"
+  new=$pal
+}
+save_theme() {
+  local t=${1:?usage: theme save <name> [<description>]} d w k
+  shift
+  case $t in *[!a-z0-9-]* | -*) echo "theme: a theme's name is lower case letters, digits and -" >&2; exit 1 ;; esac
+  d=$dir/themes/$t
+  mkdir -p "$d"
+  w=$(readlink "$walls/current" 2>/dev/null || true)
+  case $w in "$walls"/*) w=${w#"$walls"/} ;; *) w= ;; esac # else the palette's own
+  {
+    echo "# ${*:-saved $(date +%F)}"
+    echo "palette=$cur"
+    echo "wall=$w"
+    echo "ui=$("$hub/bin/font" get ui)"
+    echo "mono=$("$hub/bin/font" get mono)"
+    printf 'look="'; for k in $tlooks; do printf '%s=%s ' "$k" "$(lk "$k")"; done | sed 's/ $//'; echo '"'
+  } >"$d/theme"
+  echo "$t" >"$dir/theme"
+  echo "$t"
+}
+themes_json() {
+  local t d pal p w th now nw
+  # the current setup, and whether it still is the theme last chosen
+  nw=$(readlink -f "$walls/current" 2>/dev/null || true)
+  now=$(jq -nc --arg pal "$cur" --arg ui "$ui" --arg mono "$mono" --arg term "$term" --arg blur "$blur" \
+    --arg wall "$(case $nw in "$dir"/*) echo "the palette's own" ;; *) basename "$nw" ;; esac)" --arg thumb "$([ -z "$nw" ] || thumb "$nw")" \
+    '{palette: $pal, ui: $ui, mono: $mono, term: ($term | tonumber? // 90), blur: ($blur == "on"), wall: $wall, thumb: $thumb}')
+  th=$(cat "$dir/theme" 2>/dev/null || true)
+  printf '{"now":%s,"theme":%s,"themes":[' "$now" "$(jq -nc --arg t "$th" '$t')"
+  local first=1
+  for t in $(tnames); do
+    d=$(tdir "$t") pal=$(tval "$d" palette)
+    p=$(palfile "$pal")
+    [ -f "$p" ] || continue
+    w=$(tsrcwall "$d")
+    [ -n "$w" ] || w=$dir/$pal/wall.png
+    [ $first = 1 ] || printf ,; first=0
+    (
+      kind=dark bg='' fg='' sel='' mute='' acc='' ok='' warn='' crit='' ansi=''
+      # shellcheck source=/dev/null
+      . "$p"
+      jq -nc --arg name "$t" --arg desc "$(tdesc "$d")" --arg pal "$pal" --arg kind "$kind" \
+        --arg ui "$(tval "$d" ui)" --arg mono "$(tval "$d" mono)" --arg look "$(tval "$d" look)" \
+        --arg thumb "$(thumb "$w")" --argjson own "$([ "$d" = "$dir/themes/$t" ] && echo true || echo false)" \
+        --argjson current "$([ "$t" = "$th" ] && [ "$pal" = "$cur" ] && echo true || echo false)" \
+        --arg colours "$bg $fg $sel $mute $acc $ok $warn $crit" --arg ansi "$ansi" \
+        '{name: $name, desc: $desc, palette: $pal, kind: $kind, ui: $ui, mono: $mono, thumb: $thumb, own: $own, current: $current,
+          look: ($look | split(" ") | map(select(contains("=")) | split("=") | {(.[0]): .[1]}) | add // {}),
+          colours: ($colours | split(" ") | [["bg","fg","sel","mute","acc","ok","warn","crit"], .] | transpose | map({(.[0]): .[1]}) | add),
+          ansi: ($ansi | split(" ") | map(select(. != "")))}'
+    )
+  done
+  printf ']}\n'
+}
+
 cur=$(readlink "$dir/current" 2>/dev/null || echo dark)
 case ${1:-} in
+  use) use_theme "${2:?usage: theme use <theme> (theme sets)}" ;;
+  save) shift; save_theme "$@"; exit 0 ;;
+  drop)
+    t=${2:?usage: theme drop <theme>}
+    case $t in *[!a-z0-9-]* | -* | "") echo "theme: no theme '$t' of yours" >&2; exit 1 ;; esac
+    [ -f "$dir/themes/$t/theme" ] || { echo "theme: no theme '$t' of yours (the ones in config/themes stay)" >&2; exit 1; }
+    rm -r "${dir:?}/themes/$t"
+    [ "$(cat "$dir/theme" 2>/dev/null)" != "$t" ] || rm -f "$dir/theme"
+    exit 0 ;;
+  sets) for t in $(tnames); do printf '%-14s %s\n' "$t" "$(tdesc "$(tdir "$t")")"; done; exit 0 ;;
+  json) themes_json; exit 0 ;;
+  app) exec themes-app ;;
   wall)
     img=$walls/${2:?usage: theme wall <image in $walls>}
     [ -f "$img" ] || { echo "theme: no $img" >&2; exit 1; }

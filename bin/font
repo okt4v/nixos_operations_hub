@@ -27,7 +27,7 @@ set_role() {
   ui=$(get ui) mono=$(get mono)
   if [ "$1" = ui ]; then ui=$2; else mono=$2; fi
   printf 'ui=%s\nmono=%s\n' "$ui" "$mono" >"$f"
-  theme apply >/dev/null
+  [ -n "${FONT_QUIET:-}" ] || theme apply >/dev/null # FONT_QUIET: theme use applies it once
 }
 
 case ${1:-} in

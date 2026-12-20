@@ -1,0 +1,6 @@
+# ophub: black and amber, the logo on the wallpaper, Share Tech Mono everywhere (the default)
+palette=dark
+wall=
+ui=Share Tech Mono
+mono=Share Tech Mono
+look="blur=on shadows=on dim=on corners=8 term=90"

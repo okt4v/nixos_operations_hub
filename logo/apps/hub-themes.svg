@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- hub themes: a painter's palette with one amber dab. The ophub app icons (logo/apps): a dark tile, the sign in light grey, one part amber.
+       Installed as the icon hub-themes (pkgs/ophub-logo.nix). -->
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="#1a1a1a" stroke="#333333" stroke-width="1.5"/>
+  <path d="M32 14c-10.5 0-19 7.6-19 17.5S21 50 30 50c3 0 4-2 3-4.2-1.2-2.6.6-5.3 3.6-5.3H41c6 0 10-4 10-9.5C51 21.6 42.5 14 32 14z" fill="none" stroke="#e6e6e6" stroke-width="4" stroke-linejoin="round"/>
+  <circle cx="23" cy="30" r="3.2" fill="#e6e6e6"/><circle cx="29" cy="22.5" r="3.2" fill="#e6e6e6"/><circle cx="39" cy="23" r="4.2" fill="#ff9900"/>
+</svg>

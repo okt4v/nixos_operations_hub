@@ -1,5 +1,5 @@
 local themes = {
-  "blackorange",
+  "blackorange", "pal",
   "catppuccin", "catppuccin-mocha", "catppuccin-latte", "catppuccin-frappe", "catppuccin-macchiato",
   "kanagawa", "kanagawa-wave", "kanagawa-dragon", "kanagawa-lotus",
   "tokyonight", "tokyonight-night", "tokyonight-storm", "tokyonight-day",

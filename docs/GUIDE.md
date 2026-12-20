@@ -107,7 +107,8 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | connect to one of my machines | `Super+Ctrl+S` or `hub ssh`; add one with `hub ssh add <name> <user@address>` |
 | watch a homelab service | a line `name url` in `config/homelab/services`: the *services* widget and the bar's health show when it is down |
 | change the weather location | `weather` in your user file (`users/<login>.nix`), then `hub switch` |
-| change colours, wallpaper, fonts | `Super+T` (dark/light), the settings window, *look* |
+| change colours, wallpaper, fonts | `Super+Shift+T` (hub Themes: all of it in one click), `Super+T` (dark/light), the settings window, *look* |
+| make the terminal see-through | `look term 88` (percent; 100 = solid), the slider in hub Themes, the settings window's *look* |
 | install or remove an app | the settings window, *apps*, then Apply; or `hub apps on <name>` and `hub switch` |
 | find anything by name | `Super+I`: files in `~/doc`, projects, saved links, cards. Names only; its first entry, *search the text of files*, looks inside the text files and PDFs of `~/doc` |
 | see where your time went | `day screen [today\|week\|month]`, or the *Time* page of `Super+Ctrl+T`: apps, programs in terminals (nvim, claude), websites, what played (also in the background), how long things ran |
@@ -295,7 +296,7 @@ and the secret is in it.
 Black and amber, one monospace font (unless you pick others, below). `theme` is the theme manager: one palette
 of eight colours (plus the 16 terminal colours) for every app (sway, waybar, kitty, tmux, fuzzel,
 mako, eww, fastfetch, the lock screen, GTK, Qt, nvim).
-Palettes: dark (default), light, nord, gruvbox, catppuccin, solarized, rose-pine, tokyo-night. Pick one by click in the
+Palettes: dark (default), light, nord, gruvbox, catppuccin, solarized, rose-pine, tokyo-night, midnight. Pick one by click in the
 **settings window** (`Super+Shift+W` or `settings`), or `theme <name>`; `theme` alone toggles dark
 and light. Each palette is a file in `config/palette/`: edit it and run `theme apply`; a new file is a
 new palette. The settings window also picks the **wallpaper** from `~/med/img/wall`, as thumbnails
@@ -303,6 +304,17 @@ new palette. The settings window also picks the **wallpaper** from `~/med/img/wa
 too. **A palette from the wallpaper:** the settings window's button, or `theme wall-palette`, makes
 the palette `wallpaper` from the current image (matugen) and switches to it; with the switch
 `wallpal` on, every wallpaper change does it.
+**Themes** bundle all of it: a palette, its wallpaper, the fonts and the effects (blur, shadows, dim,
+corners, how see-through the terminal is: `look term`). **hub Themes** (`Super+Shift+T`, `theme app`) shows
+each as its wallpaper with a small terminal in its colours; a click sets everything at once
+(`theme use <theme>`). It ships `midnight` (deep navy for coding: its own wave wallpaper, Inter and
+JetBrains Mono, the terminal 88 % solid over blur, nvim in the palette's own colours) and `ophub` (the
+default). Set things up as you like (settings window), then *save what you see as a theme* there, or
+`theme save <name> [<description>]`; `theme drop <name>` deletes one of yours, `theme sets` lists them.
+A theme is a folder: `config/themes/<name>/theme` (palette=, wall=, ui=, mono=, look="blur=on term=88 …"; its
+first comment is the description) and maybe its wallpaper (an SVG is rendered into `~/med/img/wall`);
+yours are in `~/.config/pal/themes/`. A palette can name nvim's colour scheme (`nvim=`; `pal` builds one
+from the palette's own colours).
 **The logo** (`logo/ophub.svg`: six nodes wired to a lit centre) follows the palette too: at the
 bar's left end (a click opens the `menu`, a right click the settings window; `look logo`), at the top of
 the learn, bkmarker and day windows' sidebar, as the docs page's icon, in `fastfetch`. With no
@@ -310,7 +322,7 @@ wallpaper chosen (or the chosen one deleted) the desktop shows the palette's own
 the middle. Before the desktop it is fixed in black and amber (`pkgs/ophub-logo.nix`): under the boot
 spinner (feature `splash`), on the installer's boot menu, as the icon `ophub` (`/etc/os-release`'s
 `LOGO`); the login says "ophub NixOS".
-**Every hub app is in the launcher** (`Super+Space`, type `hub`): hub Settings, hub Widgets, hub Learn,
+**Every hub app is in the launcher** (`Super+Space`, type `hub`): hub Settings, hub Themes, hub Widgets, hub Learn,
 hub bkmarker, hub Day, hub Screen Time, hub Docs, each with its own icon from the same family (a dark
 tile, the sign in light grey, one part amber; `logo/apps/`).
 
@@ -382,6 +394,7 @@ Mono, unscii; more are a line in `fonts.packages` (`modules/desktop.nix`).
 | `Super+Alt+Up` / `Super+Alt+Down` | The focused window more or less transparent |
 | `Super+Shift+E` | Leave sway (asks first) |
 | `Super+T` | Toggle the dark and light palette, everywhere, instantly |
+| `Super+Shift+T` | hub Themes: palette, wallpaper, fonts and effects as one choice; the terminal's see-through |
 | `Super+Ctrl+W` | The widgets app (a window): where each wallpaper widget sits and what it shows |
 | `Super+Ctrl+T` | The day: today's things, the evening close, where the hours went |
 | `Super+Ctrl+L` | The learn window: today's plan, card review, writing, tutor, school books, the ABA and the Matura, topics, grades, stats |

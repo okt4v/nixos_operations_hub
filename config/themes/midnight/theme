@@ -1,0 +1,6 @@
+# Midnight: deep navy for coding, its wave wallpaper, JetBrains Mono, a slightly see-through terminal
+palette=midnight
+wall=wall.svg
+ui=Inter
+mono=JetBrains Mono
+look="blur=on shadows=on dim=off corners=8 term=88"

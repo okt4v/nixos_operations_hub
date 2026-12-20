@@ -39,7 +39,8 @@ A NixOS distribution as a flake. **First check which machine you are on:**
   first boot? Add it to the installer's `later=` list.
 - New script: `bin/`, shellcheck-clean, a `justfile` recipe if it is an operation, a `has`/`ok` line in `bin/selftest`. Its header usage lines (`#   name sub|sub <value>   what`) are its Tab completion too (`config/zsh/complete.py`).
 - Colours only from `config/palette/<name>`, fonts only from `font`, effects and on/off switches of
-  the desktop only from `look` (`theme` writes all three into each app's file). A new desktop
+  the desktop only from `look` (`theme` writes all three into each app's file). A theme
+  (`config/themes/<name>/`, `theme use`, window hub Themes) only bundles those three and a wallpaper. A new desktop
   extra gets a `look` switch and a row in the settings window, so it can be turned off. The bar's
   right side is written by `theme` into the palette's `bar.jsonc` (`look compact`), not in `config/waybar`. Two bars: the full one on
   one screen, a small one on the others (`bars`, `look onebar`); the modules are in `config/waybar/modules.jsonc`.
@@ -58,7 +59,7 @@ A NixOS distribution as a flake. **First check which machine you are on:**
   checks it; after a change restart its watcher: `swaymsg exec day watch`.
   The phone link (feature `phone`) is KDE Connect, patched in `modules/phone.nix`, with our own RemoteDesktop portal for sway
   (`modules/phone-input.py`); on untrusted wifi `net-trust` (`modules/network.nix`) blocks its ports; it forces Mullvad only in `mode travel`, and Tailscale traffic is let past Mullvad there.
-  The settings, widgets, learn, bkmarker and day windows are GTK 4 apps in Python (`config/apps/`), not eww.
+  The settings, themes, widgets, learn, bkmarker and day windows are GTK 4 apps in Python (`config/apps/`), not eww.
   They share one kit, `hubgtk.py` (look, `Sidebar`, Escape in steps, `fit`, `page_keys`, `run_async`; open windows
   follow `theme`/`font`/`look`); they run the hub commands and read their JSON, never on the main loop.
   eww windows get no keyboard: a popup that should close on Escape/q opens and closes through

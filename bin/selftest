@@ -69,6 +69,8 @@ ok "hub: every recipe parses" just --justfile "$hub/justfile" --summary
 lists "feature list" feature list
 lists "apps list" apps list
 lists "theme list" theme list
+lists "theme sets" theme sets
+ok "theme json" sh -c 'theme json | jq -e ".themes | length > 0"'
 ok "settings json" sh -c 'settings json | jq -e ".palettes | length > 0"'
 lists "widgets list" widgets list
 ok "widgets layout" sh -c 'widgets layout bottom | grep -q "^(box"'

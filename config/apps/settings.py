@@ -219,6 +219,9 @@ class Window(Gtk.ApplicationWindow):
     def page_look(self, page):
         p = page
         s = self.s
+        p = self.group(page, "themes", "palette, wallpaper, fonts and effects in one click")
+        p.append(button("open hub Themes", lambda: self.spawn(tool("theme"), "app"), "pick a whole theme or save yours (theme app, Super+Shift+T)", "go"))
+
         p = self.group(page, "palette", "every app at once (theme, Super+T)")
         flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=3, column_spacing=4, row_spacing=4)
         for pal in s["palettes"]:
@@ -264,6 +267,13 @@ class Window(Gtk.ApplicationWindow):
         row.append(self.choice([(c, "square" if c == 0 else f"{c}px") for c in (0, 4, 8, 12)], s["look"].get("corners"),
                                lambda c: self.act("look", "corners", str(c)),
                                tips={c: "how round the corners of windows, popups and widgets are" for c in (0, 4, 8, 12)}))
+        p.append(row)
+        row = hbox(8)
+        row.append(label("terminal"))
+        term = s["look"].get("term")
+        row.append(self.choice([(t, "solid" if t == 100 else f"{t}%") for t in (100, 95, 90, 85, 80)], term,
+                               lambda t: self.act("look", "term", str(t)),
+                               tips={t: "how solid the terminal is; below 100 the wallpaper shows through (look term)" for t in (100, 95, 90, 85, 80)}))
         p.append(row)
 
         p = self.group(page, "lock screen and apps")
