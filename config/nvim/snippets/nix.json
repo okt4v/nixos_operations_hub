@@ -1,0 +1,345 @@
+{
+  "module": {
+    "prefix": "mod",
+    "description": "System module (modules/<name>.nix): what it does, then the config",
+    "body": ["# ${1:What this module does.}", "{", "  config,", "  lib,", "  pkgs,", "  ...", "}:", "", "{", "  $0", "}"]
+  },
+  "module with options": {
+    "prefix": "modopt",
+    "description": "Module with hub.<name> options and config behind enable",
+    "body": [
+      "# ${1:What this module does.}",
+      "{",
+      "  config,",
+      "  lib,",
+      "  pkgs,",
+      "  ...",
+      "}:",
+      "",
+      "let",
+      "  cfg = config.hub.${2:name};",
+      "in",
+      "{",
+      "  options.hub.$2 = {",
+      "    enable = lib.mkEnableOption \"${3:description}\";",
+      "  };",
+      "",
+      "  config = lib.mkIf cfg.enable {",
+      "    $0",
+      "  };",
+      "}"
+    ]
+  },
+  "home-manager module": {
+    "prefix": "hm",
+    "description": "Home Manager module (home/<name>.nix) with the live-link helper",
+    "body": [
+      "# ${1:What this does.}",
+      "{",
+      "  config,",
+      "  osConfig,",
+      "  lib,",
+      "  pkgs,",
+      "  ...",
+      "}:",
+      "",
+      "let",
+      "  live = path: config.lib.file.mkOutOfStoreSymlink \"\\${osConfig.hub.dir}/\\${path}\";",
+      "in",
+      "{",
+      "  $0",
+      "}"
+    ]
+  },
+  "imports": {
+    "prefix": "imp",
+    "description": "imports = [ ./x.nix ];",
+    "body": ["imports = [", "  ./${1:module}.nix", "];"]
+  },
+  "option": {
+    "prefix": "opt",
+    "description": "lib.mkOption with type, default, description",
+    "body": [
+      "${1:name} = lib.mkOption {",
+      "  type = lib.types.${2|str,bool,int,port,path,package,lines,listOf lib.types.str,attrsOf lib.types.str,nullOr lib.types.str,enum [ ]|};",
+      "  default = ${3:\"\"};",
+      "  description = \"${4:What it is.}\";",
+      "};"
+    ]
+  },
+  "enable option": {
+    "prefix": "enopt",
+    "description": "enable = lib.mkEnableOption",
+    "body": "enable = lib.mkEnableOption \"${1:description}\";"
+  },
+  "inherit lib": {
+    "prefix": "ilib",
+    "description": "inherit (lib) mkOption mkIf types;",
+    "body": "inherit (lib) ${1:mkOption mkEnableOption mkIf types};"
+  },
+  "mkIf": {
+    "prefix": "mkif",
+    "description": "lib.mkIf cond { }",
+    "body": ["lib.mkIf ${1:cfg.enable} {", "  $0", "};"]
+  },
+  "mkMerge": {
+    "prefix": "mkmerge",
+    "description": "lib.mkMerge [ { } (lib.mkIf c { }) ]",
+    "body": ["lib.mkMerge [", "  {", "    $1", "  }", "  (lib.mkIf ${2:cfg.enable} {", "    $0", "  })", "];"]
+  },
+  "mkDefault": { "prefix": "mkdef", "description": "lib.mkDefault", "body": "lib.mkDefault ${1:value}$0" },
+  "mkForce": { "prefix": "mkforce", "description": "lib.mkForce", "body": "lib.mkForce ${1:value}$0" },
+  "optionals": { "prefix": "optls", "description": "lib.optionals cond [ ]", "body": "lib.optionals ${1:cond} [ $2 ]$0" },
+  "optionalString": { "prefix": "optstr", "description": "lib.optionalString cond ''", "body": ["lib.optionalString ${1:cond} ''", "  $0", "''"] },
+  "getExe": {
+    "prefix": "exe",
+    "description": "\"${lib.getExe pkgs.x}\" — a program's path",
+    "body": "\"\\${lib.getExe pkgs.${1:hello}}\"$0"
+  },
+  "pkgs path": {
+    "prefix": "pbin",
+    "description": "\"${pkgs.x}/bin/x\"",
+    "body": "\"\\${pkgs.${1:hello}}/bin/${2:$1}\"$0"
+  },
+  "multi-line string": { "prefix": "ml", "description": "'' ... ''", "body": ["''", "  $0", "''"] },
+  "system packages": {
+    "prefix": "spkgs",
+    "description": "environment.systemPackages = with pkgs; [ ];",
+    "body": ["environment.systemPackages = with pkgs; [", "  $0", "];"]
+  },
+  "home packages": {
+    "prefix": "hpkgs",
+    "description": "home.packages = with pkgs; [ ];",
+    "body": ["home.packages = with pkgs; [", "  $0", "];"]
+  },
+  "programs enable": { "prefix": "prog", "description": "programs.x.enable = true;", "body": "programs.${1:name}.enable = true;$0" },
+  "services enable": { "prefix": "serv", "description": "services.x.enable = true;", "body": "services.${1:name}.enable = true;$0" },
+  "programs block": {
+    "prefix": "progb",
+    "description": "programs.x = { enable = true; ... };",
+    "body": ["programs.${1:name} = {", "  enable = true;", "  $0", "};"]
+  },
+  "services block": {
+    "prefix": "servb",
+    "description": "services.x = { enable = true; ... };",
+    "body": ["services.${1:name} = {", "  enable = true;", "  $0", "};"]
+  },
+  "systemd service": {
+    "prefix": "svc",
+    "description": "systemd system service",
+    "body": [
+      "systemd.services.${1:name} = {",
+      "  description = \"${2:What it does}\";",
+      "  wantedBy = [ \"multi-user.target\" ];",
+      "  after = [ \"network-online.target\" ];",
+      "  wants = [ \"network-online.target\" ];",
+      "  serviceConfig = {",
+      "    Type = \"${3|simple,oneshot,exec,notify|}\";",
+      "    ExecStart = \"$4\";",
+      "  };",
+      "};"
+    ]
+  },
+  "systemd service + timer": {
+    "prefix": "timer",
+    "description": "systemd system service run by a timer",
+    "body": [
+      "systemd.services.${1:name} = {",
+      "  description = \"${2:What it does}\";",
+      "  serviceConfig = {",
+      "    Type = \"oneshot\";",
+      "    ExecStart = \"$3\";",
+      "  };",
+      "};",
+      "systemd.timers.$1 = {",
+      "  wantedBy = [ \"timers.target\" ];",
+      "  timerConfig = {",
+      "    OnCalendar = \"${4|daily,hourly,weekly,monthly,*-*-* 03:00:00|}\";",
+      "    Persistent = true;",
+      "  };",
+      "};"
+    ]
+  },
+  "systemd user service": {
+    "prefix": "usvc",
+    "description": "systemd user service (in a system module)",
+    "body": [
+      "systemd.user.services.${1:name} = {",
+      "  description = \"${2:What it does}\";",
+      "  wantedBy = [ \"graphical-session.target\" ];",
+      "  partOf = [ \"graphical-session.target\" ];",
+      "  serviceConfig = {",
+      "    ExecStart = \"$3\";",
+      "    Restart = \"on-failure\";",
+      "  };",
+      "};"
+    ]
+  },
+  "systemd user service + timer": {
+    "prefix": "utimer",
+    "description": "systemd user service run by a timer (in a system module)",
+    "body": [
+      "systemd.user.services.${1:name} = {",
+      "  description = \"${2:What it does}\";",
+      "  serviceConfig = {",
+      "    Type = \"oneshot\";",
+      "    ExecStart = \"$3\";",
+      "  };",
+      "};",
+      "systemd.user.timers.$1 = {",
+      "  wantedBy = [ \"timers.target\" ];",
+      "  timerConfig = {",
+      "    OnCalendar = \"${4|hourly,daily,weekly,*:0/15|}\";",
+      "    Persistent = true;",
+      "  };",
+      "};"
+    ]
+  },
+  "home-manager user service + timer": {
+    "prefix": "hmtimer",
+    "description": "Home Manager user service run by a timer (Unit/Service/Timer/Install)",
+    "body": [
+      "systemd.user.services.${1:name} = {",
+      "  Unit.Description = \"${2:What it does}\";",
+      "  Service = {",
+      "    Type = \"oneshot\";",
+      "    ExecStart = \"$3\";",
+      "  };",
+      "};",
+      "systemd.user.timers.$1 = {",
+      "  Timer = {",
+      "    OnCalendar = \"${4|hourly,daily,weekly,*:0/15|}\";",
+      "    Persistent = true;",
+      "  };",
+      "  Install.WantedBy = [ \"timers.target\" ];",
+      "};"
+    ]
+  },
+  "tmpfiles": {
+    "prefix": "tmpf",
+    "description": "systemd.tmpfiles.rules",
+    "body": ["systemd.tmpfiles.rules = [", "  \"d ${1:/path} ${2:0755} ${3:root} ${4:root} -\"", "];"]
+  },
+  "live config link": {
+    "prefix": "live",
+    "description": "xdg.configFile linked live from the repo's config/",
+    "body": "xdg.configFile.\"${1:name}\".source = live \"config/${2:$1}\";$0"
+  },
+  "config file text": {
+    "prefix": "cfgtext",
+    "description": "xdg.configFile.\"x\".text = '' '';",
+    "body": ["xdg.configFile.\"${1:name/config}\".text = ''", "  $0", "'';"]
+  },
+  "etc file": {
+    "prefix": "etc",
+    "description": "environment.etc.\"x\".text",
+    "body": ["environment.etc.\"${1:name}\".text = ''", "  $0", "'';"]
+  },
+  "hub user": { "prefix": "huser", "description": "config.hub.user.<field> (system module)", "body": "config.hub.user.${1|name,home,fullName,email|}$0" },
+  "hub user (home)": { "prefix": "osuser", "description": "osConfig.hub.user.<field> (home/)", "body": "osConfig.hub.user.${1|name,home,fullName,email|}$0" },
+  "sops secret": {
+    "prefix": "sops",
+    "description": "sops secret readable by the user; use config.sops.secrets.x.path",
+    "body": ["sops.secrets.${1:name} = {", "  owner = config.hub.user.name;", "};$0"]
+  },
+  "feature flag": {
+    "prefix": "feat",
+    "description": "features.nix line (keep this shape: bin/feature edits it with sed)",
+    "body": "${1:name} = ${2|true,false|}; # ${3:description}"
+  },
+  "writeShellApplication": {
+    "prefix": "wsa",
+    "description": "pkgs.writeShellApplication (shellchecked, PATH from runtimeInputs)",
+    "body": [
+      "pkgs.writeShellApplication {",
+      "  name = \"${1:name}\";",
+      "  runtimeInputs = with pkgs; [ $2 ];",
+      "  text = ''",
+      "    $0",
+      "  '';",
+      "}"
+    ]
+  },
+  "writeShellScriptBin": {
+    "prefix": "wsb",
+    "description": "pkgs.writeShellScriptBin",
+    "body": ["pkgs.writeShellScriptBin \"${1:name}\" ''", "  $0", "''"]
+  },
+  "overlay": {
+    "prefix": "overlay",
+    "description": "nixpkgs.overlays = [ (final: prev: { }) ];",
+    "body": ["nixpkgs.overlays = [", "  (final: prev: {", "    $0", "  })", "];"]
+  },
+  "overrideAttrs": {
+    "prefix": "ova",
+    "description": ".overrideAttrs (old: { })",
+    "body": ["${1:pkgs.name}.overrideAttrs (old: {", "  $0", "})"]
+  },
+  "wrap program": {
+    "prefix": "wrap",
+    "description": "symlinkJoin + wrapProgram (a wrapper in pkgs/)",
+    "body": [
+      "pkgs.symlinkJoin {",
+      "  name = \"${1:name}\";",
+      "  paths = [ pkgs.$1 ];",
+      "  nativeBuildInputs = [ pkgs.makeWrapper ];",
+      "  postBuild = ''",
+      "    wrapProgram \\$out/bin/$1 \\\\",
+      "      ${2:--add-flags \"\"}",
+      "  '';",
+      "}"
+    ]
+  },
+  "firewall ports": {
+    "prefix": "fw",
+    "description": "networking.firewall.allowedTCPPorts",
+    "body": "networking.firewall.allowed${1|TCP,UDP|}Ports = [ ${2:8080} ];$0"
+  },
+  "environment variable": {
+    "prefix": "envv",
+    "description": "environment.sessionVariables / home.sessionVariables",
+    "body": "${1|environment,home|}.sessionVariables.${2:NAME} = \"$3\";$0"
+  },
+  "assertion": {
+    "prefix": "assert",
+    "description": "assertions = [ { assertion; message; } ];",
+    "body": ["assertions = [", "  {", "    assertion = ${1:cond};", "    message = \"${2:why}\";", "  }", "];"]
+  },
+  "flake": {
+    "prefix": "flake",
+    "description": "flake.nix with nixpkgs from the system registry",
+    "body": [
+      "{",
+      "  description = \"${1:description}\";",
+      "",
+      "  inputs.nixpkgs.url = \"nixpkgs\";",
+      "",
+      "  outputs =",
+      "    { nixpkgs, ... }:",
+      "    let",
+      "      system = \"x86_64-linux\";",
+      "      pkgs = nixpkgs.legacyPackages.\\${system};",
+      "    in",
+      "    {",
+      "      $0",
+      "    };",
+      "}"
+    ]
+  },
+  "devShell": {
+    "prefix": "devshell",
+    "description": "devShells.<system>.default = pkgs.mkShell",
+    "body": [
+      "devShells.\\${system}.default = pkgs.mkShell {",
+      "  packages = with pkgs; [",
+      "    $1",
+      "  ];",
+      "  shellHook = ''",
+      "    $0",
+      "  '';",
+      "};"
+    ]
+  },
+  "callPackage": { "prefix": "callp", "description": "pkgs.callPackage ./x.nix { }", "body": "pkgs.callPackage ${1:../pkgs/name.nix} { }$0" },
+  "ponytail": { "prefix": "pony", "description": "ponytail: deliberate shortcut and its upgrade path", "body": "# ponytail: ${1:shortcut}; ${2:upgrade path}$0" }
+}

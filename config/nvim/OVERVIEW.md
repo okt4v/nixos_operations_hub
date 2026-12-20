@@ -77,6 +77,25 @@ Leader key = `Space`
 | `<C-e>` | Dismiss completion |
 | `<C-b>` / `<C-f>` | Scroll docs up / down |
 
+Snippets show up in the same list: type the prefix, `<S-Enter>` expands, `<Tab>` / `<S-Tab>` jump between the fields. Our own live in `config/nvim/snippets/` (`tex.json`, `nix.json`; register a new file in `package.json`), on top of friendly-snippets.
+
+**Nix** (`nix.json`, shaped like this repo):
+
+| Prefix | Expands to |
+|--------|------------|
+| `mod` / `modopt` / `hm` | system module · module with `hub.<name>` options and `enable` · Home Manager module with `live` |
+| `imp` `opt` `enopt` `ilib` | `imports` · `lib.mkOption` (type choice) · `mkEnableOption` · `inherit (lib) …` |
+| `mkif` `mkmerge` `mkdef` `mkforce` `optls` `optstr` | the `lib` helpers |
+| `spkgs` `hpkgs` `prog` `progb` `serv` `servb` | system / home packages, `programs.x`, `services.x` |
+| `svc` `timer` `usvc` `utimer` `hmtimer` `tmpf` | systemd services and timers (system, user, Home Manager), tmpfiles |
+| `live` `cfgtext` `etc` | config file linked live from `config/`, written as text, in `/etc` |
+| `huser` `osuser` `sops` `feat` | `config.hub.user.*`, `osConfig.hub.user.*`, a sops secret, a `features.nix` line |
+| `exe` `pbin` `wsa` `wsb` `wrap` `callp` | `lib.getExe`, `${pkgs.x}/bin/x`, shell scripts, a `wrapProgram` wrapper, `callPackage` |
+| `overlay` `ova` `fw` `envv` `assert` `ml` | overlay, `overrideAttrs`, firewall ports, session variable, assertion, `''` string |
+| `flake` `devshell` `pony` | a flake, a devShell, a `ponytail:` comment |
+
+friendly-snippets adds `if`, `let`, `with`, `inherit`, `pkg`, `mkd`, `meta`, `fetchFrom`, `fetchurl`, `hash`.
+
 ---
 
 ## Yank History (yanky)
