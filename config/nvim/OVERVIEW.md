@@ -49,6 +49,8 @@ Leader key = `Space`
 | `<leader>d` | Diagnostic float |
 | `<leader>dj` / `<leader>dk` | Next / prev diagnostic |
 
+**Nix** uses nixd, which evaluates this flake: completion and `K` show the real NixOS and Home Manager options of this machine (the `hub.*` ones too) with type and description, `pkgs.*` with this system's overlays, and `lib.*`. The host is the machine's hostname (else the first in `hosts/`). Like nix, it only sees files git knows: `git add` a new module first. After `hub update`, `:LspRestart` picks up the new nixpkgs.
+
 ---
 
 ## Editing

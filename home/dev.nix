@@ -18,7 +18,7 @@
     typescript-language-server
     typescript
     emmet-language-server
-    nil
+    nixd # Nix: options of this machine, pkgs, lib (config in nvim lsp.lua)
     tree-sitter # nvim-treesitter builds its parsers with it
     # Formatters
     stylua

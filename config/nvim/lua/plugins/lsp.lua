@@ -82,18 +82,40 @@ return {
         filetypes = { "asm", "vmasm", "nasm" },
       })
 
-      -- nil_ls: NOT installed via Mason (its build needs the `nix` binary and
-      -- fails to compile on systems without it). Installed instead with
-      -- `nix profile install nixpkgs#nil`. Prefer a nil on PATH, else the
-      -- per-user nix profile path.
-      vim.lsp.config("nil_ls", {
-        cmd = { vim.fn.executable("nil") == 1 and "nil" or vim.fn.expand("~/.nix-profile/bin/nil") },
-        settings = {
-          ["nil"] = {
-            formatting = { command = { "nixfmt" } },
-          },
-        },
-      })
+      -- nixd (Nix): completes and documents the real options of this machine,
+      -- NixOS and Home Manager, and pkgs.* / lib.*, by evaluating the ophub
+      -- flake. The flake is where config/nvim is linked from (hub.dir); the host
+      -- is this machine's hostname if it is one of hosts/, else the first host.
+      -- Like nix itself it sees only files git knows (git add a new module).
+      local function nixd_settings()
+        local repo = vim.fn.fnamemodify(vim.fn.resolve(vim.fn.stdpath("config")), ":h:h")
+        if vim.fn.filereadable(repo .. "/flake.nix") == 0 then
+          return { formatting = { command = { "nixfmt" } } }
+        end
+        local host = vim.fn.hostname()
+        if vim.fn.isdirectory(repo .. "/hosts/" .. host) == 0 then
+          host = nil
+          for _, dir in ipairs(vim.fn.glob(repo .. "/hosts/*/features.nix", false, true)) do
+            host = vim.fn.fnamemodify(dir, ":h:t")
+            break
+          end
+        end
+        local flake = string.format('(builtins.getFlake "%s")', repo)
+        local settings = {
+          nixpkgs = { expr = string.format("import %s.inputs.nixpkgs { }", flake) },
+          formatting = { command = { "nixfmt" } },
+        }
+        if host then
+          local sys = string.format('%s.nixosConfigurations."%s"', flake, host)
+          settings.nixpkgs.expr = sys .. ".pkgs"
+          settings.options = {
+            nixos = { expr = sys .. ".options" },
+            home_manager = { expr = sys .. ".options.home-manager.users.type.getSubOptions [ ]" },
+          }
+        end
+        return settings
+      end
+      vim.lsp.config("nixd", { settings = { nixd = nixd_settings() } })
 
       -- clangd: let it query the Nix gcc-wrapper so it inherits libstdc++/glibc
       -- headers plus the -isystem paths Nix injects via NIX_CFLAGS_COMPILE
@@ -109,7 +131,7 @@ return {
         "pyright", "clangd", "gopls", "bashls",
         "jsonls", "yamlls", "taplo", "lua_ls", "texlab", "tinymist", "asm_lsp",
         "html", "cssls", "ts_ls", "emmet_language_server",
-        "nil_ls",
+        "nixd",
         "gdscript",
       })
 

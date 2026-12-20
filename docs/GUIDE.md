@@ -517,7 +517,7 @@ A mode is one file, `config/mode/<name>.sh`, with an `up()` and a `down()` funct
   Folders `~/dev/work`, `~/doc/work` and `~/doc/school` use their own git identity.
 - In nvim, Python uses the project's `.venv`: a uv project's packages resolve and complete (`uv add` in a terminal is picked up by itself, `:UvSync` by hand).
 - In nvim: `<leader>hh` hub menu, `<leader>hs` project status, `:Hub <recipe>`, `:Ask <question>`.
-- In nvim, Nix files have snippets shaped like this repo: `mod`/`modopt`/`hm` a new module, `svc`/`timer`/`hmtimer` systemd units, `live` a live-linked config file, `sops`, `feat`, `wsa`, `flake`, `devshell` and more (all in `config/nvim/OVERVIEW.md`; own snippets live in `config/nvim/snippets/`).
+- In nvim, Nix files complete the real options of this machine (NixOS, Home Manager, `hub.*`), packages and `lib` with their docs on `K` (nixd evaluates the flake; `git add` a new file first). They also have snippets shaped like this repo: `mod`/`modopt`/`hm` a new module, `svc`/`timer`/`hmtimer` systemd units, `live` a live-linked config file, `sops`, `feat`, `wsa`, `flake`, `devshell` and more (all in `config/nvim/OVERVIEW.md`; own snippets live in `config/nvim/snippets/`).
 
 Shell: `Ctrl+R` searches history (atuin), `cd <fragment>` jumps to a known directory when the
 path does not exist, `mkcd`, `x <archive>` extracts. Tab completes options and arguments of
