@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# theme [name|apply|gen|list|wall <image>|use <theme>|save <theme>] — one palette for every app,
-# and themes: a palette with its wallpaper, fonts and effects as one choice (hub Themes, Super+Shift+T).
+# theme [name|apply|gen|list|wall <image>|use|set|save <theme>] — one palette for every app; themes.
+# A theme: a palette with its wallpaper, fonts, effects and widgets as one choice (hub Themes, Super+Shift+T).
 #   theme          toggle dark/light
 #   theme <name>   switch to config/palette/<name>
 #   theme apply    re-read the current palette after editing its file
@@ -12,7 +12,12 @@
 #                  wallpaper and switch to it (automatic with `look wallpal on`)
 #   theme use <theme>   palette, wallpaper, fonts and effects of a theme at once
 #   theme save <theme> [<description>]  the current setup as a theme of your own
-#   theme drop <theme>  delete a theme of your own
+#   theme drop <theme>  delete a theme of your own (one you edited from config/themes: the original is back)
+#   theme set <theme> <key> <value> [<key> <value>...]   change a theme: palette, wall, ui, mono, desc,
+#                  widgets (on|off|keep: the wallpaper widgets) or a look switch (blur, term, compact, ...);
+#                  a theme from config/themes becomes your copy. In use: applied at once
+#   theme copy <theme> <new>   a new theme of your own from another
+#   theme edit <theme>  its file in the editor (yours: a copy first)
 #   theme sets     themes that exist (config/themes/, yours in ~/.config/pal/themes/)
 #   theme json     themes and the current setup, as JSON (hub Themes)
 #   theme app      the window (hub Themes, Super+Shift+T)
@@ -23,7 +28,8 @@
 # Generated palettes (wallpaper) live in ~/.config/pal/palettes/.
 # A theme is a folder with a file `theme` (palette=, wall=, ui=, mono=, look="blur=on term=88 ...",
 # the first comment its description) and maybe its wallpaper (wall.svg or an image); wall= names
-# that file or one in ~/med/img/wall, empty = the palette's logo wallpaper.
+# that file or one in ~/med/img/wall, empty = the palette's logo wallpaper; widgets=on|off the
+# wallpaper widgets. What a theme does not name stays as it is.
 set -eu
 
 hub=$(dirname "$(dirname "$(readlink -f "$0")")")
@@ -363,7 +369,7 @@ tval() { sed -n "s/^$2=//p" "$1/theme" | head -n1 | sed 's/^"\(.*\)"$/\1/'; }
 tdesc() { sed -n '1s/^# *//p' "$1/theme"; }
 tnames() { for t in "$tsrc"/*/theme "$dir"/themes/*/theme; do [ ! -f "$t" ] || basename "$(dirname "$t")"; done | sort -u; }
 # the look switches a theme carries: how it looks, not what the desktop does
-tlooks="blur shadows dim corners term compact wsicons logo"
+tlooks="blur shadows dim corners term lock compact wsicons logo media"
 thumbs=${XDG_CACHE_HOME:-$HOME/.cache}/hub/thumbs
 # tsrcwall <theme dir>: the theme's wallpaper as it is (its own file or one in ~/med/img/wall), or nothing
 tsrcwall() {
@@ -416,6 +422,10 @@ use_theme() { # everything but the palette switch, which the main part does
   mkdir -p "$walls"
   w=$(twall "$d")
   if [ -n "$w" ]; then ln -sfn "$w" "$walls/current-$pal"; else ln -sfn "$dir/current/wall.png" "$walls/current-$pal"; fi
+  case $(tval "$d" widgets) in
+    on) "$hub/bin/widgets" show >/dev/null 2>&1 || true ;;
+    off) "$hub/bin/widgets" hide >/dev/null 2>&1 || true ;;
+  esac
   echo "$1" >"$dir/theme"
   new=$pal
   read_look
@@ -435,10 +445,52 @@ save_theme() {
     echo "ui=$("$hub/bin/font" get ui)"
     echo "mono=$("$hub/bin/font" get mono)"
     printf 'look="'; for k in $tlooks; do printf '%s=%s ' "$k" "$(lk "$k")"; done | sed 's/ $//'; echo '"'
+    echo "widgets=$([ -e "${XDG_STATE_HOME:-$HOME/.local/state}/hub/widgets-hidden" ] && echo off || echo on)"
   } >"$d/theme"
   echo "$t" >"$dir/theme"
   echo "$t"
 }
+tname_ok() { case $1 in "" | *[!a-z0-9-]* | -*) echo "theme: a theme's name is lower case letters, digits and -" >&2; exit 1 ;; esac; }
+mine() { # mine <theme>: its folder among yours, copied from config/themes on the first change
+  local d=$dir/themes/$1
+  [ -f "$d/theme" ] || { [ -f "$tsrc/$1/theme" ] || { echo "theme: no theme '$1'" >&2; exit 1; }; mkdir -p "$dir/themes" && cp -r "$tsrc/$1" "$d"; }
+  echo "$d"
+}
+tput_line() { # tput_line <file> <key> <value>: key=value, replaced or added
+  local v=$3
+  case $v in *[[:space:]]*) v="\"$v\"" ;; esac
+  if grep -q "^$2=" "$1"; then
+    awk -v k="$2" -v v="$v" 'index($0, k "=") == 1 { print k "=" v; next } { print }' "$1" >"$1.new"
+  else cp "$1" "$1.new"; echo "$2=$v" >>"$1.new"; fi
+  mv "$1.new" "$1"
+}
+set_theme() { # set_theme <theme> <key> <value>...
+  local t=$1 d f k v lookv
+  shift
+  d=$(mine "$t") f=$d/theme
+  while [ $# -gt 0 ]; do
+    k=$1 v=${2-}
+    [ $# -ge 2 ] || { echo "theme: $k needs a value" >&2; exit 1; }
+    shift 2
+    case $k in
+      desc) { echo "# $v"; sed '1{/^#/d}' "$f"; } >"$f.new" && mv "$f.new" "$f" ;;
+      palette) [ -f "$(palfile "$v")" ] || { echo "theme: no palette '$v'" >&2; exit 1; }; tput_line "$f" palette "$v" ;;
+      wall) [ -z "$v" ] || [ -f "$d/$v" ] || [ -f "$walls/$v" ] || { echo "theme: no wallpaper '$v' (in the theme or $walls)" >&2; exit 1; }
+        tput_line "$f" wall "$v" ;;
+      ui | mono) [ -z "$v" ] || fc-list ":family=$v" family | grep -q . || { echo "theme: no installed font '$v' (font list)" >&2; exit 1; }
+        tput_line "$f" "$k" "$v" ;;
+      widgets) case $v in on | off) tput_line "$f" widgets "$v" ;; keep) sed -i '/^widgets=/d' "$f" ;; *) echo "theme: widgets is on, off or keep" >&2; exit 1 ;; esac ;;
+      *)
+        echo " $tlooks " | grep -q " $k " || { echo "theme: no key '$k' (palette wall ui mono desc widgets $tlooks)" >&2; exit 1; }
+        case "$k $v" in "corners "[0-9] | "corners "[0-9][0-9] | "term "[3-9][0-9] | "term 100" | *" on" | *" off" | *" keep") ;;
+          *) echo "theme: $k takes on|off|keep (corners pixels, term a percent)" >&2; exit 1 ;; esac
+        lookv=$(tval "$d" look | tr ' ' '\n' | grep -v "^$k=" | grep . | tr '\n' ' ' || true)
+        [ "$v" = keep ] || lookv="$lookv$k=$v"
+        tput_line "$f" look "${lookv% }" ;;
+    esac
+  done
+}
+reapply() { [ "$(cat "$dir/theme" 2>/dev/null)" != "$1" ] || exec "$0" use "$1"; } # an edit of the theme in use shows at once
 themes_json() {
   local t d pal p w th now nw
   # the current setup, and whether it still is the theme last chosen
@@ -465,28 +517,83 @@ themes_json() {
         --arg thumb "$(thumb "$w")" --argjson own "$([ "$d" = "$dir/themes/$t" ] && echo true || echo false)" \
         --argjson current "$([ "$t" = "$th" ] && [ "$pal" = "$cur" ] && echo true || echo false)" \
         --arg colours "$bg $fg $sel $mute $acc $ok $warn $crit" --arg ansi "$ansi" \
+        --arg wall "$(tval "$d" wall)" --arg widgets "$(tval "$d" widgets)" \
+        --argjson edited "$([ "$d" = "$dir/themes/$t" ] && [ -f "$tsrc/$t/theme" ] && echo true || echo false)" \
         '{name: $name, desc: $desc, palette: $pal, kind: $kind, ui: $ui, mono: $mono, thumb: $thumb, own: $own, current: $current,
+          wall: $wall, widgets: $widgets, edited: $edited,
           look: ($look | split(" ") | map(select(contains("=")) | split("=") | {(.[0]): .[1]}) | add // {}),
           colours: ($colours | split(" ") | [["bg","fg","sel","mute","acc","ok","warn","crit"], .] | transpose | map({(.[0]): .[1]}) | add),
           ansi: ($ansi | split(" ") | map(select(. != "")))}'
     )
   done
-  printf ']}\n'
+  printf ']'
+  [ "${1:-}" != edit ] || choices_json
+  printf '}\n'
+}
+choices_json() { # what the editor offers: palettes (with their colours), wallpapers, fonts, switches
+  local f first=1 w
+  printf ',"palettes":['
+  for f in "$src"/* "$dir"/palettes/*; do
+    [ -f "$f" ] || continue
+    [ $first = 1 ] || printf ,; first=0
+    (
+      kind=dark bg='' fg='' sel='' mute='' acc='' ok='' warn='' crit='' ansi=''
+      # shellcheck source=/dev/null
+      . "$f"
+      jq -nc --arg name "$(basename "$f")" --arg kind "$kind" --arg thumb "$([ ! -f "$dir/$(basename "$f")/wall.png" ] || thumb "$dir/$(basename "$f")/wall.png")" \
+        --arg colours "$bg $fg $sel $mute $acc $ok $warn $crit" --arg ansi "$ansi" \
+        '{name: $name, kind: $kind, thumb: $thumb,
+          colours: ($colours | split(" ") | [["bg","fg","sel","mute","acc","ok","warn","crit"], .] | transpose | map({(.[0]): .[1]}) | add),
+          ansi: ($ansi | split(" ") | map(select(. != "")))}'
+    )
+  done
+  printf '],"walls":['
+  first=1
+  while read -r w; do
+    [ -n "$w" ] || continue
+    [ $first = 1 ] || printf ,; first=0
+    jq -nc --arg name "$w" --arg thumb "$(thumb "$walls/$w")" '{name: $name, thumb: $thumb}'
+  done < <(find "$walls" -maxdepth 1 -type f -printf '%f\n' 2>/dev/null | sort)
+  printf '],"fonts":%s,"monos":%s,"switches":%s' \
+    "$("$hub/bin/font" list | jq -Rnc '[inputs | select(. != "")]')" \
+    "$("$hub/bin/font" list --mono | jq -Rnc '[inputs | select(. != "")]')" \
+    "$(printf '%s\n' $tlooks | jq -Rnc '[inputs]')"
 }
 
 cur=$(readlink "$dir/current" 2>/dev/null || echo dark)
 case ${1:-} in
   use) use_theme "${2:?usage: theme use <theme> (theme sets)}" ;;
-  save) shift; save_theme "$@"; exit 0 ;;
+  save) shift; tname_ok "${1:-}"; save_theme "$@"; exit 0 ;;
   drop)
     t=${2:?usage: theme drop <theme>}
     case $t in *[!a-z0-9-]* | -* | "") echo "theme: no theme '$t' of yours" >&2; exit 1 ;; esac
     [ -f "$dir/themes/$t/theme" ] || { echo "theme: no theme '$t' of yours (the ones in config/themes stay)" >&2; exit 1; }
     rm -r "${dir:?}/themes/$t"
-    [ "$(cat "$dir/theme" 2>/dev/null)" != "$t" ] || rm -f "$dir/theme"
+    if [ -f "$tsrc/$t/theme" ]; then reapply "$t"; else [ "$(cat "$dir/theme" 2>/dev/null)" != "$t" ] || rm -f "$dir/theme"; fi
     exit 0 ;;
   sets) for t in $(tnames); do printf '%-14s %s\n' "$t" "$(tdesc "$(tdir "$t")")"; done; exit 0 ;;
-  json) themes_json; exit 0 ;;
+  json) themes_json "${2:-}"; exit 0 ;; # json edit: with what the editor offers
+  set)
+    t=${2:?usage: theme set <theme> <key> <value>...}
+    shift 2
+    set_theme "$t" "$@"
+    reapply "$t"
+    exit 0 ;;
+  copy)
+    from=${2:?usage: theme copy <theme> <new>} to=${3:?usage: theme copy <theme> <new>}
+    tname_ok "$to"
+    [ ! -e "$dir/themes/$to" ] && [ ! -e "$tsrc/$to" ] || { echo "theme: '$to' exists already" >&2; exit 1; }
+    d=$(tdir "$from")
+    [ -f "$d/theme" ] || { echo "theme: no theme '$from'" >&2; exit 1; }
+    mkdir -p "$dir/themes" && cp -r "$d" "$dir/themes/$to"
+    echo "$to"; exit 0 ;;
+  edit)
+    t=${2:?usage: theme edit <theme>}
+    d=$(mine "$t")
+    # shellcheck disable=SC2016 # $EDITOR and $1 belong to the inner shell
+    kitty --app-id settings-term sh -c '${EDITOR:-nvim} "$1"' _ "$d/theme"
+    reapply "$t"
+    exit 0 ;;
   app) exec themes-app ;;
   wall)
     img=$walls/${2:?usage: theme wall <image in $walls>}

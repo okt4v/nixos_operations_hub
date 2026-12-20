@@ -403,6 +403,9 @@ def value(cmd, name, lines, words):
     if cmd == "theme" and n == "theme":
         own = [p.parent.name for p in (HOME / ".config/pal/themes").glob("*/theme")]
         return [(t, "") for t in sorted(set(own + [p.parent.name for p in (REPO / "config/themes").glob("*/theme")]))]
+    if cmd == "theme" and n == "key":
+        keys = ["palette", "wall", "ui", "mono", "desc", "widgets", "blur", "shadows", "dim", "corners", "term", "lock", "compact", "wsicons", "logo", "media"]
+        return [(k, "") for k in keys]
     if cmd == "theme" and n == "image":
         return "@files:" + str(HOME / "med/img/wall")
     if cmd == "widgets" and n in ("name", "other"):

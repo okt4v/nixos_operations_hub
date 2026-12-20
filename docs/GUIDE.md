@@ -107,6 +107,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | connect to one of my machines | `Super+Ctrl+S` or `hub ssh`; add one with `hub ssh add <name> <user@address>` |
 | watch a homelab service | a line `name url` in `config/homelab/services`: the *services* widget and the bar's health show when it is down |
 | change the weather location | `weather` in your user file (`users/<login>.nix`), then `hub switch` |
+| turn the widgets off for one theme | hub Themes (`Super+Shift+T`), *edit*, widgets *off*; or `theme set <theme> widgets off` |
 | change colours, wallpaper, fonts | `Super+Shift+T` (hub Themes: all of it in one click), `Super+T` (dark/light), the settings window, *look* |
 | make the terminal see-through | `look term 88` (percent; 100 = solid), the slider in hub Themes, the settings window's *look* |
 | install or remove an app | the settings window, *apps*, then Apply; or `hub apps on <name>` and `hub switch` |
@@ -309,11 +310,16 @@ corners, how see-through the terminal is: `look term`). **hub Themes** (`Super+S
 each as its wallpaper with a small terminal in its colours; a click sets everything at once
 (`theme use <theme>`). It ships `midnight` (deep navy for coding: its own wave wallpaper, Inter and
 JetBrains Mono, the terminal 88 % solid over blur, nvim in the palette's own colours) and `ophub` (the
-default). Set things up as you like (settings window), then *save what you see as a theme* there, or
-`theme save <name> [<description>]`; `theme drop <name>` deletes one of yours, `theme sets` lists them.
-A theme is a folder: `config/themes/<name>/theme` (palette=, wall=, ui=, mono=, look="blur=on term=88 …"; its
-first comment is the description) and maybe its wallpaper (an SVG is rendered into `~/med/img/wall`);
-yours are in `~/.config/pal/themes/`. A palette can name nvim's colour scheme (`nvim=`; `pal` builds one
+default). **Edit** on a card opens the editor: palette, wallpaper, fonts, effects (blur, shadows,
+dim, lock screen, corners, the terminal) and the desktop (the widgets on the wallpaper on or off, the tidy
+bar, app icons, the logo, media); each part on, off or *as is* (the theme leaves it alone). Editing
+one of the shipped themes makes it yours; *original* forgets your changes. *Copy* starts a new theme
+from one, *+ new theme* from what you see now. On the command line: `theme set <theme> widgets off
+term 85 palette nord …`, `theme copy <theme> <new>`, `theme edit <theme>` (the file in the editor),
+`theme save <name> [<description>]`, `theme drop <name>`, `theme sets`; an edit of the theme in use shows at once.
+A theme is a folder: `config/themes/<name>/theme` (palette=, wall=, ui=, mono=, widgets=on|off,
+look="blur=on term=88 …"; its first comment is the description; what it does not name stays as it is) and
+maybe its wallpaper (an SVG is rendered into `~/med/img/wall`); yours are in `~/.config/pal/themes/`. A palette can name nvim's colour scheme (`nvim=`; `pal` builds one
 from the palette's own colours).
 **The logo** (`logo/ophub.svg`: six nodes wired to a lit centre) follows the palette too: at the
 bar's left end (a click opens the `menu`, a right click the settings window; `look logo`), at the top of
