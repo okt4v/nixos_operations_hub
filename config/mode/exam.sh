@@ -8,7 +8,7 @@ up() {
   systemd-inhibit --what=idle --who=mode --why=exam sleep $((min * 60 + 60)) &
   echo $! >"$rt/mode-exam.pid"
   # the bar's minutes, the 5-minute note and the end: one unit, ended by down()
-  # shellcheck disable=SC2016 # the inner script's own variables
+  # shellcheck disable=SC2016,SC2154 # the inner script's own variables; dir is bin/mode's, which sources this file
   systemd-run --user --quiet --collect --unit=hub-exam -E MIN="$min" -E RT="$rt" -E MODE="$(dirname "$(dirname "$dir")")/bin/mode" bash -c '
     end=$(cat "$RT/mode-end"); warned=
     while [ "$(date +%s)" -lt "$end" ]; do
