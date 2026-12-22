@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # notifs — notifications in the side panel (look notifs; the panel is `quick`):
-# what came in, grouped by app, newest first; the buttons of the ones still
+# what came in, grouped by app, one entry per sender (the newest message and how
+# many), newest first; browsers' ones go after a day; the buttons of the ones still
 # on screen (open, reply...), dismiss one, an app's, or all.
 #   notifs              open/close the panel (with look notifs off: toggle do not disturb)
 #   notifs json         the list
 #   notifs count        how many
 #   notifs bar          "notif" in the bar (without look compact)
-#   notifs dismiss <id> | dismiss-app <id> (all from that one's app) | clear
+#   notifs dismiss <id> (and the same sender's) | dismiss-app <id> (all from that one's app) | clear
 #   notifs act <id> <n>   press a notification's button n (from 0)
 #   notifs dnd [1h|morning]  toggle do not disturb; or on for an hour, or until 07:00
 #   notifs quiet        do not disturb from 22:00 to 07:00 (look quiet; a timer runs it then)
@@ -23,16 +24,35 @@ until=${XDG_RUNTIME_DIR:-/tmp}/hub-dnd-until # "<end, epoch> <pid of the timer>"
 # ponytail: a mako restarted inside a session keeps the old list; key on mako's pid if that happens
 hidden=${XDG_RUNTIME_DIR:-/tmp}/hub-notifs-hidden-$(basename "${SWAYSOCK:-none}")
 
-items() { # on screen and in mako's history (max-history), not dismissed;
-  # by app (the app with the newest first), newest first in each; `first` starts an app's group
-  { makoctl list -j | jq '[.[] | . + {live: true}]'; makoctl history -j; } 2>/dev/null |
-    jq -sc --argjson h "[$(paste -sd, "$hidden" 2>/dev/null)]" --argjson m "$(muted)" '
-      add // [] | map(select((.id as $i | $h | index($i) | not) and ((.app_name // "?") as $a | $m | index($a) | not))) | unique_by(.id)
-      | map({id, app: (.app_name // "?"), summary, body, live: (.live // false),
-             actions: (if .live then [(.actions // {}) | to_entries[] | {key, label: .value}] else [] end)})
-      | group_by(.app) | sort_by(-(map(.id) | max))
-      | map(sort_by(-.id) | (length | tostring) as $n | to_entries | map(.value + {first: (.key == 0), n: $n})) | add // []'
+# browsers' notifications (web chats) are dropped after this long; mako keeps no times, so
+# `seen` notes when each id was first listed (per session, like the dismissed ones)
+browsers='^(Zen|zen|zen-beta|Firefox|firefox|Chromium|chromium|Google Chrome|Brave)$'
+seen=${XDG_RUNTIME_DIR:-/tmp}/hub-notifs-seen-$(basename "${SWAYSOCK:-none}")
+raw() { # on screen and in mako's history (max-history), not dismissed, not muted, not expired
+  local all now old known
+  all=$({ makoctl list -j | jq '[.[] | . + {live: true}]'; makoctl history -j; } 2>/dev/null | jq -sc 'add // [] | unique_by(.id)')
+  now=$(date +%s)
+  # ids seen for the first time: now; browsers' ones older than a day: dismissed
+  known=$(jq -R 'split(" ") | {(.[0]): (.[1] | tonumber)}' "$seen" 2>/dev/null | jq -sc 'add // {}')
+  jq -r --argjson s "${known:-{\}}" --argjson now "$now" '.[] | select($s[.id | tostring] == null) | "\(.id) \($now)"' <<<"$all" >>"$seen" 2>/dev/null
+  old=$(jq -r --argjson s "${known:-{\}}" --argjson now "$now" --arg b "$browsers" \
+    '.[] | select((.app_name // "") | test($b)) | select(($s[.id | tostring] // $now) < $now - 86400) | .id' <<<"$all")
+  # shellcheck disable=SC2086 # one id per word
+  [ -z "$old" ] || hide $old
+  jq -c --argjson h "[$(paste -sd, "$hidden" 2>/dev/null)]" --argjson m "$(muted)" '
+    map(select((.id as $i | $h | index($i) | not) and ((.app_name // "?") as $a | $m | index($a) | not)))' <<<"$all"
 }
+items() { # by app (the app with the newest first); in each, one entry per sender (summary): its
+  # newest message, `count` of them and all their `ids`; `first` starts an app's group, `n` its messages
+  raw | jq -c '
+      map({id, app: (.app_name // "?"), summary, body, live: (.live // false),
+           actions: (if .live then [(.actions // {}) | to_entries[] | {key, label: .value}] else [] end)})
+      | group_by(.app) | sort_by(-(map(.id) | max))
+      | map((length | tostring) as $n
+          | group_by(.summary) | map(sort_by(-.id) | .[0] + {count: length, ids: map(.id)}) | sort_by(-.id)
+          | to_entries | map(.value + {first: (.key == 0), n: $n})) | add // []'
+}
+ids_of() { items | jq -r --argjson i "$1" '.[] | select(.ids | index($i)) | .ids[]'; } # the sender group with that id
 dnd() { makoctl mode 2>/dev/null | grep -qx dnd && echo true || echo false; }
 muted() { if [ -f "$pal/muted-apps" ]; then jq -Rnc '[inputs | select(. != "")]' "$pal/muted-apps"; else echo '[]'; fi; }
 mako_muted() { # the mako rules for the muted apps (names checked when muted)
@@ -45,7 +65,7 @@ until_time() { # "HH:MM" while a timed do not disturb runs
   [ -f "$until" ] && read -r end pid <"$until" && kill -0 "$pid" 2>/dev/null && [ "$(dnd)" = true ] && date -d "@$end" +%H:%M
 }
 stop_timer() { local end pid; [ -f "$until" ] && read -r end pid <"$until" && kill "$pid" 2>/dev/null; rm -f "$until"; }
-json() { jq -nc --argjson items "$(items)" --argjson dnd "$(dnd)" --arg until "$(until_time)" --argjson muted "$(muted)" '{$items, $dnd, $until, $muted}'; }
+json() { jq -nc --argjson items "$(items)" --argjson dnd "$(dnd)" --arg until "$(until_time)" --argjson muted "$(muted)" '{$items, total: ($items | map(.count) | add // 0), $dnd, $until, $muted}'; }
 update() { # the open panel and the bar
   eww active-windows 2>/dev/null | grep -q '^quick' && eww update notifs="$(json)"
   pkill -RTMIN+10 waybar 2>/dev/null; pkill -RTMIN+11 waybar 2>/dev/null || true
@@ -54,27 +74,29 @@ hide() { [ $# -gt 0 ] || return 0; printf '%s\n' "$@" >>"$hidden"; for i in "$@"
 
 case ${1:-} in
   json) json ;;
-  count) items | jq length ;;
+  count) items | jq 'map(.count) | add // 0' ;;
   bar)
     if [ "$(look get notifs)" != on ]; then
       [ "$(dnd)" = true ] && echo '{"text":"dnd","class":"dnd"}' || echo '{"text":""}'
       exit 0
     fi
-    n=$(items | jq length)
+    n=$(items | jq 'map(.count) | add // 0')
     jq -nc --arg n "$n" --argjson dnd "$(dnd)" \
       '{text: ((if $dnd then "dnd" else "notif" end) + (if $n != "0" then " " + $n else "" end)),
         class: (if $dnd then "dnd" elif $n != "0" then "some" else "none" end),
         tooltip: ($n + " notifications; click: list, right click: do not disturb")}'
     ;;
-  dismiss) hide "${2//[^0-9]/}"; update ;;
+  dismiss) # shellcheck disable=SC2046 # one id per word; all of that sender's
+    hide $(ids_of "${2//[^0-9]/}"); update ;;
   dismiss-app) # shellcheck disable=SC2046 # one id per word
-    hide $(items | jq -r --argjson i "${2//[^0-9]/}" 'map(select(.id == $i) | .app) as $a | .[] | select(.app == $a[0]) | .id'); update ;;
+    hide $(items | jq -r --argjson i "${2//[^0-9]/}" 'map(select(.ids | index($i)) | .app) as $a | .[] | select(.app == $a[0]) | .ids[]'); update ;;
   act)
     key=$(items | jq -r --argjson i "${2//[^0-9]/}" --argjson n "${3//[^0-9]/}" '.[] | select(.id == $i) | .actions[$n].key // empty')
     [ -z "$key" ] || makoctl invoke -n "$2" "$key" 2>/dev/null
-    hide "${2//[^0-9]/}"; update ;; # used: gone from the list
+    # shellcheck disable=SC2046 # one id per word
+    hide $(ids_of "${2//[^0-9]/}"); update ;; # used: gone from the list, with the sender's older ones
   clear) # shellcheck disable=SC2046 # one id per word
-    hide $(items | jq -r '.[].id'); makoctl dismiss -a 2>/dev/null; update ;;
+    hide $(items | jq -r '.[].ids[]'); makoctl dismiss -a 2>/dev/null; update ;;
   dnd)
     stop_timer
     case ${2:-} in

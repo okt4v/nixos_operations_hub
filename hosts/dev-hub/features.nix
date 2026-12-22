@@ -13,7 +13,7 @@
   hibernate = true; # swapfile: suspend turns into hibernate after 2h, and on a critical battery
   firmware = true; # `hub firmware`: BIOS and device firmware updates (fwupd)
   oom = true; # stop a runaway process before the machine freezes (earlyoom)
-  batteryAlert = true; # notifications for low battery and charger changes
+  batteryAlert = true; # notifications for low and critical battery
   nightlight = true; # `night`: warmer screen by button, or `night auto` after sunset; off after every boot
   splash = true; # graphical boot (logo, spinner, passphrase) and the login in the palette's colours
   timezone = false; # the clock follows your location (geoclue)

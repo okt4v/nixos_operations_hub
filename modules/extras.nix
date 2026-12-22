@@ -35,7 +35,13 @@ in
     # `distrobox`: other distributions as containers sharing your home
     (lib.mkIf (on "boxes") { environment.systemPackages = [ pkgs.distrobox ]; })
 
-    # Notifications when the battery is low or the charger changes
-    (lib.mkIf (on "batteryAlert") { home-manager.users.${config.hub.user.name}.services.poweralertd.enable = true; })
+    # Notifications when the battery is low or critical (mako drops its others: charger in/out,
+    # charging, full; see bin/theme). -s: not the state it finds at login
+    (lib.mkIf (on "batteryAlert") {
+      home-manager.users.${config.hub.user.name}.services.poweralertd = {
+        enable = true;
+        extraArgs = [ "-s" ];
+      };
+    })
   ];
 }

@@ -161,6 +161,7 @@ button.sicon:hover { background-color: $sel; }
 .pill:hover { background-color: $sel; }
 .pill.on { background-color: $acc; color: $bg; }
 .qpanel .note { padding: 8px 10px; border-left: none; border-radius: $radius * 1.2; background-color: rgba($sel, 0.45); }
+.qpanel .badge { background-color: $acc; color: $bg; font-size: 10px; font-weight: 700; padding: 0 6px; margin-left: 6px; border-radius: 999px; }
 .qpanel .nbody { color: $mute; font-size: 12px; }
 .qpanel .group { padding: 6px 2px 0 2px; }
 .qpanel .x label { font-size: 12px; }

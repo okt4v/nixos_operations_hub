@@ -278,7 +278,7 @@ Everything optional is a flag in `hosts/<host>/features.nix`, one per line.
 | `hibernate` | A swapfile: suspend becomes hibernate after 2 hours, a critical battery hibernates; `menu power` gains `hibernate` |
 | `firmware` | `hub firmware`: BIOS and device firmware updates |
 | `oom` | A runaway process is stopped before the machine freezes |
-| `batteryAlert` | Notifications for low battery and charger changes |
+| `batteryAlert` | Notifications for low and critical battery (the charger plugged in or out, charging and full show nowhere) |
 | `nightlight` | Warmer screen: the side panel's button (or `Super+Shift+N`) switches it, `night auto` follows the sun until you log out. Off after every boot (the wind-down still turns it on at its time) |
 | `splash` | Graphical boot (firmware logo, spinner with the ophub logo under it, the passphrase asked there) instead of kernel messages; the login screen in the palette's colours. Old hosts get the line (off) the first time `hub feature` runs |
 | `timezone` | The clock follows your location |

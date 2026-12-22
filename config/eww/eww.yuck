@@ -288,7 +288,7 @@
     ;; notifications (notifs), by app
     (box :orientation "v" :space-evenly false :spacing 8 :visible {quick.look.notifs ?: true}
       (box :space-evenly false :spacing 6
-        (label :class "head" :hexpand true :xalign 0 :text {arraylength(notifs.items) > 0 ? "Notifications  ${arraylength(notifs.items)}" : "Notifications"})
+        (label :class "head" :hexpand true :xalign 0 :text {arraylength(notifs.items) > 0 ? "Notifications  ${notifs.total ?: arraylength(notifs.items)}" : "Notifications"})
         (button :class "pill ${notifs.dnd ? 'on' : ''}" :visible {!(quick.look.quick ?: true)} :timeout "10s" :onclick "notifs dnd" "${notifs.dnd ? 'quiet' : 'dnd'}")
         (button :class "pill" :visible {arraylength(notifs.items) > 0} :timeout "10s" :tooltip "dismiss every notification" :onclick "notifs clear" "clear all"))
       (box :class "empty" :orientation "v" :space-evenly false :spacing 4 :visible {arraylength(notifs.items) == 0}
@@ -304,8 +304,10 @@
                 (button :class "x" :tooltip "dismiss all from ${n.app}" :timeout "10s" :onclick "notifs dismiss-app ${n.id}" "clear"))
               (box :class "note" :orientation "v" :space-evenly false :spacing 2
                 (box :space-evenly false
-                  (label :class "summary" :hexpand true :xalign 0 :limit-width 38 :text {n.summary})
-                  (button :class "x" :tooltip "dismiss" :timeout "10s" :onclick "notifs dismiss ${n.id}" (label :class "icon" :text "󰅖")))
+                  (label :class "summary" :xalign 0 :limit-width 32 :text {n.summary})
+                  (label :class "badge" :visible {(n.count ?: 1) > 1} :valign "center" :tooltip "messages from this sender; the newest is shown" :text {n.count ?: 1})
+                  (box :hexpand true)
+                  (button :class "x" :tooltip {(n.count ?: 1) > 1 ? "dismiss all ${n.count ?: 1}" : "dismiss"} :timeout "10s" :onclick "notifs dismiss ${n.id}" (label :class "icon" :text "󰅖")))
                 (label :class "nbody" :xalign 0 :wrap true :limit-width 140 :visible {n.body != ""} :text {n.body})
                 (box :spacing 4 :visible {arraylength(n.actions) > 0}
                   (act :n n :i 0) (act :n n :i 1) (act :n n :i 2))))))))))

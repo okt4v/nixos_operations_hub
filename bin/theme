@@ -222,6 +222,13 @@ on-notify=exec pkill -RTMIN+10 waybar; pkill -RTMIN+11 waybar
 # apps muted in the side panel (notifs mute); mako takes include only up here, before any [section]
 include=~/.config/pal/mako-muted
 
+# poweralertd: only the warnings (low, critical: urgency critical); charger in or out, charging,
+# discharging and full are noise — shown nowhere, kept nowhere
+[app-name=poweralertd urgency=normal]
+invisible=1
+history=0
+default-timeout=1
+
 [mode=dnd]
 invisible=1
 EOT
