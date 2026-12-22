@@ -61,28 +61,48 @@ cached() { # cached <name> <seconds> <command...>: what changes seldom, at most 
   [ -n "$(find "$c" -newermt "-$2 seconds" 2>/dev/null)" ] || "${@:3}" >"$c" 2>/dev/null
   cat "$c" 2>/dev/null
 }
-json() {
-  local inputs
-  inputs=$(timeout 2 swaymsg -t get_inputs -r 2>/dev/null | jq -c '[.[] | select(.type == "touchpad") | .libinput.dwt]') || inputs='[]'
-  jq -nc --argjson wifi "$(on sh -c 'rfkill list wlan -n -o SOFT | grep -qx unblocked')" \
-    --argjson bt "$(on bt_on)" \
-    --argjson vol "$(vol)" --argjson muted "$(on muted)" \
-    --argjson mic "$(on sh -c 'pactl get-source-mute @DEFAULT_SOURCE@ | grep -q yes')" --argjson micvol "$(osd mic get)" \
-    --argjson bright "$(osd bright get)" \
-    --arg ssid "$(ssid)" --argjson btn "$(compgen -G '/sys/class/bluetooth/hci*:*' | wc -l)" \
-    --argjson battery "$(battery)" --arg time "$(date '+%H:%M')" --arg date "$(date '+%a %-d %b')" \
-    --arg profile "$(profile)" \
-    --argjson night "$(on pgrep -f '^wlsunset .* -T ')" --argjson nightok "$(on command -v wlsunset)" \
-    --argjson dnd "$(on sh -c 'timeout 1 makoctl mode | grep -qx dnd')" \
-    --argjson awake "$(on pgrep -f "$inhibitor")" \
-    --argjson inputs "${inputs:-[]}" \
-    --arg media "$(playerctl metadata --format '{{status}}	{{title}}	{{artist}}' 2>/dev/null | head -1)" \
-    --argjson upd "$(cached upd 60 upd json | grep . || echo '{"text":""}')" \
-    --argjson look "$(look json)" \
+json() { # every part at once, each into its own file (one after another took 0.4 s)
+  local d; d=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/hub-quick.XXXXXX")
+  part() { local n=$1; shift; "$@" >"$d/$n" 2>/dev/null & }
+  part inputs sh -c "timeout 2 swaymsg -t get_inputs -r | jq -c '[.[] | select(.type == \"touchpad\") | .libinput.dwt]'"
+  part wifi on sh -c 'rfkill list wlan -n -o SOFT | grep -qx unblocked'
+  part bt on bt_on
+  part vol vol
+  part muted on muted
+  part mic on sh -c 'pactl get-source-mute @DEFAULT_SOURCE@ | grep -q yes'
+  part micvol osd mic get
+  part bright osd bright get
+  part ssid ssid
+  part battery battery
+  part profile profile
+  part night on pgrep -f '^wlsunset .* -T '
+  part dnd on sh -c 'timeout 1 makoctl mode | grep -qx dnd'
+  part awake on pgrep -f "$inhibitor"
+  part media sh -c "playerctl metadata --format '{{status}}	{{title}}	{{artist}}' | head -1"
+  part upd cached upd 60 upd json
+  part look look json
+  part next next_event
+  wait
+  r() { cat "$d/$1" 2>/dev/null; }
+  jq -nc --argjson wifi "$(r wifi)" --argjson bt "$(r bt)" \
+    --argjson vol "$(r vol | grep . || echo 0)" --argjson muted "$(r muted)" \
+    --argjson mic "$(r mic)" --argjson micvol "$(r micvol | grep . || echo 0)" \
+    --argjson bright "$(r bright | grep . || echo -1)" \
+    --arg ssid "$(r ssid)" --argjson btn "$(compgen -G '/sys/class/bluetooth/hci*:*' | wc -l)" \
+    --argjson battery "$(r battery | grep . || echo '{"pct":-1,"charging":false,"state":"","left":""}')" \
+    --arg time "$(date '+%H:%M')" --arg date "$(date '+%a %-d %b')" \
+    --arg profile "$(r profile)" \
+    --argjson night "$(r night)" --argjson nightok "$(on command -v wlsunset)" \
+    --argjson dnd "$(r dnd)" --argjson awake "$(r awake)" \
+    --argjson inputs "$(r inputs | grep . || echo '[]')" \
+    --arg media "$(r media)" \
+    --argjson upd "$(r upd | grep . || echo '{"text":""}')" \
+    --argjson look "$(r look | grep . || echo '{}')" \
     --argjson warm "$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/hub/night" 2>/dev/null || echo 4000)" \
-    --arg next "$(next_event)" \
+    --arg next "$(r next)" \
     '{$wifi, $bt, $vol, $muted, $mic, $micvol, $bright, $ssid, $btn, $battery, $time, $date, $profile, $night, $nightok, $dnd, $awake, dwt: ($inputs | any(. == "enabled")), pad: ($inputs | length > 0), $upd, $look, $warm, $next,
       media: ($media | split("\t") | {status: (.[0] // ""), title: (.[1] // ""), artist: (.[2] // "")})}'
+  rm -rf "$d"
 }
 
 status() { # icons from a Nerd Font (the fonts fall back to one)
