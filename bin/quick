@@ -10,7 +10,7 @@
 #   quick awake     "awake" in the bar while the screen is kept on
 #   quick kept      does anything keep the screen on (stay awake, mode meet|present)? exit code, for swayidle
 #   quick bar       "quick" in the bar (without look compact)
-#   quick do wifi|bt|night|dnd|mute|mic|awake|dwt|profile <name>|vol <0-150>|bright <1-100>
+#   quick do wifi|bt|night|dnd|mute|mic|awake|dwt|profile <name>|vol <0-150>|bright <1-100>|micvol <0-100>
 #   quick do play|next|prev     quick do power lock|suspend|logout|reboot|poweroff
 #   quick do warm <n>           the night light's warmth slider: 8000 - n kelvin (right = warmer)
 #   quick profile   the power profile (power-saver, balanced, performance), read from the kernel
@@ -30,10 +30,11 @@ ssid() { # the connected wifi network's name (shown, never put in a command); em
   net=$(timeout 1 busctl --system --json=short get-property net.connman.iwd "$st" net.connman.iwd.Station ConnectedNetwork 2>/dev/null | jq -r .data) || return 0
   [ -n "$net" ] && timeout 1 busctl --system --json=short get-property net.connman.iwd "$net" net.connman.iwd.Network Name 2>/dev/null | jq -r .data
 }
-battery() { # {pct, charging}; pct -1 without a battery
+battery() { # {pct, charging, state, left (energy: "3h20 left")}; pct -1 without a battery
   local b; b=$(find /sys/class/power_supply -maxdepth 1 -name 'BAT*' 2>/dev/null | sort | head -1)
-  [ -n "$b" ] || { echo '{"pct":-1,"charging":false}'; return; }
-  jq -nc --argjson p "$(cat "$b/capacity" 2>/dev/null || echo 0)" --arg s "$(cat "$b/status" 2>/dev/null)" '{pct: $p, charging: ($s != "Discharging")}'
+  [ -n "$b" ] || { echo '{"pct":-1,"charging":false,"state":"","left":""}'; return; }
+  jq -nc --argjson p "$(cat "$b/capacity" 2>/dev/null || echo 0)" --arg s "$(cat "$b/status" 2>/dev/null)" --arg left "$(energy left 2>/dev/null)" \
+    '{pct: $p, charging: ($s != "Discharging"), state: ($s | ascii_downcase), $left}'
 }
 inhibitor='^systemd-inhibit .*--who=hub-awake' # "stay awake": it runs while that is on
 # power-profiles-daemon writes the kernel's profile: reading it costs nothing, powerprofilesctl starts Python
@@ -65,7 +66,7 @@ json() {
   jq -nc --argjson wifi "$(on sh -c 'rfkill list wlan -n -o SOFT | grep -qx unblocked')" \
     --argjson bt "$(on bt_on)" \
     --argjson vol "$(vol)" --argjson muted "$(on muted)" \
-    --argjson mic "$(on sh -c 'pactl get-source-mute @DEFAULT_SOURCE@ | grep -q yes')" \
+    --argjson mic "$(on sh -c 'pactl get-source-mute @DEFAULT_SOURCE@ | grep -q yes')" --argjson micvol "$(osd mic get)" \
     --argjson bright "$(osd bright get)" \
     --arg ssid "$(ssid)" --argjson btn "$(compgen -G '/sys/class/bluetooth/hci*:*' | wc -l)" \
     --argjson battery "$(battery)" --arg time "$(date '+%H:%M')" --arg date "$(date '+%a %-d %b')" \
@@ -79,7 +80,7 @@ json() {
     --argjson look "$(look json)" \
     --argjson warm "$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/hub/night" 2>/dev/null || echo 4000)" \
     --arg next "$(next_event)" \
-    '{$wifi, $bt, $vol, $muted, $mic, $bright, $ssid, $btn, $battery, $time, $date, $profile, $night, $nightok, $dnd, $awake, dwt: ($inputs | any(. == "enabled")), pad: ($inputs | length > 0), $upd, $look, $warm, $next,
+    '{$wifi, $bt, $vol, $muted, $mic, $micvol, $bright, $ssid, $btn, $battery, $time, $date, $profile, $night, $nightok, $dnd, $awake, dwt: ($inputs | any(. == "enabled")), pad: ($inputs | length > 0), $upd, $look, $warm, $next,
       media: ($media | split("\t") | {status: (.[0] // ""), title: (.[1] // ""), artist: (.[2] // "")})}'
 }
 
@@ -145,20 +146,21 @@ case ${1:-} in
       next | prev) playerctl "${2/prev/previous}" ;;
       power) popup shut quick; exec menu power "$3" ;;
       profile) energy "${3/power-saver/saver}" >/dev/null 2>&1 || powerprofilesctl set "$3" ;;
-      vol | bright) # sliders: osd applies only the newest of a drag; the panel's number follows at once
-        osd "$2" set "${3:-0}"
+      vol | bright | micvol) # sliders: osd applies only the newest of a drag; the panel's number follows at once
+        level() { case $1 in micvol) echo mic ;; *) echo "$1" ;; esac; } # the panel's key -> osd's name
+        osd "$(level "$2")" set "${3:-0}"
         tell() { # the level into the panel's state, without the whole (slower) refresh
-          local v; v=$(osd "$1" get)
+          local v; v=$(osd "$(level "$1")" get)
           timeout 1 eww update quick="$(timeout 1 eww get quick | jq -c --arg k "$1" --argjson v "$v" '.[$k] = $v | if $k == "vol" and $v > 0 then .muted = false else . end')" >/dev/null 2>&1
         }
         tell "$2"
         # again a little later: a refresh that began before the change would put the old level back
         # (outside eww's process group: it ends what a slider started when it returns)
-        export -f tell
+        export -f tell level
         # shellcheck disable=SC2016 # expanded by that bash
         setsid -f bash -c 'sleep 0.8; tell "$1"' _ "$2" >/dev/null 2>&1
         exit 0 ;;
-      *) echo "quick: do wifi|bt|night|dnd|mute|mic|awake|dwt|play|next|prev|power <what>|profile <name>|vol <n>|bright <n>|warm <n>" >&2; exit 1 ;;
+      *) echo "quick: do wifi|bt|night|dnd|mute|mic|awake|dwt|play|next|prev|power <what>|profile <name>|vol <n>|bright <n>|micvol <n>|warm <n>" >&2; exit 1 ;;
     esac
     pkill -RTMIN+11 waybar 2>/dev/null # the bar first: the panel's state takes a moment
     eww update quick="$(json)"

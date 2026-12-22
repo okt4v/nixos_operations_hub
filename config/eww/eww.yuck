@@ -157,13 +157,15 @@
 ;; the notifications themselves, so they never go into a command line.
 (defvar quick_open false)
 (defpoll quick :interval "5s" :run-while quick_open
-  :initial '{"wifi":false,"bt":false,"vol":0,"muted":false,"mic":false,"bright":-1,"ssid":"","btn":0,"battery":{"pct":-1,"charging":false},"time":"","date":"","profile":"","night":false,"nightok":false,"dnd":false,"awake":false,"dwt":false,"pad":false,"warm":4000,"next":"","media":{"status":"","title":"","artist":""},"upd":{"text":""},"look":{}}'
+  :initial '{"wifi":false,"bt":false,"vol":0,"muted":false,"mic":false,"micvol":0,"bright":-1,"ssid":"","btn":0,"battery":{"pct":-1,"charging":false,"state":"","left":""},"time":"","date":"","profile":"","night":false,"nightok":false,"dnd":false,"awake":false,"dwt":false,"pad":false,"warm":4000,"next":"","media":{"status":"","title":"","artist":""},"upd":{"text":""},"look":{}}'
   "quick json")
 (defpoll notifs :interval "3s" :initial '{"items":[],"dnd":false,"until":"","muted":[]}' :run-while quick_open "notifs json")
 ;; the open list (`connect wifi|bt|audio`): filled when opened, [] when closed
 ;; (eww renders no loop that becomes visible later, so the loop always shows)
 (defvar quick_list "")
 (defvar quick_items "[]")
+;; with the sound outputs: what plays, each with its own volume (`connect appvol`)
+(defvar quick_apps "[]")
 ;; the open list under the row that opened it: networks, devices or outputs; a click passes its number only
 (defwidget items [kinds]
   (box :class "list" :orientation "v" :space-evenly false :spacing 2 :visible {quick_list != "" && kinds =~ quick_list}
@@ -207,10 +209,12 @@
       (box :orientation "v" :space-evenly false :hexpand true :valign "center"
         (label :class "qtime" :xalign 0 :text {quick.time})
         (label :class "dim qdate" :xalign 0 :text {quick.date}))
-      (box :class "qbat ${quick.battery.pct >= 0 && !quick.battery.charging && quick.battery.pct <= 15 ? 'low' : ''}" :visible {quick.battery.pct >= 0} :space-evenly false :spacing 4 :valign "center"
-        :tooltip {quick.battery.charging ? "charging" : "on battery"}
+      (button :class "qbat ${quick.battery.pct >= 0 && !quick.battery.charging && quick.battery.pct <= 15 ? 'low' : ''}" :visible {quick.battery.pct >= 0} :valign "center"
+        :tooltip "${quick.battery.state}; a click: the energy report" :timeout "10s" :onclick "quick; setsid -f kitty --app-id settings-term --hold energy"
+        (box :space-evenly false :spacing 4
         (label :class "icon" :text {quick.battery.charging ? "󰂄" : quick.battery.pct >= 90 ? "󰁹" : quick.battery.pct >= 60 ? "󰁿" : quick.battery.pct >= 30 ? "󰁼" : "󰁺"})
-        (label :text "${quick.battery.pct}%"))
+        (label :text "${quick.battery.pct}%")
+        (label :class "dim small" :visible {(quick.battery.left ?: "") != ""} :text {quick.battery.left ?: ""})))
       (button :class "hbtn" :valign "center" :tooltip "all settings (Super+Shift+W)" :timeout "10s" :onclick "quick; settings &" (label :class "icon" :text "󰒓"))
       (button :class "hbtn" :valign "center" :tooltip "close (Escape)" :timeout "10s" :onclick "quick" (label :class "icon" :text "󰅖")))
     ;; one scroll for all of it: the panel is as tall as the screen allows
@@ -247,6 +251,23 @@
           (button :class "tmore" :width 26 :timeout "10s" :onclick "connect audio" :tooltip "where the sound goes: speakers, headphones, screens"
             (label :class "icon" :text {quick_list == "audio" ? "󰅀" : "󰅂"})))
         (items :kinds "audio")
+        (box :class "list" :orientation "v" :space-evenly false :spacing 2 :visible {quick_list == "audio"}
+          (label :class "head" :xalign 0 :text "Apps")
+          (for a in {quick_list == "audio" ? quick_apps : []}
+            (box :class "slider" :space-evenly false :spacing 8
+              (button :class "sicon ${a.muted ? 'off' : ''}" :width 26 :tooltip "mute this app" :timeout "10s" :onclick "connect appmute ${a.i}"
+                (label :class "icon" :text {a.muted ? "󰝟" : "󰕾"}))
+              (label :xalign 0 :width 74 :limit-width 10 :text {a.label})
+              (scale :hexpand true :min 0 :max 151 :value {a.vol} :timeout "10s" :onchange "connect appvol ${a.i} {}")
+              (label :class "num" :width 36 :xalign 1 :text "${a.vol}%")))
+          (label :class "dim" :xalign 0 :visible {arraylength(quick_apps) == 0} :text "nothing plays"))
+        (box :class "slider" :space-evenly false :spacing 10
+          (button :class "sicon ${quick.mic ? 'off' : ''}" :width 32 :tooltip "a click mutes or unmutes the microphone" :timeout "10s" :onclick "quick do mic"
+            (label :class "icon" :text {quick.mic ? "󰍭" : "󰍬"}))
+          (scale :hexpand true :class {quick.mic ? "off" : ""} :min 0 :max 101 :value {quick.micvol ?: 0} :timeout "10s" :onchange "quick do micvol {}"
+            :tooltip "the microphone's level")
+          (label :class "num" :width 40 :xalign 1 :text {quick.mic ? "off" : "${quick.micvol ?: 0}%"})
+          (box :width 26))
         (box :class "slider" :space-evenly false :spacing 10 :visible {quick.bright >= 0}
           (label :class "sicon icon" :width 32 :text {quick.bright > 50 ? "󰃠" : "󰃞"})
           (scale :hexpand true :min 1 :max 101 :value {quick.bright} :timeout "10s" :onchange "quick do bright {}")

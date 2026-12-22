@@ -11,6 +11,7 @@
 #   energy performance   full speed (builds, games); restores like balanced
 #   energy top           the report's process part, refreshed every 5 s
 #   energy --bar         JSON for waybar: charge and time left
+#   energy left          the time left in words ("3h20 left", "0h45 to full"), empty when unknown
 #   energy log           record one sample (a user timer does this every minute)
 # Time left is measured, not guessed: the energy the battery actually lost over
 # the last 15 minutes of samples (power_now alone jumps with every spike).
@@ -149,6 +150,15 @@ case ${1:-} in
     powerprofilesctl set "$1"
     pkill -RTMIN+11 waybar 2>/dev/null
     echo "$1"
+    ;;
+  left)
+    [ -n "$bat" ] || exit 0
+    read -r mins _ < <(estimate)
+    [ "${mins:-x}" -ge 0 ] 2>/dev/null || exit 0
+    case $(rd status) in
+      Discharging) echo "$(hm "$mins") left" ;;
+      Charging) echo "$(hm "$mins") to full" ;;
+    esac
     ;;
   --bar)
     [ -n "$bat" ] || { echo '{"text":""}'; exit 0; }

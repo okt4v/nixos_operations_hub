@@ -3,6 +3,7 @@
 # devices, sound outputs; a click on one connects to it or switches to it.
 #   connect wifi|bt|audio   open that list in the panel (again: close it)
 #   connect json <kind>     the list as JSON
+#   connect appvol <n> <v>  the volume of app n under the sound outputs (0-150); appmute <n> mutes it
 #   connect pick <n>        act on entry n of the open list:
 #     wifi   connect (saved or open networks at once; a new one asks for its
 #            password in a terminal); the connected one: disconnect
@@ -45,24 +46,55 @@ audio() {
   timeout 3 pactl -f json list sinks 2>/dev/null | jq -sc --arg def "$(timeout 3 pactl get-default-sink 2>/dev/null)" \
     '[(.[0] // [])[] | {id: .name, label: .description, on: (.name == $def), sub: (if .name == $def then "playing here" else "" end)}]'
 }
-json() { case $1 in wifi) wifi ;; bt) bt ;; audio) audio ;; *) echo '[]' ;; esac; }
+apps() { # what plays sound, one row per app (all its streams: `ids`), its name and volume (shown only, never in a command)
+  timeout 3 pactl -f json list sink-inputs 2>/dev/null | jq -sc '[(.[0] // [])[] | {id: .index,
+    label: (.properties["application.name"] // .properties["application.process.binary"] // "?"),
+    vol: ((.volume | to_entries[0].value.value_percent // "100%") | rtrimstr("%") | tonumber), muted: .mute}]
+    | group_by(.label) | map({id: (map(.id) | join(" ")), label: .[0].label, vol: (map(.vol) | max), muted: all(.muted)})'
+}
+json() { case $1 in wifi) wifi ;; bt) bt ;; audio) audio ;; apps) apps ;; *) echo '[]' ;; esac; }
+show_apps() { # the apps under the outputs, numbered like the lists
+  local list; list=$(apps)
+  printf '%s\n' "$list" >"$saved-apps"
+  eww update quick_apps="$(jq -c 'to_entries | map(.value + {i: .key} | del(.id))' <<<"$list")"
+}
 show() { # the open list into the panel, numbered
   local kind=$1 list
   list=$(json "$kind")
   printf '%s\n%s\n' "$kind" "$list" >"$saved"
   eww update quick_list="$kind" quick_items="$(jq -c 'to_entries | map(.value + {i: .key} | del(.id))' <<<"$list")"
+  if [ "$kind" = audio ]; then show_apps; else eww update quick_apps='[]'; fi
 }
 
 case ${1:-} in
   json) json "${2:-}" ;;
   wifi | bt | audio)
-    if [ "$(eww get quick_list 2>/dev/null)" = "$1" ]; then eww update quick_list= quick_items='[]'; exit 0; fi
+    if [ "$(eww get quick_list 2>/dev/null)" = "$1" ]; then eww update quick_list= quick_items='[]' quick_apps='[]'; exit 0; fi
     if [ "$1" = wifi ] && st=$(station); then # the list at once, then again after a fresh scan
       show wifi
       iwd call net.connman.iwd "$st" net.connman.iwd.Station Scan >/dev/null
       (sleep 4; [ "$(eww get quick_list 2>/dev/null)" = wifi ] && show wifi) >/dev/null 2>&1 &
     else show "$1"; fi
     ;;
+  appvol | appmute) # appvol <n> <0-150>: a slider (only the newest of a drag); appmute <n>
+    n=${2//[^0-9]/}
+    ids=$(jq -r --argjson n "${n:-0}" '.[$n].id // empty' "$saved-apps" 2>/dev/null) # the app's streams
+    [[ $ids =~ ^[0-9\ ]+$ ]] || exit 0
+    if [ "$1" = appmute ]; then
+      m=$(jq -r --argjson n "${n:-0}" 'if .[$n].muted then 0 else 1 end' "$saved-apps")
+      for id in $ids; do pactl set-sink-input-mute "$id" "$m"; done; show_apps; exit 0
+    fi
+    tok=${XDG_RUNTIME_DIR:-/tmp}/hub-appvol-$n; echo "$$" >"$tok"
+    exec 9>"$tok.lock"; flock 9
+    [ "$(cat "$tok")" = $$ ] || exit 0
+    v=${3%.*}; v=${v//[^0-9]/}; v=${v:-100}; [ "$v" -le 150 ] || v=150
+    for id in $ids; do pactl set-sink-input-volume "$id" "$v%"; done
+    # the numbers follow once the drag rests (redrawing the list under a moving slider would drop it)
+    exec 9>&-
+    # shellcheck disable=SC2016 # expanded by that bash
+    setsid -f bash -c 'sleep 1.2; [ "$(cat "$1")" = "$2" ] && exec "$3" refresh-apps' _ "$tok" "$$" "$(readlink -f "$0")" >/dev/null 2>&1
+    exit 0 ;;
+  refresh-apps) [ "$(eww get quick_list 2>/dev/null)" = audio ] && show_apps ;;
   pick)
     n=${2//[^0-9]/}
     kind=$(head -1 "$saved" 2>/dev/null) e=$(sed -n 2p "$saved" 2>/dev/null | jq -c --argjson n "${n:-0}" '.[$n] // empty')

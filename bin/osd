@@ -2,8 +2,8 @@
 # osd — the volume, mic and brightness keys: change the level, then show it
 # for a moment (eww window osd), unless `look osd off`.
 #   osd vol up|down|mute   osd mic mute   osd bright up|down
-#   osd vol|bright get     the level, 0-150 / 1-100
-#   osd vol|bright set <n> set it without the popup (the side panel's sliders)
+#   osd vol|mic|bright get     the level, 0-150 / 0-100 / 1-100
+#   osd vol|mic|bright set <n> set it without the popup (the side panel's sliders)
 # Volume stays within 0-150%: past 100% is PipeWire's software gain (the laptop
 # speakers are quiet at 100%, the hardware mixer is already at 0 dB there); it
 # can distort at the top, so the OSD shows the number above 100.
@@ -14,6 +14,8 @@
 set -u
 pct() { grep -o '[0-9]*%' | head -1 | tr -d %; }
 vol_get() { pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null | pct | grep . || echo 0; }
+mic_get() { pactl get-source-volume @DEFAULT_SOURCE@ 2>/dev/null | pct | grep . || echo 0; }
+mic_set() { local v=$1; [ "$v" -le 100 ] || v=100; [ "$v" -ge 0 ] || v=0; pactl set-source-volume @DEFAULT_SOURCE@ "$v%"; }
 vol_set() { local v=$1; [ "$v" -le 150 ] || v=150; [ "$v" -ge 0 ] || v=0; pactl set-sink-volume @DEFAULT_SINK@ "$v%"; }
 bright_get() { # the curve's percent of the raw level, rounded
   local b m; b=$(brightnessctl get 2>/dev/null) m=$(brightnessctl max 2>/dev/null)
@@ -30,7 +32,8 @@ num() { local n=${1%.*}; [[ $n =~ ^-?[0-9]+$ ]] && echo "$n" || echo 0; } # a sl
 case "${1:-} ${2:-}" in
   "vol get") vol_get; exit ;;
   "bright get") bright_get; exit ;;
-  "vol set" | "bright set")
+  "mic get") mic_get; exit ;;
+  "vol set" | "bright set" | "mic set")
     # a dragged slider sends many: only the newest is applied, the ones in between are skipped
     tok=${XDG_RUNTIME_DIR:-/tmp}/hub-osd-$1; echo "$$" >"$tok"
     exec 9>"${XDG_RUNTIME_DIR:-/tmp}/hub-osd.lock"; flock 9
@@ -39,6 +42,8 @@ case "${1:-} ${2:-}" in
     if [ "$1" = vol ]; then
       [ "$n" = "$(vol_get)" ] || vol_set "$n"
       [ "$n" -eq 0 ] || pactl set-sink-mute @DEFAULT_SINK@ 0 # moving it up means: let me hear it
+    elif [ "$1" = mic ]; then
+      [ "$n" = "$(mic_get)" ] || mic_set "$n"
     else
       [ "$n" = "$(bright_get)" ] || bright_set "$n"
     fi

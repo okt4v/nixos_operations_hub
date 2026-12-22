@@ -101,6 +101,7 @@ tooltip label { padding: 4px 6px; }
 .qdate { font-size: 12px; }
 .qbat { padding: 4px 10px; border-radius: 999px; background-color: rgba($sel, 0.6); margin-right: 4px; }
 .qbat.low, .qbat.low label { color: $crit; }
+.qbat:hover { background-color: $sel; }
 .hbtn { padding: 6px; border-radius: 999px; min-width: 20px; }
 .hbtn label { color: $mute; }
 .hbtn:hover { background-color: $sel; }

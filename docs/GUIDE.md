@@ -29,11 +29,12 @@ With several screens the whole bar is on the leftmost one (arrange them with `hu
 get a small bar with the workspaces, the time, a recording and `● claude` (`bars` says which screen
 has it; `look onebar off`: the whole bar everywhere, which costs the bar's scripts once per screen).
 
-**The side panel** (click the status button, or `Super+Shift+Q`): the time and the battery at the
+**The side panel** (click the status button, or `Super+Shift+Q`): the time and the battery (with the measured time left; a click opens `energy`) at the
 top (the cog opens all settings), then quick settings as tiles (wifi and bluetooth with the network
 or the number of devices, do not disturb, night light; small ones for the microphone, stay awake (no
 lock, no dark screen when idle), the touchpad while typing, quiet for an hour or until 7:00), sliders
-for volume (its icon mutes), brightness and the night light's warmth, the power profile, what plays
+for volume (its icon mutes; its `▸` lists the outputs and each app that plays, with its own volume), the
+microphone, brightness and the night light's warmth, the power profile, what plays
 (play/pause, next), the
 next event today, "update" with the new commits when the machine is behind the repo, the
 **notifications** grouped by app (each with its own buttons, such as Open or Reply, while it is
