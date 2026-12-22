@@ -111,6 +111,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | see where my hours went | `Super+Ctrl+T` › *Time*, `day time`, `day time week`, the *time* widget. Something counted wrong: `day now`, then a line in `config/day/rules` |
 | go to bed earlier | `day wind at 22:30 23:30` (the second: before a day without school), or the settings window, *system*: then it asks. Wind down any time: `day wind now`; end it: `day wind stop` |
 | add a calendar event | in your calendar app (phone, Thunderbird): with the feature `calendar`, iCloud calendars sync here (`vdirsyncer sync`); or `khal new 2026-12-10 14:00 15:00 Dentist`. The *agenda* widget and the bar show what is next |
+| sit a timed practice test | `mode exam 90` (minutes; `mode exam` alone: 50): notifications held, the screen does not sleep, the bar counts down, a note 5 minutes before and at the end, then the mode ends by itself. `mode -` stops early. Nothing is blocked |
 | switch to a mode (work, school, game…) | `Super+O`, or the settings window, *system* (each mode's tooltip says what it does) |
 | leave a mode (be in none) | `Super+O` → *none*, the *none* button in the settings window, or `mode -` |
 | arrange the wallpaper widgets | the widgets app (`Super+Ctrl+W`): drag them on its map of the screen, or down to *switched off*; a click shows what each shows; it says when a side of the screen gets too full (`widgets check`) |

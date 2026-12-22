@@ -47,7 +47,7 @@ window#waybar {
     padding: 0 8px;
 }
 #custom-mode.none { padding: 0; }
-#custom-mode.game, #custom-mode.battery { color: @warn; }
+#custom-mode.game, #custom-mode.battery, #custom-mode.exam { color: @warn; }
 #custom-mode.hack { color: @crit; }
 
 #custom-vpn.on { color: @ok; padding: 0 6px; }

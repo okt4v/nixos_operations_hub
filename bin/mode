@@ -2,7 +2,7 @@
 # mode [name|-] — switch context. Each mode is config/mode/<name>.sh defining
 # up() and/or down(). Switching runs the old mode's down, then the new up.
 #   mode          pick from a menu ("none" leaves the current mode)
-#   mode <name>   enter a mode
+#   mode <name> [value]   enter a mode (a value for it: mode exam 90, the minutes)
 #   mode -        leave the current mode
 #   mode --bar    print the current mode as JSON for waybar
 set -eu
@@ -13,9 +13,14 @@ mkdir -p "$(dirname "$state")"
 cur=$(cat "$state" 2>/dev/null || true)
 
 if [ "${1:-}" = --bar ]; then
-  printf '{"text":"%s","class":"%s"}\n' "$cur" "${cur:-none}"
+  text=$cur
+  # a mode with an end (exam): the minutes left
+  end=$(cat "${XDG_RUNTIME_DIR:-/tmp}/mode-end" 2>/dev/null || true)
+  [ -z "$cur" ] || [ -z "$end" ] || [ "$end" -le "$(date +%s)" ] || text="$cur $(((end - $(date +%s) + 59) / 60))m"
+  printf '{"text":"%s","class":"%s"}\n' "$text" "${cur:-none}"
   exit 0
 fi
+export MODE_ARG=${2:-} # the mode's value, for its up()
 
 names() { find "$dir" -name '*.sh' -printf '%f\n' | sed 's/\.sh$//' | sort; }
 menu() { # the current mode first, marked; "none" when one is on
@@ -50,4 +55,4 @@ echo "$new" >"$state"
 if [ -n "$new" ]; then timew start "$new" >/dev/null 2>&1 || true; else timew stop >/dev/null 2>&1 || true; fi
 [ -z "$new" ] || run "$new" up
 pkill -RTMIN+8 waybar 2>/dev/null || true
-[ -z "$new" ] || notify-send -t 1500 "Mode: $new" 2>/dev/null || true
+[ -z "$new" ] || [ "$new" = exam ] || notify-send -t 1500 "Mode: $new" 2>/dev/null || true
