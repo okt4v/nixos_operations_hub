@@ -227,7 +227,9 @@ The repo lives at `~/tec/nix`.
   (`hub pull`) and switches (`hub switch`); it asks for your password there. `upd` says what is out of
   date; the switch `updates` turns the check off.
 - **Package updates:** a weekly timer builds the newest packages on the branch `upd` and notifies
-  you; `hub update` (or *install package updates* in the settings window) installs them. Firmware
+  you; `upd log` (the update terminal too) lists them with old and new versions; `hub update` (or
+  *install package updates* in the settings window) installs them and commits and pushes the new
+  `flake.lock`, so the repo says what runs. Firmware
   updates show there too (feature `firmware`).
 - `hub gc` deletes old generations (keeps 5). `hub search <words>` searches nixpkgs. `, <program>` runs a program once without installing it.
 - `hub vm [host]` boots a host's config in a throwaway VM window (password `test`). `Super+Shift+Escape` gives your shortcuts back to the host.

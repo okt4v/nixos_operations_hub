@@ -50,6 +50,11 @@ update: stage
     nh os switch . --ask
     : > "${XDG_STATE_HOME:-$HOME/.local/state}/hub/update"
     bin/upd mark
+    # the running system is built from this lock: commit it, or it stays an edit nobody remembers
+    if ! git diff --quiet HEAD -- flake.lock; then
+      git commit -q -m "flake.lock: update" -- flake.lock && echo "committed flake.lock"
+      git push -q origin HEAD 2>/dev/null || echo "not pushed (offline?): git push later"
+    fi
 
 # one-screen overview: mode, vpn, vault, projects, tasks, problems
 [group('machine')]

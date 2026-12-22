@@ -85,7 +85,12 @@ case ${1:-} in
     ;;
   log) # what an update brings
     echo "This machine: $(json | jq -r 'if .text == "" then "up to date" else .text end')"
-    g log --format='  %h %s (%ar)' 'HEAD..@{upstream}' 2>/dev/null | head -30 | sed '1i New in the repo:' ;;
+    g log --format='  %h %s (%ar)' 'HEAD..@{upstream}' 2>/dev/null | head -30 | sed '1i New in the repo:'
+    # the weekly check's newer packages (upd-check; `hub update` applies them): name and versions
+    if grep -qE '^\[U' "$state/update" 2>/dev/null; then
+      echo "Package updates ready ($(grep -cE '^\[U' "$state/update")), apply with hub update:"
+      grep -E '^\[U' "$state/update" | sed -E 's/^\[U[^]]*\] *#?[0-9]* *//; s/^/  /' | head -15
+    fi ;;
   "") json | jq -r 'if .text == "" then "up to date (checked \(.checked))" else .text + (if .why != "" then "\n  changed: " + .why else "" end) end' ;;
   *) sed -n '2,22p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
 esac
