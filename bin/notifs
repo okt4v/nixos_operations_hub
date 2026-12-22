@@ -14,11 +14,16 @@
 #   notifs mute <id>    never show that one's app again (still counted nowhere)
 #   notifs unmute <n>   show app n of `notifs muted` again
 #   notifs muted        the muted apps, as JSON (settings window, Desktop)
+#   notifs digest toggle <id>   hold that one's app for the digest, or let it through again
+#   notifs digest at 12:00 17:00 20:00   when the digest comes (these are the default)
+#   notifs digest [list|now|tick]   the held apps and the times | one summary of what was held, now |
+#                       (a timer, every 15 minutes) the summary when one of the times has passed
 #   notifs mark         remember the newest one (focus: a block begins)
 #   notifs held         who wrote since the mark, one line ("6 messages: Nini 4, Theo 2"); the mark goes
 # Only numbers come in: app names and button keys never reach a command line.
 # Muted apps: ~/.config/pal/muted-apps, one per line; mako reads them from
-# ~/.config/pal/mako-muted (`theme` includes it in mako's config).
+# ~/.config/pal/mako-muted (`theme` includes it in mako's config). Held apps (the digest) are
+# the same in digest-apps and mako-digest, but what they send still waits in the side panel.
 set -u
 pal=${XDG_CONFIG_HOME:-$HOME/.config}/pal
 until=${XDG_RUNTIME_DIR:-/tmp}/hub-dnd-until # "<end, epoch> <pid of the timer>"
@@ -31,6 +36,7 @@ hidden=${XDG_RUNTIME_DIR:-/tmp}/hub-notifs-hidden-$(basename "${SWAYSOCK:-none}"
 browsers='^(Zen|zen|zen-beta|Firefox|firefox|Chromium|chromium|Google Chrome|Brave)$'
 seen=${XDG_RUNTIME_DIR:-/tmp}/hub-notifs-seen-$(basename "${SWAYSOCK:-none}")
 mark=${XDG_RUNTIME_DIR:-/tmp}/hub-notifs-mark
+dmark=${XDG_STATE_HOME:-$HOME/.local/state}/hub/digest-mark # the newest id the last digest covered
 raw() { # on screen and in mako's history (max-history), not dismissed, not muted, not expired
   local all now old known
   all=$({ makoctl list -j | jq '[.[] | . + {live: true}]'; makoctl history -j; } 2>/dev/null | jq -sc 'add // [] | unique_by(.id)')
@@ -57,18 +63,37 @@ items() { # by app (the app with the newest first); in each, one entry per sende
 }
 ids_of() { items | jq -r --argjson i "$1" '.[] | select(.ids | index($i)) | .ids[]'; } # the sender group with that id
 dnd() { makoctl mode 2>/dev/null | grep -qx dnd && echo true || echo false; }
-muted() { if [ -f "$pal/muted-apps" ]; then jq -Rnc '[inputs | select(. != "")]' "$pal/muted-apps"; else echo '[]'; fi; }
-mako_muted() { # the mako rules for the muted apps (names checked when muted)
+listed() { if [ -f "$pal/$1-apps" ]; then jq -Rnc '[inputs | select(. != "")]' "$pal/$1-apps"; else echo '[]'; fi; }
+muted() { listed muted; }
+mako_rules() { # mako_rules muted|digest: the rules for those apps, not shown (names checked when added)
   mkdir -p "$pal"
-  while read -r a; do [ -z "$a" ] || printf '[app-name="%s"]\ninvisible=1\n' "$a"; done <"$pal/muted-apps" >"$pal/mako-muted.new" 2>/dev/null
-  mv "$pal/mako-muted.new" "$pal/mako-muted"; makoctl reload 2>/dev/null || true
+  while read -r a; do [ -z "$a" ] || printf '[app-name="%s"]\ninvisible=1\n' "$a"; done <"$pal/$1-apps" >"$pal/mako-$1.new" 2>/dev/null
+  mv "$pal/mako-$1.new" "$pal/mako-$1"; makoctl reload 2>/dev/null || true
+}
+mako_muted() { mako_rules muted; }
+digest_at() { cat "$pal/digest-times" 2>/dev/null || echo "12:00 17:00 20:00"; }
+digest_now() { # one notification: what the held apps sent since the last digest; nothing when nothing came
+  local m d text
+  m=$(cat "$dmark" 2>/dev/null || echo 0)
+  text=$(items | jq -r --argjson m "${m:-0}" --argjson d "$(listed digest)" '
+    map(select(.app as $a | $d | index($a)) | (.ids | map(select(. > $m)) | length) as $c | select($c > 0) | {app, who: .summary, $c})
+    | select(length > 0) | group_by(.app) | map({app: .[0].app, c: (map(.c) | add), who: (sort_by(-.c) | map(.who) | .[:3] | join(", "))})
+    | sort_by(-.c) | map("\(.app) \(.c): \(.who)") | join("\n")')
+  d=$({ makoctl list -j; makoctl history -j; } 2>/dev/null | jq -s '[add // [] | .[].id] | max // 0')
+  echo "$d" >"$dmark"
+  [ -n "$text" ] || return 0
+  # shellcheck disable=SC2016 # the inner script's own arguments
+  setsid -f sh -c 'a=$(notify-send -a digest -t 30000 -A open=Open -- "While you were working" "$0"); [ -z "$a" ] || exec notifs' "$text" </dev/null >/dev/null 2>&1
 }
 until_time() { # "HH:MM" while a timed do not disturb runs
   local end pid
   [ -f "$until" ] && read -r end pid <"$until" && kill -0 "$pid" 2>/dev/null && [ "$(dnd)" = true ] && date -d "@$end" +%H:%M
 }
 stop_timer() { local end pid; [ -f "$until" ] && read -r end pid <"$until" && kill "$pid" 2>/dev/null; rm -f "$until"; }
-json() { jq -nc --argjson items "$(items)" --argjson dnd "$(dnd)" --arg until "$(until_time)" --argjson muted "$(muted)" '{$items, total: ($items | map(.count) | add // 0), $dnd, $until, $muted}'; }
+json() {
+  jq -nc --argjson items "$(items)" --argjson dnd "$(dnd)" --arg until "$(until_time)" --argjson muted "$(muted)" --argjson held "$(listed digest)" \
+    '{items: ($items | map(. + {held: (.app as $a | $held | index($a) != null)})), total: ($items | map(.count) | add // 0), $dnd, $until, $muted, $held}'
+}
 update() { # the open panel and the bar
   eww active-windows 2>/dev/null | grep -q '^quick' && eww update notifs="$(json)"
   pkill -RTMIN+10 waybar 2>/dev/null; pkill -RTMIN+11 waybar 2>/dev/null || true
@@ -128,6 +153,35 @@ case ${1:-} in
     if ! [[ $app =~ ^[[:alnum:]\ ._-]+$ ]]; then notify-send -t 4000 "Notifications" "This app's name cannot be muted here."; exit 1; fi
     mkdir -p "$pal"; grep -qxF "$app" "$pal/muted-apps" 2>/dev/null || echo "$app" >>"$pal/muted-apps"
     mako_muted; update ;;
+  digest)
+    mkdir -p "$pal" "$(dirname "$dmark")"
+    case ${2:-list} in
+      toggle)
+        app=$(items | jq -r --argjson i "${3//[^0-9]/}" '.[] | select(.id == $i) | .app')
+        if ! [[ $app =~ ^[[:alnum:]\ ._-]+$ ]]; then notify-send -t 4000 "Notifications" "This app's name cannot be held here."; exit 1; fi
+        if grep -qxF "$app" "$pal/digest-apps" 2>/dev/null; then
+          grep -vxF "$app" "$pal/digest-apps" >"$pal/digest-apps.new"; mv "$pal/digest-apps.new" "$pal/digest-apps"
+        else
+          echo "$app" >>"$pal/digest-apps"
+          [ -f "$dmark" ] || digest_now # from here on
+        fi
+        mako_rules digest; update ;;
+      at)
+        shift 2
+        for t in "$@"; do [[ $t =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || { echo "notifs: '$t' is not a time like 17:00" >&2; exit 1; }; done
+        [ $# -gt 0 ] || { echo "usage: notifs digest at 12:00 17:00 ..." >&2; exit 1; }
+        echo "$*" >"$pal/digest-times"; echo "digest at $*" ;;
+      list) printf 'held: %s\nat: %s\n' "$(listed digest | jq -r 'join(", ") | if . == "" then "nothing (the side panel: later)" else . end')" "$(digest_at)" ;;
+      now) digest_now ;;
+      tick) # a time passed since the last digest (or the last tick: 15 minutes)
+        [ "$(listed digest)" != "[]" ] || exit 0
+        now=$(date +%s)
+        for t in $(digest_at); do
+          at=$(date -d "today $t" +%s)
+          if [ "$at" -le "$now" ] && [ "$at" -gt $((now - 900)) ]; then digest_now; break; fi
+        done ;;
+      *) sed -n '2,25p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
+    esac ;;
   unmute)
     n=${2//[^0-9]/}
     sed -i "$((n + 1))d" "$pal/muted-apps" 2>/dev/null; mako_muted; update ;;

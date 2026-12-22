@@ -372,6 +372,7 @@ class Window(Gtk.ApplicationWindow):
         p = self.group(page, "day")
         p.append(self.look_switch("day", "offer the morning page", "at the first use of a day a notification offers what today holds (day, Super+Ctrl+T); Sundays the week"))
         p.append(self.look_switch("sessions", "reminders for study sessions", "10 minutes before and at the start: start, 10 minutes later, skip (day plan)"))
+        p.append(self.look_switch("sounds", "offer a sound for focus blocks", "a new focus block asks: brown noise, rain or your music in ~/med/focus; it stops with the block"))
         p.append(self.look_switch("breaks", "break nudge", "after 50 minutes at the screen without a pause"))
         p.append(self.look_switch("track", "count where the hours go", "the focused window, as study, code, talk, distraction (config/day/rules); only on this machine, no window titles"))
         p.append(self.look_switch("wind", "ask to wind down at night", "at this time a notification asks: wind down now (warm screen, the evening page), 30 minutes later, or not tonight; nothing happens by itself, nothing is blocked"))

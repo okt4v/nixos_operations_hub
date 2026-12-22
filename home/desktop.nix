@@ -272,6 +272,20 @@ in
     };
     Install.WantedBy = [ "timers.target" ];
   };
+  # `notifs digest tick`: one summary of the held apps at the digest's times (nothing unless an app is held)
+  systemd.user.services.hub-digest = {
+    Unit.Description = "Summary of held notifications (notifs digest)";
+    Service = {
+      Type = "oneshot";
+      Environment = "PATH=${osConfig.hub.dir}/bin:/run/wrappers/bin:/etc/profiles/per-user/${config.home.username}/bin:/run/current-system/sw/bin";
+      ExecStart = "${osConfig.hub.dir}/bin/notifs digest tick";
+    };
+  };
+  systemd.user.timers.hub-digest = {
+    Unit.Description = "Summary of held notifications (notifs digest)";
+    Timer.OnCalendar = "*:0/15";
+    Install.WantedBy = [ "timers.target" ];
+  };
   systemd.user.services.hub-quiet = {
     Unit.Description = "Do not disturb at night (look quiet)";
     Service = {

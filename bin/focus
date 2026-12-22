@@ -3,7 +3,10 @@
 # note says who wrote meanwhile), distracting sites blocked, time logged under the subject.
 #   focus 25 math     start (default 25 minutes, subject "focus")
 #   focus stop        end early
+#   focus sound brown|rain|music|off   a sound for the block, until it ends: brown noise, rain-like
+#                     pink noise (both made on the spot), or your own files in ~/med/focus, shuffled
 #   focus --bar       remaining minutes as JSON for waybar
+# A new block offers the sound with a notification (look sounds); it never plays by itself.
 set -eu
 
 state=${XDG_RUNTIME_DIR:-/tmp}/hub-focus
@@ -11,6 +14,8 @@ prev=$state.timew # the tracking that was running when the block began (JSON lis
 # the tags of the running timewarrior interval, "[]" when none
 active() { timew export 2>/dev/null | jq -c 'last // {} | if .end == null then (.tags // []) else [] end' 2>/dev/null || echo '[]'; }
 left() { [ -f "$state" ] && echo $((($(cat "$state") - $(date +%s) + 59) / 60)) || echo 0; }
+music=$HOME/med/focus
+hush() { systemctl --user stop hub-focus-sound 2>/dev/null || true; }
 
 case ${1:-25} in
   --bar)
@@ -21,8 +26,21 @@ case ${1:-25} in
     m=$(left)
     if [ "$m" -gt 0 ]; then echo "focus  ${m}m left"; else echo "no focus block"; fi
     ;;
+  sound)
+    hush
+    case ${2:-} in
+      brown) src=("av://lavfi:anoisesrc=color=brown:amplitude=0.25") ;;
+      rain) src=("av://lavfi:anoisesrc=color=pink:amplitude=0.12,lowpass=f=4000") ;;
+      music) [ -d "$music" ] || { echo "focus: no folder $music" >&2; exit 1; }; src=(--shuffle "$music") ;;
+      off) exit 0 ;;
+      *) echo "usage: focus sound brown|rain|music|off" >&2; exit 1 ;;
+    esac
+    # its own unit: it outlives this shell, and focus stop ends it
+    systemd-run --user --quiet --collect --unit=hub-focus-sound mpv --no-video --really-quiet --loop-playlist=inf --volume=60 "${src[@]}"
+    ;;
   stop)
     rm -f "$state"
+    hush
     systemctl --user stop hub-focus.timer 2>/dev/null || true
     sudo systemctl stop focus-block 2>/dev/null || true
     makoctl mode -r dnd >/dev/null 2>&1 || true
@@ -53,5 +71,14 @@ case ${1:-25} in
     # so the block would outlive the bar's display; this one fires at once after resume
     systemd-run --user --quiet --unit=hub-focus --on-calendar="$(date -d "+$min min" '+%F %T')" "$(readlink -f "$0")" stop
     pkill -RTMIN+9 waybar 2>/dev/null || true
+    # offer a sound (look sounds); a block started over a playing one keeps it
+    if [ "$("$(dirname "$(readlink -f "$0")")/look" get sounds 2>/dev/null)" != off ] && ! systemctl --user -q is-active hub-focus-sound 2>/dev/null; then
+      acts=(-A brown="Brown noise" -A rain="Rain")
+      [ ! -d "$music" ] || acts+=(-A music="My music")
+      self=$(readlink -f "$0")
+      # shellcheck disable=SC2016 # the inner script's own arguments
+      FOCUS=$self setsid -f sh -c 'a=$(notify-send -a focus -t 20000 "$@" -- "Focus ${0}m" "a sound while you work?"); [ -z "$a" ] || exec "$FOCUS" sound "$a"' \
+        "$min" "${acts[@]}" </dev/null >/dev/null 2>&1 || true
+    fi
     ;;
 esac

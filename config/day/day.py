@@ -346,7 +346,7 @@ def card_page():
     now, today, d = dt.datetime.now(), H.day_of(), P.read()
     day = day_of_plan(d, today, today, P.events(today, today), now)
     return {"day": today.isoformat(), "card": card(now, day, d["run"], d.get("pause", 0)), "timeline": day, "habits": P.habits(d, today),
-            "rate": next((o for o in reversed(day["sessions"]) if o["state"] == "done" and not o["rating"]), None)}
+            "strip": H.strip(today, now) if W.switch("track") else [], "rate": next((o for o in reversed(day["sessions"]) if o["state"] == "done" and not o["rating"]), None)}
 
 
 def now_page():
@@ -356,6 +356,7 @@ def now_page():
     got = together(picks=picks, homework=homework, study=study, tasks=lambda: [slim(t) for t in tasks("status:pending", "-next", "-WAITING")[:6]])
     day = day_of_plan(d, today, today, events, now)
     return {"day": today.isoformat(), "card": card(now, day, d["run"], d.get("pause", 0)),
+            "strip": H.strip(today, now) if W.switch("track") else [],
             "rate": next((o for o in reversed(day["sessions"]) if o["state"] == "done" and not o["rating"]), None),
             "habits": P.habits(d, today), "modes": [os.path.basename(f)[:-3] for f in sorted(glob.glob(os.path.join(H.HUB, "config", "mode", "*.sh")))],
             "timeline": day, "tomorrow": day_of_plan(d, tomorrow, today, events, now), "picks": got["picks"], "tasks": got["tasks"],
@@ -696,6 +697,28 @@ def show_time(args):
         print(f"  {H.human(w['s']):>7}  {w['what']}  ({w['cat']})")
 
 
+STRIP_COLOUR = {"study": "up", "code": "acc", "talk": "warn", "distraction": "down", "other": "dim", "": "dim"}
+
+
+def strip_rows(slots):
+    """The timeline as widget rows: one block a slot, runs of one colour in one cell (eww gives a row 14 cells)."""
+    if not slots:
+        return []
+    while True:
+        runs = []
+        for s in slots:
+            mark = "▆" if s["cat"] else "·"
+            if runs and runs[-1][0] == s["cat"]:
+                runs[-1][1] += mark
+            else:
+                runs.append([s["cat"], mark])
+        if len(runs) <= 14 or len(slots) < 2:
+            break
+        slots = [max(pair, key=lambda x: x["s"]) | {"at": pair[0]["at"]} for pair in zip(slots[::2], slots[1::2] + slots[-1:])]
+    return [{"c": [{"t": text, "c": STRIP_COLOUR[cat]} for cat, text in runs], "tight": True},
+            {"c": [{"t": slots[0]["at"], "c": "dim"}, {"t": "now", "c": "dim", "r": True}]}]
+
+
 def widget(fields):
     t = H.summary(H.span())
     good, rows = t["cats"]["study"] + t["cats"]["code"], []
@@ -709,6 +732,8 @@ def widget(fields):
             rows.append({"c": [{"t": "together", "c": "dim"}, {"t": H.human(t["total"]), "r": True, "c": "b"}]})
         elif f == "top":
             rows += [{"c": [{"t": w["what"][:14]}, {"t": H.human(w["s"]), "r": True, "c": "dim"}]} for w in t["what"][:3]]
+        elif f == "strip":  # the day as a line of blocks, a colour per kind (at most 14 cells a row: runs of the same)
+            rows += strip_rows(H.strip(H.day_of(dt.datetime.now())))
     print(json.dumps({"rows": rows, "empty": "nothing counted yet today" if W.switch("track") else "look track is off"}, ensure_ascii=False))
 
 

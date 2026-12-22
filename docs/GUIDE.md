@@ -38,14 +38,14 @@ microphone, brightness and the night light's warmth, the power profile, what pla
 (play/pause, next), the
 next event today, "update" with the new commits when the machine is behind the repo, the
 **notifications** grouped by app (each with its own buttons, such as Open or Reply, while it is
-still on screen; `×` dismisses one, *clear* an app's, *mute* hides that app's from now on, *clear
+still on screen; `×` dismisses one, *clear* an app's, *mute* hides that app's from now on, *later* holds that app back for the digest, *clear
 all* every one), and at the bottom lock, sleep, log out, restart, off (hover for the name).
 Brightness goes on a curve, as the eye sees it: the keys step by 5 and by 1 at the dim end, so the
 screen never goes black; volume steps to the next multiple of 5. The `▸` next to wifi, bluetooth and volume
 opens a list: networks (a click connects; a new one with a password asks in a terminal; the
 connected one disconnects), paired devices with their battery, sound outputs (a click moves what
 plays there) (`connect`). *quiet 1 h* and *quiet until 7:00* are do not disturb that ends by itself.
-Muted apps are listed in the settings window (tab *desktop*), where a click unmutes one. Right click on the status button opens the settings window.
+Muted apps are listed in the settings window (tab *desktop*), where a click unmutes one. **The digest:** an app held with *later* pops up no more; what it sends waits in the panel, and at 12:00, 17:00 and 20:00 one notification says who wrote ("Thunderbird 3: Theo, Anna"). `notifs digest at 09:30 18:00` sets the times, `notifs digest now` sums up at once, *held* in the panel lets the app through again. Right click on the status button opens the settings window.
 Popups open on the screen you are working on. A click on the **date** opens a month with
 today's weather and the agenda; click a day for its agenda. **`Super+X`** shows every window, numbered, with workspace and a
 picture: click one or press its number; `Escape` closes.
@@ -104,6 +104,8 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | keep a habit | type `habit read` on *Now*, tick it each day; *Week* shows the streaks |
 | start the day | it opens by itself at the first use of a day; `Super+Ctrl+T` or `day morning`. Pick today's things (no limit): they are at the top of the *tasks* widget |
 | close the day | it opens when you choose *Wind down*; `hub shutdown` or `day close`: done, tomorrow (its deadline moves to tomorrow) or later (a week from now), the inbox (a line made a task is due by the day at its end, else in a week), one line into today's note |
+| get mail and chats in batches, not one by one | the side panel, the app's *later*: its notifications wait there, and one summary comes at 12:00, 17:00 and 20:00 (`notifs digest at …`) |
+| see whether my battery is wearing out | `energy health`: capacity month by month and the points lost since the first (it starts counting once the feature `power` runs) |
 | see where my hours went | `Super+Ctrl+T` › *Time*, `day time`, `day time week`, the *time* widget. Something counted wrong: `day now`, then a line in `config/day/rules` |
 | go to bed earlier | `day wind at 22:30 23:30` (the second: before a day without school), or the settings window, *system*: then it asks. Wind down any time: `day wind now`; end it: `day wind stop` |
 | add a calendar event | in your calendar app (phone, Thunderbird): with the feature `calendar`, iCloud calendars sync here (`vdirsyncer sync`); or `khal new 2026-12-10 14:00 15:00 Dentist`. The *agenda* widget and the bar show what is next |
@@ -376,6 +378,7 @@ on|off` sets one.
 | `wind` | At night a notification asks to wind down: warm screen, the evening page; nothing by itself (on) |
 | `sessions` | A notification before and at each study session (on) |
 | `breaks` | A nudge after 50 minutes at the screen without a pause (on) |
+| `sounds` | A focus block offers a sound: brown noise, rain, your music in `~/med/focus`; it stops with the block (on) |
 | `plug` | Unplugged, a notification offers the power saver; plugged in, balanced again. The profile never changes by itself (on) |
 | `track` | Counts where the hours go, for `day time` and the *time* widget (on) |
 | `wsicons` | An icon per app on the bar's workspaces (on) |
@@ -552,7 +555,7 @@ A mode is one file, `config/mode/<name>.sh`, with an `up()` and a `down()` funct
 - Commits are SSH-signed, and a pre-commit hook blocks commits that contain secrets.
   Folders `~/dev/work`, `~/doc/work` and `~/doc/school` use their own git identity.
 - In nvim, Python uses the project's `.venv`: a uv project's packages resolve and complete (`uv add` in a terminal is picked up by itself, `:UvSync` by hand).
-- In nvim: `<leader>oh` hub menu, `<leader>os` project status, `<leader>oc` quick capture, `:Hub <recipe>`, `:Ask <question>` (`<leader>h` is git hunks).
+- In nvim: `<leader>oh` hub menu, `<leader>os` project status, `<leader>oc` quick capture, `<leader>ov` an older version of the file from the snapshots, side by side as a diff (`do` takes a change over, `q` closes it), `:Hub <recipe>`, `:Ask <question>` (`<leader>h` is git hunks).
 - In nvim, Nix files complete the real options of this machine (NixOS, Home Manager, `hub.*`), packages and `lib` with their docs on `K` (nixd evaluates the flake; `git add` a new file first). They also have snippets shaped like this repo: `mod`/`modopt`/`hm` a new module, `svc`/`timer`/`hmtimer` systemd units, `live` a live-linked config file, `sops`, `feat`, `wsa`, `flake`, `devshell` and more (all in `config/nvim/OVERVIEW.md`; own snippets live in `config/nvim/snippets/`).
 
 Shell: `Ctrl+R` searches history (atuin), `cd <fragment>` jumps to a known directory when the
@@ -576,6 +579,9 @@ command or subcommand completes as soon as its header says so. `ls` is plain lsd
 - `Super+Ctrl+D` opens today's daily note; `note find` searches all notes. `~/doc/notes` is also an Obsidian vault.
 - `focus [minutes] [subject]` starts a focus block: notifications held, distracting sites blocked,
   time logged. `focus stop` ends it early. The blocked sites are `hub.focus.sites` in the host file.
+  A notification offers a sound for the block: *Brown noise*, *Rain* (both made on the spot, nothing streamed) or
+  *My music* (the files in `~/med/focus`, shuffled); it stops when the block ends. `focus sound brown|rain|music|off`
+  any time; `look sounds off` and nothing is offered.
 - Calendar (feature `calendar`): `Super+Ctrl+A`; the next event shows in the bar.
 - **Mail** (feature `mail`): `Super+Ctrl+E` or `email` opens aerc (writing in nvim); the bar shows the unread count.
   The account comes from your user file (`email`, `mail.imap`, `mail.smtp`).
@@ -1097,6 +1103,8 @@ In a terminal: `bkmarker <words>`, `bkmarker open <number>`, `bkmarker add`, `bk
 over 3 seconds) and RAM, and what could be saved right now. The time left is measured: the energy the
 battery really lost over the last 15 minutes (one sample a minute, feature `power`), so it settles a
 few minutes after unplugging; before that it uses the momentary draw.
+`energy health` shows the battery's capacity month by month (a sample a day, kept for good) and how much it lost since
+the first month; `hub energy` names the trend under *Health*.
 
 | Command | What it does |
 |---|---|

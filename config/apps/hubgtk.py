@@ -113,8 +113,9 @@ def css(p):
     list {{ background: transparent; }}
     switch:checked {{ background: {p['acc']}; }}
     scale trough {{ background: {p['sel']}; border: none; min-height: 6px; }}
-    scale highlight {{ background: {p['acc']}; border: none; }}
-    scale slider {{ background: {p['fg']}; border: none; min-width: 16px; min-height: 16px; }}
+    scale highlight {{ background: {p['acc']}; border: none; margin: 0; min-width: 0; min-height: 0; }}
+    /* centred on the 6px trough; Adwaita's own -9px margin made GTK size the 16px knob negative (a warning per draw) */
+    scale slider {{ background: {p['fg']}; border: none; min-width: 16px; min-height: 16px; margin: -5px; }}
     scale value {{ color: {p['mute']}; }}
     levelbar trough {{ background: {p['sel']}; border: none; min-height: 6px; }}
     levelbar block.filled {{ background: {p['acc']}; border: none; }}

@@ -59,7 +59,7 @@ declare -A fields=(
   [weather]="now forecast" [music]="title artist album time controls player" [inbox]="text"
   [month]="weekdays weeknums" [services]="dot name state" [hosts]="dot name state system address"
   [study]="due streak plan tests lessons homework matura weak" [quote]="text author"
-  [time]="study code talk distraction other total top"
+  [time]="strip study code talk distraction other total top"
   [ai]="claude free models")
 declare -A defaults=(
   [agenda]="time title" [tasks]="title project due" [focus]="mode block tracked" [projects]="status name"
@@ -91,6 +91,7 @@ declare -A label=(
   [quote.text]="the words" [quote.author]="who said it"
   [time.study]="studying" [time.code]="code and terminals" [time.talk]="mail, chats, calls" [time.distraction]="distraction (red: more than study and code)"
   [time.other]="everything else" [time.total]="all together" [time.top]="the three biggest things"
+  [time.strip]="the day as a line of blocks: green study, blue code, amber talk, red distraction"
   [ai.claude]="Claude: 5-hour and weekly limit, tokens per model (today, 7 days)" [ai.free]="free providers: requests today / limit, tokens" [ai.models]="free models used in 7 days"
   [opt.days]="days ahead" [opt.max]="at most" [opt.every]="a new one every … minutes (0: only on a click)")
 

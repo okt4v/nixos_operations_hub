@@ -11,7 +11,29 @@ import json
 
 from gi.repository import Gtk
 
-from hubgtk import button, clear, ell, hbox, label, pill, run_async, tool, vbox
+from hubgtk import button, clear, ell, hbox, label, palette, pill, run_async, tool, vbox
+
+STRIP = {"study": "ok", "code": "acc", "talk": "warn", "distraction": "crit", "other": "mute"}  # palette names
+
+
+def strip_area(slots):
+    """The day so far as a row of blocks, a colour per kind (hours.strip: half hours); pointing says what each was."""
+    pal = palette()
+    da = Gtk.DrawingArea(content_height=14, hexpand=True)
+    da.set_tooltip_text(f"today from {slots[0]['at']} to now, by half hours: green study, accent code, amber talk, red distraction, grey other")
+
+    def draw(_a, cr, w, h):
+        n = len(slots)
+        gap = 2 if w / n > 6 else 0
+        for i, s in enumerate(slots):
+            x0, x1 = i * w / n, (i + 1) * w / n - gap
+            c = pal[STRIP[s["cat"]]] if s["cat"] else pal["sel"]
+            cr.set_source_rgba(*(int(c.lstrip("#")[j:j + 2], 16) / 255 for j in (0, 2, 4)), 1.0 if s["cat"] else 0.6)
+            cr.rectangle(x0, 0 if s["cat"] else h / 2 - 1, max(1, x1 - x0), h if s["cat"] else 2)
+            cr.fill()
+
+    da.set_draw_func(draw)
+    return da
 
 QUICK = "mathe 16:00 45  ·  englisch fri 17:00 weekly  ·  remind 18:00 call mum  ·  habit read  ·  t buy paper fri"
 APPS = (("Study", ("learn", "app"), "lessons, cards, tests (Super+Ctrl+L)"),
@@ -97,7 +119,7 @@ class NowPage:
 
     def fill_card(self, d):
         """The parts that change by the minute (also from `day json card`)."""
-        if self.changed("hero", [d["card"], self.next_up(d)]):
+        if self.changed("hero", [d["card"], self.next_up(d), d.get("strip")]):
             self.build_hero(d)
         if self.changed("rate", d["rate"]):
             clear(self.n_rate)
@@ -144,6 +166,12 @@ class NowPage:
             row.append(label("next", "section"))
             row.append(label(n["start"], "mono", f"kind-{n['kind']}"))
             row.append(ell(label(n["text"]), 60))
+            p.append(row)
+        if d.get("strip"):
+            row = hbox(8)
+            row.append(label(d["strip"][0]["at"], "dim mono"))
+            row.append(strip_area(d["strip"]))
+            row.append(label("now", "dim mono"))
             p.append(row)
         self.n_hero.append(p)
 

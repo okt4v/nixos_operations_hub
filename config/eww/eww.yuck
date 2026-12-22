@@ -75,7 +75,7 @@
     ;; always visible: rows added while their box is hidden stay undrawn
     (box :class "body" :orientation "v" :space-evenly false :spacing 2
       (for r in {d.rows}
-        (box :space-evenly false :spacing 10
+        (box :space-evenly false :spacing {(r.tight ?: false) ? 0 : 10} ;; tight: a picture made of cells (day's strip)
           (cell :c {r.c[0]}) (cell :c {r.c[1]}) (cell :c {r.c[2]}) (cell :c {r.c[3]}) (cell :c {r.c[4]}) (cell :c {r.c[5]}) (cell :c {r.c[6]})
           (cell :c {r.c[7]}) (cell :c {r.c[8]}) (cell :c {r.c[9]}) (cell :c {r.c[10]}) (cell :c {r.c[11]}) (cell :c {r.c[12]}) (cell :c {r.c[13]}))))
     (children)))
@@ -321,6 +321,9 @@
             (box :orientation "v" :space-evenly false :spacing 4
               (box :class "group" :visible {n.first} :space-evenly false :spacing 4
                 (label :class "app" :hexpand true :xalign 0 :text "${n.app}  ${n.n}")
+                (button :class "x ${(n.held ?: false) ? 'on' : ''}" :timeout "10s" :onclick "notifs digest toggle ${n.id}"
+                  :tooltip {(n.held ?: false) ? "${n.app} is held for the digest: a click lets it through again" : "hold ${n.app} back: no popups, one summary at 12:00, 17:00, 20:00 (notifs digest at …)"}
+                  {(n.held ?: false) ? "held" : "later"})
                 (button :class "x" :tooltip "never show ${n.app} again (settings: Desktop)" :timeout "10s" :onclick "notifs mute ${n.id}" "mute")
                 (button :class "x" :tooltip "dismiss all from ${n.app}" :timeout "10s" :onclick "notifs dismiss-app ${n.id}" "clear"))
               (box :class "note" :orientation "v" :space-evenly false :spacing 2

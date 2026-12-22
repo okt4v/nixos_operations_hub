@@ -216,6 +216,38 @@ def entries(day):
     return out
 
 
+def strip(day, now=None, step=30):
+    """The day as slots of `step` minutes, from the first counted minute (at the earliest the day's start, 05:00) to now:
+    [{at: "HH:MM", cat: the category with most seconds or "", s}]. For the day window's timeline and the time widget."""
+    now = now or dt.datetime.now()
+    start = dt.datetime.combine(day, dt.time(STARTS))
+    end = min(now, start + dt.timedelta(days=1))
+    slots = {}
+    try:
+        with open(path(day)) as f:
+            for ln in f:
+                try:
+                    e = json.loads(ln)
+                except ValueError:
+                    continue
+                k = int((e.get("t", 0) - start.timestamp()) // (step * 60))
+                if k >= 0:
+                    per = slots.setdefault(k, {})
+                    cat = e.get("cat") if e.get("cat") in CATS else "other"
+                    per[cat] = per.get(cat, 0) + e.get("s", 0)
+    except OSError:
+        pass
+    if not slots:
+        return []
+    first, last = min(slots), max(max(slots), int((end - start).total_seconds() // (step * 60)))
+    out = []
+    for k in range(first, last + 1):
+        per = slots.get(k, {})
+        cat = max(per, key=per.get) if per and sum(per.values()) >= step * 6 else ""  # a tenth of the slot at least
+        out.append({"at": f"{start + dt.timedelta(minutes=k * step):%H:%M}", "cat": cat, "s": sum(per.values())})
+    return out
+
+
 def summary(days):
     """{total, cats: {category: s}, what: [{cat, what, s}], days: [{day, cats}]} over these days."""
     cats, whats, per = dict.fromkeys(CATS, 0), {}, []
