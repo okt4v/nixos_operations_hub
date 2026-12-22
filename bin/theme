@@ -231,6 +231,10 @@ default-timeout=1
 
 [mode=dnd]
 invisible=1
+
+# critical ones come through even then (battery nearly empty, a session's end)
+[mode=dnd urgency=critical]
+invisible=0
 EOT
   [ -e "$dir/mako-muted" ] || : >"$dir/mako-muted" # mako stops at a missing include
   # the lock screen (lock, look lock): blurred wallpaper (lock passes it), clock, palette colours. No fade-in or screenshots: they capture the screen, which fails as the screens sleep before suspend (modules/desktop.nix patches swaylock-effects to capture only for them)

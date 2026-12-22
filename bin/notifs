@@ -14,6 +14,8 @@
 #   notifs mute <id>    never show that one's app again (still counted nowhere)
 #   notifs unmute <n>   show app n of `notifs muted` again
 #   notifs muted        the muted apps, as JSON (settings window, Desktop)
+#   notifs mark         remember the newest one (focus: a block begins)
+#   notifs held         who wrote since the mark, one line ("6 messages: Nini 4, Theo 2"); the mark goes
 # Only numbers come in: app names and button keys never reach a command line.
 # Muted apps: ~/.config/pal/muted-apps, one per line; mako reads them from
 # ~/.config/pal/mako-muted (`theme` includes it in mako's config).
@@ -28,6 +30,7 @@ hidden=${XDG_RUNTIME_DIR:-/tmp}/hub-notifs-hidden-$(basename "${SWAYSOCK:-none}"
 # `seen` notes when each id was first listed (per session, like the dismissed ones)
 browsers='^(Zen|zen|zen-beta|Firefox|firefox|Chromium|chromium|Google Chrome|Brave)$'
 seen=${XDG_RUNTIME_DIR:-/tmp}/hub-notifs-seen-$(basename "${SWAYSOCK:-none}")
+mark=${XDG_RUNTIME_DIR:-/tmp}/hub-notifs-mark
 raw() { # on screen and in mako's history (max-history), not dismissed, not muted, not expired
   local all now old known
   all=$({ makoctl list -j | jq '[.[] | . + {live: true}]'; makoctl history -j; } 2>/dev/null | jq -sc 'add // [] | unique_by(.id)')
@@ -111,6 +114,14 @@ case ${1:-} in
     esac
     update ;;
   muted) muted ;;
+  mark) raw | jq '[.[].id] | max // 0' >"$mark" ;;
+  held)
+    [ -f "$mark" ] || exit 0
+    m=$(cat "$mark"); rm -f "$mark"
+    items | jq -r --argjson m "${m:-0}" '
+      map(select(.app != "focus" and .app != "poweralertd") | (.ids | map(select(. > $m)) | length) as $c | select($c > 0) | {who: .summary, $c})
+      | select(length > 0) | sort_by(-.c)
+      | "\(map(.c) | add) while you focused: " + (.[:4] | map("\(.who) \(.c)") | join(", ")) + (if length > 4 then ", …" else "" end)' ;;
   mute)
     app=$(items | jq -r --argjson i "${2//[^0-9]/}" '.[] | select(.id == $i) | .app')
     # only plain names go into mako's config
@@ -130,5 +141,5 @@ case ${1:-} in
     [ "$(look get notifs)" = on ] || exec "$0" dnd
     exec quick
     ;;
-  *) sed -n '2,20p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
+  *) sed -n '2,21p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
 esac
