@@ -396,6 +396,7 @@ class Window(Gtk.ApplicationWindow):
                                      "balanced": "the everyday setting",
                                      "performance": "fastest; more heat, fan noise and battery use"}))
         p.append(row)
+        p.append(self.look_switch("plug", "offer a profile when the charger changes", "unplugged: a notification offers the power saver; plugged in: balanced again. The profile never changes by itself"))
 
         p = self.group(page, "files")
         p.append(button("restore a file from a snapshot" if s.get("snaps") else "restore a file (needs the feature snapshots)",

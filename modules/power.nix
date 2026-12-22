@@ -19,6 +19,9 @@ in
       pkgs.coreutils
       pkgs.gawk
       pkgs.findutils
+      pkgs.power-profiles-daemon # the charger changed: offer a profile (look plug)
+      pkgs.libnotify
+      pkgs.systemd
     ];
   };
   systemd.user.timers.energy-log = {
@@ -55,10 +58,6 @@ in
     }
   ];
 
-  # Follow the charger: power-saver on battery, balanced on AC. A mode or the
-  # bar can still override it until the next plug event.
-  services.udev.extraRules = ''
-    SUBSYSTEM=="power_supply", ATTR{type}=="Mains", ATTR{online}=="0", RUN+="${pkgs.power-profiles-daemon}/bin/powerprofilesctl set power-saver"
-    SUBSYSTEM=="power_supply", ATTR{type}=="Mains", ATTR{online}=="1", RUN+="${pkgs.power-profiles-daemon}/bin/powerprofilesctl set balanced"
-  '';
+  # The profile never follows the charger by itself: `energy log` (every minute) sees the change and
+  # offers power-saver or balanced with a notification (look plug).
 }

@@ -373,6 +373,7 @@ on|off` sets one.
 | `wind` | At night a notification asks to wind down: warm screen, the evening page; nothing by itself (on) |
 | `sessions` | A notification before and at each study session (on) |
 | `breaks` | A nudge after 50 minutes at the screen without a pause (on) |
+| `plug` | Unplugged, a notification offers the power saver; plugged in, balanced again. The profile never changes by itself (on) |
 | `track` | Counts where the hours go, for `day time` and the *time* widget (on) |
 | `wsicons` | An icon per app on the bar's workspaces (on) |
 | `logo` | The ophub logo at the bar's left end: a click opens the menu, a right click the settings window (on) |
@@ -1100,8 +1101,8 @@ few minutes after unplugging; before that it uses the momentary draw.
 | `energy performance` | Full speed for builds and games; also undoes saver |
 | `energy top` | The process list, refreshed every 5 seconds (right-click the battery) |
 
-`mode battery` is `energy saver` until you leave the mode. On battery the profile drops to power-saver by
-itself, and back to balanced on the charger.
+`mode battery` is `energy saver` until you leave the mode. The profile never changes by itself: within a minute
+of unplugging a notification offers the power saver, and on the charger balanced again (`look plug off`: no offer).
 
 ## Safety
 

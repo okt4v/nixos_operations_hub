@@ -12,7 +12,9 @@
 #   energy top           the report's process part, refreshed every 5 s
 #   energy --bar         JSON for waybar: charge and time left
 #   energy left          the time left in words ("3h20 left", "0h45 to full"), empty when unknown
-#   energy log           record one sample (a user timer does this every minute)
+#   energy log           record one sample (a user timer does this every minute); when the charger
+#                        was just pulled or plugged in, a notification offers saver or balanced
+#                        (look plug); the profile never changes by itself
 # Time left is measured, not guessed: the energy the battery actually lost over
 # the last 15 minutes of samples (power_now alone jumps with every spike).
 # Needs the feature `power` for the timer and the service rules.
@@ -25,6 +27,16 @@ log=$state/energy.log # "epoch µWh status" per line, last 24 h
 mkdir -p "$state"
 
 rd() { cat "$bat/$1" 2>/dev/null; }
+
+# offer <title> <text> <button> <energy subcommand>: a notification whose button runs it. Its own transient
+# unit: the timer's oneshot service would take a waiting notify-send down with it
+offer() {
+  [ "$("$(dirname "$(readlink -f "$0")")/look" get plug 2>/dev/null)" != off ] || return 0 # util-linux has a `look` too
+  command -v notify-send >/dev/null && command -v systemd-run >/dev/null || return 0
+  # shellcheck disable=SC2016 # the inner script's own arguments
+  systemd-run --user --quiet --collect -E PATH="/run/wrappers/bin:/etc/profiles/per-user/${USER:-$(id -un)}/bin:/run/current-system/sw/bin:$(dirname "$(readlink -f "$0")")" \
+    -- bash -c 'a=$(notify-send -a energy -t 120000 -A go="$3" -- "$1" "$2"); [ "$a" != go ] || exec energy "$4"' sh "$@" 2>/dev/null || true
+}
 # energy in µWh and power in µW; some batteries report charge (µAh) and current instead
 energy_now() { rd energy_now || echo $(($(rd charge_now) * $(rd voltage_now) / 1000000)); }
 energy_full() { rd energy_full || echo $(($(rd charge_full) * $(rd voltage_now) / 1000000)); }
@@ -176,9 +188,19 @@ case ${1:-} in
     ;;
   log)
     [ -n "$bat" ] || exit 0
-    echo "$(date +%s) $(energy_now) $(rd status)" >>"$log"
+    st=$(rd status)
+    prev=$(tail -n 1 "$log" 2>/dev/null | awk '{print $3}')
+    echo "$(date +%s) $(energy_now) $st" >>"$log"
     # keep a day
     awk -v cut=$(($(date +%s) - 86400)) '$1 >= cut' "$log" >"$log.tmp" && mv "$log.tmp" "$log"
+    # the charger changed since the last sample: offer, never switch ("Not charging" at a full battery is plugged too)
+    [ -n "$prev" ] || exit 0
+    prof=$(powerprofilesctl get 2>/dev/null) || exit 0
+    if [ "$prev" != Discharging ] && [ "$st" = Discharging ] && [ "$prof" != power-saver ]; then
+      offer "On battery" "switch to the power saver? Slower, the screen at 30%, the battery lasts longer" "Power saver" saver
+    elif [ "$prev" = Discharging ] && [ "$st" != Discharging ] && [ "$prof" = power-saver ]; then
+      offer "On the charger" "back to balanced?" "Balanced" balanced
+    fi
     ;;
   *) echo "usage: energy [saver|balanced|performance|top|--bar|log]" >&2; exit 1 ;;
 esac
