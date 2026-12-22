@@ -455,7 +455,7 @@ audio, wifi, bluetooth, vpn, night, wall, kill, pass, apps, settings, setup, doc
 
 **Screenshots:** `Print` region → annotate → clipboard; `Ctrl+Print` whole screen → annotate → clipboard
 (`shot region|screen`; Escape in the picker or the editor leaves the clipboard as it was);
-`Super+Print` region → file; `Shift+Print` whole screen → file. Files land in `~/med/img/shot`.
+`Super+Print` region → file; `Shift+Print` whole screen → file. Files land in `~/med/img/shot`. `Alt+Print` region → its text in the clipboard (OCR, `shot text`).
 **Recording** (`rec`, `hub rec`): `Super+F9` screen, `Super+Shift+F9` region; the bar shows
 **● rec** with the time, a click there (or the same key) stops it. Files land in `~/med/vid/rec`.
 
