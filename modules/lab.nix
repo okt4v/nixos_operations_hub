@@ -1,5 +1,5 @@
 # Virtual machines and network/security tooling.
-{ config, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 
 {
   virtualisation.libvirtd = {
@@ -10,6 +10,11 @@
       swtpm.enable = true;
     };
   };
+  # The libvirtd module always puts cloud-hypervisor on virtchd's PATH; we only
+  # use QEMU, and cloud-hypervisor 53.1 is marked insecure (GHSA-v7p5-939x-236r,
+  # guest-triggered host file exfiltration). Drop it rather than permit it.
+  # ponytail: remove once nixpkgs ships a fixed cloud-hypervisor.
+  systemd.services.virtchd.path = lib.mkForce [ ];
   programs.virt-manager.enable = true;
   programs.wireshark.enable = true;
 
