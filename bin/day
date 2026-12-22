@@ -13,14 +13,15 @@
 #   day screen [today|yesterday|week|month|<date>]   screen time: apps, programs in terminals, websites,
 #                         what played (also in the background) and how long things ran
 #   day now               what a window counts as; the rules are config/day/rules (day rules checks them)
-#   day wind              when the wind-down starts: warm screen, focus sites blocked, the evening page
-#   day wind at 22:30 [23:30]   set it (the second: before a day without school); it ends at 05:00
-#   day wind later [30]   some more minutes tonight       day wind skip   not tonight
-#   day watch             (started by sway) counts the focused window, opens the pages, winds down
+#   day wind              when it asks to wind down (a notification; nothing happens unless you choose it)
+#   day wind now|stop     wind down now (warm screen, the evening page; until 05:00) | end it
+#   day wind at 22:30 [23:30]   when it asks (the second: before a day without school)
+#   day wind later [30]   ask again in a while       day wind skip   not tonight
+#   day watch             (started by sway) counts the focused window, offers the pages, asks to wind down
 #   day watch running     exit 0 if the watcher runs (hub health)
 # `look sessions|breaks off` stops the notifications before sessions and after 50 minutes at the screen.
-# The morning page opens by itself at the first use of a day, the evening one with the
-# wind-down; `look day|wind|track off` stops each. A day runs from 05:00 to 05:00. The
+# Nothing opens by itself: a notification offers the morning page at the first use of a day and
+# asks to wind down at night; `look day|wind|track off` stops each. A day runs from 05:00 to 05:00. The
 # counting stays on this machine and keeps no window titles or addresses (websites: the domain). The program:
 # config/day/day.py; `day test` checks it without touching anything of yours.
 set -eu

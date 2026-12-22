@@ -58,13 +58,13 @@ weather, month and AI use on the right, machines, markets and today's hours alon
 
 ## Step 5: a day with it
 
-1. **Morning.** The day window opens by itself. Pick what you want to get done today, as many things as you like. `Super+Ctrl+t` brings it back
+1. **Morning.** A notification offers the day window: click *Open the morning page*. Pick what you want to get done today, as many things as you like. `Super+Ctrl+t` brings it back
    any time: *Now* says what to do, *Plan* is your week of study sessions (`plan` fills a day for you).
 2. **A thought or a task.** `Super+n`, type, `Enter`. Start with `t ` to make it a task.
 3. **Work.** `focus 25` holds notifications and blocks distracting sites for 25 minutes.
 4. **Study.** `Super+Ctrl+l` opens today's plan and your cards.
 5. **A link worth keeping.** Copy it, `Super+Shift+b`. Find it later with `Super+Ctrl+b`.
-6. **Evening.** The day window helps you close it: what got done, what moves to tomorrow.
+6. **Evening.** At bedtime a notification asks whether to wind down; *Wind down* warms the screen and the day window helps you close the day: what got done, what moves to tomorrow.
 
 ## Step 6: projects
 

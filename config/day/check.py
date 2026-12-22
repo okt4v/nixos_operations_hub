@@ -74,7 +74,8 @@ def fake_hub(name, *a):
     return True, light[0]
 
 
-W.hub, W.notify, W.block = fake_hub, lambda *a: said.append(a[0]), lambda on: blocked.__setitem__(0, on)
+asked = []
+W.hub, W.notify, W.ask = fake_hub, lambda *a: said.append(a[0]), lambda title, body, acts, *cmd: asked.append((title, cmd))
 same("Monday", W.night(at("2026-12-07T23:00")), (at("2026-12-07T22:30"), at("2026-12-08T05:00")))
 same("Friday is free", W.night(at("2026-12-12T01:00"))[0], at("2026-12-11T23:30"))
 W.set_times("22:00", "00:30")
@@ -94,26 +95,32 @@ for bad in ("12:00", "25:00", "x"):
         same(f"time {bad} refused", False, True)
     except ValueError:
         same(f"time {bad} refused", True, True)
-same("before it", (W.tick(at("2026-12-07T21:50")), said[-1:], light[0]), (False, ["Wind-down at 22:00"], "auto"))
-W.tick(at("2026-12-07T21:51"))
-same("warned once", len(said), 1)
-same("on", (W.tick(at("2026-12-07T22:00")), light[0], blocked[0]), (True, "on", True))
-blocked[0] = False
-W.tick(at("2026-12-07T23:00"))
-same("blocked again after focus stop", (blocked[0], len(said)), (True, 2))
+same("before it: nothing", (W.tick(at("2026-12-07T21:50")), asked, light[0], said), (False, [], "auto", []))
+same("at its time it only asks", (W.tick(at("2026-12-07T22:00")), asked, light[0]), (False, [("Wind down now?", ("wind",))], "auto"))
+W.tick(at("2026-12-07T22:01"))
+same("asked once a night", len(asked), 1)
+asked.clear()
+same("away or in a mode: no question", (W.tick(at("2026-12-08T22:05"), can_ask=False), asked), (False, []))
+W.begin(at("2026-12-07T22:02"))
+same("wind down: warm", (W.tick(at("2026-12-07T22:03")), light[0]), (True, "on"))
 light[0] = "off"
 W.tick(at("2026-12-07T23:01"))
 same("a night light switched off stays off", light[0], "off")
 W.tick(at("2026-12-07T23:02"), fresh=True)
 same("a new login is warm again", light[0], "on")
-same("over in the morning, as the login had it", (W.tick(at("2026-12-08T05:00")), light[0], blocked[0]), (False, "off", False))
+same("over in the morning, as the login had it", (W.tick(at("2026-12-08T05:00")), light[0]), (False, "auto"))
+same("never blocks sites", hasattr(W, "block"), False)
+asked.clear()
 with W.state() as d:
-    d["later"] = at("2026-12-08T22:30").timestamp()
-same("put off", W.tick(at("2026-12-08T22:10")), False)
-same("and back", W.tick(at("2026-12-08T22:31")), True)
+    d["later"], d["asked"] = at("2026-12-08T22:30").timestamp(), ""
+same("later: quiet until then", (W.tick(at("2026-12-08T22:10")), asked), (False, []))
+same("and asks again", (W.tick(at("2026-12-08T22:31")), len(asked)), (False, 1))
+W.begin(at("2026-12-08T22:32"))
 with open(f"{T}/config/pal/look", "w") as f:
     f.write("wind=off\n")
-same("look wind off ends it", (W.tick(at("2026-12-08T22:40")), blocked[0], light[0]), (False, False, "off"))
+same("look wind off: no question", (W.tick(at("2026-12-09T22:40")), len(asked)), (False, 1))
+W.stop()
+same("stop ends it", W.tick(at("2026-12-08T22:45")), False)
 
 # today's things: no limit
 D.refresh = lambda: None

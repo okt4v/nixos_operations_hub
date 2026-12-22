@@ -103,9 +103,9 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | be reminded of something | `remind 20m tea`, `remind fri 17:30 leave`, `remind 07:00 daily vitamins`; `remind list`, `remind rm <n>` |
 | keep a habit | type `habit read` on *Now*, tick it each day; *Week* shows the streaks |
 | start the day | it opens by itself at the first use of a day; `Super+Ctrl+T` or `day morning`. Pick today's things (no limit): they are at the top of the *tasks* widget |
-| close the day | it opens with the wind-down; `hub shutdown` or `day close`: done, tomorrow (its deadline moves to tomorrow) or later (a week from now), the inbox (a line made a task is due by the day at its end, else in a week), one line into today's note |
+| close the day | it opens when you choose *Wind down*; `hub shutdown` or `day close`: done, tomorrow (its deadline moves to tomorrow) or later (a week from now), the inbox (a line made a task is due by the day at its end, else in a week), one line into today's note |
 | see where my hours went | `Super+Ctrl+T` › *Time*, `day time`, `day time week`, the *time* widget. Something counted wrong: `day now`, then a line in `config/day/rules` |
-| go to bed earlier | `day wind at 22:30 23:30` (the second: before a day without school), or the settings window, *system*. Not yet: `day wind later`; not tonight: `day wind skip` |
+| go to bed earlier | `day wind at 22:30 23:30` (the second: before a day without school), or the settings window, *system*: then it asks. Wind down any time: `day wind now`; end it: `day wind stop` |
 | add a calendar event | in your calendar app (phone, Thunderbird): with the feature `calendar`, iCloud calendars sync here (`vdirsyncer sync`); or `khal new 2026-12-10 14:00 15:00 Dentist`. The *agenda* widget and the bar show what is next |
 | switch to a mode (work, school, game…) | `Super+O`, or the settings window, *system* (each mode's tooltip says what it does) |
 | leave a mode (be in none) | `Super+O` → *none*, the *none* button in the settings window, or `mode -` |
@@ -370,7 +370,7 @@ on|off` sets one.
 | `quiet` | Do not disturb from 22:00 to 07:00 (off) |
 | `nudges` | Study reminders, and notifications about changes in WebUntis and eduvidual (on) |
 | `day` | The morning page at the first use of a day (on) |
-| `wind` | The wind-down: warm screen, focus sites blocked, the evening page (on) |
+| `wind` | At night a notification asks to wind down: warm screen, the evening page; nothing by itself (on) |
 | `sessions` | A notification before and at each study session (on) |
 | `breaks` | A nudge after 50 minutes at the screen without a pause (on) |
 | `track` | Counts where the hours go, for `day time` and the *time* widget (on) |
@@ -627,10 +627,10 @@ closes the window last; typed text in *Morning* or *Evening* it names first (a s
 - Sessions, reminders and habits stay on this machine (`~/.local/share/hub/day/plan.json`): they are not
   in khal and not on the phone.
 
-- **Morning** opens at the first use of a day (until 18:00): tests, lessons, calendar, homework, the study
+- **Morning**: at the first use of a day (until 18:00) a notification offers it (*Open the morning page*; it never opens by itself; Sundays from 17:00 one offers the week): tests, lessons, calendar, homework, the study
   plan and your open tasks. Pick today's things, typed or with `+`, as many as you like (Enter goes to the next line, a new one comes as you type; Enter on the empty last line starts the day). They become tasks with the tag
   `next`, which puts them at the top of the *tasks* widget; a new one is due today. What was not done yesterday is filled in already.
-- **Evening** (`day close`, `hub shutdown`) opens with the wind-down, unless you closed the day before.
+- **Evening** (`day close`, `hub shutdown`) opens when you choose to wind down, unless you closed the day before.
   It shows the day's sessions (missed ones go to tomorrow with one button) and the habits to tick.
   Each of them is *done*, *tomorrow* or *later* (it stays a task, off the list); the inbox line by line
   (task, note, delete, keep); one line about the day. It is written into `~/doc/notes/daily/<day>.md`.
@@ -641,15 +641,16 @@ matches the page's domain too, and a page no rule names counts by its domain). K
   the category and the project or site, in `~/.local/share/hub/time`, on this machine only; never a
   window's title. `hub review` has the week.
 
-**The wind-down** starts at 22:30 (23:30 before a day without lessons, as WebUntis says: weekends,
-holidays, a day off; without the WebUntis cache, Friday and Saturday) and ends at 05:00: a reminder 15 minutes
-before, then a warm screen (feature `nightlight`), the sites of `hub.focus.sites` blocked as in a focus
-block, and the evening page. `day wind at 22:00 00:30` sets the times, `day wind later` gives 30 more
-minutes, `day wind skip` leaves tonight out. When it ends, the night light goes back to what it was before (off, unless
+**The wind-down** is only ever offered: at 22:30 (23:30 before a day without lessons, as WebUntis says: weekends,
+holidays, a day off; without the WebUntis cache, Friday and Saturday) a notification asks *Wind down now?*
+with *Wind down*, *30 min later* (it asks again then) and *Not tonight*. Ignored, it does not ask again that night.
+Only *Wind down* (or `day wind now`, at any hour) changes anything: a warm screen (feature `nightlight`) and the
+evening page, until 05:00 or `day wind stop`. No site is ever blocked by the clock (only by a `focus` block you start).
+`day wind at 22:00 00:30` sets the times. When it ends, the night light goes back to what it was before (off, unless
 you had switched it on or to `night auto`).
 
 Each can be switched off: `look day off`, `look track off`, `look wind off`, or the settings window,
-*system*. In the modes present, meet and game no page opens. `day watch`, started by sway, does all this; a
+*system*. In the modes present, meet and game, and while you are away, nothing asks. `day watch`, started by sway, does all this; a
 slow sway or a dead swayidle does not stop it, and `hub health` says when it is not running (`day watch running`).
 
 ## Learning

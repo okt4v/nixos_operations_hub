@@ -36,8 +36,8 @@
 #   vault    "vlt" in the bar while the vault ~/vlt is open (vault)
 #   quiet    do not disturb from 22:00 to 07:00
 #   nudges   study reminders: today's plan at 08:00, the streak at 19:30 if not studied yet (learn nudge)
-#   day      the morning page at the first use of a day: what to get done today (day)
-#   wind     the wind-down at a time you set: warm screen, focus sites blocked, the evening page (day wind)
+#   day      at the first use of a day a notification offers the morning page (day)
+#   wind     at a time you set a notification asks to wind down: warm screen, the evening page (day wind)
 #   sessions a notification before and at each study session, with start, later, skip (day plan)
 #   breaks   a nudge after 50 minutes at the screen without a pause
 #   exams    the next test in the bar, from a week before (learn nexttest)

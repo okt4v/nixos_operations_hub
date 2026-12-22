@@ -370,11 +370,11 @@ class Window(Gtk.ApplicationWindow):
         p.append(self.look_switch("quiet", "do not disturb from 22:00 to 07:00", "switches do not disturb on at 22:00 and off at 07:00 by itself"))
         p.append(self.look_switch("nudges", "study reminders", "learn: today's plan at 08:00; at 19:30 your streak, only if you have not studied yet; Sundays the weekly coach"))
         p = self.group(page, "day")
-        p.append(self.look_switch("day", "the morning page at the first use of a day", "what today holds, and three things to choose (day, Super+Ctrl+T)"))
+        p.append(self.look_switch("day", "offer the morning page", "at the first use of a day a notification offers what today holds (day, Super+Ctrl+T); Sundays the week"))
         p.append(self.look_switch("sessions", "reminders for study sessions", "10 minutes before and at the start: start, 10 minutes later, skip (day plan)"))
         p.append(self.look_switch("breaks", "break nudge", "after 50 minutes at the screen without a pause"))
         p.append(self.look_switch("track", "count where the hours go", "the focused window, as study, code, talk, distraction (config/day/rules); only on this machine, no window titles"))
-        p.append(self.look_switch("wind", "wind-down at night", "from then until 05:00 the screen is warm and the focus sites are blocked; the evening page opens"))
+        p.append(self.look_switch("wind", "ask to wind down at night", "at this time a notification asks: wind down now (warm screen, the evening page), 30 minutes later, or not tonight; nothing happens by itself, nothing is blocked"))
         wd = s.get("wind") or {}
         if wd.get("enabled"):
             for text, key, word, hours in (("Sun–Thu from", "school", "at", ("21:30", "22:00", "22:30", "23:00", "23:30")),

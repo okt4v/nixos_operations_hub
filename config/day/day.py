@@ -532,21 +532,20 @@ def held():
 
 
 def ask():
-    """Open the morning or the evening page, each once, when somebody is there."""
+    """Offer the morning page and on Sundays the week, each once, when somebody is there: a notification
+    with a button, never a window that opens by itself."""
     now, d = dt.datetime.now(), load()
-    if held():
+    if held() or not W.switch("day"):
         return
-    with W.state() as w:
-        evening_now = w.get("on") and not w.get("asked")
-        if evening_now and not d.get("closed"):
-            w["asked"] = app("evening")
-    if W.switch("day") and not d.get("opened") and not d.get("started") and not w.get("on") and H.STARTS <= now.hour < 18 and app("morning"):
+    if not d.get("opened") and not d.get("started") and H.STARTS <= now.hour < 18:
         store(opened=f"{now:%H:%M}")
+        W.ask("Plan today?", "what is due, what you want to get done", (("morning", "Open the morning page"),), "app")
     today = H.day_of(now)
-    if W.switch("day") and today.weekday() == 6 and 17 <= now.hour < 22:
+    if today.weekday() == 6 and 17 <= now.hour < 22:
         with W.state() as w:
-            if w.get("week") != today.isoformat() and app("week"):
+            if w.get("week") != today.isoformat():
                 w["week"] = today.isoformat()
+                W.ask("Look at the week?", "how this one went, what the next one holds", (("week", "Open the week"),), "app")
 
 
 class Idle:
@@ -640,7 +639,7 @@ def watch():
                     log.flush()
             n += 1
             if n % 6 == 1:
-                safely("wind-down", W.tick, fresh=fresh)
+                safely("wind-down", W.tick, fresh=fresh, can_ask=here and not held())
                 if here:
                     safely("school", school.tick)
                 safely("plan", P.tick, here=here, held=held())
@@ -720,7 +719,7 @@ def show():
     if not d.get("started"):
         print("the day has no plan yet: day morning")
     w = W.info()
-    print(f"wind-down {'off (look wind)' if not w['enabled'] else 'is on' if w['on'] else 'put off until ' + w['later'] if w['later'] else 'at ' + w['tonight']}")
+    print(f"wind-down {'off (look wind)' if not w['enabled'] else 'is on' if w['on'] else 'asks again at ' + w['later'] if w['later'] else 'asks at ' + w['tonight']}")
     print(f"closed {d['closed']}" if d.get("closed") else "not closed yet: day close")
     print()
     show_time([])
@@ -731,12 +730,18 @@ def wind_cmd(args):
     try:
         if what == "at" and len(args) > 1:
             W.set_times(args[1], args[2] if len(args) > 2 else None)
-            W.now_please()
         elif what == "free" and len(args) > 1:
             W.set_times(None, args[1])
-            W.now_please()
-        elif what == "tick":  # look wind
-            return W.now_please()
+        elif what == "tick":  # look wind: switched off ends one that is on
+            return None if W.switch("wind") else W.stop()
+        elif what == "now":
+            W.begin()
+            if not load().get("closed"):
+                app("evening")
+            return print("winding down until 05:00 (day wind stop ends it)")
+        elif what == "stop":
+            W.stop()
+            return print("ended")
         elif what == "later":
             print(f"until {W.later(int(args[1]) if len(args) > 1 else 30):%H:%M}")
             return
@@ -746,12 +751,12 @@ def wind_cmd(args):
         elif what == "json":
             return print(json.dumps(W.info()))
         elif what != "status":
-            die("wind [at <22:30> [<before a free day>] | free <23:30> | later [minutes] | skip]")
+            die("wind [now | stop | later [minutes] | skip | at <22:30> [<before a free day>] | free <23:30>]")
     except ValueError as e:
         die(str(e))
     i = W.info()
-    print(f"wind-down at {i['school']}, before a free day at {i['free']}, until 05:00" + ("" if i["enabled"] else " — switched off (look wind on)")
-          + ("; on now" if i["on"] else "") + (f"; put off until {i['later']}" if i["later"] else ""))
+    print(f"asks to wind down at {i['school']}, before a free day at {i['free']}" + ("" if i["enabled"] else " — switched off (look wind on)")
+          + ("; on now" if i["on"] else "") + (f"; asks again at {i['later']}" if i["later"] else ""))
 
 
 def main(args):

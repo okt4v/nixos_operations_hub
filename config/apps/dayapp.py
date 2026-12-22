@@ -442,7 +442,7 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
         one.append(self.one)
         box.append(one)
         if d["wind"]["on"]:
-            self.foot.append(button("30 more minutes", self.later, "the screen and the sites are as by day until then (day wind later)"))
+            self.foot.append(button("Not yet", self.later, "ends the wind-down; it asks again in 30 minutes (day wind later)"))
         self.foot.append(button("Close and sleep", lambda: self.shut(sleep=True), "closes the day, then suspends this machine"))
         self.foot.append(button("Close again" if d["closed"] else "Close the day", self.shut, "Enter in the line does the same", "go"))
 
