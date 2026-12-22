@@ -134,6 +134,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | use my phone as touchpad or keyboard, send files to it | the KDE Connect app, paired once, both on the same wifi; from here `kdeconnect-cli -n <phone> --share <file>` or the tray icon |
 | review my cards | `learn review`, the *Review* tab, or click `cards N` in the bar. The phone page: `learn deploy <user@server>` |
 | make cards | *Cards* › `+ card`, or write `front :: back` lines into a topic file (`learn edit mathe/integralrechnung`); from a PDF or a photo of notes: `learn cards <file> <subject>/<topic>`; from the clipboard: `Super+Ctrl+F` |
+| translate something | select it, `Super+Shift+Y`: a free model translates it into German (German into English), the notification has *Copy*. Another language: `learn tr französisch` (the selection, else the clipboard) |
 | copy text out of a picture, video or scan | `Alt+Print`, select the area: its text is in the clipboard (`shot text`); *Make cards* in the notification drafts cards from it |
 | make cards from something I am reading | select the text (a PDF, a school book, a web page), `Super+Shift+G`, pick the subject: a free model drafts cards from it, and a notification takes you to check them (`learn grab [subject]`; nothing is kept before you check) |
 | check what I remember | `learn blurt <subject>/<topic>`: write everything down, Claude finds the gaps (or the *Write* page) |
@@ -430,6 +431,7 @@ Mono, unscii; more are a line in `fonts.packages` (`modules/desktop.nix`).
 | `Super+Ctrl+T` | The day: today's things, the evening close, where the hours went |
 | `Super+Ctrl+L` | The learn window: today's plan, card review, writing, tutor, school books, the ABA and the Matura, topics, grades, stats |
 | `Super+Shift+G` | Cards from the selected text, drafted to be checked (`learn grab`) |
+| `Super+Shift+Y` | Translate the selected text: into German, German into English (`learn tr [language]`) |
 | `Super+Ctrl+B` | bkmarker, your link library: search, videos, read later, ask Claude, discover, sort |
 | `Super+Shift+B` | Save the link in the clipboard to bkmarker |
 | `Super+Ctrl+S` | SSH: pick one of your machines and connect (`hub ssh`) |

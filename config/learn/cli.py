@@ -1300,15 +1300,58 @@ def test_cmd(args, opt=None):
     print(msg) if good else die(msg)
 
 
+def selected():
+    """The text selected anywhere, else the clipboard's."""
+    for flag in (["--primary"], []):
+        text = subprocess.run(["wl-paste", "-n", *flag], capture_output=True, text=True).stdout.strip()
+        if text:
+            return text
+    return ""
+
+
+GERMAN_WORDS = set(("der die das und ist nicht ich ein eine einen zu mit auf für den dem des von sich es wir sie "
+                    "ihr er aber auch wie wenn dass oder sind war hat haben wird werden bei nach aus noch nur so schon").split())
+
+
+def german(text):
+    """Is it German: umlauts and ß, or enough of its most common words."""
+    words = re.findall(r"[a-zäöüß]+", text.lower())
+    if not words:
+        return False
+    return bool(re.search(r"[äöüß]", text.lower())) and len(words) < 4 or sum(w in GERMAN_WORDS for w in words) / len(words) > 0.12
+
+
+def tr(args):
+    """learn tr [language]: the selected text (else the clipboard) translated by a free model first: into German, or into
+    English when it is German; or into the language named. The answer comes as a notification with a Copy button."""
+    from more import notify, offer
+    text = selected()
+    if not text:
+        notify("Nothing selected", "select some text first, then Super+Shift+Y")
+        die("nothing selected")
+    to = " ".join(args) or ("English" if german(text) else "German")  # decided here: models ignore an either-or
+    want = f"into {to}"
+    # the text between markers: what follows the prompt (router.py adds a line about umlauts) is not to be translated
+    out = L.claude(f"""Translate the text between <text> and </text> {want}. Keep its meaning, tone and line breaks. For a
+single word or a short phrase, add after the translation, on its own line, the most useful other meaning, if there is one.
+Reply with the translation only: no markers, no quotes, no notes, nothing else.
+
+<text>
+{text[:6000]}
+</text>""", free=True, timeout=120).strip()
+    out = re.sub(r"</?text>", "", out).strip()
+    if not out:
+        notify("No translation", "the models did not answer")
+        die("no translation")
+    print(out)
+    offer("Translation", out[:600], "Copy", ["sh", "-c", 'printf %s "$0" | wl-copy', out])
+
+
 def grab(args):
     """learn grab [subject]: the text selected anywhere (else the clipboard) becomes drafted cards, which wait on the drafts
     page to be checked (Super+Shift+G). Without a subject a menu asks for it. Says what happened as notifications."""
     from more import notify, offer
-    text = ""
-    for flag in (["--primary"], []):
-        text = subprocess.run(["wl-paste", "-n", *flag], capture_output=True, text=True).stdout.strip()
-        if text:
-            break
+    text = selected()
     if not text:
         notify("Nothing selected", "select some text first, then Super+Shift+G")
         die("nothing selected")
@@ -1468,6 +1511,8 @@ def main(argv):
         cards_from(args, as_json, "--draft" in flags)
     elif cmd == "grab":
         grab(args)
+    elif cmd == "tr":
+        tr(args)
     elif cmd == "blurt":
         blurt(args[0] if args else "", opt.get("--text-file"), yes, as_json)
     elif cmd == "feynman":
