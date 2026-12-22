@@ -204,7 +204,7 @@ EOT
 font=$ui 11
 background-color=#$bg$hexa
 text-color=#$fg
-border-color=#$acc
+border-color=#$sel
 border-radius=$corners
 max-history=50
 border-size=1
@@ -221,6 +221,11 @@ on-notify=exec pkill -RTMIN+10 waybar; pkill -RTMIN+11 waybar
 
 # apps muted in the side panel (notifs mute); mako takes include only up here, before any [section]
 include=~/.config/pal/mako-muted
+
+# critical ones stand out (battery nearly empty, a session's end), and stay until dismissed
+[urgency=critical]
+border-color=#$crit
+default-timeout=0
 
 # poweralertd: only the warnings (low, critical: urgency critical); charger in or out, charging,
 # discharging and full are noise — shown nowhere, kept nowhere

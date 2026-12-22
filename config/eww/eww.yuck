@@ -377,12 +377,14 @@
 (defwindow overview
   :monitor 0 :stacking "overlay" :exclusive false :focusable false :namespace "eww-popup"
   :geometry (geometry :anchor "center")
-  (box :class "popup overview" :orientation "v" :space-evenly false :spacing 10
-    (box :class "title" :space-evenly false
-      (label :hexpand true :xalign 0 :text "WINDOWS   a click or its number goes there; Escape closes")
-      (button :class "close" :timeout "10s" :onclick "overview" "×"))
-    (label :class "dim" :xalign 0 :visible {arraylength(overview) == 0} :text "no windows open")
-    (box :orientation "v" :spacing 10 :space-evenly false
+  (box :class "popup qpanel overview" :orientation "v" :space-evenly false
+    (box :class "qhead" :space-evenly false :spacing 10
+      (label :class "icon acc" :text "󰕰")
+      (label :class "tlabel" :xalign 0 :text "Windows")
+      (label :class "dim small" :hexpand true :xalign 0 :text "a click or its number goes there; Escape closes")
+      (button :class "hbtn" :tooltip "close (Escape)" :timeout "10s" :onclick "overview" (label :class "icon" :text "󰅖")))
+    (label :class "dim empty" :visible {arraylength(overview) == 0} :text "no windows open")
+    (box :class "qbody" :orientation "v" :spacing 10 :space-evenly false
       (for r in overview
         (box :class "body" :spacing 10 :space-evenly false
           (ocard :w {r[0]}) (ocard :w {r[1]}) (ocard :w {r[2]}) (ocard :w {r[3]}))))))
