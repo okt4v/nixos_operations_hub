@@ -16,7 +16,7 @@
 #   settings            open the window (config/apps/settings.py, GTK; Escape closes it)
 #   settings json [tab] its state as JSON (only what that tab shows)
 #   settings do <cmd>   what a click runs: `theme|font|look|defaults|widgets|mode|energy|night ...`,
-#                       `dnd`, `lock`, `upd fetch|run`, `unmute <n>`, `charge`, `restore`, `apps|feature on|off <name>`, `fix <step>`, `term <cmd>`
+#                       `dnd`, `lock`, `upd fetch|run`, `unmute <n>`, `restore`, `apps|feature on|off <name>`, `fix <step>`, `term <cmd>`
 #   settings search <words>  the tab that has it (the find box; look search)
 #   settings page <tab> the tab it opens on next
 #   settings doctor     re-check the setup steps (runs in the background on open)
@@ -73,7 +73,6 @@ json() { # json [tab]: what that tab shows (all of it without one); look and the
   fi
   if tab system; then
     printf ',"wind":%s' "$(day wind json 2>/dev/null || echo '{}')"
-    printf ',"charge":%s' "$(cat "${HUB_CHARGE_CAP:-/sys/class/power_supply/BAT0/charge_control_end_threshold}" 2>/dev/null || echo -1)" # as quick
     printf ',"snaps":%s' "$([ -r /home/.snapshots ] && echo true || echo false)"
     printf ',"upd":%s' "$(upd json 2>/dev/null || echo '{"text":"","checked":"never","pkgs":0,"fw":0}')"
     printf ',"features":%s' "$(feature list 2>/dev/null | jq -Rnc '[inputs | capture("^(?<st>\\S+)\\s+(?<name>\\S+)\\s+(?<desc>.*)$") | {name, desc, on: (.st == "on")}]')"
@@ -123,7 +122,6 @@ case ${1:-} in
       lock) (lock &) >/dev/null 2>&1 ;;
       upd) if [ "$2" = run ]; then (upd run &) >/dev/null 2>&1; else upd fetch; fi ;;
       unmute) notifs unmute "$2" >/dev/null ;;
-      charge) quick "do" charge >/dev/null 2>&1 ;;
       restore) (restore &) >/dev/null 2>&1 ;;
       mode) mode "$2" >/dev/null 2>&1 || true ;; # a mode may open apps or ask in a terminal
       dnd) makoctl mode -t dnd >/dev/null ;;

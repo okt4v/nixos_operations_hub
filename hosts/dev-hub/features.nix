@@ -9,7 +9,7 @@
   meetings = true; # noise-suppressed mic, OBS virtual camera
   minutes = true; # `minutes`: record a call, transcribe it locally
   snapshots = true; # hourly /home snapshots (snapper)
-  power = true; # 80% charge cap, automatic power profiles
+  power = true; # automatic power profiles, battery estimates
   hibernate = true; # swapfile: suspend turns into hibernate after 2h, and on a critical battery
   firmware = true; # `hub firmware`: BIOS and device firmware updates (fwupd)
   oom = true; # stop a runaway process before the machine freezes (earlyoom)

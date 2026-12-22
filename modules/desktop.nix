@@ -47,6 +47,7 @@ in
     noto-fonts-color-emoji
     unscii
     nerd-fonts.departure-mono
+    nerd-fonts.symbols-only # the icons of the side panel and the osd (crisp, at any size)
     # choices for `font` (settings window, Look): two more for text, three for code
     ibm-plex
     liberation_ttf # metric-compatible Arial/Times/Courier for office documents

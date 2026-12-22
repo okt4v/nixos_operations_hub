@@ -2,40 +2,100 @@
 # osd — the volume, mic and brightness keys: change the level, then show it
 # for a moment (eww window osd), unless `look osd off`.
 #   osd vol up|down|mute   osd mic mute   osd bright up|down
+#   osd vol|bright get     the level, 0-150 / 1-100
+#   osd vol|bright set <n> set it without the popup (the side panel's sliders)
 # Volume stays within 0-150%: past 100% is PipeWire's software gain (the laptop
 # speakers are quiet at 100%, the hardware mixer is already at 0 dB there); it
 # can distort at the top, so the OSD shows the number above 100.
+# Brightness goes on a curve (raw = max * (n/100)^2), as the eye sees it: equal
+# steps look equal, and the dim end has fine steps instead of jumping to black.
+# A level read back is the level that was set (rounded, not cut off: 50% used to
+# read back as 49%), so the side panel's slider and number show what was chosen.
 set -u
-# one at a time: a fast scroll or a held key must not race the level or the popup
+pct() { grep -o '[0-9]*%' | head -1 | tr -d %; }
+vol_get() { pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null | pct | grep . || echo 0; }
+vol_set() { local v=$1; [ "$v" -le 150 ] || v=150; [ "$v" -ge 0 ] || v=0; pactl set-sink-volume @DEFAULT_SINK@ "$v%"; }
+bright_get() { # the curve's percent of the raw level, rounded
+  local b m; b=$(brightnessctl get 2>/dev/null) m=$(brightnessctl max 2>/dev/null)
+  [ -n "$b" ] && [ "${m:-0}" -gt 0 ] || { echo -1; return; }
+  awk -v b="$b" -v m="$m" 'BEGIN { p = int(100 * sqrt(b / m) + 0.5); print (p < 1 ? 1 : p) }'
+}
+bright_set() { # never 0: a black screen
+  local p=$1 m; [ "$p" -le 100 ] || p=100; [ "$p" -ge 1 ] || p=1
+  m=$(brightnessctl max 2>/dev/null) || return
+  brightnessctl -q set "$(awk -v p="$p" -v m="$m" 'BEGIN { r = int(m * (p / 100) ^ 2 + 0.5); print (r < 1 ? 1 : r) }')"
+}
+num() { local n=${1%.*}; [[ $n =~ ^-?[0-9]+$ ]] && echo "$n" || echo 0; } # a slider sends 42.0
+
+case "${1:-} ${2:-}" in
+  "vol get") vol_get; exit ;;
+  "bright get") bright_get; exit ;;
+  "vol set" | "bright set")
+    # a dragged slider sends many: only the newest is applied, the ones in between are skipped
+    tok=${XDG_RUNTIME_DIR:-/tmp}/hub-osd-$1; echo "$$" >"$tok"
+    exec 9>"${XDG_RUNTIME_DIR:-/tmp}/hub-osd.lock"; flock 9
+    [ "$(cat "$tok")" = $$ ] || exit 0
+    n=$(num "${3:-0}")
+    if [ "$1" = vol ]; then
+      [ "$n" = "$(vol_get)" ] || vol_set "$n"
+      [ "$n" -eq 0 ] || pactl set-sink-mute @DEFAULT_SINK@ 0 # moving it up means: let me hear it
+    else
+      [ "$n" = "$(bright_get)" ] || bright_set "$n"
+    fi
+    pkill -RTMIN+11 waybar 2>/dev/null
+    exit 0 ;;
+esac
+
+# one at a time: a fast scroll or a held key must not race the level
 exec 9>"${XDG_RUNTIME_DIR:-/tmp}/hub-osd.lock"
 flock 9
-pct() { grep -o '[0-9]*%' | head -1 | tr -d %; }
-step() { # step +5|-5: the sink volume, kept within 0..150
-  local v; v=$(pactl get-sink-volume @DEFAULT_SINK@ | pct)
-  v=$((${v:-0} + $1)); [ "$v" -le 150 ] || v=150; [ "$v" -ge 0 ] || v=0
-  pactl set-sink-volume @DEFAULT_SINK@ "$v%"
+step() { # step <level> +5|-5: to the next multiple of 5 (a slider leaves 47; up goes to 50)
+  local v=$1
+  if [ "$2" -gt 0 ]; then echo $(((v / 5 + 1) * 5)); else echo $((((v + 4) / 5 - 1) * 5)); fi
 }
 case "${1:-} ${2:-}" in
-  "vol up") pactl set-sink-mute @DEFAULT_SINK@ 0; step 5 ;;
-  "vol down") step -5 ;;
+  "vol up") pactl set-sink-mute @DEFAULT_SINK@ 0; vol_set "$(step "$(vol_get)" 5)" ;;
+  "vol down") vol_set "$(step "$(vol_get)" -5)" ;;
   "vol mute") pactl set-sink-mute @DEFAULT_SINK@ toggle ;;
   "mic mute") pactl set-source-mute @DEFAULT_SOURCE@ toggle ;;
-  "bright up") brightnessctl -q set 5%+ ;;
-  "bright down") brightnessctl -q -n set 5%- ;; # -n: never 0, a black screen
-  *) sed -n '2,4p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
+  "bright up") bright_set "$(step "$(bright_get)" 5)" ;;
+  "bright down") b=$(bright_get); if [ "$b" -le 5 ]; then bright_set $((b - 1)); else bright_set "$(step "$b" -5)"; fi ;; # the last steps one by one
+  *) sed -n '2,6p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
 esac
-pkill -RTMIN+11 waybar 2>/dev/null # the bar's status button
-[ "$(look get osd)" = on ] || exit 0
 muted() { grep -q yes && echo true || echo false; }
 case $1 in
-  vol) v=$(pactl get-sink-volume @DEFAULT_SINK@ | pct) m=$(pactl get-sink-mute @DEFAULT_SINK@ | muted) what=volume ;;
-  mic) v=$(pactl get-source-volume @DEFAULT_SOURCE@ | pct) m=$(pactl get-source-mute @DEFAULT_SOURCE@ | muted) what=mic ;;
-  bright) v=$(($(brightnessctl get) * 100 / $(brightnessctl max))) m=false what=brightness ;;
+  vol) v=$(vol_get) m=$(pactl get-sink-mute @DEFAULT_SINK@ | muted) ;;
+  mic) v=$(pactl get-source-volume @DEFAULT_SOURCE@ | pct) m=$(pactl get-source-mute @DEFAULT_SOURCE@ | muted) ;;
+  bright) v=$(bright_get) m=false ;;
 esac
+exec 9>&- # the level is set: the popup needs no lock (a stalled eww must not hold up the next key)
+pkill -RTMIN+11 waybar 2>/dev/null # the bar's status button
+# the side panel, if open, follows the keys
+if popup is quick 2>/dev/null; then
+  case $1 in
+    vol) timeout 1 eww update quick="$(timeout 1 eww get quick | jq -c --argjson v "${v:-0}" --argjson m "$m" '.vol = $v | .muted = $m')" >/dev/null 2>&1 ;;
+    bright) timeout 1 eww update quick="$(timeout 1 eww get quick | jq -c --argjson v "${v:-0}" '.bright = $v')" >/dev/null 2>&1 ;;
+  esac
+fi
+[ "$(look get osd)" = on ] || exit 0
 popup daemon # one daemon, answering
-eww update osd="{\"what\":\"$what\",\"value\":${v:-0},\"muted\":$m}"
-eww active-windows 2>/dev/null | grep -q '^osd' || eww --no-daemonize open osd --screen "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused).name')" >/dev/null 2>&1
-# close 1.5 s after the last key press: each press leaves its own token
-tok=${XDG_RUNTIME_DIR:-/tmp}/hub-osd
-echo $$ >"$tok"
-(exec 9>&-; sleep 1.5; [ "$(cat "$tok" 2>/dev/null)" = $$ ] && eww close osd >/dev/null 2>&1) & # without the lock
+timeout 2 eww update osd="{\"what\":\"$1\",\"value\":${v:-0},\"muted\":$m}"
+# open once, close 1.5 s after the last key press: each press leaves its own token.
+# Whether it is open is kept in a file, not asked of eww (`eww active-windows` lags while
+# the daemon is busy, and the popup then stayed shut or closed under a held key).
+run=${XDG_RUNTIME_DIR:-/tmp}
+(
+  flock 8
+  echo $$ >"$run/hub-osd"
+  [ -e "$run/hub-osd-open" ] || {
+    timeout 2 eww --no-daemonize open osd --screen "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused).name')" >/dev/null 2>&1
+    touch "$run/hub-osd-open"
+  }
+) 8>"$run/hub-osd-popup.lock"
+(
+  sleep 1.5
+  flock 8
+  [ "$(cat "$run/hub-osd" 2>/dev/null)" = $$ ] || exit 0
+  timeout 2 eww close osd >/dev/null 2>&1
+  rm -f "$run/hub-osd-open"
+) 8>"$run/hub-osd-popup.lock" &

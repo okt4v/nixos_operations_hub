@@ -396,10 +396,6 @@ class Window(Gtk.ApplicationWindow):
                                      "balanced": "the everyday setting",
                                      "performance": "fastest; more heat, fan noise and battery use"}))
         p.append(row)
-        ch = s.get("charge", -1)
-        if ch and ch > 0:
-            p.append(self.switch_row(ch >= 100, f"charge to 100% (now stops at {ch}%)", lambda v: self.act("charge"),
-                                     "the battery lasts longer when it stops at 80%; 100% holds until the next boot"))
 
         p = self.group(page, "files")
         p.append(button("restore a file from a snapshot" if s.get("snaps") else "restore a file (needs the feature snapshots)",

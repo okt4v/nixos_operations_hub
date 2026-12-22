@@ -29,13 +29,18 @@ With several screens the whole bar is on the leftmost one (arrange them with `hu
 get a small bar with the workspaces, the time, a recording and `● claude` (`bars` says which screen
 has it; `look onebar off`: the whole bar everywhere, which costs the bar's scripts once per screen).
 
-**The side panel** (click the status button, or `Super+Shift+Q`): quick
-settings (wifi, bluetooth, do not disturb, stay awake (no lock, no dark screen when idle), night light and its warmth, touchpad while
-typing, volume and brightness, power profile, charge to 100%), what plays (play/pause, next), the
+**The side panel** (click the status button, or `Super+Shift+Q`): the time and the battery at the
+top (the cog opens all settings), then quick settings as tiles (wifi and bluetooth with the network
+or the number of devices, do not disturb, night light; small ones for the microphone, stay awake (no
+lock, no dark screen when idle), the touchpad while typing, quiet for an hour or until 7:00), sliders
+for volume (its icon mutes), brightness and the night light's warmth, the power profile, what plays
+(play/pause, next), the
 next event today, "update" with the new commits when the machine is behind the repo, the
 **notifications** grouped by app (each with its own buttons, such as Open or Reply, while it is
 still on screen; `×` dismisses one, *clear* an app's, *mute* hides that app's from now on, *clear
-all* every one), and lock, sleep, log out, restart, off. The `▸` next to wifi, bluetooth and volume
+all* every one), and at the bottom lock, sleep, log out, restart, off (hover for the name).
+Brightness goes on a curve, as the eye sees it: the keys step by 5 and by 1 at the dim end, so the
+screen never goes black; volume steps to the next multiple of 5. The `▸` next to wifi, bluetooth and volume
 opens a list: networks (a click connects; a new one with a password asks in a terminal; the
 connected one disconnects), paired devices with their battery, sound outputs (a click moves what
 plays there) (`connect`). *quiet 1 h* and *quiet until 7:00* are do not disturb that ends by itself.
@@ -269,7 +274,7 @@ Everything optional is a flag in `hosts/<host>/features.nix`, one per line.
 | `lab`, `hack` | Lab VMs; the `hack` boot profile |
 | `play` | Steam and games |
 | `meetings`, `minutes` | Noise-suppressed mic and OBS; call recording with transcript |
-| `snapshots`, `power` | `/home` snapshots; charge cap, power profiles, measured battery estimates (`hub energy`) |
+| `snapshots`, `power` | `/home` snapshots; power profiles, measured battery estimates (`hub energy`) |
 | `hibernate` | A swapfile: suspend becomes hibernate after 2 hours, a critical battery hibernates; `menu power` gains `hibernate` |
 | `firmware` | `hub firmware`: BIOS and device firmware updates |
 | `oom` | A runaway process is stopped before the machine freezes |
@@ -1074,7 +1079,7 @@ In a terminal: `bkmarker <words>`, `bkmarker open <number>`, `bkmarker add`, `bk
 ## Battery and performance
 
 `hub energy` (menu `energy`; without `look compact`, click the battery in the bar) shows the charge, the draw, the time left
-(or to full, up to the charge cap), the battery's health, the processes using the most CPU (measured
+(or to full), the battery's health, the processes using the most CPU (measured
 over 3 seconds) and RAM, and what could be saved right now. The time left is measured: the energy the
 battery really lost over the last 15 minutes (one sample a minute, feature `power`), so it settles a
 few minutes after unplugging; before that it uses the momentary draw.
@@ -1109,8 +1114,6 @@ itself, and back to balanced on the charger.
   initial one at reboot. It takes effect at the next reboot; switching it off and rebooting brings
   the ordinary root back with its state.
 - `hub disk` shows what is using your home; `hub firmware` installs firmware updates.
-- `hub charge` (or *charge to 100%* in the side panel) charges to 100% until the next boot;
-  otherwise the battery stops at 80%. A second click goes back to 80%.
 
 ## Lab and homelab
 

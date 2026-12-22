@@ -289,11 +289,6 @@ test-computer:
 rec *args:
     @bin/rec {{args}}
 
-# charge to 100% this once (the 80% cap returns at the next boot)
-[group('machine')]
-charge:
-    echo 100 | sudo tee /sys/class/power_supply/BAT0/charge_control_end_threshold
-
 # time tracked this week, by mode and project
 [group('day')]
 report:

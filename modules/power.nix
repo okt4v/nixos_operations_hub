@@ -5,9 +5,9 @@ let
   threshold = "/sys/class/power_supply/BAT0/charge_control_end_threshold";
 in
 {
-  # Stop charging at 80% to slow battery wear. `hub charge full` lifts the
-  # cap until the next boot.
-  systemd.tmpfiles.rules = [ "w ${threshold} - - - - 80" ];
+  # No charge cap: always charge to 100%. A ThinkPad's firmware keeps a cap
+  # set once (the 80% this module used to write) across reboots, so lift it at every boot.
+  systemd.tmpfiles.rules = [ "w- ${threshold} - - - - 100" ];
 
   # `energy`'s time-left estimate is measured: one battery sample a minute.
   systemd.user.services.energy-log = {
@@ -34,14 +34,7 @@ in
   security.sudo.extraRules = [
     {
       users = [ config.hub.user.name ];
-      commands = [
-        # the charge cap, from the side panel (quick do charge): 80 or 100 on stdin
-        {
-          command = "/run/current-system/sw/bin/tee ${threshold}";
-          options = [ "NOPASSWD" ];
-        }
-      ]
-      ++
+      commands =
         map
           (c: {
             command = "/run/current-system/sw/bin/systemctl ${c}";
