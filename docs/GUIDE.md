@@ -170,6 +170,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | get my courses and assignments from eduvidual | the learn window › *eduvidual* (`Ctrl+U`) › *sign in in the browser* (or `learn edu login`). See *eduvidual* |
 | make cards from a file on eduvidual | the learn window › *eduvidual* › the file's `cards`; `ask` talks about it with the tutor |
 | am I ready for a test? | the bar's test shows a percentage: how much of its cards you would remember on the day without more study (red under 85%); its tooltip, `learn tests` and the test's page say how many of the weakest cards get you there (`learn cram <subject>`). The *tests* widget shows it too |
+| note what we did in class | half an hour after your last lesson a notification asks, with a button per lesson (the ones the teacher described in WebUntis first): it opens `learn lesson` with that entry, you add your keywords, Claude makes notes and cards in the right topic. Any time: `learn lesson mathe` |
 | see tomorrow's lessons or my homework | *Today* in the learn window, `learn untis`, `learn untis week 1`, `learn homework`; on the wallpaper: `widgets fields study due plan lessons homework` |
 | put a Schularbeit in the calendar | *Today* › `+ test`, or `learn test add 2027-01-14 mathe "Integrale, Ableitungen"` (`learn tests` lists them; the same one twice is refused). Changed or cancelled: *Planner* › the test › ⋯ (name, day, subject, note; remove), or `learn test edit "2027-01-14\|Mathe SA" --date=2027-01-21 --title=… --note=… --subject=…`, `learn test rm "2027-01-14\|Mathe SA"`. A test of your calendar is changed in the calendar; one of WebUntis only in learn (WebUntis keeps its own), and removing it hides it: *show again* under the tests, or `learn test show all` |
 | set a card aside | *suspend* in review or on the *Cards* page (`learn suspend <id>`) |
@@ -378,6 +379,7 @@ on|off` sets one.
 | `wind` | At night a notification asks to wind down: warm screen, the evening page; nothing by itself (on) |
 | `sessions` | A notification before and at each study session (on) |
 | `breaks` | A nudge after 50 minutes at the screen without a pause (on) |
+| `notes` | After school a notification offers to note what the lessons were about, with WebUntis's entry filled in (on) |
 | `sounds` | A focus block offers a sound: brown noise, rain, your music in `~/med/focus`; it stops with the block (on) |
 | `plug` | Unplugged, a notification offers the power saver; plugged in, balanced again. The profile never changes by itself (on) |
 | `track` | Counts where the hours go, for `day time` and the *time* widget (on) |

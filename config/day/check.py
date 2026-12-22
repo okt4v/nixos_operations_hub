@@ -376,6 +376,17 @@ same("fit: the next one after it and its pause", got[1] > "10:30", True)
 full = {f"2026-12-{d:02d}": [{"start": "05:00", "end": "23:59", "title": "busy"}] for d in (7, 8, 9)}
 same("fit: no room", P.fit(fit_day, 30, "mathe", "", now=at("2026-12-07T09:00"), calendar=full), None)
 
+# after school: the lessons to write about, half an hour after the last one, described ones first, one per subject
+import school as SC  # noqa: E402
+lessons = [{"id": 1, "date": "2026-12-07", "name": "M", "long": "Mathematik", "start": "08:00", "end": "08:50", "state": ""},
+           {"id": 2, "date": "2026-12-07", "name": "D", "long": "Deutsch", "start": "09:00", "end": "09:50", "state": ""},
+           {"id": 3, "date": "2026-12-07", "name": "M", "long": "Mathematik", "start": "12:00", "end": "12:50", "state": ""},
+           {"id": 4, "date": "2026-12-07", "name": "E", "long": "Englisch", "start": "13:00", "end": "13:50", "state": "cancelled"}]
+same("notes: not during school", SC.after(lessons, {}, at("2026-12-07T13:00")), [])
+same("notes: after it, described first", SC.after(lessons, {"3": "Integrale"}, at("2026-12-07T13:30")),
+     [("3", "Mathematik", "Integrale"), ("2", "Deutsch", "")])
+same("notes: not late at night", SC.after(lessons, {}, at("2026-12-07T21:30")), [])
+
 # the commands
 import contextlib  # noqa: E402
 import io  # noqa: E402

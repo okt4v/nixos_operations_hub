@@ -1443,7 +1443,7 @@ def main(argv):
         for r in L.router.recent():
             print(f"  {time.strftime('%d.%m. %H:%M', time.localtime(r['t']))}  {'ok ' if r['ok'] else 'no '} {r['who']}  {r['why']}")
     elif cmd == "lesson":
-        S.lesson(args, opt.get("--text-file"), as_json)
+        S.lesson(args, opt.get("--text-file"), as_json, opt.get("--period"))
     elif cmd == "vocab":
         S.vocab(args, as_json)
     elif cmd == "translate":

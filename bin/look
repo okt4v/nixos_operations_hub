@@ -41,6 +41,7 @@
 #   sessions a notification before and at each study session, with start, later, skip (day plan)
 #   breaks   a nudge after 50 minutes at the screen without a pause
 #   plug     unplugged, a notification offers the power saver; plugged in again, balanced
+#   notes    after school a notification offers to note what the lessons were about (learn lesson)
 #   sounds   a focus block offers a sound: brown noise, rain, your music in ~/med/focus
 #   exams    the next test in the bar, from a week before (learn nexttest)
 #   lessons  at your first lesson of the day, a notification that offers mode school and do not disturb
@@ -49,7 +50,7 @@
 set -eu
 
 f=${XDG_CONFIG_HOME:-$HOME/.config}/pal/look
-names="lock blur shadows dim corners term osd notifs quick pickers search wsicons logo toolkit wallpal daily onebar compact calendar media overview updates vault quiet nudges day wind track exams lessons sessions breaks plug sounds"
+names="lock blur shadows dim corners term osd notifs quick pickers search wsicons logo toolkit wallpal daily onebar compact calendar media overview updates vault quiet nudges day wind track exams lessons sessions breaks plug sounds notes"
 default() { case $1 in corners) REPLY=8 ;; term) REPLY=90 ;; wallpal | daily | quiet) REPLY=off ;; *) REPLY=on ;; esac; }
 get() { sed -n "s/^$1=//p" "$f" 2>/dev/null | grep . || { default "$1"; echo "$REPLY"; }; }
 

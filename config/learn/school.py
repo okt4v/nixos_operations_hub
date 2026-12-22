@@ -143,8 +143,18 @@ Do not repeat these existing cards:
 
 
 # ------------------------------------------------------------ lesson --
-def lesson(args, text_file=None, as_json=False):
-    """Today's lesson: notes (typed, or photos of the board and the book) into the right topic, with cards."""
+def lesson(args, text_file=None, as_json=False, period=None):
+    """Today's lesson: notes (typed, or photos of the board and the book) into the right topic, with cards.
+    period: a WebUntis lesson's id (the after-school notification): its subject, and what the teacher entered
+    for it in the editor already."""
+    hint = ""
+    if period:
+        un = U.cached()
+        p = next((x for x in un.get("periods") or [] if str(x.get("id")) == str(period)), None)
+        if not p:
+            die("that lesson is not in the WebUntis cache any more")
+        s = planner.subject_names(un).get(p["name"]) or L.slug(p.get("long") or p["name"])
+        args, hint = [s], (un.get("topics") or {}).get(str(period), "")
     if not args:
         die("learn lesson <subject> [photos, files, a URL, - or clip]   (nothing: type what you did)")
     s = where_arg(args[0], False)[0]
@@ -158,7 +168,9 @@ def lesson(args, text_file=None, as_json=False):
     else:
         tools, files = [], []
         body, _ = editor(f"%% Today's lesson in {s}: what did you do? Keywords are enough, Claude fills in.\n"
-                         "%% Save and quit when done. Lines starting with %% are ignored.\n\n", again=f"learn lesson {s} --text-file={{path}}")
+                         "%% Save and quit when done. Lines starting with %% are ignored.\n"
+                         + ("%% What the teacher entered in WebUntis is below: add to it.\n" if hint else "") + "\n"
+                         + (f"{hint}\n" if hint else ""), again=f"learn lesson {s} --text-file={{path}}")
     if len(body.strip()) < 4 and not files:
         die("nothing to work with")
     rows = L.topics(s)
