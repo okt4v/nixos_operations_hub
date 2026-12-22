@@ -193,14 +193,15 @@ text=${fg}ff
 prompt=${acc}ff
 input=${fg}ff
 match=${acc}ff
-selection=${acc}ff
-selection-text=${bg}ff
-selection-match=${bg}ff
-border=${acc}ff
+selection=${acc}33
+selection-text=${fg}ff
+selection-match=${acc}ff
+border=${sel}ff
 
 [border]
 width=1
 radius=$corners
+selection-radius=$((corners > 2 ? corners - 2 : 0))
 EOT
   cat >"$out/mako" <<EOT
 font=$ui 11
