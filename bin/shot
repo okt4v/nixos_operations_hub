@@ -1,19 +1,37 @@
 #!/usr/bin/env bash
-# shot region|screen — screenshot to the clipboard, edited in swappy first.
+# shot region|screen|text — screenshot to the clipboard, edited in swappy first; or the text in it.
 # Escape in slurp or swappy leaves the clipboard alone (a plain pipe into
 # wl-copy would copy nothing and so empty it).
 #   shot region   select an area
 #   shot screen   the focused output
+#   shot text     select an area: the text in it (tesseract: German, English, French) goes to the
+#                 clipboard and the selection; a notification shows it, with a button that makes cards of it
 set -eu
 
 tmp=$(mktemp --suffix=.png)
 out=$(mktemp --suffix=.png)
 trap 'rm -f "$tmp" "$out"' EXIT
 
+if [ "${1:-}" = text ]; then
+  area=$(slurp) || exit 0
+  grim -s 2 -g "$area" "$tmp" # twice the pixels: tesseract reads small screen text far better
+  text=$(tesseract "$tmp" - -l deu+eng+fra 2>/dev/null | sed 's/[[:space:]]*$//' | cat -s | sed '/./,$!d')
+  if [ -z "${text//[[:space:]]/}" ]; then
+    notify-send -a shot -t 4000 "No text found" "in that area"
+    exit 0
+  fi
+  printf '%s' "$text" | wl-copy
+  printf '%s' "$text" | wl-copy --primary
+  # shellcheck disable=SC2016 # the inner script's own arguments
+  setsid -f sh -c 'a=$(notify-send -a shot -t 15000 -A cards="Make cards" -- "Text copied" "$0"); [ "$a" != cards ] || exec learn grab' \
+    "$(printf '%s' "$text" | head -c 300)" </dev/null >/dev/null 2>&1
+  exit 0
+fi
+
 case ${1:-} in
   region) area=$(slurp) || exit 0; grim -g "$area" "$tmp" ;;
   screen) grim -o "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused) | .name')" "$tmp" ;;
-  *) echo "usage: shot region|screen" >&2; exit 1 ;;
+  *) echo "usage: shot region|screen|text" >&2; exit 1 ;;
 esac
 swappy -f "$tmp" -o "$out" || exit 0
 [ -s "$out" ] || exit 0
