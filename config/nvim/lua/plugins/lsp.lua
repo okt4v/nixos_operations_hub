@@ -87,6 +87,63 @@ return {
         settings = { formatterMode = "typstyle", exportPdf = "never" },
       })
 
+      -- ltex_plus: grammar and style (LanguageTool, local) in prose files, German by default; <leader>ul switches the
+      -- language, a file can say its own (`% LTeX: language=en-GB` in LaTeX, `<!-- LTeX: language=en-GB -->` in Markdown).
+      -- Its code actions "add to dictionary", "disable rule", "hide false positive" are commands for the editor:
+      -- handled here and kept in stdpath("data")/ltex.json, so they last.
+      local ltex_file = vim.fn.stdpath("data") .. "/ltex.json"
+      local function ltex_saved()
+        local ok, data = pcall(function() return vim.json.decode(table.concat(vim.fn.readfile(ltex_file), "\n")) end)
+        return ok and type(data) == "table" and data or {}
+      end
+      local function ltex_keep(kind, by_lang)
+        local data = ltex_saved()
+        data[kind] = data[kind] or {}
+        for lang, items in pairs(by_lang) do
+          data[kind][lang] = data[kind][lang] or {}
+          for _, it in ipairs(items) do
+            if not vim.tbl_contains(data[kind][lang], it) then table.insert(data[kind][lang], it) end
+          end
+        end
+        vim.fn.mkdir(vim.fn.fnamemodify(ltex_file, ":h"), "p")
+        vim.fn.writefile({ vim.json.encode(data) }, ltex_file)
+        for _, c in ipairs(vim.lsp.get_clients({ name = "ltex_plus" })) do
+          c.settings.ltex[kind] = data[kind]
+          c:notify("workspace/didChangeConfiguration", { settings = c.settings })
+        end
+      end
+      for cmd, kind in pairs({ ["_ltex.addToDictionary"] = "dictionary", ["_ltex.disableRules"] = "disabledRules",
+                               ["_ltex.hideFalsePositives"] = "hiddenFalsePositives" }) do
+        vim.lsp.commands[cmd] = function(command)
+          local arg = command.arguments[1]
+          ltex_keep(kind, arg.words or arg.ruleIds or arg.falsePositives or {})
+        end
+      end
+      local saved = ltex_saved()
+      vim.lsp.config("ltex_plus", {
+        filetypes = { "markdown", "typst", "tex", "plaintex", "text", "mail", "gitcommit" },
+        settings = {
+          ltex = {
+            language = "de-AT",
+            motherTongue = "de-AT",
+            completionEnabled = false,
+            checkFrequency = "save", -- on every keystroke the JVM is busy all the time
+            dictionary = saved.dictionary or {},
+            disabledRules = saved.disabledRules or {},
+            hiddenFalsePositives = saved.hiddenFalsePositives or {},
+          },
+        },
+      })
+      vim.keymap.set("n", "<leader>ul", function()
+        local c = vim.lsp.get_clients({ name = "ltex_plus", bufnr = 0 })[1]
+        if not c then return vim.notify("no grammar check in this file", vim.log.levels.WARN) end
+        local order = { "de-AT", "en-GB", "fr" }
+        local i = (vim.fn.index(order, c.settings.ltex.language) + 1) % #order + 1
+        c.settings.ltex.language = order[i]
+        c:notify("workspace/didChangeConfiguration", { settings = c.settings })
+        vim.notify("grammar: " .. order[i])
+      end, { desc = "Grammar language (de/en/fr)" })
+
       -- asm_lsp: also handle .nasm / .asm extensions
       vim.lsp.config("asm_lsp", {
         filetypes = { "asm", "vmasm", "nasm" },
@@ -138,7 +195,7 @@ return {
       -- Enable all servers (gdscript connects to a running Godot on port 6005)
       vim.lsp.enable({
         "pyright", "clangd", "gopls", "bashls",
-        "jsonls", "yamlls", "taplo", "lua_ls", "texlab", "tinymist", "asm_lsp",
+        "jsonls", "yamlls", "taplo", "lua_ls", "texlab", "tinymist", "ltex_plus", "asm_lsp",
         "html", "cssls", "ts_ls", "emmet_language_server",
         "nixd",
         "gdscript",

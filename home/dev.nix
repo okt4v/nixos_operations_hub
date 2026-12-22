@@ -62,6 +62,7 @@
     pandoc # also `untex`
     typst # documents: `hub new typst`, `typst watch main.typ`
     tinymist # Typst in nvim: errors as you type, formatting (typstyle)
+    ltex-ls-plus # grammar and style in prose (LanguageTool, offline): Markdown, Typst, LaTeX, mail
     llama-cpp # llama-server, needed by `untex`
   ];
 
