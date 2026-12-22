@@ -367,6 +367,15 @@ ev = P.events(mon, mon + dt.timedelta(days=6))
 same("events of a week", (len(ev), ev["2026-12-07"], ev["2026-12-08"], ev["2026-12-09"][0]["title"]),
      (7, [{"start": "", "end": "", "title": " Holiday"}, {"start": "14:00", "end": "15:00", "title": "Physio"}], [], "Late | one"))
 
+# fit: the first free time before the date, after school; none when the days are full
+fit_day = dt.date(2026, 12, 9)  # a Wednesday, nothing in the cache
+got = P.fit(fit_day, 30, "mathe", "Hausübung", now=at("2026-12-07T09:00"), calendar={})
+same("fit: Monday 10:00", got, (dt.date(2026, 12, 7), "10:00"))
+got = P.fit(fit_day, 30, "mathe", "", now=at("2026-12-07T09:00"), calendar={})
+same("fit: the next one after it and its pause", got[1] > "10:30", True)
+full = {f"2026-12-{d:02d}": [{"start": "05:00", "end": "23:59", "title": "busy"}] for d in (7, 8, 9)}
+same("fit: no room", P.fit(fit_day, 30, "mathe", "", now=at("2026-12-07T09:00"), calendar=full), None)
+
 # the commands
 import contextlib  # noqa: E402
 import io  # noqa: E402

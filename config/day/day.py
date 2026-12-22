@@ -795,6 +795,23 @@ def main(args):
         sys.exit(bool(bad))
     elif what == "wind":
         wind_cmd(rest)
+    elif what == "fit":  # day fit <subject> <due YYYY-MM-DD> [minutes] [topic…]: the first free time before it
+        if len(rest) < 2:
+            die("day fit <subject> <due date YYYY-MM-DD> [minutes] [topic]")
+        try:
+            by = dt.date.fromisoformat(rest[1])
+            n = int(rest[2]) if len(rest) > 2 and rest[2].isdigit() else 30
+            topic = " ".join(rest[3:] if len(rest) > 2 and rest[2].isdigit() else rest[2:])
+            got = P.fit(by, n, rest[0], topic)
+        except ValueError as e:
+            die(str(e))
+        told = not sys.stdout.isatty()  # a notification's button: the answer as a notification too
+        if not got:
+            told and W.notify("No free time", f"{rest[0]} before {by:%a %d.%m.}: put it in by hand (Super+Ctrl+T, Plan)")
+            die(f"no free time before {by}")
+        said = f"{rest[0]} {topic}".strip() + f": {P.day_word(got[0], H.day_of(dt.datetime.now()))} {got[1]}, {n} min"
+        told and W.notify("Planned", said)
+        print(said)
     elif what == "test":
         os.execv(sys.executable, [sys.executable, os.path.join(H.HUB, "config", "day", "check.py")])
     elif what == "watch":

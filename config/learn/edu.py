@@ -345,7 +345,7 @@ def news(old, new):
     for t in new["tasks"]:
         was = known.get(t["id"])
         if not was and not t["done"] and (not t["due"] or t["due"] >= dt.date.today().isoformat()):
-            out.append((f"New on eduvidual: {t['title']}", f"{names[t['course']]}" + (f"  ·  for {U.day_word(t['due'])} {t['time']}" if t["due"] else "")))
+            out.append((f"New on eduvidual: {t['title']}", f"{names[t['course']]}" + (f"  ·  for {U.day_word(t['due'])} {t['time']}" if t["due"] else ""), t["id"]))
         elif was and t["graded"] and not was["graded"]:
             out.append((f"Marked: {t['title']}", "  ·  ".join(x for x in (names[t["course"]], t["grade"]) if x)))
         elif was and t["due"] != was["due"] and not t["done"]:

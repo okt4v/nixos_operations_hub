@@ -1088,3 +1088,13 @@ def nudge(args):
 
 def notify(title, body):
     subprocess.run(["notify-send", "-a", "learn", "-t", "15000", title, body], stderr=subprocess.DEVNULL)
+
+
+def offer(title, body, word, cmd):
+    """A notification with one button, which runs cmd (a list: the texts stay arguments, never shell). Never waits."""
+    script = 'a=$(notify-send -a learn -t 600000 -A go="$3" -- "$1" "$2"); shift 3; [ "$a" != go ] || exec "$@"'
+    try:
+        subprocess.Popen(["sh", "-c", script, "sh", title, body, word, *cmd], start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass

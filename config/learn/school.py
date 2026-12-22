@@ -541,13 +541,19 @@ def untis_line(p):
 
 
 def tell(new, flags, who, page):
-    """What a sync found: notifications from the timer, else a line each."""
+    """What a sync found: notifications from the timer, else a line each. New homework (a third part, its id) comes with
+    a button that puts a session for it into the day's plan, in the first free time before it is due (day fit)."""
     if "--notify" in flags and new and subprocess.run(["look", "on", "nudges"], capture_output=True).returncode == 0:
-        from more import notify
-        for title, body in new[:5] if len(new) <= 5 else new[:4] + [(who, f"and {len(new) - 4} more changes: Super+Ctrl+L, {page}")]:
-            notify(title, body)
+        from more import notify, offer
+        rows = {h["id"]: h for h in planner.homework()} if any(len(x) > 2 for x in new) else {}
+        for title, body, *hw in new[:5] if len(new) <= 5 else new[:4] + [(who, f"and {len(new) - 4} more changes: Super+Ctrl+L, {page}")]:
+            h = rows.get(hw[0]) if hw else None
+            if h and h["due"] and not h["done"]:
+                offer(title, body, "Plan it", ["day", "fit", h["subject"] or L.slug(h["show"]) or "school", h["due"], "30", "Hausübung"])
+            else:
+                notify(title, body)
     if "--quiet" not in flags:
-        print("\n".join(f"{bold(t)}  {b}" for t, b in new) or "nothing new")
+        print("\n".join(f"{bold(x[0])}  {x[1]}" for x in new) or "nothing new")
 
 
 def edu(args, flags=(), as_json=False):

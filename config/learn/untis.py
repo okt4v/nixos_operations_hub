@@ -307,7 +307,7 @@ def news(old, new):
     known = {h["id"] for h in old.get("homework") or []}
     for h in new["homework"]:
         if h["id"] not in known and not h["done"] and h["due"] >= today.isoformat():
-            out.append((f"Homework: {h['long'] or h['name']}", f"{h['text'] or h['remark']}  ·  for {day_word(h['due'])}"))
+            out.append((f"Homework: {h['long'] or h['name']}", f"{h['text'] or h['remark']}  ·  for {day_word(h['due'])}", h["id"]))
     known = {(e["id"], e["date"]) for e in old.get("exams") or []}
     for e in new["exams"]:
         if (e["id"], e["date"]) not in known and e["date"] >= today.isoformat():

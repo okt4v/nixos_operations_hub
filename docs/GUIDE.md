@@ -162,6 +162,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | get my timetable and homework from WebUntis | the learn window › *Planner* › *Timetable*: find your school, sign in once (or `learn untis login`). See *WebUntis* |
 | get ready for a Schularbeit with my own material | *Planner* › the test › *prepare ›*: tell Claude in the chat what comes (or Ctrl+V a photo or screenshot of the Stoff), or click *Such das Material* and it looks itself; what it chooses shows up beside the chat, then *make cards + practice test*, and let it quiz you there; or `learn prepare chat englisch` in the terminal |
 | make the topic lists follow my class | *Topics* › a subject › ⋯ › *follow my lessons*; all of them: `learn follow all` |
+| find time for homework | new homework from WebUntis or eduvidual comes as a notification with *Plan it*: a 30-minute session in the first free time before it is due (after school, around your calendar and sessions). Any time: `day fit mathe 2027-01-14 45 Referat` |
 | see my homework | the learn window › *Homework* (`Ctrl+H`), or `learn homework`: WebUntis and eduvidual in one list |
 | get my courses and assignments from eduvidual | the learn window › *eduvidual* (`Ctrl+U`) › *sign in in the browser* (or `learn edu login`). See *eduvidual* |
 | make cards from a file on eduvidual | the learn window › *eduvidual* › the file's `cards`; `ask` talks about it with the tutor |

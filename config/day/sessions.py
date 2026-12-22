@@ -294,6 +294,25 @@ def place(wanted, room):
     return placed, left
 
 
+def fit(by, minutes, subject, topic="", now=None, calendar=None):
+    """A session in the first free time from now until the day before `by` (on `by` itself when that is today or
+    tomorrow and nothing else fits): (date, start), or None when there is no room. calendar: {date: events}, else khal."""
+    now = now or dt.datetime.now()
+    today = H.day_of(now)
+    last = max(today, by - dt.timedelta(days=1))
+    days = [today + dt.timedelta(days=i) for i in range((last - today).days + 1)]
+    if by > today and (by - today).days <= 1:
+        days.append(by)
+    calendar = calendar if calendar is not None else events(today, days[-1])
+    with change() as d:
+        for date in days:
+            placed, _ = place([{"min": int(minutes)}], free(d, date, now, lessons(date), calendar.get(date.isoformat(), [])))
+            if placed:
+                add(d, date.isoformat(), placed[0]["start"], minutes, subject, topic)
+                return date, placed[0]["start"]
+    return None
+
+
 def wanted(date, today, plan, tests, have):
     """What a day should hold: today learn's plan, another day the steps of the tests. have: sessions there already."""
     taken = {(o["subject"].lower(), o["topic"].lower()) for o in have}
