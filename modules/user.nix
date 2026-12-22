@@ -61,6 +61,8 @@ in
 
   config = {
     programs.zsh.enable = true;
+    # Home Manager's .zshrc runs compinit (home/shell.nix); the system one ran it a second time
+    programs.zsh.enableGlobalCompInit = false;
     users.users.${u.name} = {
       isNormalUser = true;
       description = u.fullName;

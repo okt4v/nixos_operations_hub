@@ -15,6 +15,20 @@ in
   programs.zsh = {
     enable = true;
     autosuggestion.enable = true;
+    # compinit audits every completion folder at each start (half of zsh's startup); -C skips that
+    # while the folders (fpath, nix store paths) are the ones the dump was made from, so an update
+    # with new completions still rebuilds it
+    completionInit = ''
+      autoload -U compinit
+      () {
+        local dump=''${ZDOTDIR:-$HOME}/.zcompdump stamp=''${ZDOTDIR:-$HOME}/.zcompdump.fpath
+        if [[ -s $dump && -f $stamp && "$(<$stamp)" == "$fpath" ]]; then
+          compinit -C -d $dump
+        else
+          compinit -d $dump && print -r -- "$fpath" >| $stamp
+        fi
+      }
+    '';
     syntaxHighlighting.enable = true;
     initContent = ''
       source ${cfg}/zsh/init.zsh
