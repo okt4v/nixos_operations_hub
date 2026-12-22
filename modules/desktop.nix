@@ -82,7 +82,12 @@ in
       wf-recorder
       pulseaudio # pactl for the volume keys
       swayidle
-      swaylock-effects # `lock`: blur, clock (look lock); plain swaylock options work too
+      # `lock`: blur, clock (look lock); plain swaylock options work too. Patched: it captured every
+      # screen even when nothing asks for a screenshot, and crashed when a screen went away meanwhile
+      # (the screens sleep before suspend): the red screen after waking
+      (swaylock-effects.overrideAttrs (o: {
+        patches = (o.patches or [ ]) ++ [ ../pkgs/swaylock-effects-no-capture.patch ];
+      }))
       waybar
       mako
       libnotify

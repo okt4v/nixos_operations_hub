@@ -1,0 +1,14 @@
+--- a/main.c
++++ b/main.c
+@@ -671,7 +671,10 @@
+ 	struct swaylock_state *state = surface->state;
+ 
+ 	static bool has_printed_screencopy_error = false;
+-	if (state->screencopy_manager) {
++	if (!state->args.screenshots && !state->args.fade_in) {
++		// nothing needs a screenshot: capturing anyway crashed when the
++		// output went away before the capture failed (screens off before suspend)
++	} else if (state->screencopy_manager) {
+ 		surface->screencopy_frame = zwlr_screencopy_manager_v1_capture_output(
+ 				state->screencopy_manager, false, surface->output);
+ 		zwlr_screencopy_frame_v1_add_listener(surface->screencopy_frame,
