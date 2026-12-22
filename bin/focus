@@ -33,7 +33,7 @@ case ${1:-25} in
       [ "${#was[@]}" -eq 0 ] || timew start "${was[@]}" >/dev/null 2>&1 || true
     fi
     rm -f "$prev"
-    held=$(notifs held) # who wrote meanwhile; the messages wait in the side panel
+    held=$(notifs held 2>/dev/null || true) # who wrote meanwhile; the messages wait in the side panel
     notify-send -a focus -t "$([ -n "$held" ] && echo 15000 || echo 5000)" "Focus block over" "$held" 2>/dev/null || true
     pkill -RTMIN+9 waybar 2>/dev/null || true
     ;;
@@ -44,7 +44,7 @@ case ${1:-25} in
     echo $(($(date +%s) + min * 60)) >"$state"
     sudo systemctl start focus-block 2>/dev/null || true
     makoctl mode -a dnd >/dev/null 2>&1 || true
-    [ -f "$prev" ] || notifs mark # what comes in from now on is summed up at the end
+    [ -f "$prev" ] || notifs mark 2>/dev/null || true # what comes in from now on is summed up at the end
     # a block started over a block keeps what ran before the first one
     [ -f "$prev" ] || active >"$prev"
     timew start focus "$subject" >/dev/null 2>&1 || true
