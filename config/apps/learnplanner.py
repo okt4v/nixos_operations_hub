@@ -372,6 +372,11 @@ class PlannerPage:
         """Today's step and the ways to prepare for the whole test."""
         s_, v = t["subject"], vbox(8)
         v.append(section("prepare"))
+        r = t.get("ready")
+        if r:  # what you would remember on the day without more study (L.readiness)
+            v.append(label(f"{r['pct']}% of its {r['cards']} cards you would remember on the day"
+                           + (f"; review the {r['need']} weakest to reach {r['target']}%" if r["need"] else ", enough"),
+                           "up" if not r["need"] else "warn" if r["pct"] >= 50 else "down", wrap=True))
         today = [st for st in t["steps"] if not st["in"]]
         if today:
             st = today[0]

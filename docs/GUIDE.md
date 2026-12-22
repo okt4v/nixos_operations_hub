@@ -165,6 +165,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | see my homework | the learn window › *Homework* (`Ctrl+H`), or `learn homework`: WebUntis and eduvidual in one list |
 | get my courses and assignments from eduvidual | the learn window › *eduvidual* (`Ctrl+U`) › *sign in in the browser* (or `learn edu login`). See *eduvidual* |
 | make cards from a file on eduvidual | the learn window › *eduvidual* › the file's `cards`; `ask` talks about it with the tutor |
+| am I ready for a test? | the bar's test shows a percentage: how much of its cards you would remember on the day without more study (red under 85%); its tooltip, `learn tests` and the test's page say how many of the weakest cards get you there (`learn cram <subject>`). The *tests* widget shows it too |
 | see tomorrow's lessons or my homework | *Today* in the learn window, `learn untis`, `learn untis week 1`, `learn homework`; on the wallpaper: `widgets fields study due plan lessons homework` |
 | put a Schularbeit in the calendar | *Today* › `+ test`, or `learn test add 2027-01-14 mathe "Integrale, Ableitungen"` (`learn tests` lists them; the same one twice is refused). Changed or cancelled: *Planner* › the test › ⋯ (name, day, subject, note; remove), or `learn test edit "2027-01-14\|Mathe SA" --date=2027-01-21 --title=… --note=… --subject=…`, `learn test rm "2027-01-14\|Mathe SA"`. A test of your calendar is changed in the calendar; one of WebUntis only in learn (WebUntis keeps its own), and removing it hides it: *show again* under the tests, or `learn test show all` |
 | set a card aside | *suspend* in review or on the *Cards* page (`learn suspend <id>`) |
@@ -358,7 +359,7 @@ on|off` sets one.
 | `toolkit` | GTK and Qt apps in the palette's colours (they pick it up when they start) (on) |
 | `osd` | A popup with the level when you press the volume, mic or brightness keys (on) |
 | `compact` | The tidy bar: one status button, cpu and tray in drawers, indicators only while they matter; off: the full row (on) |
-| `exams` | The next test in the bar, from a week before: calendar and WebUntis (on) |
+| `exams` | The next test in the bar, from a week before: calendar and WebUntis, with how ready you are (on) |
 | `lessons` | At your first lesson of the day (WebUntis) a notification offers `mode school` and do not disturb; only a click switches (on) |
 | `quick` | Quick settings in the side panel (on) |
 | `notifs` | Notifications in the side panel, by app; off, a click toggles do not disturb instead (on) |

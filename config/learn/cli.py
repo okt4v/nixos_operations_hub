@@ -1153,8 +1153,11 @@ def widget(fields):
             if md is not None:
                 rows.append({"c": [{"t": "Matura", "c": "dim"}, {"t": f"{md} days", "c": "warn" if md < 120 else ""}]})
         elif f == "tests":
+            cards, st = L.all_cards(), L.states()
             for t in L.tests(14)[:3]:
-                rows.append({"c": [{"t": f"{t['days']}d", "c": "down" if t["days"] <= 3 else "warn"}, {"t": t["title"][:30]}]})
+                r = L.readiness(t, cards=cards, st=st)
+                rows.append({"c": [{"t": f"{t['days']}d", "c": "down" if t["days"] <= 3 else "warn"}, {"t": t["title"][:26]}]
+                             + ([{"t": f"{r['pct']}%", "c": "up" if r["pct"] >= r["target"] else "down" if r["pct"] < 50 else "warn", "r": True}] if r else [])})
         elif f == "lessons":
             day = planner.school_day()
             for p in (day or {"lessons": []})["lessons"]:
@@ -1276,8 +1279,11 @@ def test_cmd(args, opt=None):
         ts = L.tests(int(args[0]) if args and args[0].isdigit() else 21)
         if not ts:
             return print("no tests in the calendar for the next 3 weeks. learn test add 2027-01-14 mathe \"Integrale, Ableitungen\"")
+        cards, st = L.all_cards(), L.states()
         for t in ts:
-            print(f"  {(bad if t['days'] <= 3 else acc)(t['date'])}  {t['days']:>2} d  {t['title']}  {dim(t['subject'] + ' ' + ' '.join(t['topics']))}")
+            r = L.readiness(t, cards=cards, st=st)
+            ready = f"  {r['pct']}% ready" + (f", {r['need']} cards to {r['target']}%: learn cram {r['where']}" if r["need"] else "") if r else ""
+            print(f"  {(bad if t['days'] <= 3 else acc)(t['date'])}  {t['days']:>2} d  {t['title']}  {dim(t['subject'] + ' ' + ' '.join(t['topics']))}{ready}")
         return
     if len(args) < 3:
         die('learn test add <YYYY-MM-DD> <subject> ["topics, comma-separated"] [SA|Test|PÜ]')
@@ -1320,9 +1326,17 @@ def next_test_bar():
     def when(t):
         return {0: "today", 1: "tomorrow"}.get(t["days"], f"{t['days']}d")
     first = ts[0]
-    tip = "\n".join(f"{when(t)}: {t['title']}" for t in ts)
-    tip = tip.replace("&", "&amp;").replace("<", "&lt;")
-    print(json.dumps({"text": f"{first['subject'] or first['title'][:16]} {when(first)}", "class": "on", "tooltip": tip}, ensure_ascii=False))
+    cards, st = L.all_cards(), L.states()
+    ready = {t["key"]: L.readiness(t, cards=cards, st=st) for t in ts}
+
+    def line(t):
+        r = ready[t["key"]]
+        return f"{when(t)}: {t['title']}" + (f" — {r['pct']}% ready" + (f", {r['need']} cards to {r['target']}% (learn cram {r['where']})" if r["need"] else "") if r else "")
+
+    tip = "\n".join(line(t) for t in ts).replace("&", "&amp;").replace("<", "&lt;")
+    r = ready[first["key"]]
+    text = f"{first['subject'] or first['title'][:16]} {when(first)}" + (f" {r['pct']}%" if r else "")
+    print(json.dumps({"text": text, "class": "on" if not r or r["pct"] >= r["target"] else "low", "tooltip": tip}, ensure_ascii=False))
 
 
 def main(argv):

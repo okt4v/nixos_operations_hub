@@ -364,6 +364,14 @@ def faded(age):
 m1, m60, m91 = faded(1), faded(60), faded(91)
 same("a blurt fades", (m1 > m60 > m91, m91 is not None), (True, True))
 
+# readiness: what you would remember on the test's day, and how many cards it takes to get there
+fake = [{"id": f"r{i}", "subject": "rtest", "topic": "a", "kind": "basic"} for i in range(10)]
+st = {f"r{i}": {"last": L.NOW - L.DAY, "s": 30.0} for i in range(5)}  # half studied yesterday, well known
+r = L.readiness({"subject": "rtest", "topics": [], "days": 7}, cards=fake, st=st)
+same("readiness: unstudied cards count 0", (40 <= r["pct"] <= 50, r["cards"], r["need"]), (True, 10, 5))
+same("readiness: all known is ready", L.readiness({"subject": "rtest", "days": 1}, cards=fake[:5], st=st)["need"], 0)
+same("readiness: no subject, no number", L.readiness({"subject": "", "days": 1}, cards=fake, st=st), None)
+
 # L22: a line cut off in this device's log stops neither undo nor the next line
 with open(f"{L.LOG}/reviews-a.jsonl", "a") as f:
     f.write('{"t": 17')

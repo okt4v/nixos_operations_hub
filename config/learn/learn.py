@@ -1238,6 +1238,28 @@ def tests(days=21, hidden=False):
     return uniq
 
 
+def readiness(t, target=0.85, cards=None, st=None):
+    """How much of a test's cards you would remember on its day, if you studied nothing more: {pct, cards, need, where, target}.
+    A card never studied counts 0. need: how many of the weakest you would review (each then about 0.9 on the day) to reach
+    target. None when the test has no subject or no cards."""
+    if not t.get("subject"):
+        return None
+    cards = cards if cards is not None else all_cards()
+    st = st if st is not None else states()
+    off, tops = suspended(), set(t.get("topics") or ())
+    mine = [c for c in cards if c["subject"] == t["subject"] and c["id"] not in off and (not tops or c["topic"] in tops)]
+    if not mine:
+        return None
+    ahead = max(0, t.get("days", 0))
+    rs = sorted(retrievability((NOW - st[c["id"]]["last"]) / DAY + ahead, st[c["id"]]["s"]) if c["id"] in st else 0.0 for c in mine)
+    total, need = sum(rs), 0
+    while need < len(rs) and total / len(rs) < target:
+        total += max(0.0, 0.9 - rs[need])
+        need += 1
+    where = t["subject"] + (f"/{next(iter(tops))}" if len(tops) == 1 else "")
+    return {"pct": round(100 * sum(rs) / len(rs)), "cards": len(rs), "need": need, "where": where, "target": round(100 * target)}
+
+
 def own_test(key):
     """The calendar file of one of your tests (by its key): (path, its text), or a reason why it cannot be changed here."""
     e = next((e for e in calendar_events(400, fresh=True) if f"{e['date']}|{e['title']}" == key and TESTWORDS.search(e["title"])), None)
