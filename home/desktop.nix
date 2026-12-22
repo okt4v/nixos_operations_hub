@@ -165,6 +165,12 @@ in
     # selected text goes to the clipboard (Ctrl+V), not only the primary selection
     "zathura/zathurarc".text = ''
       set selection-clipboard clipboard
+      # colours and font from the palette (theme); Ctrl+R recolors the pages too
+      include ${pal}/zathura
+      set adjust-open width
+      set scroll-page-aware true
+      set statusbar-home-tilde true
+      set window-title-basename true
     '';
 
     "fuzzel/fuzzel.ini".text = ''

@@ -23,7 +23,7 @@
 #   theme app      the window (hub Themes, Super+Shift+T)
 # A palette is a file of eight colours in config/palette/; add a file to add
 # one. From it the colour files for sway, waybar, kitty, tmux, fuzzel, mako,
-# fastfetch, eww, swaylock, wl-kbptr, GTK and Qt are written to ~/.config/pal/<name>/,
+# fastfetch, eww, swaylock, wl-kbptr, zathura, GTK and Qt are written to ~/.config/pal/<name>/,
 # with the fonts from `font` and the effects and switches from `look`. No rebuild.
 # Generated palettes (wallpaper) live in ~/.config/pal/palettes/.
 # A theme is a folder with a file `theme` (palette=, wall=, ui=, mono=, look="blur=on term=88 ...",
@@ -271,6 +271,36 @@ line-clear-color=00000000
 line-ver-color=00000000
 line-wrong-color=00000000
 separator-color=00000000
+EOT
+  # zathura (PDFs: LaTeX, Typst, Markdown from nvim): its bars and search in the palette; Ctrl+R
+  # draws the pages in it too (recolor), for reading at night
+  cat >"$out/zathura" <<EOT
+set font "$ui 11"
+set default-bg "#$bg"
+set default-fg "#$fg"
+set statusbar-bg "#$sel"
+set statusbar-fg "#$fg"
+set inputbar-bg "#$bg"
+set inputbar-fg "#$fg"
+set notification-bg "#$sel"
+set notification-fg "#$fg"
+set notification-error-bg "#$crit"
+set notification-error-fg "#$bg"
+set notification-warning-bg "#$warn"
+set notification-warning-fg "#$bg"
+set highlight-color "rgba($((16#${acc:0:2})),$((16#${acc:2:2})),$((16#${acc:4:2})),0.35)"
+set highlight-active-color "rgba($((16#${acc:0:2})),$((16#${acc:2:2})),$((16#${acc:4:2})),0.6)"
+set index-bg "#$bg"
+set index-fg "#$fg"
+set index-active-bg "#$sel"
+set index-active-fg "#$acc"
+set completion-bg "#$bg"
+set completion-fg "#$fg"
+set completion-highlight-bg "#$sel"
+set completion-highlight-fg "#$acc"
+set recolor-lightcolor "#$bg"
+set recolor-darkcolor "#$fg"
+set recolor-keephue true
 EOT
   # click by keyboard (wl-kbptr, Super+;): labels and areas in the palette's colours
   cat >"$out/wl-kbptr" <<EOT
