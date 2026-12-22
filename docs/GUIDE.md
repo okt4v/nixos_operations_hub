@@ -197,6 +197,9 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 
 The repo lives at `~/tec/nix`.
 
+- **A switch that stops halfway:** when one service fails to start, `hub switch` says so: the new
+  system runs, but the next boot would start the old one. Fix it and switch again, or keep what runs
+  with `hub boot`.
 - **Updates of the repo:** `hub pull`, then `hub switch`. A plain `git pull` refuses ("changes to be
   committed"): the machine's own folder `hosts/<this machine>` is staged on purpose (Nix only sees
   files git knows), and switching features, apps or widgets edits files too. `hub pull` sets those

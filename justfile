@@ -23,8 +23,27 @@ pull:
 # build and activate this config
 [group('system')]
 switch: stage
-    nh os switch .
-    @bin/upd mark
+    #!/usr/bin/env bash
+    # nh activates first and makes the system the boot default only after: when a single unit
+    # fails to start, the new system runs but a reboot would bring back the old one. Say so.
+    if nh os switch .; then bin/upd mark; exit 0; fi
+    if [ "$(readlink -f /run/current-system)" != "$(readlink -f /nix/var/nix/profiles/system)" ]; then
+      echo
+      echo "The new system is running, but it is NOT what the next boot starts (a unit failed: see above)."
+      echo "Fix it and run hub switch again, or keep it as it is with: hub boot"
+    fi
+    exit 1
+
+# make what runs now the boot default (after a switch that a failed unit stopped halfway)
+[group('system')]
+boot:
+    #!/usr/bin/env bash
+    set -eu
+    now=$(readlink -f /run/current-system)
+    # a new generation of the system profile (the boot menu lists those), then the boot loader
+    [ "$(readlink -f /nix/var/nix/profiles/system)" = "$now" ] || sudo nix-env -p /nix/var/nix/profiles/system --set "$now"
+    sudo "$now/bin/switch-to-configuration" boot
+    bin/upd mark
 
 # activate until the next reboot only
 [group('system')]

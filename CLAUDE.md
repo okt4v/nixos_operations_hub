@@ -36,7 +36,7 @@ Which machine is this? If `/etc/os-release` says "ophub NixOS", it runs this rep
 
 ## Commands
 
-- `hub switch` / `hub test` / `hub rollback` / `hub update`; `hub pull` (`git pull --rebase --autostash`: an installed machine always has staged or edited files of its own, so a plain `git pull` refuses)
+- `hub switch` / `hub test` / `hub rollback` / `hub update` / `hub boot` (what runs becomes the boot default, after a switch a failed unit stopped halfway); `hub pull` (`git pull --rebase --autostash`: an installed machine always has staged or edited files of its own, so a plain `git pull` refuses)
 - `upd [json|bar|fetch|log|run]` (`hub upd`) — is this machine behind the repo (new commits on the remote, or the running system built from an older commit than the checkout, read from `system.configurationRevision`)? It only reports: "update" in the bar ("switch" when only this machine's own commits are unapplied), the side panel, settings; `hub switch|test` run `upd mark`, which records the files the running system was built from; `upd run` = `upd log` (the new commits), then on Enter `hub pull` + `hub switch` in a terminal. Never make updates automatic. An hourly user timer runs `upd fetch`
 - `hub feature [list|on|off <name>]` — feature flags of this host; `hub apps [list|on|off <name>]` — optional apps (same script, `HUB_FLAGS=apps`)
 - `hub selftest` — read-only check that every `bin/` tool runs and has its programs; run it in `hub vm` after changing tools
