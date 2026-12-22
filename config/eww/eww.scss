@@ -85,6 +85,7 @@ tooltip label { padding: 4px 6px; }
 .popup calendar:selected { background-color: $acc; color: $bg; border-radius: $radius; }
 .popup calendar.header, .popup calendar.button { color: $acc; }
 .popup calendar:indeterminate { color: $mute; }
+.popup calendar.highlight { color: $mute; font-size: 11px; }
 .overview .card { padding: 8px; border: 2px solid $sel; border-radius: $radius; background-color: rgba($sel, 0.4); }
 .overview .card:hover, .overview .card:focus { border-color: $acc; }
 .overview .card.on { border-color: $fg; }

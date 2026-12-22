@@ -96,6 +96,13 @@
     boot.initrd.systemd.enable = true;
 
     time.timeZone = lib.mkDefault "Europe/Vienna"; # the installer may set another per host
+    # English, but European where it shows: weeks start on Monday (calendars, the side panel's
+    # calendar), 24-hour clock, day before month, A4 paper (printing), metric units
+    i18n.extraLocaleSettings = lib.mkDefault {
+      LC_TIME = "en_GB.UTF-8";
+      LC_PAPER = "en_GB.UTF-8";
+      LC_MEASUREMENT = "en_GB.UTF-8";
+    };
     services.xserver.xkb = {
       inherit (config.hub.keyboard) layout variant;
       options = "caps:escape";

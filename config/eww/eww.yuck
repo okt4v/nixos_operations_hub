@@ -346,15 +346,20 @@
 (defvar cal_weather "")
 (defwindow calendar
   :monitor 0 :stacking "overlay" :exclusive false :focusable false :namespace "eww-popup"
-  :geometry (geometry :y "34px" :width "320px" :anchor "top center")
-  (box :class "popup" :orientation "v" :space-evenly false :spacing 8
-    (box :class "title" :space-evenly false
-      (label :hexpand true :xalign 0 :text "CALENDAR")
-      (button :class "close" :timeout "10s" :onclick "calendar" "×"))
-    (box :class "body" (calendar :show-week-numbers true :timeout "10s" :onclick "calendar day {0} {1} {2}"))
-    (label :class "body dim" :xalign 0 :visible {cal_weather != ""} :text cal_weather)
-    (label :class "body head" :xalign 0 :text cal_day)
-    (label :class "dim" :xalign 0 :wrap true :text cal_agenda)))
+  :geometry (geometry :y "34px" :width "340px" :anchor "top center")
+  (box :class "popup qpanel" :orientation "v" :space-evenly false
+    (box :class "qhead" :space-evenly false :spacing 10
+      (label :class "icon acc" :text "󰃭")
+      (label :class "tlabel" :hexpand true :xalign 0 :text "Calendar")
+      (button :class "hbtn" :tooltip "close (Escape)" :timeout "10s" :onclick "calendar" (label :class "icon" :text "󰅖")))
+    (box :class "qbody" :orientation "v" :space-evenly false :spacing 10
+      (box :class "card" (calendar :show-week-numbers true :timeout "10s" :onclick "calendar day {0} {1} {2}"))
+      (box :class "card" :space-evenly false :spacing 10 :visible {cal_weather != ""}
+        (label :class "icon acc" :text "󰖐")
+        (label :xalign 0 :wrap true :hexpand true :text cal_weather))
+      (box :class "card" :orientation "v" :space-evenly false :spacing 4
+        (label :class "head" :xalign 0 :text cal_day)
+        (label :xalign 0 :wrap true :text {cal_agenda == "" ? "nothing planned" : cal_agenda})))))
 
 ;; every window (`overview`, Super+X; look overview). Rows of four fixed places:
 ;; eww renders no loop inside a loop. Keys 1-9 and Escape are a sway mode.
