@@ -13,7 +13,7 @@ A NixOS distribution as a flake. **First check which machine you are on:**
   `/etc`): an app is a line in `hosts/<host>/apps.nix` (catalog `home/apps.nix`, `hub apps on <name>`),
   an optional part a feature flag (`hub feature on <name>`), anything else a module or the host file.
   Dotfiles in `config/` are live: edit and reload, no rebuild. Then apply: `hub test` (until the
-  next reboot) to try, `hub switch` to keep, `hub rollback` if it went wrong; `hub diff` shows what
+  next reboot) to try, `hub switch` to keep, `hub rollback` if it went wrong, `hub boot` if a failed unit stopped a switch before it became the boot default; `hub diff` shows what
   a switch would change. `hub health`, `hub doctor`, `hub status` tell you how the machine is
   (`health` also names a stopped `day watch` and a failed or late `hub restore-test`, the monthly backup check).
 - **No: this is only the workbench** for developing ophub. Never `nixos-rebuild`/`hub switch` it,
