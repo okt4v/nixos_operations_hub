@@ -217,13 +217,18 @@ sort=-time
 anchor=top-right
 width=340
 height=110
-margin=8
+# no margin around each box: it was a transparent strip inside the surface, which swayfx blurred and shadowed
+# as a frame (layer_effects "notifications"); outer-margin keeps the stack off the screen's edge, outside it
+margin=0
+outer-margin=8
 padding=10
 # the count in the bar now, not at its next look (it asks only every minute)
 on-notify=exec pkill -RTMIN+10 waybar; pkill -RTMIN+11 waybar
 
 # apps muted in the side panel (notifs mute); mako takes include only up here, before any [section]
 include=~/.config/pal/mako-muted
+# apps held for the digest (notifs digest): what they send waits in the side panel
+include=~/.config/pal/mako-digest
 
 # critical ones stand out (battery nearly empty, a session's end), and stay until dismissed
 [urgency=critical]
@@ -243,8 +248,13 @@ invisible=1
 # critical ones come through even then (battery nearly empty, a session's end)
 [mode=dnd urgency=critical]
 invisible=0
+
+# the focus block's own (its offer of a sound) while it holds the rest
+[mode=dnd app-name=focus]
+invisible=0
 EOT
   [ -e "$dir/mako-muted" ] || : >"$dir/mako-muted" # mako stops at a missing include
+  [ -e "$dir/mako-digest" ] || : >"$dir/mako-digest"
   # the lock screen (lock, look lock): blurred wallpaper (lock passes it), clock, palette colours. No fade-in or screenshots: they capture the screen, which fails as the screens sleep before suspend (modules/desktop.nix patches swaylock-effects to capture only for them)
   cat >"$out/swaylock" <<EOT
 scaling=fill
