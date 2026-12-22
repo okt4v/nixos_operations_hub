@@ -59,6 +59,10 @@
       DynamicUser = true;
     };
   };
-  # stops with the proxy: nothing else needs it
-  systemd.services.docker-omniroute.unitConfig.StopWhenUnneeded = true;
+  # stops with the proxy: nothing else needs it. docker run ends with 143 when it is stopped
+  # (SIGTERM): a clean stop, not a failure (a switch while it ran restarted it, then stopped it)
+  systemd.services.docker-omniroute = {
+    unitConfig.StopWhenUnneeded = true;
+    serviceConfig.SuccessExitStatus = [ "143" ];
+  };
 }
