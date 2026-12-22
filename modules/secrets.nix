@@ -25,6 +25,9 @@
 
   config.sops = {
     age.keyFile = "${config.hub.user.home}/.config/sops/age/keys.txt";
+    # From a service after the file systems are mounted, not the activation script: that runs in the initrd at
+    # boot, before /home (and so the key) is there, and every boot came up without its secrets until a switch
+    useSystemdActivation = true;
     # only read when a switched-on feature declares a secret
     defaultSopsFile =
       if builtins.pathExists ../secrets/secrets.yaml then
