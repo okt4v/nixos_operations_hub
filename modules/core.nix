@@ -121,7 +121,9 @@
 
     environment.systemPackages = with pkgs; [
       git
-      neovim
+      # nixpkgs' nvim comes with its Python provider off (loaded_python3_provider=0), so molten-nvim
+      # never ran; on, nvim uses the Python of home/dev.nix (pynvim, jupyter: options.lua points there)
+      (neovim.override { withPython3 = true; })
       wget
       just
     ];

@@ -33,7 +33,7 @@ return {
       },
       format_on_save = function(bufnr)
         if vim.b[bufnr].tfwr then return end -- set in config/autocmds.lua
-        return { timeout_ms = 500, lsp_fallback = true }
+        return { timeout_ms = 500, lsp_format = "fallback" } -- typst: tinymist (typstyle)
       end,
       formatters = {
         ["clang-format"] = {

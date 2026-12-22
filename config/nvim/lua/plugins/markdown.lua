@@ -1,4 +1,18 @@
 return {
+  -- Headings, lists, code blocks, tables and checkboxes drawn in the buffer; raw where the cursor is
+  {
+    "MeanderingProgrammer/render-markdown.nvim",
+    ft = { "markdown" },
+    dependencies = { "nvim-treesitter/nvim-treesitter", "echasnovski/mini.icons" },
+    keys = {
+      { "<leader>um", "<cmd>RenderMarkdown toggle<cr>", desc = "Toggle rendered Markdown" },
+    },
+    opts = {
+      anti_conceal = { enabled = true },
+      code = { sign = false, width = "block", right_pad = 1 },
+      heading = { sign = false },
+    },
+  },
   {
     "iamcco/markdown-preview.nvim",
     cmd = { "MarkdownPreview", "MarkdownPreviewStop", "MarkdownPreviewToggle" },

@@ -46,7 +46,7 @@ Leader key = `Space`
 | `K` | Hover documentation |
 | `<leader>rn` | Rename symbol |
 | `<leader>ca` | Code action |
-| `<leader>d` | Diagnostic float |
+| `<leader>dd` | Diagnostic float |
 | `<leader>dj` / `<leader>dk` | Next / prev diagnostic |
 
 **Nix** uses nixd, which evaluates this flake: completion and `K` show the real NixOS and Home Manager options of this machine (the `hub.*` ones too) with type and description, `pkgs.*` with this system's overlays, and `lib.*`. The host is the machine's hostname (else the first in `hosts/`). Like nix, it only sees files git knows: `git add` a new module first. After `hub update`, `:LspRestart` picks up the new nixpkgs.
@@ -169,17 +169,27 @@ friendly-snippets adds `if`, `let`, `with`, `inherit`, `pkg`, `mkd`, `meta`, `fe
 | `<leader>ql` | Restore last session (any directory) |
 | `<leader>qd` | Don't save session on exit |
 | `<leader>z` | Toggle zen mode |
+| `<leader>us` / `<leader>uw` | Spelling / wrap on or off |
+| `<leader>oh` / `<leader>os` / `<leader>oc` | ophub: hub menu, project status, quick capture |
 
 ---
 
-## LaTeX (vimtex — inside a .tex file)
+## Documents: LaTeX, Typst, Markdown — the same keys
 
 | Key | Action |
 |-----|--------|
-| `\ll` | Start / stop compilation |
-| `\lv` | Forward search in Zathura |
-| `\le` | Show errors |
-| `\lc` | Clean auxiliary files |
+| `\ll` | Start / stop compiling; the PDF opens in zathura and redraws on every change |
+| `\lv` | Show the PDF (LaTeX: forward search to the cursor's line) |
+| `\le` | Show errors (quickfix) |
+| `\lk` | Stop compiling |
+| `\lc` | LaTeX: clean auxiliary files |
+| `\lx` | Markdown: write the PDF beside the file |
+| `<leader>mp` | Markdown: browser preview that scrolls along |
+| `<leader>um` | Markdown: rendered in the buffer on/off |
+
+LaTeX is vimtex (latexmk; `zathura_simple`, as zathura's window search needs X11). Typst is `typst watch` (`lua/config/docview.lua`): a `main.typ` in the folder or above it (inside the git project) is the document, so `\ll` in a chapter compiles the paper; its PDF lands beside it. Markdown goes through pandoc to Typst (no LaTeX, under a second, maths and tables work) on every save; that PDF lives in `~/.cache/nvim/docview`, so notes folders stay clean. Typst writes no SyncTeX, so there is no forward search for it.
+
+Prose files (Markdown, Typst, LaTeX, commit messages) wrap at words, `j`/`k` move by screen line, and spelling checks German and English (`z=` suggestions, `zg` adds a word).
 
 ---
 

@@ -3,7 +3,9 @@ return {
     "lervag/vimtex",
     lazy = false,
     init = function()
-      vim.g.vimtex_view_method = "zathura"
+      -- zathura_simple: plain `zathura --synctex-forward`; "zathura" finds its window with xdotool,
+      -- which does not work on Wayland (forward search opened a new zathura or none)
+      vim.g.vimtex_view_method = "zathura_simple"
       vim.g.vimtex_compiler_method = "latexmk"
       vim.g.vimtex_compiler_latexmk = {
         callback = 1,

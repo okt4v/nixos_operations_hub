@@ -1,5 +1,5 @@
-// A paper for school (the ABA too). Compile: `typst watch main.typ`, then
-// `zathura main.pdf` beside it: every save redraws the PDF. In nvim, tinymist
+// A paper for school (the ABA too). In nvim `\ll` compiles it as you type and shows it in
+// zathura (`\lv` again, `\le` errors); else `typst watch main.typ` and `zathura main.pdf`. In nvim, tinymist
 // checks as you type and formats on save.
 // Typst in ten minutes: https://typst.app/docs/tutorial/
 

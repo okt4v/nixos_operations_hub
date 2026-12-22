@@ -15,6 +15,26 @@ vim.api.nvim_create_autocmd("LspAttach", {
   end,
 })
 
+-- Prose (Markdown, Typst, LaTeX, commit messages): long lines wrap at words, j/k move by screen
+-- line, spelling in German and English (<leader>us turns it off)
+vim.api.nvim_create_autocmd("FileType", {
+  group = vim.api.nvim_create_augroup("prose", { clear = true }),
+  pattern = { "markdown", "typst", "tex", "plaintex", "gitcommit", "text" },
+  callback = function(ev)
+    vim.opt_local.wrap = true
+    vim.opt_local.linebreak = true
+    vim.opt_local.breakindent = true
+    vim.opt_local.spell = true
+    -- German only where its dictionary is (home/dev.nix): a missing one asks to download, and that blocks
+    local de = #vim.api.nvim_get_runtime_file("spell/de.utf-8.spl", false) > 0
+    vim.opt_local.spelllang = de and { "de", "en" } or { "en" }
+    for _, k in ipairs({ "j", "k" }) do
+      vim.keymap.set({ "n", "x" }, k, "v:count == 0 ? 'g" .. k .. "' : '" .. k .. "'",
+        { buffer = ev.buf, expr = true, silent = true })
+    end
+  end,
+})
+
 -- Highlight on yank
 vim.api.nvim_create_autocmd("TextYankPost", {
   group = vim.api.nvim_create_augroup("highlight_yank", { clear = true }),

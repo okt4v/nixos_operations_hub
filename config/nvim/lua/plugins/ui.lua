@@ -31,6 +31,20 @@ return {
     end,
   },
 
+  -- Icons for the status line, which-key, fzf-lua and render-markdown (as nvim-web-devicons too)
+  {
+    "echasnovski/mini.icons",
+    version = false,
+    lazy = true,
+    init = function()
+      package.preload["nvim-web-devicons"] = function()
+        require("mini.icons").mock_nvim_web_devicons()
+        return package.loaded["nvim-web-devicons"]
+      end
+    end,
+    opts = {},
+  },
+
   -- Minimal status line
   {
     "echasnovski/mini.statusline",
@@ -53,6 +67,7 @@ return {
   {
     "folke/which-key.nvim",
     event = "VeryLazy",
+    dependencies = { "echasnovski/mini.icons" },
     opts = {
       preset = "modern",
       delay = 400,
@@ -65,6 +80,9 @@ return {
         { "<leader>q", group = "session" },
         { "<leader>r", group = "refactor" },
         { "<leader>t", group = "test" },
+        { "<leader>o", group = "ophub" },
+        { "<leader>u", group = "toggle" },
+        { "<localleader>l", group = "compile / view" },
       },
     },
   },

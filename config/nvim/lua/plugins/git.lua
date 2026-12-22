@@ -16,8 +16,8 @@ return {
           vim.keymap.set(mode, l, r, { buffer = bufnr, desc = desc })
         end
         -- j/k instead of ]/[ — German keyboard friendly
-        map("n", "<leader>hj", gs.next_hunk,                                    "Next hunk")
-        map("n", "<leader>hk", gs.prev_hunk,                                    "Prev hunk")
+        map("n", "<leader>hj", function() gs.nav_hunk("next") end,              "Next hunk")
+        map("n", "<leader>hk", function() gs.nav_hunk("prev") end,              "Prev hunk")
         map("n", "<leader>hs", gs.stage_hunk,                                   "Stage hunk")
         map("n", "<leader>hr", gs.reset_hunk,                                   "Reset hunk")
         map("n", "<leader>hp", gs.preview_hunk,                                 "Preview hunk")

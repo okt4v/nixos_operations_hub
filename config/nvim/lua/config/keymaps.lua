@@ -5,9 +5,10 @@ vim.api.nvim_create_user_command("Hub", function(o)
   vim.cmd("botright split | terminal hub " .. o.args)
   vim.cmd.startinsert()
 end, { nargs = "*" })
-map("n", "<leader>hh", "<cmd>Hub<cr>", { desc = "Hub menu" })
-map("n", "<leader>hs", "<cmd>botright split | terminal pj -s<cr>i", { desc = "Set project status" })
-map("n", "<leader>hc", function()
+-- <leader>o: ophub (<leader>h is git hunks; <leader>hs here used to hide Stage hunk)
+map("n", "<leader>oh", "<cmd>Hub<cr>", { desc = "Hub menu" })
+map("n", "<leader>os", "<cmd>botright split | terminal pj -s<cr>i", { desc = "Set project status" })
+map("n", "<leader>oc", function()
   vim.ui.input({ prompt = "capture> " }, function(text)
     if text and text ~= "" then vim.fn.system({ "cap", text }) end
   end)
@@ -65,6 +66,10 @@ map("n", "<leader>dd", vim.diagnostic.open_float, { desc = "Diagnostic float" })
 
 -- Clear search highlight
 map("n", "<Esc>", "<cmd>nohlsearch<CR>")
+
+-- Spelling on/off (prose files start with it on: config/autocmds.lua)
+map("n", "<leader>us", function() vim.opt_local.spell = not vim.wo.spell end, { desc = "Toggle spelling" })
+map("n", "<leader>uw", function() vim.opt_local.wrap = not vim.wo.wrap end, { desc = "Toggle wrap" })
 
 -- Buffer navigation
 map("n", "<S-h>", ":bprevious<CR>", { silent = true, desc = "Prev buffer" })

@@ -2,7 +2,7 @@ return {
   {
     "nvim-treesitter/nvim-treesitter",
     -- Install all parsers on first install and when running :Lazy build nvim-treesitter
-    build = ":TSInstall! python c cpp go bash json yaml toml lua markdown markdown_inline nasm gdscript godot_resource nix regex comment vim vimdoc html css javascript jsdoc",
+    build = ":TSInstall! python c cpp go bash json yaml toml lua markdown markdown_inline nasm gdscript godot_resource nix regex comment vim vimdoc html css javascript jsdoc typst rust diff gitcommit sql query",
     event = { "BufReadPost", "BufNewFile" },
     config = function()
       -- v1.0: setup() only accepts install_dir — ensure_installed/highlight/indent are gone

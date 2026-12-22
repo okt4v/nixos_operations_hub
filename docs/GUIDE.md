@@ -89,7 +89,8 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | add a symbol to the markets watchlist | `hub mkt watch add AAPL` (checked with Yahoo first); `hub mkt watch rm AAPL`, `hub mkt watch` lists it, `hub mkt watch edit` opens `config/market/watchlist`. Symbols as on finance.yahoo.com: `VWCE.DE`, `BTC-EUR`, `EURUSD=X`, `^GSPC` |
 | choose what the markets widget shows | the widgets app (`Super+Ctrl+W`), *markets*: 1d 1w 1m 3m 6m ytd 1y, day range, 52-week position, sparkline; or `hub mkt cols` |
 | start a project | `hub new <template> <name>` (templates: c dsa go node pen py quant rust tex typst; `hub new` alone asks) creates `<name>` in the folder you are in, with its devshell, and asks whether it gets git. In `~/dev/active` it is a project `pj` knows. Then, inside it, `pj -s wip`: the *projects* widget shows wip, plan and paused projects |
-| write a paper or a school document | `hub new typst <name>` (a title page, contents, numbered headings, citations from `refs.bib`, German typography) lands in the folder you are in. Then `typst watch main.typ` and `zathura main.pdf` beside it: every save redraws the PDF; nvim checks and formats it (tinymist). LaTeX: `hub new tex` |
+| write a paper or a school document | `hub new typst <name>` (a title page, contents, numbered headings, citations from `refs.bib`, German typography) lands in the folder you are in. In nvim `\ll` compiles it continuously and opens the PDF in zathura, which redraws as you type (`\lv` shows it again, `\le` the errors), as `\ll` does for LaTeX; nvim checks and formats it (tinymist). LaTeX: `hub new tex` |
+| see a Markdown note as a PDF | in nvim `\ll`: pandoc makes a PDF (through Typst, no LaTeX) on every save and zathura shows it; `\lx` writes the PDF beside the note; `<leader>mp` a browser preview that scrolls along |
 | click something without the mouse | `Super+;`: a label on every button and link, type it and it is clicked. `Super+Shift+;` points anywhere: pick a tile, narrow it down, `Enter` moves the pointer there, `g`/`h`/`b` clicks left/right/middle; Backspace goes a step back, Escape stops |
 | see a clearer diff | `git dft` (also `git dlog`, `git dshow`): difftastic compares by syntax, so a reformat or a moved block is not a wall of red and green. In lazygit, `\|` switches between delta and difftastic |
 | jump into a project | `Super+P` (`pj`): its tmux session with nvim, as you left it |
@@ -543,7 +544,7 @@ A mode is one file, `config/mode/<name>.sh`, with an `up()` and a `down()` funct
 - Commits are SSH-signed, and a pre-commit hook blocks commits that contain secrets.
   Folders `~/dev/work`, `~/doc/work` and `~/doc/school` use their own git identity.
 - In nvim, Python uses the project's `.venv`: a uv project's packages resolve and complete (`uv add` in a terminal is picked up by itself, `:UvSync` by hand).
-- In nvim: `<leader>hh` hub menu, `<leader>hs` project status, `:Hub <recipe>`, `:Ask <question>`.
+- In nvim: `<leader>oh` hub menu, `<leader>os` project status, `<leader>oc` quick capture, `:Hub <recipe>`, `:Ask <question>` (`<leader>h` is git hunks).
 - In nvim, Nix files complete the real options of this machine (NixOS, Home Manager, `hub.*`), packages and `lib` with their docs on `K` (nixd evaluates the flake; `git add` a new file first). They also have snippets shaped like this repo: `mod`/`modopt`/`hm` a new module, `svc`/`timer`/`hmtimer` systemd units, `live` a live-linked config file, `sops`, `feat`, `wsa`, `flake`, `devshell` and more (all in `config/nvim/OVERVIEW.md`; own snippets live in `config/nvim/snippets/`).
 
 Shell: `Ctrl+R` searches history (atuin), `cd <fragment>` jumps to a known directory when the
@@ -1068,7 +1069,7 @@ In a terminal: `bkmarker <words>`, `bkmarker open <number>`, `bkmarker add`, `bk
 
 ## Documents
 
-- `hub new typst` picks one of your Typst templates (every folder in `~/tpl/typst` is one; the first run copies this repo's `paper`) and creates the document in the folder you are in, with your name and the title filled in. Typst is a newer LaTeX: readable markup, compiles in milliseconds. `typst watch main.typ` rebuilds the PDF on every save; `main.typ` explains itself at the top. Sources go into `refs.bib`, cited as `@key[S. 12]`.
+- `hub new typst` picks one of your Typst templates (every folder in `~/tpl/typst` is one; the first run copies this repo's `paper`) and creates the document in the folder you are in, with your name and the title filled in. Typst is a newer LaTeX: readable markup, compiles in milliseconds. In nvim `\ll` rebuilds the PDF as you type and shows it in zathura (a chapter file compiles the `main.typ` above it); outside it, `typst watch main.typ`; `main.typ` explains itself at the top. Sources go into `refs.bib`, cited as `@key[S. 12]`.
 - `hub new tex` picks one of your templates (every folder in `~/tpl/latex` is one) and creates the document in the folder you are in.
 - `fig <name>` draws a figure in Inkscape and puts the `\includegraphics` line in the clipboard.
 - `hub untex <file.pdf>` turns a PDF or scan back into LaTeX source. The first run downloads several GB of models.
