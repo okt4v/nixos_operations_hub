@@ -3,6 +3,9 @@
 # `learn` sends its easy tasks there first (config/learn/router.py).
 # Third-party code that holds your provider keys: this machine only, no host
 # folders, and a pinned image. Update it by changing version and digest.
+# On demand: systemd listens on 20128 and starts the container at the first
+# connection (learn, OpenCode, its page); 15 idle minutes later both stop again
+# (it held half a gigabyte all day for a few requests).
 { pkgs, ... }:
 
 {
@@ -11,7 +14,7 @@
   virtualisation.oci-containers.containers.omniroute = {
     # 3.8.55
     image = "cheaperinference/omniroute@sha256:b0cd40ffb2e86e392191585ee06674bf9cbe51b92069b273b00395e75c04ab4d";
-    ports = [ "127.0.0.1:20128:20128" ];
+    ports = [ "127.0.0.1:20129:20128" ]; # behind the socket on 20128
     volumes = [ "omniroute-data:/app/data" ];
     environment.REQUIRE_API_KEY = "false"; # reachable from this machine only
     environmentFiles = [ "/var/lib/omniroute/env" ];
@@ -34,9 +37,28 @@
     '';
   };
 
-  # a minute after boot, so that boot waits neither for docker nor the network
-  systemd.timers.docker-omniroute = {
-    wantedBy = [ "timers.target" ];
-    timerConfig.OnActiveSec = "1min";
+  # the address everything uses: a socket that starts the proxy, which starts the container
+  systemd.sockets.omniroute = {
+    wantedBy = [ "sockets.target" ];
+    listenStreams = [ "127.0.0.1:20128" ];
   };
+  systemd.services.omniroute = {
+    description = "OmniRoute on demand (socket proxy to the container)";
+    requires = [ "docker-omniroute.service" ];
+    after = [ "docker-omniroute.service" ];
+    serviceConfig = {
+      # the container takes a few seconds to answer; the first request waits for it
+      ExecStartPre = pkgs.writeShellScript "omniroute-wait" ''
+        for _ in $(seq 120); do
+          ${pkgs.curl}/bin/curl -s -o /dev/null --max-time 1 http://127.0.0.1:20129/ && exit 0
+          sleep 0.5
+        done
+        exit 1
+      '';
+      ExecStart = "${pkgs.systemd}/lib/systemd/systemd-socket-proxyd --exit-idle-time=15min 127.0.0.1:20129";
+      DynamicUser = true;
+    };
+  };
+  # stops with the proxy: nothing else needs it
+  systemd.services.docker-omniroute.unitConfig.StopWhenUnneeded = true;
 }

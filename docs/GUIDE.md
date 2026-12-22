@@ -659,7 +659,8 @@ model in the window. Free providers may store what you send them and train on it
 Free models need an account, once:
 - **OmniRoute** (feature `freeai`): after `hub switch`, open http://127.0.0.1:20128, set a password (do not skip it; the
   one-time token: `docker logs omniroute | grep BOOTSTRAP`) and add API keys of free tiers (Google AI Studio, Groq,
-  OpenRouter, Cerebras …). Do not connect your Claude or other paid accounts, or browser sessions: that can break their terms.
+  OpenRouter, Cerebras …). It runs only while something uses it: the first request starts it (a few
+  seconds' wait), 15 idle minutes stop it again. Do not connect your Claude or other paid accounts, or browser sessions: that can break their terms.
   `auto` may pick any provider that is switched on there, including ones that need no key (AI Horde runs on strangers'
   computers): leave only those on that may read your lesson notes and code, or make a combo of your own.
 - **OpenCode**, the second choice, with its own free models: `opencode auth login` (OpenCode Zen).
