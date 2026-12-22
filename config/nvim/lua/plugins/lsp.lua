@@ -16,12 +16,29 @@ return {
     "neovim/nvim-lspconfig",
     event = { "BufReadPre", "BufNewFile" },
     config = function()
-      -- Give blink.cmp capabilities to every server
-      local capabilities = vim.lsp.protocol.make_client_capabilities()
-      local ok, blink = pcall(require, "blink.cmp")
-      if ok then
-        capabilities = blink.get_lsp_capabilities(capabilities)
-      end
+      -- What blink.cmp can do, told to every server. This is blink's get_lsp_capabilities() written out:
+      -- asking blink for it loaded blink (and LuaSnip) with every file instead of at the first InsertEnter
+      local capabilities = vim.tbl_deep_extend("force", vim.lsp.protocol.make_client_capabilities(), {
+        textDocument = {
+          completion = {
+            completionItem = {
+              commitCharactersSupport = false,
+              deprecatedSupport = true,
+              documentationFormat = { "markdown", "plaintext" },
+              insertReplaceSupport = true,
+              insertTextModeSupport = { valueSet = { 1 } },
+              labelDetailsSupport = true,
+              preselectSupport = false,
+              resolveSupport = { properties = { "documentation", "detail", "additionalTextEdits", "command", "data" } },
+              snippetSupport = true,
+              tagSupport = { valueSet = { 1 } },
+            },
+            completionList = { itemDefaults = { "commitCharacters", "editRange", "insertTextFormat", "insertTextMode", "data" } },
+            contextSupport = true,
+            insertTextMode = 1,
+          },
+        },
+      })
       vim.lsp.config("*", { capabilities = capabilities })
 
       -- lua_ls: teach it the neovim runtime so it knows vim.* globals
