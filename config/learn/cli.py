@@ -624,13 +624,16 @@ def pick_topic(s):
     return "First line: TOPIC: and the slug of the topic the material belongs to, from this list (a new short name only if none fits): " + ", ".join(t["slug"] for t in L.topics(s))
 
 
-def cards_from(args, as_json=False, draft=False):
+def cards_from(args, as_json=False, draft=False, given=None):
+    """given: the text itself (learn grab), which a free model may turn into cards."""
     if len(args) < 2:
         die("learn cards <file|photo|url|-> <subject>/<topic> [how many]")
     src, (s, t) = args[0], where_arg(args[1], need_topic=not draft)
     n = int(args[2]) if len(args) > 2 and args[2].isdigit() else 15
     tools, files, body = [], [], ""
-    if src == "-":
+    if given is not None:
+        body = given
+    elif src == "-":
         body = sys.stdin.read()
     elif src == "clip":
         body = subprocess.run(["wl-paste", "-n"], capture_output=True, text=True).stdout
@@ -662,10 +665,12 @@ a sentence with a {{{{gap}}}} to fill in
 === material ===
 {body}"""
     busy("Claude is making cards…")
-    out = L.claude(prompt, tools, files)
+    out = L.claude(prompt, tools, files, free=s if given is not None else None)
     cards = [x for x in (L.clean_card(ln) for ln in out.splitlines()) if x]
     if not cards:
         die("no cards came back:\n" + out[:500])
+    if given is not None:
+        return B.drafted(s, t, out, cards, f"Karten aus einer Markierung ({dt.date.today()})" if L.lang(s) == "de" else f"Cards from a selection ({dt.date.today()})")
     name = {"-": "Text", "clip": "Zwischenablage"}.get(src, os.path.basename(src.rstrip("/")))
     head = (f"Karten aus {name} ({dt.date.today()})" if L.lang(s) == "de" else f"Cards from {name} ({dt.date.today()})")
     if draft:
@@ -1295,6 +1300,41 @@ def test_cmd(args, opt=None):
     print(msg) if good else die(msg)
 
 
+def grab(args):
+    """learn grab [subject]: the text selected anywhere (else the clipboard) becomes drafted cards, which wait on the drafts
+    page to be checked (Super+Shift+G). Without a subject a menu asks for it. Says what happened as notifications."""
+    from more import notify, offer
+    text = ""
+    for flag in (["--primary"], []):
+        text = subprocess.run(["wl-paste", "-n", *flag], capture_output=True, text=True).stdout.strip()
+        if text:
+            break
+    if not text:
+        notify("Nothing selected", "select some text first, then Super+Shift+G")
+        die("nothing selected")
+    s = args[0] if args else ""
+    if not s:
+        names = "\n".join(L.subjects())
+        s = subprocess.run(["fuzzel", "--dmenu", "--prompt", "cards for: ", "--lines", "10"], input=names, capture_output=True, text=True).stdout.strip()
+        if not s:
+            return
+    notify("Making cards…", text[:120] + ("…" if len(text) > 120 else ""))
+    d = cards_from(["-", s, "5"], draft=True, given=text[:8000])
+    try:
+        with open(DRAFTS, encoding="utf-8") as f:
+            have = json.load(f)
+    except (OSError, ValueError):
+        have = []
+    os.makedirs(os.path.dirname(DRAFTS), exist_ok=True)
+    with open(DRAFTS + ".new", "w", encoding="utf-8") as f:
+        json.dump(have + [d], f, ensure_ascii=False)
+    os.replace(DRAFTS + ".new", DRAFTS)
+    subprocess.run(["pkill", "-RTMIN+18", "waybar"], stderr=subprocess.DEVNULL)  # custom/drafts
+    n = len(d["cards"])
+    offer(f"{n} card{'s' * (n != 1)} drafted", "\n".join(d["cards"][:3]), "Check them", ["learn", "app", "draft"])
+    print("\n".join(d["cards"]))
+
+
 def chat(args, opt):
     """learn chat <subject>/<topic> [--session=ID] [--mode=socratic|explain|quiz] [--file=PATH]: one turn, the message on stdin,
     JSON {reply, session} out (the window's tutor; a session continues with --resume)."""
@@ -1426,6 +1466,8 @@ def main(argv):
         errors(args, as_json)
     elif cmd == "cards":
         cards_from(args, as_json, "--draft" in flags)
+    elif cmd == "grab":
+        grab(args)
     elif cmd == "blurt":
         blurt(args[0] if args else "", opt.get("--text-file"), yes, as_json)
     elif cmd == "feynman":
