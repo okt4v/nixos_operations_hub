@@ -14,6 +14,34 @@ map("n", "<leader>oc", function()
   end)
 end, { desc = "Quick capture" })
 
+-- <leader>ov: an older version of this file from the hourly snapshots (bin/restore), read only beside it as a diff:
+-- `do` / `:diffget` takes a change over, `q` in the old one closes the diff
+map("n", "<leader>ov", function()
+  local file = vim.api.nvim_buf_get_name(0)
+  if file == "" then return vim.notify("not a file", vim.log.levels.WARN) end
+  local out = vim.system({ "restore", "versions", file }, { text = true }):wait()
+  local rows = vim.split(vim.trim(out.stdout or ""), "\n", { trimempty = true })
+  if out.code ~= 0 or #rows == 0 then
+    return vim.notify(out.code ~= 0 and vim.trim(out.stderr or "") or "no older version in the snapshots", vim.log.levels.WARN)
+  end
+  vim.ui.select(rows, {
+    prompt = "Older version",
+    format_item = function(r) local n, when, size = unpack(vim.split(r, "\t")); return when .. "  (" .. size .. ")  #" .. n end,
+  }, function(r)
+    if not r then return end
+    local p = vim.system({ "restore", "path", file, vim.split(r, "\t")[1] }, { text = true }):wait()
+    if p.code ~= 0 then return vim.notify(vim.trim(p.stderr or ""), vim.log.levels.ERROR) end
+    local ft, cur = vim.bo.filetype, vim.api.nvim_get_current_win()
+    vim.cmd("diffthis | leftabove vsplit " .. vim.fn.fnameescape(vim.trim(p.stdout)))
+    vim.bo.readonly, vim.bo.modifiable, vim.bo.filetype, vim.bo.bufhidden = true, false, ft, "wipe"
+    vim.cmd("diffthis")
+    vim.keymap.set("n", "q", function()
+      vim.cmd("close")
+      if vim.api.nvim_win_is_valid(cur) then vim.api.nvim_win_call(cur, function() vim.cmd("diffoff") end) end
+    end, { buffer = true, desc = "Close the old version" })
+  end)
+end, { desc = "Older version (snapshots)" })
+
 -- :Ask <question> — local model (bin/ask) in a split
 vim.api.nvim_create_user_command("Ask", function(o)
   vim.cmd("split | terminal ask " .. vim.fn.shellescape(o.args))

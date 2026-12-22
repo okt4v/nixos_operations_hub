@@ -170,6 +170,7 @@ friendly-snippets adds `if`, `let`, `with`, `inherit`, `pkg`, `mkd`, `meta`, `fe
 | `<leader>qd` | Don't save session on exit |
 | `<leader>z` | Toggle zen mode |
 | `<leader>us` / `<leader>uw` | Spelling / wrap on or off |
+| `<leader>ov` | An older version of this file from the hourly snapshots, read only beside it as a diff (`do` takes a change, `q` closes) |
 | `<leader>oh` / `<leader>os` / `<leader>oc` | ophub: hub menu, project status, quick capture |
 
 ---

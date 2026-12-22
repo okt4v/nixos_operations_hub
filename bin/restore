@@ -6,6 +6,7 @@
 #   restore <file>            pick a version of that file
 #   restore versions <file>   its versions, newest first, each one only once
 #                             and not the one it is now: "<snapshot>\t<when>\t<size>"
+#   restore path <file> <n>   where snapshot n keeps it (read only; nvim's <leader>ov diffs it)
 #   restore put <file> <n>    put back the version of snapshot n; what is there
 #                             now is kept as <file>.before-restore
 set -eu
@@ -58,6 +59,11 @@ choose() { # pick a version of $1 and put it back
 case ${1:-} in
   versions) versions "$2" ;;
   put) put "$2" "$3" ;;
+  path)
+    r=$(rel "$2") || { echo "restore: $2 is not under $root" >&2; exit 1; }
+    f=$snaps/${3//[^0-9]/}/snapshot/$r
+    [ -f "$f" ] || { echo "restore: snapshot ${3//[^0-9]/} has no $r" >&2; exit 1; }
+    echo "$f" ;;
   "")
     newest=$(find "$snaps" -mindepth 1 -maxdepth 1 -regex '.*/[0-9]+' -printf '%f\n' | sort -n | tail -1)
     [ -n "$newest" ] || { say "No snapshots yet (one is taken every hour)."; exit 0; }
