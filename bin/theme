@@ -113,6 +113,8 @@ EOT
   for k in bg fg sel mute acc ok warn crit; do echo "@define-color $k #${!k};"; done >"$out/bar.css"
   echo "* { font-family: \"$ui\", monospace; }" >>"$out/bar.css"
   echo "@define-color barbg alpha(#$bg, $glass);" >>"$out/bar.css"
+  # the bar's pills (focused workspace, status, rec): rounded like everything else (look corners)
+  echo ".pill, #workspaces button, #custom-status, #custom-rec, #custom-computer, #custom-quick { border-radius: ${corners}px; }" >>"$out/bar.css"
   # the bar's workspaces: name, or name and an icon per app (look wsicons)
   if [ "$wsicons" = on ]; then
     cat >"$out/bar.jsonc" <<EOT

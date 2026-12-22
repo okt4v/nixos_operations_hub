@@ -90,6 +90,23 @@ def omniroute():
         return None
 
 
+def learn_free_today():
+    """(answered, failed) by free models for learn today, from its log (config/learn/router.py)."""
+    start, ok, bad = midnight().timestamp(), 0, 0
+    try:
+        with open(os.path.join(os.environ.get("XDG_CACHE_HOME", HOME + "/.cache"), "learn", "ai.jsonl")) as f:
+            for ln in f:
+                try:
+                    e = json.loads(ln)
+                except ValueError:
+                    continue
+                if e.get("t", 0) >= start:
+                    ok, bad = (ok + 1, bad) if e.get("ok") else (ok, bad + 1)
+    except OSError:
+        pass
+    return ok, bad
+
+
 def limits():
     try:
         with open(LIMITS) as f:
@@ -142,7 +159,10 @@ def widget(fields):
     if "free" in fields or "models" in fields:
         data = omniroute()
         if data is None:
-            rows.append({"f": True, "c": [{"t": "free: OmniRoute is not running", "c": "dim"}]})
+            # it starts on demand (modules/free-ai.nix): idle is normal, and asking it would start it
+            ok, bad = learn_free_today()
+            text = f"free: {ok} answers today" + (f", {bad} failed" if bad else "") if ok or bad else "free: none today"
+            rows.append({"f": True, "c": [{"t": text, "c": "dim"}, {"t": "OmniRoute idle", "c": "dim"}]})
         else:
             if "free" in fields:
                 rows.append({"f": True, "c": [{"t": "Free, today", "c": "b"}]})

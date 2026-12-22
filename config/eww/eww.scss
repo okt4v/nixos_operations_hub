@@ -1,4 +1,4 @@
-// Terminal look: square panels, monospace, an inverted amber header per panel.
+// The dashboard's cards: rounded, a quiet accent title; the data in monospace.
 // Colours ($bg $fg $sel $mute $acc $ok $warn $crit) come from the palette,
 // $font $mono from `font`, $glass (see-through with blur) and $radius from `look`.
 @import 'pal.scss'; // a link to the current palette, made by `theme`
@@ -7,16 +7,17 @@
 .dash { margin: 0; }
 .band { padding: 0 16px; } // the dashboard's bands: the screen's edge, as the windows per place had it
 .panel {
-  background-color: rgba($bg, min($glass, 0.92));
-  border: 1px solid $sel;
-  border-radius: $radius;
-  padding: 0 0 8px 0;
+  background-color: rgba($bg, min($glass, 0.88));
+  border: 1px solid rgba($sel, 0.9);
+  border-radius: $radius * 1.5;
+  padding: 0 4px 10px 4px;
+  margin: 3px 0;
 }
 .title {
-  background-color: $acc;
-  color: $bg;
+  color: $acc;
   font-weight: 700;
-  padding: 2px 8px;
+  font-size: 11px;
+  padding: 9px 8px 2px 8px;
 }
 .body { padding: 0 8px; }
 .dim { color: $mute; }
