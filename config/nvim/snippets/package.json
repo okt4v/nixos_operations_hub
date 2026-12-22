@@ -1,1 +1,1 @@
-{ "name": "hub-snippets", "contributes": { "snippets": [ { "language": ["tex", "latex", "plaintex"], "path": "./tex.json" }, { "language": ["nix"], "path": "./nix.json" } ] } }
+{"name": "hub-snippets", "contributes": {"snippets": [{"language": ["tex", "latex", "plaintex"], "path": "./tex.json"}, {"language": ["nix"], "path": "./nix.json"}, {"language": ["typst"], "path": "./typst.json"}]}}
