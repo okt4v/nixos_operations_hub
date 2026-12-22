@@ -11,6 +11,8 @@
 #   energy performance   full speed (builds, games); restores like balanced
 #   energy top           the report's process part, refreshed every 5 s
 #   energy --bar         JSON for waybar: charge and time left
+#   energy health        the battery's capacity month by month (one sample a day, kept for good) and
+#                        how much it lost since the first month
 #   energy left          the time left in words ("3h20 left", "0h45 to full"), empty when unknown
 #   energy log           record one sample (a user timer does this every minute); when the charger
 #                        was just pulled or plugged in, a notification offers saver or balanced
@@ -24,6 +26,7 @@ btctl() { [ -S /run/dbus/system_bus_socket ] && bluetoothctl "$@"; } # without a
 bat=$(find /sys/class/power_supply -maxdepth 1 -name 'BAT*' 2>/dev/null | sort | head -1)
 state=${XDG_STATE_HOME:-$HOME/.local/state}/hub
 log=$state/energy.log # "epoch µWh status" per line, last 24 h
+hlog=$state/battery-health.log # "YYYY-MM-DD full design cycles" (µWh), one line a day, never trimmed
 mkdir -p "$state"
 
 rd() { cat "$bat/$1" 2>/dev/null; }
@@ -42,6 +45,16 @@ energy_now() { rd energy_now || echo $(($(rd charge_now) * $(rd voltage_now) / 1
 energy_full() { rd energy_full || echo $(($(rd charge_full) * $(rd voltage_now) / 1000000)); }
 power_now() { rd power_now || echo $(($(rd current_now) * $(rd voltage_now) / 1000000)); }
 cap() { rd charge_control_end_threshold || echo 100; }
+design_full() { rd energy_full_design || rd charge_full_design; }
+# months: "YYYY-MM pct cycles" from the last sample of each month
+months() { awk '$3 > 0 { m = substr($1, 1, 7); last[m] = int($2 * 100 / $3) " " $4 } END { for (m in last) print m, last[m] }' "$hlog" 2>/dev/null | sort; }
+trend() { # "lost 4 points since August 2026", empty before there are two months
+  local m0 p0 p1 _
+  [ "$(months | wc -l)" -ge 2 ] || return 0
+  read -r m0 p0 _ < <(months | head -n 1)
+  read -r _ p1 _ < <(months | tail -n 1)
+  if [ "$p1" -lt "$p0" ]; then echo "lost $((p0 - p1)) points since $(date -d "$m0-01" '+%B %Y')"; else echo "no loss since $(date -d "$m0-01" '+%B %Y')"; fi
+}
 hm() { # minutes -> 3h05
   [ "$1" -ge 0 ] 2>/dev/null || { echo "?"; return; }
   printf '%dh%02d' $(($1 / 60)) $(($1 % 60))
@@ -104,6 +117,7 @@ report() {
     echo
     [ -z "$design" ] || printf 'Health    %d%% of design capacity (%s of %s Wh), %s cycles, charge cap %s%%\n' \
       $((full * 100 / design)) "$((full / 1000000))" "$((design / 1000000))" "$(rd cycle_count || echo ?)" "$(cap)"
+    t=$(trend); [ -z "$t" ] || echo "          $t (energy health)"
   else
     echo "Battery   none (desktop)"
   fi
@@ -163,6 +177,14 @@ case ${1:-} in
     pkill -RTMIN+11 waybar 2>/dev/null
     echo "$1"
     ;;
+  health)
+    [ -n "$bat" ] || { echo "no battery"; exit 0; }
+    m=$(months)
+    [ -n "$m" ] || { echo "no samples yet: one is taken each day (feature power)"; exit 0; }
+    echo "month     capacity  cycles"
+    awk '{ bar = ""; for (i = 70; i < $2; i++) bar = bar "▆"; printf "%s   %3d%%     %5s   %s\n", $1, $2, $3, bar }' <<<"$m" # the bar from 70%: the change shows
+    t=$(trend); echo "${t:-one month so far: the trend shows from the second}"
+    ;;
   left)
     [ -n "$bat" ] || exit 0
     read -r mins _ < <(estimate)
@@ -193,6 +215,10 @@ case ${1:-} in
     echo "$(date +%s) $(energy_now) $st" >>"$log"
     # keep a day
     awk -v cut=$(($(date +%s) - 86400)) '$1 >= cut' "$log" >"$log.tmp" && mv "$log.tmp" "$log"
+    # the long view: one capacity sample a day
+    today=$(date +%F)
+    [ "$(tail -n 1 "$hlog" 2>/dev/null | cut -d' ' -f1)" = "$today" ] || [ -z "$(design_full)" ] ||
+      echo "$today $(energy_full) $(design_full) $(rd cycle_count || echo 0)" >>"$hlog"
     # the charger changed since the last sample: offer, never switch ("Not charging" at a full battery is plugged too)
     [ -n "$prev" ] || exit 0
     prof=$(powerprofilesctl get 2>/dev/null) || exit 0
