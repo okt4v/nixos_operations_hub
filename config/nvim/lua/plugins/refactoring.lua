@@ -5,8 +5,7 @@ return {
       "lewis6991/async.nvim",
       "nvim-treesitter/nvim-treesitter",
     },
-    event = { "BufReadPost", "BufNewFile" },
-    keys = {
+    keys = { -- loads at the first of these, not with every file
       -- Select from all available refactors for the context
       { "<leader>rs", function() require("refactoring").select_refactor() end, mode = { "n", "x" }, desc = "Select refactor" },
       -- Extract visually selected code into a new function

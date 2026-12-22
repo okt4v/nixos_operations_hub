@@ -1,4 +1,7 @@
 return {
+  -- Servers and formatters all come from Nix (home/dev.nix); :Mason only to look something up.
+  -- (mason-tool-installer and mason-lspconfig, configured to do nothing, loaded mason's GitHub
+  -- registry with every file opened)
   {
     "williamboman/mason.nvim",
     cmd = "Mason",
@@ -6,21 +9,11 @@ return {
     opts = {},
   },
 
-  -- All formatters are installed via Nix (home.packages), so no auto-install needed.
-  -- mason-tool-installer is kept only for manual :MasonInstall usage.
-  {
-    "WhoIsSethDaniel/mason-tool-installer.nvim",
-    dependencies = { "williamboman/mason.nvim" },
-    event = "VeryLazy",
-    opts = { ensure_installed = {} },
-  },
-
   -- Provides default server definitions (cmd, filetypes, root patterns).
   -- In Neovim 0.11+ we configure via vim.lsp.config() and enable via vim.lsp.enable()
   -- rather than require('lspconfig').server.setup().
   {
     "neovim/nvim-lspconfig",
-    dependencies = { "williamboman/mason.nvim" },
     event = { "BufReadPre", "BufNewFile" },
     config = function()
       -- Give blink.cmp capabilities to every server
@@ -125,8 +118,7 @@ return {
         cmd = { "clangd", "--query-driver=/nix/store/*/bin/*g++*,/nix/store/*/bin/*gcc*" },
       })
 
-      -- Enable all servers (mason-lspconfig handles the mason-installed ones;
-      -- gdscript is enabled manually — it connects to a running Godot on port 6005)
+      -- Enable all servers (gdscript connects to a running Godot on port 6005)
       vim.lsp.enable({
         "pyright", "clangd", "gopls", "bashls",
         "jsonls", "yamlls", "taplo", "lua_ls", "texlab", "tinymist", "asm_lsp",
@@ -145,15 +137,4 @@ return {
     end,
   },
 
-  -- All LSP servers are installed via Nix (home.packages), so no auto-install needed.
-  -- mason-lspconfig is kept only for the :Mason UI.
-  {
-    "williamboman/mason-lspconfig.nvim",
-    dependencies = { "williamboman/mason.nvim", "neovim/nvim-lspconfig" },
-    event = { "BufReadPre", "BufNewFile" },
-    opts = {
-      ensure_installed = {},
-      automatic_enable = false,
-    },
-  },
 }
