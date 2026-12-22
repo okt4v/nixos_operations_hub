@@ -5,8 +5,8 @@
 
 #let title = "TITLE"
 #let author = "AUTHOR"
-#let school = "Schule"
-#let class = "Klasse"
+#let school = "SCHOOL"
+#let class = "CLASS"
 #let teacher = "Betreuung: "
 
 #set document(title: title, author: author)
