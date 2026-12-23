@@ -166,10 +166,17 @@
 (defvar quick_items "[]")
 ;; with the sound outputs: what plays, each with its own volume (`connect appvol`)
 (defvar quick_apps "[]")
+;; true while `connect refresh` looks for networks or devices again
+(defvar quick_scan false)
 ;; the open list under the row that opened it: networks, devices or outputs; a click passes its number only
 (defwidget items [kinds]
   (box :class "list" :orientation "v" :space-evenly false :spacing 2 :visible {quick_list != "" && kinds =~ quick_list}
-    (label :class "head" :xalign 0 :text {quick_list == "wifi" ? "Networks" : quick_list == "bt" ? "Devices" : "Sound output"})
+    (box :space-evenly false
+      (label :class "head" :hexpand true :xalign 0 :text {quick_list == "wifi" ? "Networks" : quick_list == "bt" ? "Devices" : "Sound output"})
+      (label :class "dim" :visible quick_scan :text "scanning…")
+      (button :class "rescan" :visible {quick_list == "wifi" || quick_list == "bt"} :timeout "5s" :onclick "connect refresh"
+        :tooltip {quick_list == "wifi" ? "look for networks again" : "look for new devices nearby (8 s); a new one pairs on a click"}
+        (label :class "icon" :text "󰑐")))
     (for it in {quick_list != "" && kinds =~ quick_list ? quick_items : []}
       (button :class "item ${it.on ? 'on' : ''}" :timeout "40s" :onclick "connect pick ${it.i}"
         (box :space-evenly false :spacing 10

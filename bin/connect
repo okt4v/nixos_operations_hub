@@ -2,17 +2,22 @@
 # connect — the lists in the side panel (quick): wifi networks, bluetooth
 # devices, sound outputs; a click on one connects to it or switches to it.
 #   connect wifi|bt|audio   open that list in the panel (again: close it)
+#   connect refresh         look again for networks or devices (the panel's ↻): a new
+#                           wifi scan, or 8 s of bluetooth discovery, which adds the
+#                           unpaired devices nearby to the list
 #   connect json <kind>     the list as JSON
 #   connect appvol <n> <v>  the volume of app n under the sound outputs (0-150); appmute <n> mutes it
 #   connect pick <n>        act on entry n of the open list:
 #     wifi   connect (saved or open networks at once; a new one asks for its
 #            password in a terminal); the connected one: disconnect
-#     bt     connect / disconnect a paired device (bluetooth on first)
+#     bt     connect / disconnect a paired device (bluetooth on first); a new
+#            one found by refresh: pair, trust and connect it
 #     audio  make it the output, and move what plays there
 # The panel gets numbers only: network and device names come from the air,
 # so they never go into a command line (eww runs clicks through a shell).
 set -u
 btctl() { [ -S /run/dbus/system_bus_socket ] && bluetoothctl "$@"; } # without a system bus (bin/sandbox) bluetoothctl aborts and dumps core
+devices() { btctl devices "$@" 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g'; } # it colours some lines even into a pipe
 saved=${XDG_RUNTIME_DIR:-/tmp}/hub-connect # the open list: kind, then its JSON (with the ids)
 
 iwd() { busctl --system --json=short "$@" 2>/dev/null; }
@@ -32,14 +37,21 @@ wifi() { # the 12 strongest
           $known, $type}'
     done | jq -sc . # iwd's order (signal): a list that reorders under the pointer gets misclicked
 }
-bt() {
-  btctl devices Paired 2>/dev/null | while read -r _ mac name; do
+bt() { # the paired ones, then up to 10 unpaired that discovery found (named ones only)
+  {
+    devices Paired | while read -r _ mac name; do
     local info bat
     info=$(btctl info "$mac" 2>/dev/null)
     bat=$(sed -n 's/.*Battery Percentage: .*(\([0-9]*\)).*/\1/p' <<<"$info")
     jq -nc --arg id "$mac" --arg name "$name" --argjson on "$(grep -q 'Connected: yes' <<<"$info" && echo true || echo false)" --arg bat "$bat" \
-      '{$id, label: $name, $on, sub: ((if $on then "connected" else "paired" end) + (if $bat != "" then "  \($bat)%" else "" end))}'
-  done | jq -sc .
+      '{$id, label: $name, $on, sub: ((if $on then "connected" else "paired" end) + (if $bat != "" then "  \($bat)%" else "" end)), new: false}'
+    done
+    devices | grep -vFf <(devices Paired | cut -d' ' -f2) | while read -r _ mac name; do
+      [[ $name =~ ^[0-9A-F]{2}-[0-9A-F]{2}- ]] && continue # no name, only its address
+      btctl info "$mac" 2>/dev/null | grep -q 'RSSI:' || continue # remembered from before, not in range now
+      jq -nc --arg id "$mac" --arg name "$name" '{$id, label: $name, on: false, sub: "new: click to pair", new: true}'
+    done | head -10
+  } | jq -sc .
 }
 audio() {
   # -s: no sound server gives no input at all, and still a list
@@ -51,6 +63,20 @@ apps() { # what plays sound, one row per app (all its streams: `ids`), its name 
     label: (.properties["application.name"] // .properties["application.process.binary"] // "?"),
     vol: ((.volume | to_entries[0].value.value_percent // "100%") | rtrimstr("%") | tonumber), muted: .mute}]
     | group_by(.label) | map({id: (map(.id) | join(" ")), label: .[0].label, vol: (map(.vol) | max), muted: all(.muted)})'
+}
+scan() { # scan <kind>: look again, then show the list; "scanning…" in the panel meanwhile
+  local st
+  eww update quick_scan=true
+  case $1 in
+    wifi)
+      st=$(station) && iwd call net.connman.iwd "$st" net.connman.iwd.Station Scan >/dev/null
+      sleep 4 ;;
+    bt)
+      btctl show | grep -q 'Powered: yes' || btctl power on >/dev/null
+      btctl --timeout 8 scan on >/dev/null 2>&1 ;;
+  esac
+  [ "$(eww get quick_list 2>/dev/null)" = "$1" ] && show "$1"
+  eww update quick_scan=false
 }
 json() { case $1 in wifi) wifi ;; bt) bt ;; audio) audio ;; apps) apps ;; *) echo '[]' ;; esac; }
 show_apps() { # the apps under the outputs, numbered like the lists
@@ -70,12 +96,14 @@ case ${1:-} in
   json) json "${2:-}" ;;
   wifi | bt | audio)
     if [ "$(eww get quick_list 2>/dev/null)" = "$1" ]; then eww update quick_list= quick_items='[]' quick_apps='[]'; exit 0; fi
-    if [ "$1" = wifi ] && st=$(station); then # the list at once, then again after a fresh scan
-      show wifi
-      iwd call net.connman.iwd "$st" net.connman.iwd.Station Scan >/dev/null
-      (sleep 4; [ "$(eww get quick_list 2>/dev/null)" = wifi ] && show wifi) >/dev/null 2>&1 &
-    else show "$1"; fi
+    show "$1"
+    if [ "$1" = wifi ]; then setsid -f "$(readlink -f "$0")" scan wifi >/dev/null 2>&1; fi # again after a fresh scan
     ;;
+  refresh) # the open list, looked for again (in the background: eww ends a click after its timeout)
+    kind=$(eww get quick_list 2>/dev/null)
+    case $kind in wifi | bt) [ "$(eww get quick_scan 2>/dev/null)" = true ] || setsid -f "$(readlink -f "$0")" scan "$kind" >/dev/null 2>&1 ;; esac
+    ;;
+  scan) case ${2:-} in wifi | bt) scan "$2" ;; esac ;;
   appvol | appmute) # appvol <n> <0-150>: a slider (only the newest of a drag); appmute <n>
     n=${2//[^0-9]/}
     ids=$(jq -r --argjson n "${n:-0}" '.[$n].id // empty' "$saved-apps" 2>/dev/null) # the app's streams
@@ -110,7 +138,16 @@ case ${1:-} in
           setsid -f kitty --app-id settings-term --hold iwctl station "$(prop "$(station)" net.connman.iwd.Device Name)" connect "$(jq -r .label <<<"$e")" >/dev/null 2>&1
         fi ;;
       bt)
+        [[ $id =~ ^([0-9A-F]{2}:){5}[0-9A-F]{2}$ ]] || exit 0
         if [ "$on" = true ]; then btctl disconnect "$id" >/dev/null
+        elif [ "$(jq -r .new <<<"$e")" = true ]; then # found by refresh: pair (no PIN asked), trust, connect
+          btctl pairable on >/dev/null
+          if btctl --agent NoInputNoOutput --timeout 25 pair "$id" >/dev/null 2>&1 && btctl trust "$id" >/dev/null; then
+            btctl --timeout 15 connect "$id" >/dev/null || notify-send -t 4000 "Bluetooth" "Paired $(jq -r .label <<<"$e"), but could not connect"
+          else
+            notify-send -t 6000 "Bluetooth" "Could not pair $(jq -r .label <<<"$e"). Put it in pairing mode; one that wants a PIN pairs in bluetoothctl"
+          fi
+          btctl pairable off >/dev/null
         else
           btctl show | grep -q 'Powered: yes' || btctl power on >/dev/null
           btctl connect "$id" >/dev/null || notify-send -t 4000 "Bluetooth" "Could not connect to $(jq -r .label <<<"$e")"
@@ -123,5 +160,5 @@ case ${1:-} in
     eww update quick="$(quick json)"
     pkill -RTMIN+11 waybar 2>/dev/null || true
     ;;
-  *) sed -n '2,13p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
+  *) sed -n '2,/^set -u/p' "$0" | sed '$d; s/^# \?//' >&2; exit 1 ;;
 esac

@@ -146,6 +146,8 @@ button.sicon:hover { background-color: $sel; }
 .item:hover { background-color: $sel; }
 .item.on label { color: $acc; }
 .item .dim { font-size: 11px; }
+.rescan { padding: 0 8px; border-radius: $radius; }
+.rescan:hover { background-color: $sel; }
 .seg { background-color: rgba($sel, 0.55); border-radius: $radius * 1.5; padding: 3px; }
 .segb { padding: 6px 4px; border-radius: $radius * 1.2; }
 .segb label { color: $mute; }
