@@ -11,10 +11,12 @@
 let
   # swayfx 0.6 (window animations, `look anim`): 26.05 has 0.5. nixos-unstable's recipes, built with
   # this system's own libraries. 0.6.2: its fix for a workspace left see-through on a new screen.
-  # ponytail: drop all of this once the nixpkgs input itself has swayfx >= 0.6.2
+  # ponytail: drop all of this (but the slide patches) once the nixpkgs input itself has swayfx >= 0.6.2
   unstable = "${inputs.nixpkgs-unstable}/pkgs/by-name";
   swayfx-unwrapped = pkgs.callPackage "${unstable}/sw/swayfx-unwrapped/package.nix" {
-    scenefx = pkgs.callPackage "${unstable}/sc/scenefx/package.nix" { };
+    scenefx = (pkgs.callPackage "${unstable}/sc/scenefx/package.nix" { }).overrideAttrs (o: {
+      patches = (o.patches or [ ]) ++ [ ../pkgs/scenefx-tree-clip.patch ];
+    });
   };
   shareTechMono = pkgs.runCommand "share-tech-mono" { } ''
     mkdir -p $out/share/fonts/truetype
@@ -80,6 +82,9 @@ in
           tag = "0.6.2";
           hash = "sha256-1CPtEK5DF1xYiJaovzLEQnhKkh5LZwhC9UEdYqtLOe0=";
         };
+        # a workspace switch slides the old one off and the new one on (upstream only fades); the
+        # clip in scenefx keeps a sliding workspace on its own screen
+        patches = old.patches ++ [ ../pkgs/swayfx-workspace-slide.patch ];
         postPatch = (old.postPatch or "") + ''
           substituteInPlace sway/realtime.c \
             --replace-fail '#include <sched.h>' '#include <sched.h>

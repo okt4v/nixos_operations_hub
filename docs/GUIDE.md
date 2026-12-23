@@ -367,7 +367,7 @@ on|off` sets one.
 | `blur` | Blur behind the bar, popups, launcher, notifications and terminal, which become see-through (on) |
 | `shadows` | Shadows under windows and popups (on) |
 | `dim` | Windows without focus are dimmed (on) |
-| `anim` | Animations: windows glide when they move or resize and fade in and out, workspaces fade (on) |
+| `anim` | Animations: windows glide when they move or resize and fade in and out; changing workspace slides the old one off and the new one on, a higher number from the right (not to or from a fullscreen window) (on) |
 | `corners` | Rounded corners in pixels, of windows, popups and panels: `look corners 0` is square (8) |
 | `lock` | Lock screen with the wallpaper blurred, a clock and the palette's colours; off: plain black (on) |
 | `toolkit` | GTK and Qt apps in the palette's colours (they pick it up when they start) (on) |
