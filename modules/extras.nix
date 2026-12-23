@@ -37,6 +37,28 @@ in
 
     # Notifications when the battery is low or critical (mako drops its others: charger in/out,
     # charging, full; see bin/theme). -s: not the state it finds at login
+    # `wifiwatch`: logs when wifi says connected but the gateway stops answering
+    (lib.mkIf (on "wifiwatch") {
+      systemd.user.services.wifiwatch = {
+        description = "Log wifi stalls (connected, no traffic)";
+        wantedBy = [ "default.target" ];
+        script = "${config.hub.dir}/bin/wifiwatch run";
+        path = [
+          "/run/wrappers" # ping
+          pkgs.bash
+          pkgs.coreutils
+          pkgs.gawk
+          pkgs.gnused
+          pkgs.gnugrep
+          pkgs.iproute2
+          pkgs.iwd
+          pkgs.systemd
+          pkgs.getent
+        ];
+        serviceConfig.Restart = "always";
+      };
+    })
+
     (lib.mkIf (on "batteryAlert") {
       home-manager.users.${config.hub.user.name}.services.poweralertd = {
         enable = true;

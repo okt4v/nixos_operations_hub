@@ -130,6 +130,8 @@ has cap fuzzel task
 has qr qrencode imv wl-paste
 has hp tailscale fzf jq
 has net tailscale jq iwctl
+has wifiwatch iwctl ping ip getent journalctl
+ok "wifiwatch now" wifiwatch now
 has card wl-paste
 has grab grim slurp tesseract zbarimg wl-copy hyprpicker uvx
 has focus timew

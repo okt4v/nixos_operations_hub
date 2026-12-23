@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# wifiwatch — notice when wifi says "connected" but no traffic gets through
+# (feature wifiwatch). It only logs, it never reconnects or changes anything.
+#   wifiwatch           stalls of the last 7 days, and whether the watcher runs
+#   wifiwatch log [<n>]   the last n log entries (default 40)
+#   wifiwatch now         a snapshot of the link right now: router, internet,
+#                         DNS, packet counters, kernel and iwd lines
+#   wifiwatch run         the watcher itself (the user service runs it)
+# Every 15 s while iwd is connected it pings the default gateway on wlan0;
+# three misses in a row are a stall. A stall is logged once with a snapshot,
+# then its end: traffic back (and how long it took) or the link dropped.
+# Log: ~/.local/state/hub/wifiwatch.log
+set -u
+
+log="${XDG_STATE_HOME:-$HOME/.local/state}/hub/wifiwatch.log"
+dev=wlan0
+
+strip() { sed 's/\x1b\[[0-9;]*m//g'; }
+station() { iwctl station "$dev" show 2>/dev/null | strip; }
+field() { awk -v k="$1" '$1 == k { $1 = ""; sub(/^ +/, ""); sub(/ +$/, ""); print; exit }'; }
+gateway() { ip route show default dev "$dev" 2>/dev/null | awk '{ print $3; exit }'; }
+txpackets() { cat "/sys/class/net/$dev/statistics/tx_packets" 2>/dev/null || echo 0; }
+
+snapshot() {
+  local s gw tx1 tx2
+  s=$(station)
+  gw=$(gateway)
+  echo "  network: $(field Connected <<<"$s" | sed 's/^network *//')  bss: $(field ConnectedBss <<<"$s")  freq: $(field Frequency <<<"$s")  rssi: $(field RSSI <<<"$s")  tx: $(field TxMode <<<"$s") $(field TxBitrate <<<"$s")"
+  echo "  gateway ${gw:-none}: $(ping -c2 -W1 -I "$dev" "${gw:-0.0.0.0}" 2>&1 | grep -o '[0-9]* received' || echo fails)  neighbour: $(ip neigh show "${gw:-0.0.0.0}" 2>/dev/null | awk '{ print $NF }')"
+  echo "  1.1.1.1: $(ping -c2 -W1 -I "$dev" 1.1.1.1 2>&1 | grep -o '[0-9]* received' || echo fails)"
+  echo "  dns: $(timeout 4 getent hosts example.com >/dev/null && echo ok || echo fails)"
+  tx1=$(txpackets); sleep 2; tx2=$(txpackets)
+  echo "  tx packets in 2 s: $((tx2 - tx1))"
+  echo "  kernel:"
+  journalctl -k --since "-2 min" --no-pager -q 2>/dev/null | grep -iE "rtw89|$dev" | tail -8 | sed 's/^/    /'
+  echo "  iwd:"
+  journalctl -u iwd --since "-2 min" --no-pager -q 2>/dev/null | grep -v estimate_data_rate | tail -8 | sed 's/^/    /'
+}
+
+note() { printf '%s %s\n' "$(date '+%F %T')" "$*" >>"$log"; }
+
+run() {
+  mkdir -p "$(dirname "$log")"
+  note "watcher started"
+  local stalled=0 since=0 miss gw s
+  while :; do
+    s=$(station)
+    gw=$(gateway)
+    if [ "$(field State <<<"$s")" = connected ] && [ -n "$gw" ]; then
+      miss=0
+      for _ in 1 2 3; do
+        ping -c1 -W2 -I "$dev" "$gw" >/dev/null 2>&1 && break
+        miss=$((miss + 1))
+      done
+      if [ "$miss" -eq 3 ] && [ "$stalled" -eq 0 ]; then
+        stalled=1; since=$(date +%s)
+        { note "STALL: connected, gateway $gw does not answer"; snapshot; } >>"$log" 2>&1
+      elif [ "$miss" -lt 3 ] && [ "$stalled" -eq 1 ]; then
+        stalled=0
+        note "recovered: traffic back after $(($(date +%s) - since)) s"
+      fi
+    elif [ "$stalled" -eq 1 ]; then
+      stalled=0
+      note "ended: link dropped after $(($(date +%s) - since)) s of stall (state $(field State <<<"$s"))"
+    fi
+    sleep 15
+  done
+}
+
+summary() {
+  local week n
+  week=$(date -d '-7 days' '+%F %T')
+  n=$(awk -v w="$week" '($1" "$2) >= w && $3 == "STALL:"' "$log" 2>/dev/null | wc -l)
+  if systemctl --user -q is-active wifiwatch 2>/dev/null; then echo "watcher: running"; else echo "watcher: not running (feature wifiwatch off?)"; fi
+  echo "stalls in the last 7 days: $n"
+  [ "$n" -gt 0 ] && awk -v w="$week" '($1" "$2) >= w && ($3 == "STALL:" || $3 == "recovered:" || $3 == "ended:")' "$log"
+  echo "log: $log"
+}
+
+case "${1:-}" in
+  "") summary ;;
+  log) tail -n "${2:-40}" "$log" 2>/dev/null || echo "no log yet: $log" ;;
+  now) snapshot ;;
+  run) run ;;
+  *) sed -n '2,/^set -u/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 1 ;;
+esac

@@ -283,6 +283,11 @@ bak:
     [ -n "$units" ] || { echo "no backup target enabled (hub.backup.* in hosts/{{ host }}/default.nix)"; exit 1; }
     for u in $units; do echo "== $u"; sudo systemctl start "$u" && echo ok || journalctl -u "$u" -n 20 --no-pager; done
 
+# wifi stalls (connected, no traffic): hub wifiwatch [log|now]
+[group('machine')]
+wifiwatch *args:
+    @bin/wifiwatch {{ args }}
+
 # prove restores work: random file from snapshot and from each backup (monthly by itself)
 [group('machine')]
 restore-test *args:

@@ -296,6 +296,7 @@ Everything optional is a flag in `hosts/<host>/features.nix`, one per line.
 | `hibernate` | A swapfile: suspend becomes hibernate after 2 hours, a critical battery hibernates; `menu power` gains `hibernate` |
 | `firmware` | `hub firmware`: BIOS and device firmware updates |
 | `oom` | A runaway process is stopped before the machine freezes |
+| `wifiwatch` | `wifiwatch` logs when wifi says connected but no traffic gets through (the router, internet, DNS and the driver's messages at that moment); `wifiwatch` alone counts the stalls of the last week, `wifiwatch now` checks the link right now |
 | `batteryAlert` | Notifications for low and critical battery (the charger plugged in or out, charging and full show nowhere) |
 | `nightlight` | Warmer screen: the side panel's button (or `Super+Shift+N`) switches it, `night auto` follows the sun until you log out. Off after every boot (the wind-down still turns it on at its time) |
 | `splash` | Graphical boot (firmware logo, spinner with the ophub logo under it, the passphrase asked there) instead of kernel messages; the login screen in the palette's colours. Old hosts get the line (off) the first time `hub feature` runs |
@@ -1172,6 +1173,7 @@ of unplugging a notification offers the power saver, and on the charger balanced
   the far side knows the terminal (colours, keys work), and sessions to one host share a connection.
 - `hub deploy <host>` rebuilds a remote host from here; `hub install <host> <ip>` installs one. `hub iso` (or `bin/build-iso` on a machine without NixOS) builds the installer into `iso/`, `hub flash` writes it to a USB stick; on boot it starts `hub-install`, a menu-driven installer (whole disk, free space or one partition next to Windows; see docs/INSTALL.md). `hub test-install [whole|dual|replace|tui|fresh|desk]` installs a test host with it in a VM (~10 min; `dual` into free space next to a fake Windows, `replace` over one of its partitions, `tui` through the menus by keystroke, `fresh` with the freshRoot feature, `desk` a full desktop in two stages). `hub test-tools` boots dev-hub in a VM and runs `hub selftest` in it. `hub test-configs` evaluates every configuration the installer can write (each feature alone, all of them with every app, dual boot, other keyboards and time zones) and every host.
 - `hub net` shows wifi, address, VPN and tailnet state.
+- Wifi connected but nothing loads: `wifiwatch now` shows whether the router, the internet and DNS answer and whether packets still leave; `wifiwatch` lists the stalls the watcher logged (feature `wifiwatch`).
 - `ask <question>` queries the local model (feature `ai`); it reads stdin too: `git diff | ask "review this"`.
 
 ## Home directory

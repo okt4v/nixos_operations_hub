@@ -14,8 +14,15 @@
   hub.net.trusted = [ "Opal" ]; # wifi without the VPN
 
   # ── Wifi ─────────────────────────────────────────────────────────────────
-  # rtw89 (RTL8852CE) drops/reconnects randomly with power save on.
-  boot.extraModprobeConfig = "options rtw89_core disable_ps_mode=1";
+  # rtw89 (RTL8852CE) drops/reconnects randomly with power save on. With
+  # LPS off it still stalled ("timed out to flush queues": still associated,
+  # nothing sent, then a drop), on Opal mostly: PCIe ASPM L1/L1ss is the known
+  # trigger on this card, so the PCIe link stays awake too. `wifiwatch` logs
+  # any stall that is left.
+  boot.extraModprobeConfig = ''
+    options rtw89_core disable_ps_mode=1
+    options rtw89_pci disable_aspm_l1=1 disable_aspm_l1ss=1 disable_clkreq=1
+  '';
 
   # Only advertise AirPlay on real NICs, otherwise avahi also publishes the
   # docker/libvirt bridge IPs and clients try those unroutable addresses.
