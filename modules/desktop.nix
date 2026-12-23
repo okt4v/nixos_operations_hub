@@ -83,7 +83,8 @@ in
           hash = "sha256-1CPtEK5DF1xYiJaovzLEQnhKkh5LZwhC9UEdYqtLOe0=";
         };
         # a workspace switch slides the old one off and the new one on (upstream only fades); the
-        # clip in scenefx keeps a sliding workspace on its own screen
+        # clip in scenefx keeps a sliding workspace on its own screen. Animations advance with each drawn
+        # frame by the time that passed, not on a timer out of step with the screens (judder)
         patches = old.patches ++ [ ../pkgs/swayfx-workspace-slide.patch ];
         postPatch = (old.postPatch or "") + ''
           substituteInPlace sway/realtime.c \
