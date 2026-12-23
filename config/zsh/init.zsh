@@ -13,6 +13,20 @@ export SAL_USE_VCLPLUGIN=gtk3
 bindkey -v
 export KEYTIMEOUT=1
 
+# Word keys in insert mode, as in other editors. Ctrl+Backspace arrives as
+# ^[[127;5u (kitty, home/desktop.nix) or, inside tmux, as ^H; Backspace may
+# delete past where insert mode began (vi's own stops there)
+bindkey -M viins '^[[127;5u' backward-kill-word
+bindkey -M viins '^H' backward-kill-word
+bindkey -M viins '^W' backward-kill-word
+bindkey -M viins '^?' backward-delete-char
+bindkey -M viins '^[[3;5~' kill-word
+bindkey -M viins '^[[3~' delete-char
+bindkey -M viins '^[[1;5D' backward-word
+bindkey -M viins '^[[1;5C' forward-word
+bindkey -M viins '^[[H' beginning-of-line
+bindkey -M viins '^[[F' end-of-line
+
 echo "Welcome back ${USER}!"
 
 # History: large, shared between shells, no duplicates, nothing that starts

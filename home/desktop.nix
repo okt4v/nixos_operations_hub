@@ -210,6 +210,9 @@ in
       "ctrl+plus" = "change_font_size current +2.0";
       "ctrl+0" = "change_font_size current 0";
       "shift+enter" = "send_text all \\x1b[13;2u";
+      # kitty sends Ctrl+Backspace as ^H, the same byte as Ctrl+H, so tmux took it for its
+      # Ctrl+h (pane left); this is the CSI-u form tmux, Claude Code, nvim and zsh (init.zsh) know
+      "ctrl+backspace" = "send_text all \\x1b[127;5u";
     };
     extraConfig = "include ${pal}/kitty.conf";
   };

@@ -73,6 +73,17 @@ in
     '';
   };
 
+  # The word keys for readline programs (bash, python, psql...), as zsh has them in init.zsh
+  programs.readline = {
+    enable = true;
+    bindings = {
+      "\\e[127;5u" = "backward-kill-word"; # Ctrl+Backspace (kitty, see home/desktop.nix)
+      "\\e[3;5~" = "kill-word"; # Ctrl+Delete
+      "\\e[1;5D" = "backward-word"; # Ctrl+Left
+      "\\e[1;5C" = "forward-word"; # Ctrl+Right
+    };
+  };
+
   xdg.configFile."nvim".source = config.lib.file.mkOutOfStoreSymlink "${cfg}/nvim";
   # Claude Code knows this system wherever it runs: the repo's skill, live-linked
   home.file.".claude/skills/ophub".source =

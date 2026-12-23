@@ -557,6 +557,7 @@ A mode is one file, `config/mode/<name>.sh`, with an `up()` and a `down()` funct
   Libraries belong in the project's `flake.nix`, never in the system.
 - `pj [query]` opens or resumes the project's tmux session (nvim plus a shell) and starts time tracking.
 - In tmux, `Alt+h/j/k/l` moves between panes. In nvim `Alt+j/k` move lines instead; `Ctrl+h/j/k/l` moves between splits and panes, from the shell too (`prefix Ctrl+l` clears the screen).
+- Word keys work the same in and out of tmux (Claude Code, zsh, nvim, bash/python prompts): `Ctrl+Backspace` deletes the word before the cursor, `Ctrl+Delete` the one after, `Ctrl+←/→` jump by word.
 - `pj -s [plan|wip|paused|done]` sets the status of the project you are in; `pj -l` lists all. Done projects sort last.
   `done` moves the project to `~/dev/finished`; any other status on a finished project moves it back to `~/dev/active`.
 - `pj -n` opens the notes of the project you are in (`~/doc/notes/projects/<name>.md`).
