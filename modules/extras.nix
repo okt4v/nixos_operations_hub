@@ -44,7 +44,7 @@ in
         wantedBy = [ "default.target" ];
         script = "${config.hub.dir}/bin/wifiwatch run";
         path = [
-          "/run/wrappers" # ping
+          pkgs.iputils # ping (unprivileged ICMP, no wrapper)
           pkgs.bash
           pkgs.coreutils
           pkgs.gawk

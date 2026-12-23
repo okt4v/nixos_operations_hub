@@ -26,7 +26,7 @@ snapshot() {
   s=$(station)
   gw=$(gateway)
   echo "  network: $(field Connected <<<"$s" | sed 's/^network *//')  bss: $(field ConnectedBss <<<"$s")  freq: $(field Frequency <<<"$s")  rssi: $(field RSSI <<<"$s")  tx: $(field TxMode <<<"$s") $(field TxBitrate <<<"$s")"
-  echo "  gateway ${gw:-none}: $(ping -c2 -W1 -I "$dev" "${gw:-0.0.0.0}" 2>&1 | grep -o '[0-9]* received' || echo fails)  neighbour: $(ip neigh show "${gw:-0.0.0.0}" 2>/dev/null | awk '{ print $NF }')"
+  echo "  gateway ${gw:-none}: $(ping -c2 -W1 -I "$dev" "${gw:-0.0.0.0}" 2>&1 | grep -o '[0-9]* received' || echo "fails ($(ping -c1 -W1 -I "$dev" "${gw:-0.0.0.0}" 2>&1 | head -1))")  neighbour: $(ip neigh show "${gw:-0.0.0.0}" 2>/dev/null | awk '{ print $NF }')"
   echo "  1.1.1.1: $(ping -c2 -W1 -I "$dev" 1.1.1.1 2>&1 | grep -o '[0-9]* received' || echo fails)"
   echo "  dns: $(timeout 4 getent hosts example.com >/dev/null && echo ok || echo fails)"
   tx1=$(txpackets); sleep 2; tx2=$(txpackets)
