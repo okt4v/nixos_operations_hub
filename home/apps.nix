@@ -212,7 +212,9 @@ in
   # at every start. Not home-manager's programs.thunderbird: that one makes its
   # own profile in ~/.thunderbird, which Thunderbird then prefers to the
   # profile in ~/.config/thunderbird (calendars and contacts seemed gone).
-  home.activation.thunderbirdFolders = lib.mkIf ((wanted.thunderbird or false) && u.mail.imap != "") (
+  # Dates follow the system's LC_TIME (en_GB in modules/core.nix: day/month/year,
+  # 24-hour clock) instead of the app's en-US: intl.regional_prefs.use_os_locales.
+  home.activation.thunderbirdFolders = lib.mkIf (wanted.thunderbird or false) (
     lib.hm.dag.entryAfter [ "writeBoundary" ] ''
       run ${pkgs.writeShellScript "thunderbird-folders" ''
         export PATH=${
@@ -230,7 +232,7 @@ in
           out=$(dirname "$prefs")/user.js
           if [ -e "$out" ] && ! head -1 "$out" | grep -q '^// ophub'; then continue; fi # the user's own
           pref() { sed -nE "s/^user_pref\(\"$1\", \"?([^\"]*)\"?\);$/\1/p" "$prefs"; }
-          lines=""
+          lines='user_pref("intl.regional_prefs.use_os_locales", true);'$'\n'
           for s in $(sed -nE "s/^user_pref\(\"mail\.server\.([A-Za-z0-9_]+)\.hostname\", \"$hre\"\);$/\1/p" "$prefs"); do
             base="imap://$(enc "$(pref "mail\.server\.$s\.userName")")@$host"
             lines+="user_pref(\"mail.server.$s.trash_folder_name\", \"${u.mail.trash}\");"$'\n'
@@ -244,8 +246,7 @@ in
               done
             done
           done
-          [ -n "$lines" ] || continue
-          printf '// ophub (home/apps.nix): the server folders for sent mail, drafts, trash\n%s' "$lines" >"$out"
+          printf '// ophub (home/apps.nix): dates in the system format; the server folders for sent mail, drafts, trash\n%s' "$lines" >"$out"
         done
       ''}
     ''
