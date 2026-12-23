@@ -170,7 +170,7 @@ has upd git jq nixos-version kitty
 has calendar khal eww
 has popup eww swaymsg jq
 has overview grim eww
-has connect busctl bluetoothctl pactl jq eww
+has connect busctl bluetoothctl pactl jq eww udevadm
 has restore fuzzel cksum numfmt
 has rec wf-recorder slurp
 has computer grim tesseract flock python3 computer-helper

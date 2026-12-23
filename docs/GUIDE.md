@@ -44,7 +44,8 @@ Brightness goes on a curve, as the eye sees it: the keys step by 5 and by 1 at t
 screen never goes black; volume steps to the next multiple of 5. The `▸` next to wifi, bluetooth and volume
 opens a list: networks (a click connects; a new one with a password asks in a terminal; the
 connected one disconnects), paired devices with their battery, sound outputs (a click moves what
-plays there) (`connect`). The list's `↻` looks again: a fresh wifi scan, or 8 seconds of bluetooth
+plays there) (`connect`). An open list follows devices that connect or leave by themselves. The laptop only sends
+sound over bluetooth: a phone cannot play through it. The list's `↻` looks again: a fresh wifi scan, or 8 seconds of bluetooth
 discovery, after which new devices nearby are listed too ("new: click to pair": a click pairs, trusts
 and connects one in pairing mode; one that wants a PIN pairs in `bluetoothctl`). *quiet 1 h* and *quiet until 7:00* are do not disturb that ends by itself.
 Muted apps are listed in the settings window (tab *desktop*), where a click unmutes one. **The digest:** an app held with *later* pops up no more; what it sends waits in the panel, and at 12:00, 17:00 and 20:00 one notification says who wrote ("Thunderbird 3: Theo, Anna"). `notifs digest at 09:30 18:00` sets the times, `notifs digest now` sums up at once, *held* in the panel lets the app through again. Right click on the status button opens the settings window.

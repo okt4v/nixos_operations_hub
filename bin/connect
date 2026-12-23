@@ -6,6 +6,8 @@
 #                           wifi scan, or 8 s of bluetooth discovery, which adds the
 #                           unpaired devices nearby to the list
 #   connect json <kind>     the list as JSON
+#   connect watch           tell the bar and the open list at once when a device or a
+#                           sound output comes or goes by itself (sway starts it)
 #   connect appvol <n> <v>  the volume of app n under the sound outputs (0-150); appmute <n> mutes it
 #   connect pick <n>        act on entry n of the open list:
 #     wifi   connect (saved or open networks at once; a new one asks for its
@@ -122,6 +124,21 @@ case ${1:-} in
     # shellcheck disable=SC2016 # expanded by that bash
     setsid -f bash -c 'sleep 1.2; [ "$(cat "$1")" = "$2" ] && exec "$3" refresh-apps' _ "$tok" "$$" "$(readlink -f "$0")" >/dev/null 2>&1
     exit 0 ;;
+  watch)
+    exec 9>"$saved-watch.lock"; flock -n 9 || exit 0 # one is enough
+    while :; do
+      { udevadm monitor --udev --subsystem-match=bluetooth 9>&- & pactl subscribe 9>&-; kill $!; } 2>/dev/null |
+        while read -r line; do
+          case $line in UDEV*' add '* | UDEV*' remove '* | "Event 'new' on sink #"* | "Event 'remove' on sink #"*) ;; *) continue ;; esac
+          pkill -RTMIN+11 waybar
+          while read -r -t 1 _; do :; done # a connection is a burst of events: once more when it is over
+          pkill -RTMIN+11 waybar
+          popup is quick || continue
+          kind=$(timeout 2 eww get quick_list 2>/dev/null)
+          case $kind in bt | audio) show "$kind" 9>&- </dev/null ;; esac # bluetoothctl would read the events
+        done
+      sleep 5 # the sound server went away: again when it is back
+    done ;;
   refresh-apps) [ "$(eww get quick_list 2>/dev/null)" = audio ] && show_apps ;;
   pick)
     n=${2//[^0-9]/}

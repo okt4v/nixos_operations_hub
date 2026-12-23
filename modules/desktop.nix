@@ -213,6 +213,16 @@ in
     pulse.enable = true;
     # The X11 bell module segfaults PipeWire when Xwayland goes away.
     extraConfig.pipewire."99-no-x11-bell"."context.properties"."module.x11.bell" = false;
+    # The machine sends music to Bluetooth speakers and never plays as one itself (no a2dp_sink):
+    # a speaker that can also send (Bose party mode) otherwise links up the wrong way round,
+    # connected but no sound output.
+    wireplumber.extraConfig."50-bluetooth-roles"."monitor.bluez.properties"."bluez5.roles" = [
+      "a2dp_source"
+      "bap_sink"
+      "bap_source"
+      "hfp_hf"
+      "hfp_ag"
+    ];
     # Bluetooth headphones win over every other output when connected.
     wireplumber.extraConfig."51-bluetooth-priority"."monitor.bluez.rules" = [
       {
