@@ -44,6 +44,7 @@ EFFECTS = [
     ("blur", "blur behind the bar, popups and terminal", "what shows through is soft"),
     ("shadows", "shadows under windows and popups", None),
     ("dim", "dim the windows without focus", None),
+    ("anim", "animations: windows glide and fade", "moving, resizing, opening, closing, changing workspace"),
     ("lock", "themed lock screen", "blurred wallpaper and a clock; off: plain black"),
 ]
 DESKTOP = [

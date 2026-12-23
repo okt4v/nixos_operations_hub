@@ -262,6 +262,7 @@ class Window(Gtk.ApplicationWindow):
         p.append(self.look_switch("blur", "blur behind the bar, popups and terminal", "makes them see-through"))
         p.append(self.look_switch("shadows", "shadows under windows and popups", "a soft dark edge that lifts them off the wallpaper"))
         p.append(self.look_switch("dim", "dim windows without focus", "every window but the one you type in gets a little darker"))
+        p.append(self.look_switch("anim", "animations: windows glide and fade", "moving, resizing, opening, closing, changing workspace"))
         row = hbox(8)
         lb = label("corners")
         lb.set_width_chars(9)

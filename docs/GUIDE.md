@@ -337,7 +337,7 @@ each as its wallpaper with a small terminal in its colours; a click sets everyth
 (`theme use <theme>`). It ships `midnight` (deep navy for coding: its own wave wallpaper, Inter and
 JetBrains Mono, the terminal 88 % solid over blur, nvim in the palette's own colours) and `ophub` (the
 default). **Edit** on a card opens the editor: palette, wallpaper, fonts, effects (blur, shadows,
-dim, lock screen, and corners and the terminal on sliders, any value) and the desktop (the widgets on the wallpaper on or off, the tidy
+dim, animations, lock screen, and corners and the terminal on sliders, any value) and the desktop (the widgets on the wallpaper on or off, the tidy
 bar, app icons, the logo, media); each part on, off or *as is* (the theme leaves it alone). Editing
 one of the shipped themes makes it yours; *original* forgets your changes. *Copy* starts a new theme
 from one, *+ new theme* from what you see now. On the command line: `theme set <theme> widgets off
@@ -367,6 +367,7 @@ on|off` sets one.
 | `blur` | Blur behind the bar, popups, launcher, notifications and terminal, which become see-through (on) |
 | `shadows` | Shadows under windows and popups (on) |
 | `dim` | Windows without focus are dimmed (on) |
+| `anim` | Animations: windows glide when they move or resize and fade in and out, workspaces fade (on) |
 | `corners` | Rounded corners in pixels, of windows, popups and panels: `look corners 0` is square (8) |
 | `lock` | Lock screen with the wallpaper blurred, a clock and the palette's colours; off: plain black (on) |
 | `toolkit` | GTK and Qt apps in the palette's colours (they pick it up when they start) (on) |

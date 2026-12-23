@@ -427,7 +427,7 @@ tval() { sed -n "s/^$2=//p" "$1/theme" | head -n1 | sed 's/^"\(.*\)"$/\1/'; }
 tdesc() { sed -n '1s/^# *//p' "$1/theme"; }
 tnames() { for t in "$tsrc"/*/theme "$dir"/themes/*/theme; do [ ! -f "$t" ] || basename "$(dirname "$t")"; done | sort -u; }
 # the look switches a theme carries: how it looks, not what the desktop does
-tlooks="blur shadows dim corners term lock compact wsicons logo media"
+tlooks="blur shadows dim anim corners term lock compact wsicons logo media"
 thumbs=${XDG_CACHE_HOME:-$HOME/.cache}/hub/thumbs
 # tsrcwall <theme dir>: the theme's wallpaper as it is (its own file or one in ~/med/img/wall), or nothing
 tsrcwall() {

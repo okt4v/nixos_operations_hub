@@ -2,12 +2,20 @@
 # feature `splash`: a graphical boot and the login in the palette's colours.
 {
   config,
+  inputs,
   lib,
   pkgs,
   ...
 }:
 
 let
+  # swayfx 0.6 (window animations, `look anim`): 26.05 has 0.5. nixos-unstable's recipes, built with
+  # this system's own libraries. 0.6.2: its fix for a workspace left see-through on a new screen.
+  # ponytail: drop all of this once the nixpkgs input itself has swayfx >= 0.6.2
+  unstable = "${inputs.nixpkgs-unstable}/pkgs/by-name";
+  swayfx-unwrapped = pkgs.callPackage "${unstable}/sw/swayfx-unwrapped/package.nix" {
+    scenefx = pkgs.callPackage "${unstable}/sc/scenefx/package.nix" { };
+  };
   shareTechMono = pkgs.runCommand "share-tech-mono" { } ''
     mkdir -p $out/share/fonts/truetype
     cp ${
@@ -64,7 +72,14 @@ in
     # sway-priority below): what it runs must not inherit CAP_SYS_NICE, and
     # bubblewrap (Steam, Flatpak, `agent`) refuses to run with it
     package = pkgs.swayfx.override {
-      swayfx-unwrapped = pkgs.swayfx-unwrapped.overrideAttrs (old: {
+      swayfx-unwrapped = swayfx-unwrapped.overrideAttrs (old: {
+        version = "0.6.2";
+        src = pkgs.fetchFromGitHub {
+          owner = "wlrfx";
+          repo = "swayfx";
+          tag = "0.6.2";
+          hash = "sha256-1CPtEK5DF1xYiJaovzLEQnhKkh5LZwhC9UEdYqtLOe0=";
+        };
         postPatch = (old.postPatch or "") + ''
           substituteInPlace sway/realtime.c \
             --replace-fail '#include <sched.h>' '#include <sched.h>

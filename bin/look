@@ -12,6 +12,7 @@
 #   blur     blur behind the bar, launcher, notifications, terminal (see-through)
 #   shadows  shadows under windows and popups
 #   dim      dim the windows that do not have focus
+#   anim     windows glide when they move or resize, fade in and out; workspaces fade
 #   corners  rounded corners in pixels: windows, popups, panels (0 = square)
 #   term     how solid the terminal is, in percent (100 = not see-through; default 90)
 #   osd      a popup with the level on the volume, mic and brightness keys (osd)
@@ -50,7 +51,7 @@
 set -eu
 
 f=${XDG_CONFIG_HOME:-$HOME/.config}/pal/look
-names="lock blur shadows dim corners term osd notifs quick pickers search wsicons logo toolkit wallpal daily onebar compact calendar media overview updates vault quiet nudges day wind track exams lessons sessions breaks plug sounds notes"
+names="lock blur shadows dim anim corners term osd notifs quick pickers search wsicons logo toolkit wallpal daily onebar compact calendar media overview updates vault quiet nudges day wind track exams lessons sessions breaks plug sounds notes"
 default() { case $1 in corners) REPLY=8 ;; term) REPLY=90 ;; wallpal | daily | quiet) REPLY=off ;; *) REPLY=on ;; esac; }
 get() { sed -n "s/^$1=//p" "$f" 2>/dev/null | grep . || { default "$1"; echo "$REPLY"; }; }
 
