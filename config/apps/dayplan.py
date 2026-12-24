@@ -147,8 +147,8 @@ class PlanPage:
     @staticmethod
     def step(asked, monday, days):
         """The week to ask for: from the one asked for last, so quick clicks add up while the first answer is on its way."""
-        if not monday:
-            return ""
+        if not monday:  # this week
+            return (dt.date.today() - dt.timedelta(days=dt.date.today().weekday())).isoformat()
         return ((dt.date.fromisoformat(asked[:10]) if asked else monday) + dt.timedelta(days=days)).isoformat()
 
     def show_week(self, monday, days=0):
@@ -157,8 +157,7 @@ class PlanPage:
 
     def show_past(self, monday, days=0):
         self.went_of = self.step(self.went_of, monday, days)
-        if self.went_of > (dt.date.today() - dt.timedelta(days=7)).isoformat():  # never past this week
-            self.went_of = ""
+        self.went_of = min(self.went_of, self.step("", None, 0))  # never past this week
         self.load(keep=True)
 
     def open_editor(self, title):
