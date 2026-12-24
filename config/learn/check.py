@@ -475,6 +475,11 @@ planner.drop_homework(h["id"])
 same("and removed", [x for x in planner.homework() if x["src"] == "yours"], [])
 code, out, err = learn("homework", "add", "gestern", "mathe", "x")
 same("a day that is none is refused", (code, "Traceback" in err), (1, False))
+
+# L46: the review block says what is due now, not what was due when the plan was made
+put(L.plan_path(), json.dumps([{"kind": "review", "subject": "", "topic": "", "min": 10, "why": "999 due, 0 new", "id": "r1", "state": "todo"}]))
+code, out, err = learn("json", "dashboard")
+same("the review block is up to date", (code, "999" in json.loads(out)["plan"][0]["why"]), (0, False))
 __import__("check_material").run(same)  # books, PDFs, tables
 
 print(f"{fails} failed" if fails else "learn: all good")

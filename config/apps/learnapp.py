@@ -1152,7 +1152,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         for s_ in ("top", "bottom", "start", "end"):
             getattr(b, f"set_margin_{s_}")(8)
         b.append(label("a test in the calendar", "b"))
-        date = Gtk.Entry(placeholder_text="date: 14.1., fri, 2027-01-14")
+        date = Gtk.Entry(placeholder_text="day: 14.1. or fri", tooltip_text="14.1., 14.1.2027, fri, morgen or 2027-01-14")
         subj = Gtk.DropDown.new_from_strings(["…"])
         kind = Gtk.DropDown.new_from_strings(["SA", "Test", "PÜ", "Matura"])
         tops = Gtk.Entry(placeholder_text="topics, comma-separated (the plan revises these)")
