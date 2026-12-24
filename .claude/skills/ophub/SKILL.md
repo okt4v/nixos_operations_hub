@@ -40,7 +40,8 @@ A NixOS distribution as a flake. **First check which machine you are on:**
 - New script: `bin/`, shellcheck-clean, a `justfile` recipe if it is an operation, a `has`/`ok` line in `bin/selftest`. Its header usage lines (`#   name sub|sub <value>   what`) are its Tab completion too (`config/zsh/complete.py`).
 - Colours only from `config/palette/<name>`, fonts only from `font`, effects and on/off switches of
   the desktop only from `look` (`theme` writes all three into each app's file). A theme
-  (`config/themes/<name>/`, `theme use`, window hub Themes) only bundles those three and a wallpaper. A new desktop
+  (`config/themes/<name>/`, `theme use`, `theme back` undoes it, window hub Themes) only bundles those three and a wallpaper.
+  The shape of bar, popups, apps, gaps is the style (`look style`, `config/styles/<name>/`), not the palette. A new desktop
   extra gets a `look` switch and a row in the settings window, so it can be turned off. The bar's
   right side is written by `theme` into the palette's `bar.jsonc` (`look compact`), not in `config/waybar`. Two bars: the full one on
   one screen, a small one on the others (`bars`, `look onebar`); the modules are in `config/waybar/modules.jsonc`.

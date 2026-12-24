@@ -60,6 +60,7 @@ styles=$(dirname "$(dirname "$(readlink -f "$0")")")/config/styles
 get() { sed -n "s/^$1=//p" "$f" 2>/dev/null | grep . || { default "$1"; echo "$REPLY"; }; }
 
 set_one() { # set_one <name> <value>
+  [ "$1" != style ] || [ -n "${2:-}" ] || { get style; return 0; }
   echo " $names " | grep -q " $1 " || { echo "look: no switch '$1' (have: $names)" >&2; exit 1; }
   local v=${2:?usage: look $1 on|off}
   case "$1 $v" in

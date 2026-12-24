@@ -128,6 +128,8 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | change the weather location | `weather` in your user file (`users/<login>.nix`), then `hub switch` |
 | turn the widgets off for one theme | hub Themes (`Super+Shift+T`), *edit*, widgets *off*; or `theme set <theme> widgets off` |
 | change colours, wallpaper, fonts | `Super+Shift+T` (hub Themes: all of it in one click), `Super+T` (dark/light), the settings window, *theme* and *fonts* |
+| go back to how it looked before a theme | hub Themes (`Super+Shift+T`), *↶ back*; or `theme back` |
+| keep how it looks now before trying others | hub Themes, *+ new theme*; or `theme save <name>` |
 | make the terminal see-through | `look term 88` (percent; 100 = solid), the slider in hub Themes, the settings window's *effects* |
 | install or remove an app | the settings window, *apps*, then Apply; or `hub apps on <name>` and `hub switch` |
 | find anything by name | `Super+I`: files in `~/doc`, projects, saved links, cards. Names only; its first entry, *search the text of files*, looks inside the text files and PDFs of `~/doc` |
@@ -330,7 +332,7 @@ and the secret is in it.
 Black and amber, one monospace font (unless you pick others, below). `theme` is the theme manager: one palette
 of eight colours (plus the 16 terminal colours) for every app (sway, waybar, kitty, tmux, fuzzel,
 mako, eww, fastfetch, the lock screen, GTK, Qt, nvim).
-Palettes: dark (default), light, nord, gruvbox, catppuccin, solarized, rose-pine, tokyo-night, midnight. Pick one by click in the
+Palettes: dark (default), light, nord, gruvbox, catppuccin, solarized, rose-pine, tokyo-night, midnight, moss, paper (light). Pick one by click in the
 **settings window** (`Super+Shift+W` or `settings`), or `theme <name>`; `theme` alone toggles dark
 and light. Each palette is a file in `config/palette/`: edit it and run `theme apply`; a new file is a
 new palette. The settings window also picks the **wallpaper** from `~/med/img/wall`, as thumbnails
@@ -338,20 +340,29 @@ new palette. The settings window also picks the **wallpaper** from `~/med/img/wa
 too. **A palette from the wallpaper:** the settings window's button, or `theme wall-palette`, makes
 the palette `wallpaper` from the current image (matugen) and switches to it; with the switch
 `wallpal` on, every wallpaper change does it.
-**Themes** bundle all of it: a palette, its wallpaper, the fonts and the effects (blur, shadows, dim,
-corners, how see-through the terminal is: `look term`). **hub Themes** (`Super+Shift+T`, `theme app`) shows
-each as its wallpaper with a small terminal in its colours; a click sets everything at once
-(`theme use <theme>`). It ships `midnight` (deep navy for coding: its own wave wallpaper, Inter and
-JetBrains Mono, the terminal 88 % solid over blur, nvim in the palette's own colours) and `ophub` (the
-default). **Edit** on a card opens the editor: palette, wallpaper, fonts, effects (blur, shadows,
+**The style** is the shape of everything, apart from the colours: `look style classic` is the flat bar over the
+whole width, thin lines and title bars; `look style islands` a floating bar in three islands, layered surfaces
+instead of lines, wider gaps, thin window borders and secondary text that reads in every palette. `look styles`
+lists them; every style works with every palette, font and effect. A style is a folder, `config/styles/<name>/`
+(sizes, launcher, notifications and lock screen in `style`, the bar in `bar.css`, popups in `eww.scss`, the
+hub's apps in `gtk.css`): copy one to make another, `theme apply` shows an edit.
+**Themes** bundle all of it: a style, a palette, its wallpaper, the fonts and the effects (blur, shadows, dim,
+corners, how see-through the terminal is: `look term`). **hub Themes** (`Super+Shift+T`, `theme app`) draws each
+as a small desktop over its wallpaper (filter: dark, light, yours, a style); a click sets everything at once
+(`theme use <theme>`), and ***↶ back*** (`theme back`) brings the whole setup from before it back: style, palette,
+wallpaper, fonts, effects, widgets. Once more, and you are forward again. In the classic style: `ophub` (the default)
+and `midnight` (deep navy for coding: its own wave wallpaper, Inter and JetBrains Mono). In islands: `tide`
+(midnight's colours, swells under a moon), `amber` (black and amber), `fjord` (nord, hazy ridges), `dusk` (rose
+and plum, the sun behind dunes), `moss` (forest green) and `paper` (light, ink on warm white). A theme that names no
+style is classic. **Edit** on a card opens the editor: style, palette, wallpaper, fonts, effects (blur, shadows,
 dim, animations, lock screen, and corners and the terminal on sliders, any value) and the desktop (the widgets on the wallpaper on or off, the tidy
-bar, app icons, the logo, media); each part on, off or *as is* (the theme leaves it alone). Editing
+bar, app icons, the logo, media, one full bar, GTK and Qt colours); each part on, off or *as is* (the theme leaves it alone). Editing
 one of the shipped themes makes it yours; *original* forgets your changes. *Copy* starts a new theme
 from one, *+ new theme* from what you see now. On the command line: `theme set <theme> widgets off
 term 85 palette nord …`, `theme copy <theme> <new>`, `theme edit <theme>` (the file in the editor),
 `theme save <name> [<description>]`, `theme drop <name>`, `theme sets`; an edit of the theme in use shows at once.
 A theme is a folder: `config/themes/<name>/theme` (palette=, wall=, ui=, mono=, widgets=on|off,
-look="blur=on term=88 …"; its first comment is the description; what it does not name stays as it is) and
+look="style=islands blur=on term=88 …"; its first comment is the description; what it does not name stays as it is) and
 maybe its wallpaper (an SVG is rendered into `~/med/img/wall`); yours are in `~/.config/pal/themes/`. A palette can name nvim's colour scheme (`nvim=`; `pal` builds one
 from the palette's own colours).
 **The logo** (`logo/ophub.svg`: six nodes wired to a lit centre) follows the palette too: at the
@@ -371,6 +382,7 @@ on|off` sets one.
 
 | Switch | What it does (default) |
 |---|---|
+| `style` | The shape of the desktop: `look style islands`, `look style classic`; `look styles` lists them (classic) |
 | `blur` | Blur behind the bar, popups, launcher, notifications and terminal, which become see-through (on) |
 | `shadows` | Shadows under windows and popups (on) |
 | `dim` | Windows without focus are dimmed (on) |

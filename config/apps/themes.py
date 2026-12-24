@@ -66,6 +66,7 @@ def own_css(p):
     return f"""
     .name {{ font-weight: 800; font-size: 15px; color: {p['fg']}; }}
     .shot {{ border-radius: {rounding(p, 8)}; }}
+    .facts {{ font-size: 12px; }}
     button.card {{ padding: 6px; }}
     button.style {{ padding: 8px 12px; }}
     """
@@ -167,21 +168,19 @@ def draw_desktop(cr, w, h, t, style):
     box(ax, ay + card + 23 * k, 34 * k, 10 * k, r, acc)
 
 
-def preview(t, style, width=288):
+def preview(t, style, width=240):
     """The wallpaper, and over it a small desktop in the theme's colours and style."""
     ov = Gtk.Overlay(overflow=Gtk.Overflow.HIDDEN)
     ov.add_css_class("shot")
     pic = Gtk.Picture.new_for_filename(t["thumb"]) if t.get("thumb") else Gtk.Picture()
     pic.set_content_fit(Gtk.ContentFit.COVER)
     pic.set_can_shrink(True)
-    pic.set_size_request(width, int(width * 9 / 16))
+    pic.set_size_request(120, int(width * 9 / 16))  # as wide as its place, so the window can shrink
     ov.set_child(pic)
     da = Gtk.DrawingArea()
     da.set_draw_func(lambda _a, cr, w, h: draw_desktop(cr, w, h, t, style))
     ov.add_overlay(da)
-    frame = Gtk.AspectFrame(ratio=16 / 9, obey_child=False)
-    frame.set_child(ov)
-    return frame
+    return ov
 
 
 def small(path, w, h):
@@ -206,7 +205,7 @@ class Window(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="Themes")
         fit(self, 1060, 860)
-        self.show, self.cols = "all", 0  # the filter; how many cards fit beside each other
+        self.show, self.cols, self.wide = "all", 0, 320  # the filter; how many cards beside each other, how wide
         self.s = {}
         self.busy = 0
         self.draft = None   # the theme being edited: {how: edit|new|copy, from, name, desc, palette, wall, ui, mono, widgets, look}
@@ -238,8 +237,9 @@ class Window(Gtk.ApplicationWindow):
 
     def sized(self, w):
         cols = 3 if w >= 940 else 2 if w >= 560 else 1
-        if cols != self.cols:
-            self.cols = cols
+        wide = (w - 32 - 16 * (cols - 1)) // cols - 14  # a card's picture: the margins, the gaps and its frame off
+        if cols != self.cols or abs(wide - self.wide) > 4:
+            self.cols, self.wide = cols, wide
             if self.s:
                 self.build()
 
@@ -341,13 +341,13 @@ class Window(Gtk.ApplicationWindow):
         self.build()
 
     def card(self, t):
-        box = vbox(6)
+        box = vbox(6, valign=Gtk.Align.START)
         btn = Gtk.Button(tooltip_text=f"use {t['name']}: the style {t['style']}, palette {t['palette']}, its wallpaper, fonts and effects (theme use {t['name']})")
         btn.add_css_class("tile")
         btn.add_css_class("card")
         if t["current"]:
             btn.add_css_class("on")
-        btn.set_child(preview(t, self.style(t["style"])))
+        btn.set_child(preview(t, self.style(t["style"]), self.wide))
         btn.connect("clicked", lambda *_: self.act([THEME, "use", t["name"]], what=f"switching to {t['name']}…"))
         box.append(btn)
         row = hbox(6)
@@ -371,7 +371,7 @@ class Window(Gtk.ApplicationWindow):
         box.append(row)
         if t["desc"]:
             box.append(label(t["desc"], "dim", wrap=True))
-        box.append(label(" · ".join(self.facts(t)), "dim", "mono", wrap=True))
+        box.append(label(" · ".join(self.facts(t)), "dim", "facts", wrap=True))
         return box
 
     def facts(self, t):
@@ -533,9 +533,10 @@ class Window(Gtk.ApplicationWindow):
         GLib.idle_add(lambda: (adj.set_value(where), False)[1])
         clear(e)
         top = hbox(12)
-        self.pv = vbox(0)
+        self.pv = vbox(0, valign=Gtk.Align.START)
         self.pv.append(preview(self.draft_preview(), self.style(self.draft["look"]["style"]), 340))
         top.append(self.pv)
+        self.pv.set_size_request(340, -1)
         names = vbox(6, hexpand=True)
         if d["how"] != "edit":
             names.append(label("name", "dim"))
