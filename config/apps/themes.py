@@ -305,6 +305,7 @@ class Window(Gtk.ApplicationWindow):
         b = self.body
         clear(b)
         themes = self.s.get("themes", [])
+        b.append(self.animation())
         kinds = [("all", "all", lambda t: True), ("dark", "dark", lambda t: t["kind"] == "dark"),
                  ("light", "light", lambda t: t["kind"] == "light"), ("yours", "yours", lambda t: t["own"])]
         kinds += [(f"style {x['name']}", x["name"], lambda t, n=x["name"]: t["style"] == n) for x in self.s.get("styles", [])]
@@ -420,6 +421,32 @@ class Window(Gtk.ApplicationWindow):
                            "the look tab of the settings window; then + new theme saves it"))
         box.append(more)
         box.append(label("same as: theme use, back, set, save, copy, drop; look style, look term", "dim"))
+        return box
+
+    def animation(self):
+        """Animations now: on or off, and how fast (look anim, look speed)."""
+        n = self.s.get("now", {})
+        on, box = n.get("anim", True), vbox(8)
+        box.add_css_class("panel2")
+        row = hbox(10)
+        text = vbox(1, hexpand=True)
+        text.append(section("animation"))
+        text.append(label("windows glide and fade, workspaces slide", "dim", wrap=True))
+        row.append(text)
+        sw = Gtk.Switch(active=on, valign=Gtk.Align.CENTER, tooltip_text="animations on or off (look anim)")
+        sw.connect("notify::active", lambda w, _p: self.act([LOOK, "anim", "on" if w.get_active() else "off"], what="animations…"))
+        row.append(sw)
+        box.append(row)
+        speeds = self.s.get("speeds", [])
+        flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, min_children_per_line=3, max_children_per_line=5, column_spacing=6, row_spacing=6)
+        for x in speeds:
+            b = button(x["name"], lambda v=x["name"]: self.act([LOOK, "speed", v], what=f"animations: {v}…"),
+                       f"{x['what']}: {x['ms']} ms (look speed {x['name']})", "on" if on and x["name"] == n.get("speed") else None)
+            b.set_sensitive(on)
+            flow.append(b)
+        box.append(flow)
+        if it := next((x for x in speeds if on and x["name"] == n.get("speed")), None):
+            box.append(label(f"{it['what']} · {it['ms']} ms", "dim"))
         return box
 
     # ---- the editor ----
@@ -624,6 +651,11 @@ class Window(Gtk.ApplicationWindow):
         p = self.group(e, "effects")
         for key, text, tip in EFFECTS:
             p.append(self.tri(key, text, tip))
+        row = hbox(4)
+        row.append(label("animation speed", hexpand=True))
+        for v, t, tip in [(x["name"], x["name"], f"{x['what']} ({x['ms']} ms)") for x in self.s.get("speeds", [])] + [(KEEP, "as is", "the theme leaves it alone")]:
+            row.append(button(t, lambda v=v: self.set_draft("speed", v, look=True), tip, ("on " if v == d["look"].get("speed", KEEP) else "") + "chip"))
+        p.append(row)
         p.append(self.free("corners", "corners", 0, 24, 8, lambda v: "square" if v == 0 else f"{v}px", (0, 8, 12),
                            "how round the corners of windows, popups and widgets are"))
         p.append(self.free("term", "terminal", 30, 100, 90, lambda v: "solid" if v >= 100 else f"{v}%", (80, 90, 100),
@@ -652,7 +684,7 @@ class Window(Gtk.ApplicationWindow):
                  "widgets", d["widgets"], "style", d["look"]["style"]]
         if d["wall"] is not None:
             pairs += ["wall", d["wall"]]
-        for key in [k for k, _t, _x in EFFECTS + DESKTOP] + ["corners", "term"]:
+        for key in [k for k, _t, _x in EFFECTS + DESKTOP] + ["speed", "corners", "term"]:
             pairs += [key, d["look"].get(key, KEEP)]
         first = {"edit": [], "new": [[THEME, "save", name]], "copy": [[THEME, "copy", d["from"], name]]}[d["how"]]
         cmds = [*first, [THEME, "set", name, *pairs]]

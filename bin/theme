@@ -496,7 +496,7 @@ tval() { sed -n "s/^$2=//p" "$1/theme" | head -n1 | sed 's/^"\(.*\)"$/\1/'; }
 tdesc() { sed -n '1s/^# *//p' "$1/theme"; }
 tnames() { for t in "$tsrc"/*/theme "$dir"/themes/*/theme; do [ ! -f "$t" ] || basename "$(dirname "$t")"; done | sort -u; }
 # the look switches a theme carries: how it looks, not what the desktop does
-tlooks="style blur shadows dim anim corners term lock compact wsicons logo media onebar toolkit"
+tlooks="style blur shadows dim anim speed corners term lock compact wsicons logo media onebar toolkit"
 thumbs=${XDG_CACHE_HOME:-$HOME/.cache}/hub/thumbs
 # tsrcwall <theme dir>: the theme's wallpaper as it is (its own file or one in ~/med/img/wall), or nothing
 tsrcwall() {
@@ -648,6 +648,7 @@ set_theme() { # set_theme <theme> <key> <value>...
       *)
         echo " $tlooks " | grep -q " $k " || { echo "theme: no key '$k' (palette wall ui mono desc widgets $tlooks)" >&2; exit 1; }
         case "$k $v" in "corners "[0-9] | "corners "[0-9][0-9] | "term "[3-9][0-9] | "term 100" | *" on" | *" off" | *" keep") ;;
+          "speed "[a-z]*) "$hub/bin/look" speeds | grep -q "^$v " || { echo "theme: no speed '$v' (look speeds)" >&2; exit 1; } ;;
           *) echo "theme: $k takes on|off|keep (corners pixels, term a percent)" >&2; exit 1 ;; esac
         lookv=$(tval "$d" look | tr ' ' '\n' | grep -v "^$k=" | grep . | tr '\n' ' ' || true)
         [ "$v" = keep ] || lookv="$lookv$k=$v"
@@ -664,9 +665,9 @@ themes_json() {
   local t d pal p w th now nw
   # the current setup, and whether it still is the theme last chosen
   nw=$(readlink -f "$walls/current" 2>/dev/null || true)
-  now=$(jq -nc --arg pal "$cur" --arg ui "$ui" --arg mono "$mono" --arg term "$term" --arg style "$style" --arg back "$(back_name)" --arg blur "$blur" \
+  now=$(jq -nc --arg pal "$cur" --arg ui "$ui" --arg mono "$mono" --arg term "$term" --arg style "$style" --arg back "$(back_name)" --arg blur "$blur" --arg anim "$(lk anim)" --arg speed "$(lk speed)" \
     --arg wall "$(case $nw in "$dir"/*) echo "the palette's own" ;; *) basename "$nw" ;; esac)" --arg thumb "$([ -z "$nw" ] || thumb "$nw")" \
-    '{palette: $pal, ui: $ui, mono: $mono, style: $style, back: $back, term: ($term | tonumber? // 90), blur: ($blur == "on"), wall: $wall, thumb: $thumb}')
+    '{palette: $pal, ui: $ui, mono: $mono, style: $style, back: $back, term: ($term | tonumber? // 90), blur: ($blur == "on"), anim: ($anim == "on"), speed: $speed, wall: $wall, thumb: $thumb}')
   th=$(cat "$dir/theme" 2>/dev/null || true)
   printf '{"now":%s,"theme":%s,"themes":[' "$now" "$(jq -nc --arg t "$th" '$t')"
   local first=1
@@ -724,7 +725,8 @@ choices_json() { # what the editor offers: palettes (with their colours), wallpa
     [ $first = 1 ] || printf ,; first=0
     jq -nc --arg name "$w" --arg thumb "$(thumb "$walls/$w")" '{name: $name, thumb: $thumb}'
   done < <(find "$walls" -maxdepth 1 -type f -printf '%f\n' 2>/dev/null | sort)
-  printf '],"styles":['
+  printf '],"speeds":%s' "$("$hub/bin/look" speeds | jq -Rnc '[inputs | capture("^(?<name>[a-z]+) +(?<ms>[0-9]+) ms +(?<what>.*)$")]')"
+  printf ',"styles":['
   first=1
   for f in "$hub"/config/styles/*/style; do
     [ $first = 1 ] || printf ,; first=0

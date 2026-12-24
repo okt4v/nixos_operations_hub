@@ -299,7 +299,7 @@
           (box :width 26))
         (box :class "slider" :space-evenly false :spacing 10 :visible {quick.bright >= 0}
           (label :class "sicon icon" :width 32 :text {quick.bright > 50 ? "󰃠" : "󰃞"})
-          (scale :hexpand true :min 1 :max 101 :value {quick.bright} :timeout "10s" :onchange "quick do bright {}")
+          (scale :hexpand true :min 1 :max 101 :value {quick.bright < 1 ? 1 : quick.bright} :timeout "10s" :onchange "quick do bright {}")
           (label :class "num" :width 40 :xalign 1 :text "${quick.bright}%")
           (box :width 26))
         (box :class "slider" :space-evenly false :spacing 10 :visible {quick.night}

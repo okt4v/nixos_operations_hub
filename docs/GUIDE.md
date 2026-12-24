@@ -22,7 +22,7 @@ Under each row stands what it does. An app or feature you switch waits for **App
 **The bar** has the workspaces, mode, focus, cards due, drafted cards that wait, the next test (from a week before; `look exams off`) and the next calendar event on the left, and only
 time and date in the middle, so the clock does not move. It keeps its right side short: one **status button** shows network, bluetooth, volume,
 battery, the power profile when it is not balanced, and unread notifications as icons (point at it
-for the details; scroll for the volume). cpu, memory and temperature fold behind the chip icon
+for the details). cpu, memory and temperature fold behind the chip icon
 (point at it; it shows the temperature or memory on its own when they run high), the tray behind
 the arrow (click). The rest appears only while it matters: VPN, what is wrong (one thing in words, several as "3 problems";
 point at it for the list, click it for the side panel, right click for `hub health` in a terminal), unread mail, "2 of 4 off" (your
@@ -90,7 +90,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 
 | I want to… | How |
 |---|---|
-| make it louder than 100 % | keep pressing volume up (or scroll on the bar, or drag the side panel's slider): it goes on to 150 %, PipeWire's software gain above what the speakers do at 100 %; very loud sound can distort up there |
+| make it louder than 100 % | keep pressing volume up (or drag the side panel's slider): it goes on to 150 %, PipeWire's software gain above what the speakers do at 100 %; very loud sound can distort up there |
 | see what a command takes | type it and press Tab: subcommands with what they do, then names (`hub feature on <Tab>`, `look blur <Tab>`, `theme <Tab>`). The header of `bin/<command>` is the full help |
 | add a symbol to the markets watchlist | `hub mkt watch add AAPL` (checked with Yahoo first); `hub mkt watch rm AAPL`, `hub mkt watch` lists it, `hub mkt watch edit` opens `config/market/watchlist`. Symbols as on finance.yahoo.com: `VWCE.DE`, `BTC-EUR`, `EURUSD=X`, `^GSPC` |
 | choose what the markets widget shows | the widgets app (`Super+Ctrl+W`), *markets*: 1d 1w 1m 3m 6m ytd 1y, day range, 52-week position, sparkline; or `hub mkt cols` |
@@ -386,7 +386,8 @@ on|off` sets one.
 | `blur` | Blur behind the bar, popups, launcher, notifications and terminal, which become see-through (on) |
 | `shadows` | Shadows under windows and popups (on) |
 | `dim` | Windows without focus are dimmed (on) |
-| `anim` | Animations: windows glide when they move or resize and fade in and out; changing workspace slides the old one off and the new one on, a higher number from the right (not to or from a fullscreen window). How long they take: `swaymsg animation_duration_ms 600` to try, the number in `config/sway/startup.conf` to keep (on) |
+| `anim` | Animations: windows glide when they move or resize and fade in and out; changing workspace slides the old one off and the new one on, a higher number from the right (not to or from a fullscreen window). (on) |
+| `speed` | How fast they are: `look speed snappy` (150 ms), `quick` (220), `normal` (300), `smooth` (450) or `slow` (700); also at the top of hub Themes, and a theme may carry one. `look speeds` lists them (normal) |
 | `corners` | Rounded corners in pixels, of windows, popups and panels: `look corners 0` is square (8) |
 | `lock` | Lock screen with the wallpaper blurred, a clock and the palette's colours; off: plain black (on) |
 | `toolkit` | GTK and Qt apps in the palette's colours (they pick it up when they start) (on) |

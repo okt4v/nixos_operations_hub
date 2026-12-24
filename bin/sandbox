@@ -52,12 +52,20 @@ hands() { # without a pointer on the seat no click arrives: hold a virtual one (
   lib=$(sed -n 's/.*GI_TYPELIB_PATH=//p' "$helper")
   cat >"$D/run/hands.py" <<E
 import importlib.util
+import os
 from gi.repository import GLib
 s = importlib.util.spec_from_file_location("p", "$HOME/tec/nix/modules/phone-input.py")
 p = importlib.util.module_from_spec(s)
 s.loader.exec_module(p)
 i = p.Input()
 i.motion(1, 1)
+wheel = "/run/user/$UID/wheel"  # a line "15" or "-15" is a notch down or up: sway's own wheel buttons reach no GTK 3 window (eww)
+os.mkfifo(wheel)
+def notch(ch, _cond):
+    for ln in os.read(ch.unix_get_fd(), 4096).decode().split():
+        i.axis(0, float(ln))
+    return True
+GLib.io_add_watch(GLib.IOChannel.unix_new(os.open(wheel, os.O_RDWR | os.O_NONBLOCK)), GLib.IO_IN, notch)
 open("/run/user/$UID/hands.ok", "w").close()
 GLib.MainLoop().run()
 E
@@ -109,10 +117,10 @@ E
     ;;
   scroll)
     hands
-    b=5
-    [ "$3" != up ] || b=4
+    d=15
+    [ "$3" != up ] || d=-15
     inside swaymsg -q "seat seat0 cursor set $1 $2"
-    for _ in $(seq "${4:-5}"); do inside swaymsg -q "seat seat0 cursor press button$b, seat seat0 cursor release button$b"; done
+    for _ in $(seq "${4:-5}"); do echo "$d" >"$D/run/wheel"; sleep 0.05; done
     ;;
   key)
     hands

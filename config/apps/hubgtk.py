@@ -339,6 +339,9 @@ def slider(lo, hi, value, done, fmt=None, marks=(), tip=None, moved=None, delay=
     """A free value from lo to hi (whole numbers). moved(v) at once while it moves (a preview), done(v) once it
     rests for `delay` ms: the command runs once, not for every step of a drag."""
     sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, lo, hi, 1)
+    for c in list(sc.observe_controllers()):  # the wheel scrolls the page, it does not move the slider under the pointer
+        if isinstance(c, Gtk.EventControllerScroll):
+            sc.remove_controller(c)
     sc.set_hexpand(True)
     sc.set_value(value)
     sc.set_draw_value(True)

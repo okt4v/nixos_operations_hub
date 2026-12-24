@@ -6,6 +6,9 @@
 #   look on <name>          exit 0 if it is on (for scripts and key bindings)
 #   look style <name>       the design (look styles)
 #   look styles             the designs there are, with what they are
+#   look speed <name>       how fast the animations are (look speeds)
+#   look speeds             the speeds there are, in milliseconds
+#   look animate            tell sway now (its config runs this at every reload)
 #   look json               all of it as JSON (settings window)
 #   look daily              a random wallpaper, once a day, if `daily` is on
 #                           (a timer and the login run it)
@@ -16,6 +19,7 @@
 #   shadows  shadows under windows and popups
 #   dim      dim the windows that do not have focus
 #   anim     windows glide when they move or resize, fade in and out; workspaces slide
+#   speed    how fast they do it: snappy, quick, normal, smooth or slow (default normal)
 #   corners  rounded corners in pixels: windows, popups, panels (0 = square)
 #   term     how solid the terminal is, in percent (100 = not see-through; default 90)
 #   osd      a popup with the level on the volume, mic and brightness keys (osd)
@@ -54,9 +58,21 @@
 set -eu
 
 f=${XDG_CONFIG_HOME:-$HOME/.config}/pal/look
-names="style lock blur shadows dim anim corners term osd notifs quick pickers search wsicons logo toolkit wallpal daily onebar compact calendar media overview updates vault quiet nudges day wind track exams lessons sessions breaks plug sounds notes"
-default() { case $1 in style) REPLY=classic ;; corners) REPLY=8 ;; term) REPLY=90 ;; wallpal | daily | quiet) REPLY=off ;; *) REPLY=on ;; esac; }
+names="style lock blur shadows dim anim speed corners term osd notifs quick pickers search wsicons logo toolkit wallpal daily onebar compact calendar media overview updates vault quiet nudges day wind track exams lessons sessions breaks plug sounds notes"
+default() { case $1 in style) REPLY=classic ;; speed) REPLY=normal ;; corners) REPLY=8 ;; term) REPLY=90 ;; wallpal | daily | quiet) REPLY=off ;; *) REPLY=on ;; esac; }
 styles=$(dirname "$(dirname "$(readlink -f "$0")")")/config/styles
+# the speeds of the animations: name, milliseconds, what it is like
+speeds="snappy 150 barely seen, nothing to wait for
+quick 220 short, still smooth
+normal 300 the usual
+smooth 450 every movement easy to follow
+slow 700 on show"
+ms() { sed -n "s/^$1 \([0-9]*\) .*/\1/p" <<<"$speeds"; }
+animate() { # sway has one duration for windows and workspaces; 0 = no animations
+  local d=0
+  [ "$(get anim)" = off ] || d=$(ms "$(get speed)")
+  swaymsg -q animation_duration_ms "${d:-300}" >/dev/null 2>&1 || true # no sway, or one before swayfx 0.6
+}
 get() { sed -n "s/^$1=//p" "$f" 2>/dev/null | grep . || { default "$1"; echo "$REPLY"; }; }
 
 set_one() { # set_one <name> <value>
@@ -66,6 +82,8 @@ set_one() { # set_one <name> <value>
   case "$1 $v" in
     "style "*) case $v in */* | .*) false ;; *) [ -f "$styles/$v/style" ] ;; esac ||
       { echo "look: no style '$v' (look styles)" >&2; exit 1; } ;;
+    "speed "*) case $v in *[!a-z]*) false ;; *) [ -n "$(ms "$v")" ] ;; esac ||
+      { echo "look: no speed '$v' (look speeds)" >&2; exit 1; } ;;
     "corners "[0-9] | "corners "[0-9][0-9]) ;;
     "corners "*) echo "look: corners takes pixels, e.g. 0 4 8 12" >&2; exit 1 ;;
     "term "[3-9][0-9] | "term 100") ;;
@@ -87,6 +105,7 @@ set_one() { # set_one <name> <value>
     exams) pkill -RTMIN+16 waybar 2>/dev/null || true ;;
     logo) pkill -RTMIN+20 waybar 2>/dev/null || true ;;
     onebar) bars apply ;;
+    anim | speed) animate ;;
     pickers | search | calendar | overview | day | track | lessons) ;; # read when used
     *) theme apply >/dev/null ;;
   esac
@@ -108,6 +127,8 @@ case ${1:-} in
     done
     echo "{${out#,}}" ;;
   styles) for d in "$styles"/*/style; do n=$(dirname "$d"); printf '%-9s %s\n' "${n##*/}" "$(sed -n '1s/^# *//p' "$d")"; done ;;
+  speeds) while read -r n d what; do printf '%-7s %4s ms  %s\n' "$n" "$d" "$what"; done <<<"$speeds" ;;
+  animate) animate ;;
   daily) # `look daily` runs it; `look daily on|off` sets the switch
     [ -z "${2:-}" ] || { set_one "$@"; exit; }
     [ "$(get daily)" = on ] || exit 0

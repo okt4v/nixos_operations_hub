@@ -160,13 +160,6 @@
         "signal": 11,
         "on-click": "quick",
         "on-click-right": "settings",
-        "on-scroll-up": "osd vol up",
-        "on-scroll-down": "osd vol down",
-        // a touchpad sends dozens of tiny scroll events per swipe: one step per
-        // 1.5 wheel notches' worth; reversed, because the touchpad scrolls
-        // naturally (config/sway/input.conf) and fingers up should mean louder
-        "smooth-scrolling-threshold": 1.5,
-        "reverse-scrolling": true,
         "tooltip": false
     },
     "group/load": {
@@ -252,10 +245,8 @@
         "format-muted": "muted",
         "on-click": "kitty -e wiremix",
         "on-click-right": "osd vol mute",
-        "on-scroll-up": "osd vol up",
-        "on-scroll-down": "osd vol down",
-        "smooth-scrolling-threshold": 1.5,
-        "reverse-scrolling": true,
+        "on-scroll-up": "", // without these waybar changes the volume by itself
+        "on-scroll-down": "",
         "tooltip": false
     },
     "bluetooth": {

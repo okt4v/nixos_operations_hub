@@ -495,7 +495,7 @@ class Window(Gtk.ApplicationWindow):
         p.append(self.look_switch("blur", "blur", "the bar, popups and terminal let the wallpaper through, softly"))
         p.append(self.look_switch("shadows", "shadows", "a soft dark edge under windows and popups"))
         p.append(self.look_switch("dim", "dim what has no focus", "every window but the one you type in gets a little darker"))
-        p.append(self.look_switch("anim", "animations", "windows glide and fade, workspaces slide"))
+        p.append(self.look_switch("anim", "animations", "windows glide and fade, workspaces slide; how fast: hub Themes (look speed)"))
         p.append(self.slide_row("corners", "windows, popups, widgets", 0, 24, "corners", 8, lambda v: "square" if v == 0 else f"{v}px", (0, 8, 12)))
         p.append(self.slide_row("terminal", "below 100 the wallpaper shows through", 30, 100, "term", 90, lambda v: "solid" if v >= 100 else f"{v}%", (80, 90, 100)))
         p = self.group("lock screen and apps", right=True)
