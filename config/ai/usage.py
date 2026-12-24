@@ -178,20 +178,114 @@ def widget(fields):
     return {"rows": rows, "empty": "nothing used yet"}
 
 
+def keep_limits(new):
+    """Keeps the newest limits: every open session reports its own last answer, an idle one an old number."""
+    try:
+        with open(KEPT) as f:
+            kept = json.load(f)
+    except (OSError, ValueError):
+        kept = {}
+    for key, w in new.items():
+        old = kept.get(key) or {}
+        if not isinstance(w, dict) or w.get("used_percentage") is None:
+            continue
+        later = (w.get("resets_at") or 0) - (old.get("resets_at") or 0)
+        # the same window (its end wobbles by seconds) only fills up; another one counts if it ends later
+        if later > 600 or (later > -600 and w["used_percentage"] >= (old.get("used_percentage") or 0)):
+            kept[key] = w
+    os.makedirs(os.path.dirname(KEPT), exist_ok=True)
+    tmp = f"{KEPT}.{os.getpid()}"
+    with open(tmp, "w") as f:
+        json.dump(kept, f)
+    os.replace(tmp, KEPT)
+
+
+def palette():
+    """The desktop's colours by name (written by `theme`); empty: the line stays uncoloured."""
+    try:
+        with open(os.path.join(os.environ.get("XDG_CONFIG_HOME", HOME + "/.config"), "pal", "current", "bar.css")) as f:
+            return {p[1]: p[2].strip("#;") for p in (ln.split() for ln in f) if len(p) == 3 and p[2].startswith("#")}
+    except OSError:
+        return {}
+
+
+def git_state(where):
+    """(branch, changed files) of a folder, or None outside a repository."""
+    try:
+        p = subprocess.run(["git", "-C", where, "--no-optional-locks", "status", "--porcelain", "-b", "-uno"],
+                           capture_output=True, text=True, timeout=1)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if p.returncode != 0 or not p.stdout.startswith("## "):
+        return None
+    head, *files = p.stdout.splitlines()
+    return head[3:].removeprefix("No commits yet on ").split("...")[0].replace("HEAD (no branch)", "detached"), len(files)
+
+
+def left(until):
+    """Time until then, short: 45m, 2h 10m, 3d 4h."""
+    m = max(0, int(until - time.time()) // 60)
+    return f"{m}m" if m < 60 else f"{m // 60}h {m % 60:02d}m" if m < 1440 else f"{m // 1440}d {m % 1440 // 60}h"
+
+
 def statusline():
-    """Claude Code's status line: keeps the limits it is told for the widget, and shows them."""
+    """Claude Code's status line: folder and branch, model, how full the context is, the limits. Keeps the limits for
+    the widget. Parts that do not fit the width are left out, the least important first."""
     try:
         x = json.load(sys.stdin)
     except ValueError:
         return
     if x.get("rate_limits"):
-        os.makedirs(os.path.dirname(KEPT), exist_ok=True)
-        with open(KEPT + ".new", "w") as f:
-            json.dump(x["rate_limits"], f)
-        os.replace(KEPT + ".new", KEPT)
-    said = [(x.get("model") or {}).get("display_name") or ""]
-    said += [f"{name} {pct:.0f}%" for name, pct, _ in claude_limits()]
-    print("  ·  ".join(s for s in said if s))
+        try:
+            keep_limits(x["rate_limits"])
+        except OSError:
+            pass
+    pal = palette()
+
+    def c(name, text):
+        h = pal.get(name)
+        return f"\033[38;2;{int(h[:2], 16)};{int(h[2:4], 16)};{int(h[4:6], 16)}m{text}\033[0m" if h else text
+
+    def level(pct, warn, crit):
+        return "crit" if pct >= crit else "warn" if pct >= warn else "ok"
+
+    parts = []  # (keep: the lowest goes first, text without colours, text)
+
+    def add(keep, *bits):
+        parts.append((keep, "".join(t for _, t in bits), "".join(c(n, t) for n, t in bits)))
+
+    where = (x.get("workspace") or {}).get("current_dir") or x.get("cwd") or ""
+    if where:
+        add(5, ("acc", "~" if where == HOME else os.path.basename(where) or where))
+        git = git_state(where)
+        if git:
+            add(3, ("sub", git[0]), *([("warn", f" ±{git[1]}")] if git[1] else []))
+    model = (x.get("model") or {}).get("display_name") or ""
+    effort = (x.get("effort") or {}).get("level")
+    if model:
+        add(6, ("fg", model), *([("sub", f" {effort}")] if effort else []))
+    ctx = x.get("context_window") or {}
+    if ctx.get("used_percentage") is not None:
+        pct, tok = ctx["used_percentage"], ctx.get("total_input_tokens") or 0
+        on = min(8, max(0, round(pct * 8 / 100)))
+        add(9, ("sub", "ctx "), (level(pct, 60, 80), "━" * on), ("surf3", "━" * (8 - on)), ("fg", f" {pct:.0f}%"),
+            *([("sub", f" {tok / 1000:.0f}k")] if tok >= 1000 else []))
+    # the cache ran out: the next message pays for the whole conversation again (/clear or /compact is cheaper)
+    cache = x.get("prompt_cache") or {}
+    cold = cache.get("recache_tokens_if_cold") or 0
+    if cache.get("expires_at") and cache["expires_at"] < time.time() and cold >= 20000:
+        add(4, ("warn", f"cache cold, {cold / 1000:.0f}k to reload"))
+    for name, pct, reset in claude_limits():
+        add(8 if name == "5 h" else 7, ("sub", f"{name} "), (level(pct, 70, 90), f"{pct:.0f}%"),
+            *([("sub", f" {left(reset)}")] if reset > time.time() and (name == "5 h" or pct >= 70) else []))
+    sep = "  ·  "
+    try:
+        width = int(os.environ.get("COLUMNS") or 0) - 4
+    except ValueError:
+        width = 0
+    while width > 0 and len(parts) > 1 and sum(len(p[1]) for p in parts) + len(sep) * (len(parts) - 1) > width:
+        parts.remove(min(parts, key=lambda p: p[0]))
+    print(c("surf3", sep).join(p[2] for p in parts))
 
 
 def main(args):

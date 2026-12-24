@@ -720,8 +720,14 @@ Free models need an account, once:
 
 **How much is used:** `aiuse` (and the *AI* widget): Claude's 5-hour and weekly limit and tokens per model, and the
 requests per free provider through OmniRoute, against the daily limits in `config/ai/limits` (published figures, correct
-them). Claude's limits come from its status line, set once in `~/.claude/settings.json`:
-`"statusLine": {"type": "command", "command": "aiuse statusline"}`.
+them). Claude's limits come from its status line (below).
+
+**Claude Code's look:** `theme` writes the palette as a Claude Code theme (`~/.claude/themes/hub.json`), so open sessions
+change colour with the desktop. The status line shows folder and branch (`±3` changed files), model and effort, how full
+the context is, the 5-hour limit with the time until it resets, and the week's; narrow windows drop the least important.
+"cache cold, 120k to reload": you were away so long that the next message pays for the whole conversation again; `/clear`
+(new topic) or `/compact` first is cheaper. Both are set once in `~/.claude/settings.json`:
+`"theme": "custom:hub", "statusLine": {"type": "command", "command": "aiuse statusline", "refreshInterval": 60}`.
 
 `learn lesson mathe "Kettenregel, kommt zur Schularbeit"` enters a lesson from the terminal; what you say about a test is
 listed in `learn brief`.
