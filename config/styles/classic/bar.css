@@ -1,0 +1,125 @@
+/* Colours: bg fg sel mute acc ok warn crit, from the active palette. */
+/* Loaded by config/waybar/style.css after the palette. */
+
+* {
+    font-size: 12px;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    margin: 0;
+    color: @fg;
+    min-height: 0;
+}
+
+window#waybar {
+    background-color: @barbg; /* see-through with `look blur` */
+    border-bottom: 1px solid @sel;
+}
+
+#workspaces {
+    margin: 0 2px;
+}
+
+/* the colour goes on the label: the `*` rule above colours every label directly */
+#workspaces button {
+    padding: 0 8px;
+    margin: 3px 1px;   /* a pill, not the bar's full height (corners: theme, look corners) */
+    background: transparent;
+}
+#workspaces button:hover { background: alpha(@fg, 0.08); box-shadow: none; }
+#workspaces button label { color: alpha(@fg, 0.8); }   /* has windows */
+#workspaces button.visible label { color: @fg; }          /* shown on another screen */
+#workspaces button.focused { background: alpha(@acc, 0.22); }
+#workspaces button.focused label { color: @acc; font-weight: 700; }
+#workspaces button.urgent label { color: @crit; }
+#workspaces button.empty label { color: @mute; }        /* readable, a step below */
+
+#mode {
+    color: @warn;
+    font-weight: 600;
+    padding: 0 8px;
+}
+
+/* current hub mode (bin/mode); one colour per kind of mode */
+#custom-mode {
+    color: @acc;
+    font-weight: 600;
+    padding: 0 8px;
+}
+#custom-mode.none { padding: 0; }
+#custom-mode.game, #custom-mode.battery, #custom-mode.exam { color: @warn; }
+#custom-mode.hack { color: @crit; }
+
+#custom-vpn.on { color: @ok; padding: 0 6px; }
+#custom-vpn.off { padding: 0; }
+#custom-vault.open { color: @warn; padding: 0 6px; }
+#custom-vault.closed { padding: 0; }
+#custom-notifs { color: alpha(@fg, 0.75); padding: 0 6px; }
+#custom-notifs.some { color: @acc; }
+#custom-notifs.dnd { color: @warn; }
+#custom-quick { color: @acc; background: alpha(@acc, 0.18); padding: 0 8px; margin: 3px 4px; }
+#privacy { padding: 0 4px; }
+#privacy-item { color: @crit; padding: 0 3px; }
+tooltip { background: @bg; border: 1px solid @sel; border-radius: 8px; }
+tooltip label { color: @fg; padding: 4px; }
+
+#custom-health { color: @crit; font-weight: 600; padding: 0 6px; }
+#custom-health.ok { padding: 0; }
+#custom-focus { color: @warn; font-weight: 600; padding: 0 8px; }
+#custom-focus.off { padding: 0; }
+#custom-learn { color: @acc; padding: 0 8px; }
+#custom-learn.off { padding: 0; }
+#custom-exam { color: @warn; padding: 0 8px; }
+#custom-exam.off { padding: 0; }
+#custom-exam.low { color: @crit; }  /* less ready than learn's target (85%) */
+#custom-drafts { color: @acc; padding: 0 8px; }
+#custom-drafts.off { padding: 0; }
+#custom-agenda { color: alpha(@fg, 0.6); padding: 0 8px; }
+
+#clock {
+    color: @fg;
+    font-weight: 500;
+    padding: 0 8px;
+}
+
+#cpu, #memory, #temperature,
+#pulseaudio, #bluetooth, #network,
+#custom-energy, #custom-power-profile,
+#custom-dwt, #custom-hosts, #custom-mail {
+    color: alpha(@fg, 0.75);
+    font-weight: normal;
+    padding: 0 6px;
+}
+
+#cpu.warning, #memory.warning, #temperature.warning { color: @warn; }
+#cpu.critical, #memory.critical, #temperature.critical { color: @crit; }
+
+#custom-energy.warning  { color: @warn; }
+#custom-energy.critical { color: @crit; }
+
+#network.disconnected { color: @crit; }
+#network.linked       { color: @warn; }
+
+#bluetooth.off,
+#bluetooth.disabled { color: alpha(@fg, 0.25); }
+#bluetooth.connected { color: @acc; }
+
+
+#tray { padding: 0 6px; }
+#tray > .passive        { -gtk-icon-effect: dim; }
+#tray > .needs-attention { -gtk-icon-effect: highlight; }
+
+/* look compact: the status button opens the side panel; drawers for cpu and the tray */
+#custom-status { padding: 0 10px; margin: 3px 4px 3px 4px; color: @fg; background: alpha(@fg, 0.08); }
+#custom-status:hover { background: alpha(@acc, 0.22); }
+#custom-status.warn { color: @warn; background: alpha(@warn, 0.18); }
+#custom-status.crit { color: @crit; background: alpha(@crit, 0.2); }
+#custom-load, #custom-trayarrow { color: alpha(@fg, 0.6); padding: 0 6px; }
+#custom-load.warn { color: @warn; }
+#custom-load.crit { color: @crit; }
+#custom-upd { color: @acc; font-weight: 600; padding: 0 8px; }
+#custom-awake { color: @warn; padding: 0 6px; }
+#custom-computer { color: @bg; background: @crit; padding: 0 8px; margin: 3px 2px; font-weight: 600; }
+#custom-rec { color: @bg; background: @crit; padding: 0 8px; margin: 3px 2px; font-weight: 600; }
+#custom-media { color: alpha(@fg, 0.75); padding: 0 8px; }
+#custom-media.paused { color: alpha(@fg, 0.4); }

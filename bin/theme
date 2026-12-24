@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# theme [name|apply|gen|list|wall <image>|use|set|save <theme>] — one palette for every app; themes.
+# theme [name|apply|gen|list|wall <image>|back|use|set|save <theme>] — one palette for every app; themes.
 # A theme: a palette with its wallpaper, fonts, effects and widgets as one choice (hub Themes, Super+Shift+T).
 #   theme          toggle dark/light
 #   theme <name>   switch to config/palette/<name>
@@ -11,10 +11,11 @@
 #   theme wall-palette  make the palette "wallpaper" from the current
 #                  wallpaper and switch to it (automatic with `look wallpal on`)
 #   theme use <theme>   palette, wallpaper, fonts and effects of a theme at once
+#   theme back     the whole setup from before the last `theme use` (again: forward)
 #   theme save <theme> [<description>]  the current setup as a theme of your own
 #   theme drop <theme>  delete a theme of your own (one you edited from config/themes: the original is back)
 #   theme set <theme> <key> <value> [<key> <value>...]   change a theme: palette, wall, ui, mono, desc,
-#                  widgets (on|off|keep: the wallpaper widgets) or a look switch (blur, term, compact, ...);
+#                  widgets (on|off|keep: the wallpaper widgets) or a look switch (style, blur, term, compact, ...);
 #                  a theme from config/themes becomes your copy. In use: applied at once
 #   theme copy <theme> <new>   a new theme of your own from another
 #   theme edit <theme>  its file in the editor (yours: a copy first)
@@ -29,7 +30,10 @@
 # A theme is a folder with a file `theme` (palette=, wall=, ui=, mono=, look="blur=on term=88 ...",
 # the first comment its description) and maybe its wallpaper (wall.svg or an image); wall= names
 # that file or one in ~/med/img/wall, empty = the palette's logo wallpaper; widgets=on|off the
-# wallpaper widgets. What a theme does not name stays as it is.
+# wallpaper widgets. What a theme does not name stays as it is, but for the style: without one it is classic.
+# The design (look style) is a folder in config/styles: its file `style` (sizes, launcher, notifications,
+# lock screen) is read here, its bar.css and eww.scss are linked beside the bar's and eww's config
+# (shape.css, shape.scss), its gtk.css is read by the hub's apps.
 set -eu
 
 hub=$(dirname "$(dirname "$(readlink -f "$0")")")
@@ -53,6 +57,12 @@ read_look() {
   fi
   media=; [ "$(lk media)" = off ] || media='"custom/media", '
   right=${right/MEDIA /$media}
+  # the design (look style): sizes and shapes from its file, read with the palette in scope (gen);
+  # the bar's and eww's rules through links beside their config, like the palette's
+  style=$(lk style)
+  [ -f "$hub/config/styles/$style/style" ] || style=classic
+  ln -sfn "../styles/$style/eww.scss" "$hub/config/eww/shape.scss" 2>/dev/null || true
+  ln -sfn "../styles/$style/bar.css" "$hub/config/waybar/shape.css" 2>/dev/null || true
   # see-through, so the blur shows: alpha of the bar, popups, launcher, notifications, terminal
   if [ "$blur" = on ]; then glass=0.82 hexa=d9; else glass=1 hexa=ff; fi
   # the terminal's own: `look term <percent>` (blur on makes what shows through soft)
@@ -70,15 +80,63 @@ sway_reload() {
     then "output \"\(.name)\" mode \(.current_mode.width)x\(.current_mode.height)@\(.current_mode.refresh / 1000)Hz position \(.rect.x) \(.rect.y) scale \(.scale) transform \(.transform)"
     else "output \"\(.name)\" disable" end] | join("; ")' 2>/dev/null) || keep=
   swaymsg reload >/dev/null 2>&1 || return 0
+  # a reload leaves the gaps of open workspaces and the borders of open windows as they were
+  swaymsg "$(sed -n 's/^gaps \(inner\|outer\) \(.*\)/gaps \1 all set \2;/p; s/^default_border \(.*\)/[tiling] border \1;/p; s/^default_floating_border \(.*\)/[floating] border \1/p' "$dir/current/sway.conf" | tr '\n' ' ')" >/dev/null 2>&1 || true
   [ -z "$keep" ] || swaymsg "$keep" >/dev/null 2>&1 || true
 }
 palfile() { if [ -f "$src/$1" ]; then echo "$src/$1"; else echo "$dir/palettes/$1"; fi; }
+
+mixc() { # mixc <hex> <hex> <percent of the second>
+  local a=$1 b=$2 t=$3 i o=
+  for i in 0 2 4; do printf -v o '%s%02x' "$o" $(((0x${a:i:2} * (100 - t) + 0x${b:i:2} * t) / 100)); done
+  REPLY=$o
+}
+lum() { # lum <hex>: its luminance, 0 to 100000 (sRGB made linear by a cubic, good to a percent)
+  local i c l=0 w=(21260 71520 7220) n=0
+  for i in 0 2 4; do
+    c=$((0x${1:i:2} * 1000 / 255))
+    c=$(((12523 * c + 682171 * c / 1000 * c + 305306 * c / 1000 * c / 1000 * c) / 1000000))
+    l=$((l + c * w[n] / 1000)) n=$((n + 1))
+  done
+  REPLY=$l
+}
+contrast() { # contrast <hex> <hex>: the WCAG ratio times 100
+  local a b
+  lum "$1"; a=$REPLY
+  lum "$2"; b=$REPLY
+  [ "$a" -ge "$b" ] || { local x=$a; a=$b b=$x; }
+  REPLY=$(((a + 5000) * 100 / (b + 5000)))
+}
+legible() { # legible <colour> <ground> <towards> <ratio*100>: the colour, moved towards another until it reads
+  local t c
+  for t in 0 5 10 15 20 25 30 35 40 45 50 55 60 65 70 75 80 85 90 95 100; do
+    mixc "$1" "$3" "$t"; c=$REPLY
+    contrast "$c" "$2"
+    [ "$REPLY" -lt "$4" ] || break
+  done
+  REPLY=$c
+}
 
 gen() { # gen <name>: write every app's colour and font file for one palette
   # shellcheck disable=SC2034 # the colours are read through ${!k} below
   local name=$1 out=$dir/$1 kind=dark bg fg sel mute acc ok warn crit ansi='' nvim=''
   # shellcheck source=/dev/null
   . "$(palfile "$name")"
+  # made from the palette, for the styles that layer their grounds: three surfaces between background
+  # and text, a hairline, and secondary text (mute, moved towards fg until it reads on the surfaces: 4.5)
+  local surf surf2 surf3 line sub
+  # shellcheck disable=SC2034 # as above
+  {
+    mixc "$bg" "$fg" 5; surf=$REPLY
+    mixc "$bg" "$fg" 10; surf2=$REPLY
+    mixc "$bg" "$fg" 17; surf3=$REPLY
+    mixc "$bg" "$fg" 12; line=$REPLY
+    legible "$mute" "$surf2" "$fg" 450; sub=$REPLY
+  }
+  local bar_height bar_margin bar_round gaps_inner gaps_outer titles border shadow surfaces='' \
+    fuzzel_main fuzzel_radius fuzzel_colors mako_box mako_pad mako_colors lock_extra outer=$((corners > 0 ? corners + 4 : 0))
+  # shellcheck source=/dev/null
+  . "$hub/config/styles/$style/style"
   mkdir -p "$out"
   echo "$name" >"$out/name"
   echo "$kind" >"$out/kind"
@@ -90,15 +148,20 @@ client.focused_inactive #$sel #$sel #$fg #$sel #$sel
 client.unfocused        #$sel #$bg #$mute #$sel #$sel
 client.urgent           #$crit #$crit #$bg #$crit #$crit
 font pango:$ui 10
+# the style: gaps, title bars, borders
+gaps inner $gaps_inner
+gaps outer $gaps_outer
+default_border $([ "$titles" = on ] && echo normal || echo pixel) $border
+default_floating_border $([ "$titles" = on ] && echo normal || echo pixel) $border
 # effects (swayfx), from \`look\`
 corner_radius $corners
 blur $([ "$blur" = on ] && echo enable || echo disable)
 blur_passes 3
 blur_radius 5
 shadows $([ "$shadows" = on ] && echo enable || echo disable)
-shadow_blur_radius 18
-shadow_color #000000a0
-shadow_inactive_color #00000060
+shadow_blur_radius ${shadow%% *}
+shadow_color #$(cut -d" " -f2 <<<"$shadow")
+shadow_inactive_color #${shadow##* }
 default_dim_inactive $([ "$dim" = on ] && echo 0.18 || echo 0)
 dim_inactive_colors.unfocused #${bg}ff
 EOT
@@ -110,15 +173,19 @@ EOT
       "$([ "$shadows" = on ] && [ "${ns#eww-}" != dash ] && [ "$ns" != waybar ] && echo enable || echo disable)" \
       "$(case $ns in waybar | eww-dash) echo 0 ;; *) echo "$corners" ;; esac)"
   done >>"$out/sway.conf"
-  for k in bg fg sel mute acc ok warn crit; do echo "@define-color $k #${!k};"; done >"$out/bar.css"
+  for k in bg fg sel mute acc ok warn crit surf surf2 surf3 line sub; do echo "@define-color $k #${!k};"; done >"$out/bar.css"
   echo "* { font-family: \"$ui\", monospace; }" >>"$out/bar.css"
   echo "@define-color barbg alpha(#$bg, $glass);" >>"$out/bar.css"
   # the bar's pills (focused workspace, status, rec): rounded like everything else (look corners)
   echo ".pill, #workspaces button, #custom-status, #custom-rec, #custom-computer, #custom-quick { border-radius: ${corners}px; }" >>"$out/bar.css"
+  [ -z "$bar_round" ] || echo "$bar_round { border-radius: ${outer}px; }" >>"$out/bar.css"
+  local top side bottom shape
+  read -r top side bottom <<<"$bar_margin"
+  shape="\"height\": $bar_height, \"margin-top\": $top, \"margin-left\": $side, \"margin-right\": $side, \"margin-bottom\": $bottom"
   # the bar's workspaces: name, or name and an icon per app (look wsicons)
   if [ "$wsicons" = on ]; then
     cat >"$out/bar.jsonc" <<EOT
-{ "modules-right": [$right], "sway/workspaces": { "disable-scroll": true, "all-outputs": false, "format": "{name} {windows}",
+{ $shape, "modules-right": [$right], "sway/workspaces": { "disable-scroll": true, "all-outputs": false, "format": "{name} {windows}",
   "window-format": "{name}", "window-rewrite-default": "\uf2d0",
   "window-rewrite": { "class<kitty|foot|Alacritty>": "\uf120", "class<firefox|zen.*|librewolf>": "\uf269",
     "class<chromium.*|google-chrome|brave.*>": "\uf268", "class<org.gnome.Nautilus|thunar|yazi>": "\uf07b",
@@ -129,11 +196,15 @@ EOT
     "class<steam|.*[Ss]ober.*|lutris>": "\uf11b", "class<anki>": "\uf02d", "class<obsidian>": "\uf249" } } }
 EOT
   else
-    echo "{ \"modules-right\": [$right], \"sway/workspaces\": { \"disable-scroll\": true, \"all-outputs\": false, \"format\": \"{name}\" } }" >"$out/bar.jsonc"
+    echo "{ $shape, \"modules-right\": [$right], \"sway/workspaces\": { \"disable-scroll\": true, \"all-outputs\": false, \"format\": \"{name}\" } }" >"$out/bar.jsonc"
   fi
   for k in bg fg sel mute acc ok warn crit; do echo "\$$k: #${!k};"; done >"$out/eww.scss"
   # shellcheck disable=SC2016 # $font and $mono are scss variables
   printf '$font: "%s";\n$mono: "%s";\n$glass: %s;\n$radius: %spx;\n' "$ui" "$mono" "$glass" "$corners" >>"$out/eww.scss"
+  for k in surf surf2 surf3; do echo "\$$k: #${!k};"; done >>"$out/eww.scss"
+  # tile line side: what the GTK apps (hubgtk.grounds) take instead of their own mix; sub in the place of mute
+  [ "$surfaces" != on ] || for k in tile:surf side:surf line:line sub:sub; do i=${k#*:}; echo "\$${k%%:*}: #${!i};"; done >>"$out/eww.scss"
+  echo "\$style: \"$style\";" >>"$out/eww.scss"
   cat >"$out/kitty.conf" <<EOT
 background #$bg
 foreground #$fg
@@ -186,6 +257,7 @@ EOT
   cat >"$out/fuzzel.ini" <<EOT
 [main]
 font=$ui:size=13
+$fuzzel_main
 
 [colors]
 background=${bg}$hexa
@@ -197,10 +269,11 @@ selection=${acc}33
 selection-text=${fg}ff
 selection-match=${acc}ff
 border=${sel}ff
+$fuzzel_colors
 
 [border]
 width=1
-radius=$corners
+radius=$((corners > 0 ? corners + fuzzel_radius : 0))
 selection-radius=$((corners > 2 ? corners - 2 : 0))
 EOT
   cat >"$out/mako" <<EOT
@@ -209,19 +282,18 @@ background-color=#$bg$hexa
 text-color=#$fg
 border-color=#$sel
 border-radius=$corners
+$mako_colors
 max-history=50
 border-size=1
 default-timeout=5000
 max-visible=5
 sort=-time
 anchor=top-right
-width=340
-height=110
+$mako_box
 # no margin around each box: it was a transparent strip inside the surface, which swayfx blurred and shadowed
 # as a frame (layer_effects "notifications"); outer-margin keeps the stack off the screen's edge, outside it
 margin=0
-outer-margin=8
-padding=10
+$mako_pad
 # the count in the bar now, not at its next look (it asks only every minute)
 on-notify=exec pkill -RTMIN+10 waybar; pkill -RTMIN+11 waybar
 
@@ -289,6 +361,7 @@ line-clear-color=00000000
 line-ver-color=00000000
 line-wrong-color=00000000
 separator-color=00000000
+$lock_extra
 EOT
   # zathura (PDFs: LaTeX, Typst, Markdown from nvim): its bars and search in the palette; Ctrl+R
   # draws the pages in it too (recolor), for reading at night
@@ -364,11 +437,6 @@ EOT
       error_color "$crit" destructive_color "$crit"
   } >"$out/gtk.css"
 }
-mixc() { # mixc <hex> <hex> <percent of the second>
-  local a=$1 b=$2 t=$3 i o=
-  for i in 0 2 4; do o+=$(printf '%02x' $(((0x${a:i:2} * (100 - t) + 0x${b:i:2} * t) / 100))); done
-  echo "$o"
-}
 nvim_lua() { # the colours of config/nvim/colors/pal.lua (aether's names), from the palette in scope
   local a
   # shellcheck disable=SC2206 # the 16 colours are words
@@ -376,11 +444,12 @@ nvim_lua() { # the colours of config/nvim/colors/pal.lua (aether's names), from 
   {
     echo "-- written by theme from the palette $name"
     echo "return {"
-    printf '  %s = "#%s",\n' bg "$bg" dark_bg "$(mixc "$bg" 000000 25)" darker_bg "$(mixc "$bg" 000000 45)" \
-      lighter_bg "$(mixc "$bg" "$fg" 6)" selection "$sel" black "$(mixc "$bg" 000000 50)" \
-      muted "$mute" dark_fg "$(mixc "$fg" "$bg" 30)" fg "$fg" light_fg "$(mixc "$fg" ffffff 30)" bright_fg "${a[15]}" \
+    mx() { mixc "$@"; echo "$REPLY"; }
+    printf '  %s = "#%s",\n' bg "$bg" dark_bg "$(mx "$bg" 000000 25)" darker_bg "$(mx "$bg" 000000 45)" \
+      lighter_bg "$(mx "$bg" "$fg" 6)" selection "$sel" black "$(mx "$bg" 000000 50)" \
+      muted "$mute" dark_fg "$(mx "$fg" "$bg" 30)" fg "$fg" light_fg "$(mx "$fg" ffffff 30)" bright_fg "${a[15]}" \
       blue "${a[4]}" bright_blue "${a[12]}" purple "${a[5]}" bright_purple "${a[13]}" cyan "${a[6]}" bright_cyan "${a[14]}" \
-      green "${a[2]}" bright_green "${a[10]}" orange "$(mixc "${a[3]}" "${a[1]}" 45)" red "${a[1]}" bright_red "${a[9]}" \
+      green "${a[2]}" bright_green "${a[10]}" orange "$(mx "${a[3]}" "${a[1]}" 45)" red "${a[1]}" bright_red "${a[9]}" \
       yellow "${a[3]}" bright_yellow "${a[11]}"
     echo "}"
   } >"$1"
@@ -427,7 +496,7 @@ tval() { sed -n "s/^$2=//p" "$1/theme" | head -n1 | sed 's/^"\(.*\)"$/\1/'; }
 tdesc() { sed -n '1s/^# *//p' "$1/theme"; }
 tnames() { for t in "$tsrc"/*/theme "$dir"/themes/*/theme; do [ ! -f "$t" ] || basename "$(dirname "$t")"; done | sort -u; }
 # the look switches a theme carries: how it looks, not what the desktop does
-tlooks="blur shadows dim anim corners term lock compact wsicons logo media"
+tlooks="style blur shadows dim anim corners term lock compact wsicons logo media onebar toolkit"
 thumbs=${XDG_CACHE_HOME:-$HOME/.cache}/hub/thumbs
 # tsrcwall <theme dir>: the theme's wallpaper as it is (its own file or one in ~/med/img/wall), or nothing
 tsrcwall() {
@@ -467,12 +536,45 @@ thumb() { # thumb <image>: a 480x270 copy, made once (named by the path: a palet
   }
   echo "$t"
 }
+# ---- undo: the setup before the last `theme use`, kept in pal/back ----
+hidden=${XDG_STATE_HOME:-$HOME/.local/state}/hub/widgets-hidden
+keep_back() { # keep_back <palette about to be used>: its wallpaper link changes too
+  local b=$dir/back.new p
+  rm -rf "$b"; mkdir -p "$b"
+  echo "$cur" >"$b/palette"
+  for p in look font theme; do [ ! -f "$dir/$p" ] || cp "$dir/$p" "$b/$p"; done
+  for p in "$cur" "$1"; do readlink "$walls/current-$p" >"$b/wall-$p" 2>/dev/null || : >"$b/wall-$p"; done
+  readlink "$walls/current" >"$b/wall" 2>/dev/null || : >"$b/wall"
+  [ -e "$hidden" ] && echo off >"$b/widgets" || echo on >"$b/widgets"
+  rm -rf "$dir/back"; mv "$b" "$dir/back"
+}
+use_back() { # everything as it was; what was in use now is kept in turn, so a second `theme back` returns here
+  local b=$dir/back.use p f w
+  [ -f "$dir/back/palette" ] || { echo "theme: nothing to go back to (theme use keeps the setup before it)" >&2; exit 1; }
+  rm -rf "$b"; cp -r "$dir/back" "$b"
+  new=$(cat "$b/palette")
+  [ -f "$(palfile "$new")" ] || { echo "theme: its palette '$new' is gone" >&2; rm -rf "$b"; exit 1; }
+  keep_back "$new"
+  for p in look font theme; do if [ -f "$b/$p" ]; then cp "$b/$p" "$dir/$p"; else rm -f "$dir/$p"; fi; done
+  for f in "$b"/wall-*; do
+    p=${f##*/wall-} w=$(cat "$f")
+    if [ -n "$w" ]; then ln -sfn "$w" "$walls/current-$p"; else rm -f "$walls/current-$p"; fi
+  done
+  # a palette without a wallpaper of its own left the last one up
+  [ -e "$walls/current-$new" ] || { w=$(cat "$b/wall"); [ -z "$w" ] || ln -sfn "$w" "$walls/current"; }
+  if [ "$(cat "$b/widgets")" = on ]; then "$hub/bin/widgets" show; else "$hub/bin/widgets" hide; fi >/dev/null 2>&1 || true
+  rm -rf "$b"
+  read_look
+}
 use_theme() { # everything but the palette switch, which the main part does
   local d pal kv ui_ mono_ w
   d=$(tdir "$1")
   [ -f "$d/theme" ] || { echo "theme: no theme '$1' (have: $(tnames | tr '\n' ' '))" >&2; exit 1; }
   pal=$(tval "$d" palette)
   [ -f "$(palfile "$pal")" ] || { echo "theme: $1 wants the palette '$pal', which does not exist" >&2; exit 1; }
+  [ -n "${THEME_REAPPLY:-}" ] || keep_back "$pal"
+  # a theme from before the styles names none: it was made for the classic one
+  case " $(tval "$d" look) " in *" style="*) ;; *) LOOK_QUIET=1 "$hub/bin/look" style classic >/dev/null || true ;; esac
   for kv in $(tval "$d" look); do LOOK_QUIET=1 "$hub/bin/look" "${kv%%=*}" "${kv#*=}" >/dev/null || true; done
   ui_=$(tval "$d" ui) mono_=$(tval "$d" mono)
   [ -z "$ui_" ] || FONT_QUIET=1 "$hub/bin/font" ui "$ui_" || true
@@ -538,6 +640,9 @@ set_theme() { # set_theme <theme> <key> <value>...
       ui | mono) [ -z "$v" ] || fc-list ":family=$v" family | grep -q . || { echo "theme: no installed font '$v' (font list)" >&2; exit 1; }
         tput_line "$f" "$k" "$v" ;;
       widgets) case $v in on | off) tput_line "$f" widgets "$v" ;; keep) sed -i '/^widgets=/d' "$f" ;; *) echo "theme: widgets is on, off or keep" >&2; exit 1 ;; esac ;;
+      style) [ -f "$hub/config/styles/${v:-.}/style" ] || { echo "theme: no style '$v' (look styles)" >&2; exit 1; }
+        lookv=$(tval "$d" look | tr ' ' '\n' | grep -v '^style=' | grep . | tr '\n' ' ' || true)
+        tput_line "$f" look "style=$v${lookv:+ ${lookv% }}" ;;
       *)
         echo " $tlooks " | grep -q " $k " || { echo "theme: no key '$k' (palette wall ui mono desc widgets $tlooks)" >&2; exit 1; }
         case "$k $v" in "corners "[0-9] | "corners "[0-9][0-9] | "term "[3-9][0-9] | "term 100" | *" on" | *" off" | *" keep") ;;
@@ -548,14 +653,18 @@ set_theme() { # set_theme <theme> <key> <value>...
     esac
   done
 }
-reapply() { [ "$(cat "$dir/theme" 2>/dev/null)" != "$1" ] || exec "$0" use "$1"; } # an edit of the theme in use shows at once
+reapply() { [ "$(cat "$dir/theme" 2>/dev/null)" != "$1" ] || THEME_REAPPLY=1 exec "$0" use "$1"; } # an edit of the theme in use shows at once
+back_name() { # what `theme back` returns to, in a word: the theme, else the palette; nothing without one
+  [ -f "$dir/back/palette" ] || return 0
+  cat "$dir/back/theme" 2>/dev/null || cat "$dir/back/palette"
+}
 themes_json() {
   local t d pal p w th now nw
   # the current setup, and whether it still is the theme last chosen
   nw=$(readlink -f "$walls/current" 2>/dev/null || true)
-  now=$(jq -nc --arg pal "$cur" --arg ui "$ui" --arg mono "$mono" --arg term "$term" --arg blur "$blur" \
+  now=$(jq -nc --arg pal "$cur" --arg ui "$ui" --arg mono "$mono" --arg term "$term" --arg style "$style" --arg back "$(back_name)" --arg blur "$blur" \
     --arg wall "$(case $nw in "$dir"/*) echo "the palette's own" ;; *) basename "$nw" ;; esac)" --arg thumb "$([ -z "$nw" ] || thumb "$nw")" \
-    '{palette: $pal, ui: $ui, mono: $mono, term: ($term | tonumber? // 90), blur: ($blur == "on"), wall: $wall, thumb: $thumb}')
+    '{palette: $pal, ui: $ui, mono: $mono, style: $style, back: $back, term: ($term | tonumber? // 90), blur: ($blur == "on"), wall: $wall, thumb: $thumb}')
   th=$(cat "$dir/theme" 2>/dev/null || true)
   printf '{"now":%s,"theme":%s,"themes":[' "$now" "$(jq -nc --arg t "$th" '$t')"
   local first=1
@@ -579,6 +688,7 @@ themes_json() {
         --argjson edited "$([ "$d" = "$dir/themes/$t" ] && [ -f "$tsrc/$t/theme" ] && echo true || echo false)" \
         '{name: $name, desc: $desc, palette: $pal, kind: $kind, ui: $ui, mono: $mono, thumb: $thumb, own: $own, current: $current,
           wall: $wall, widgets: $widgets, edited: $edited,
+          style: (($look | capture("(^| )style=(?<s>[^ ]+)").s)? // "classic"),
           look: ($look | split(" ") | map(select(contains("=")) | split("=") | {(.[0]): .[1]}) | add // {}),
           colours: ($colours | split(" ") | [["bg","fg","sel","mute","acc","ok","warn","crit"], .] | transpose | map({(.[0]): .[1]}) | add),
           ansi: ($ansi | split(" ") | map(select(. != "")))}'
@@ -612,6 +722,14 @@ choices_json() { # what the editor offers: palettes (with their colours), wallpa
     [ $first = 1 ] || printf ,; first=0
     jq -nc --arg name "$w" --arg thumb "$(thumb "$walls/$w")" '{name: $name, thumb: $thumb}'
   done < <(find "$walls" -maxdepth 1 -type f -printf '%f\n' 2>/dev/null | sort)
+  printf '],"styles":['
+  first=1
+  for f in "$hub"/config/styles/*/style; do
+    [ $first = 1 ] || printf ,; first=0
+    w=$(dirname "$f")
+    jq -nc --arg name "${w##*/}" --arg desc "$(sed -n '1s/^# *//p' "$f")" --arg bar "$(sed -n 's/^bar=\([a-z]*\).*/\1/p' "$f")" \
+      --argjson titles "$(grep -q '^titles=on' "$f" && echo true || echo false)" '{name: $name, desc: $desc, bar: $bar, titles: $titles}'
+  done
   printf '],"fonts":%s,"monos":%s,"switches":%s' \
     "$("$hub/bin/font" list | jq -Rnc '[inputs | select(. != "")]')" \
     "$("$hub/bin/font" list --mono | jq -Rnc '[inputs | select(. != "")]')" \
@@ -621,6 +739,7 @@ choices_json() { # what the editor offers: palettes (with their colours), wallpa
 cur=$(readlink "$dir/current" 2>/dev/null || echo dark)
 case ${1:-} in
   use) use_theme "${2:?usage: theme use <theme> (theme sets)}" ;;
+  back) use_back ;;
   save) shift; tname_ok "${1:-}"; save_theme "$@"; exit 0 ;;
   drop)
     t=${2:?usage: theme drop <theme>}
@@ -691,6 +810,7 @@ done
 tmux source-file "${XDG_CONFIG_HOME:-$HOME/.config}/tmux/tmux.conf" 2>/dev/null || true
 makoctl reload 2>/dev/null || true
 eww reload 2>/dev/null && widgets apply || true
+[ "${1:-}" != use ] && [ "${1:-}" != back ] || "$hub/bin/bars" apply 2>/dev/null || true # look onebar may have changed
 popup forget 2>/dev/null || true # the reload closed any popup: Escape and q are free again
 
 if [ "$(cat "$dir/$new/kind")" = light ]; then gtk=adw-gtk3 scheme=prefer-light; else gtk=adw-gtk3-dark scheme=prefer-dark; fi

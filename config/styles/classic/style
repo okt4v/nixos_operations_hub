@@ -1,0 +1,19 @@
+# The flat bar over the whole width, thin lines round everything, title bars (the first design)
+# Read by `theme` after the palette (bash: the palette's $bg, $acc ... can be used in the values).
+# Its neighbours: bar.css (waybar), eww.scss (popups, dashboard), gtk.css (the hub's apps).
+bar=flat             # how hub Themes draws it: flat or float
+bar_height=26
+bar_margin="0 0 0"   # top, sides, bottom
+bar_round=           # selectors rounded like a panel (corners + 4)
+gaps_inner=4
+gaps_outer=0
+titles=on            # title bars on tiled windows; off: a thin border
+border=2
+shadow="18 000000a0 00000060"  # radius, colour, colour without focus
+fuzzel_main="" fuzzel_radius=0 fuzzel_colors=""
+mako_box="width=340
+height=110"
+mako_pad="outer-margin=8
+padding=10"
+mako_colors=""
+lock_extra=""

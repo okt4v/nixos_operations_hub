@@ -1,0 +1,190 @@
+// The dashboard's cards: rounded, a quiet accent title; the data in monospace.
+// Colours ($bg $fg $sel $mute $acc $ok $warn $crit) come from the palette,
+// $font $mono from `font`, $glass (see-through with blur) and $radius from `look`.
+// Loaded by config/eww/eww.scss after the palette.
+
+* { all: unset; font-family: $font; font-size: 13px; color: $fg; }
+.dash { margin: 0; }
+.band { padding: 0 16px; } // the dashboard's bands: the screen's edge, as the windows per place had it
+.panel {
+  background-color: rgba($bg, min($glass, 0.88));
+  border: 1px solid rgba($sel, 0.9);
+  border-radius: $radius * 1.5;
+  padding: 0 4px 10px 4px;
+  margin: 3px 0;
+}
+.title {
+  color: $acc;
+  font-weight: 700;
+  font-size: 11px;
+  padding: 9px 8px 2px 8px;
+}
+.body { padding: 0 8px; }
+.dim { color: $mute; }
+.bad { color: $crit; }
+.mono { font-family: $mono; }
+
+// Settings window
+.settings { background-color: rgba($bg, $glass); border: 1px solid $acc; border-radius: $radius; padding: 0 0 10px 0; }
+.settings > .title, .popup > .title { border-radius: $radius $radius 0 0; }
+.settings .head { color: $acc; padding: 0 10px; }
+.settings .body { padding: 0 10px; }
+.settings .row { padding: 3px 8px; border: 1px solid $sel; }
+.settings .row:hover { border-color: $acc; }
+.settings .row.on { background-color: $sel; }
+.settings .swatch { padding: 0 4px; border: 1px solid; }
+.settings .close { padding: 0 6px; color: $bg; }
+.settings .dim { padding: 0 10px; }
+.settings .apply.on { background-color: $acc; color: $bg; }
+.settings .tabs { padding: 0 10px; }
+.settings .tab { padding: 2px 6px; border: 1px solid $sel; color: $mute; }
+.settings .tab:hover { border-color: $acc; }
+.settings .tab.on { background-color: $acc; color: $bg; }
+.settings .row.sub { margin-left: 16px; }
+.settings .search { padding: 3px 8px; border: 1px solid $sel; border-radius: $radius; }
+.settings .search:focus { border-color: $acc; }
+.settings .thumb { padding: 2px; border: 2px solid transparent; border-radius: $radius; }
+.settings .thumb:hover { border-color: $sel; }
+.settings .thumb.on { border-color: $acc; }
+.settings .row, .popup .row, .btn { border-radius: $radius; }
+.btn { padding: 2px 8px; border: 1px solid $sel; }
+.btn:hover { border-color: $acc; }
+
+// Popups: osd, notifs, quick
+// icons: Nerd Font glyphs (Material Design), from the symbols font when the text font has none
+.icon { font-family: "Symbols Nerd Font", $mono; font-size: 16px; }
+.osd { background-color: rgba($bg, $glass); border: 1px solid $sel; border-radius: $radius * 2; padding: 14px 18px; }
+.osd .oicon { color: $acc; font-size: 20px; }
+.osd .num { font-family: $mono; }
+.osd.off .oicon, .osd.off .num { color: $mute; }
+progress.over progress, progressbar.over progress, scale.over highlight { background-color: $warn; }
+scale.off highlight { background-color: $mute; }
+progress, progressbar trough, scale trough { background-color: $sel; min-height: 6px; border-radius: $radius; }
+progress progress, progressbar progress, scale highlight { background-color: $acc; min-height: 6px; border-radius: $radius; }
+scale slider { background-color: $fg; min-width: 12px; min-height: 12px; border-radius: 6px; margin: -4px 0; }
+.popup { background-color: rgba($bg, $glass); border: 1px solid $acc; border-radius: $radius; padding: 0 0 10px 0; }
+.popup .body { padding: 0 10px; }
+.popup .row { padding: 4px 8px; border: 1px solid $sel; }
+.popup .row:hover { border-color: $acc; }
+.popup .row.on { background-color: $sel; border-color: $acc; }
+.popup .close { padding: 0 6px; color: $bg; }
+.popup .dim { padding: 0 10px; }
+.popup .note { padding: 6px 8px; border-left: 2px solid $acc; background-color: rgba($sel, 0.5); border-radius: $radius; }
+.popup .note .dim { padding: 0; }
+.popup .summary { font-weight: 700; }
+tooltip { background-color: $bg; border: 1px solid $sel; border-radius: $radius; }
+tooltip label { padding: 4px 6px; }
+.settings .find { color: $mute; }
+.popup .head { color: $acc; }
+.popup .group { padding: 4px 0 0 0; }
+.popup .group .app { color: $acc; font-weight: 700; }
+.popup .x { padding: 0 6px; color: $mute; }
+.popup .x:hover { color: $fg; }
+.popup .upd { background-color: $acc; color: $bg; border-color: $acc; }
+.popup .upd label { color: $bg; }
+.popup calendar { padding: 6px; }
+.popup calendar:selected { background-color: $acc; color: $bg; border-radius: $radius; }
+.popup calendar.header, .popup calendar.button { color: $acc; }
+.popup calendar:indeterminate { color: $mute; }
+.popup calendar.highlight { color: $mute; font-size: 11px; }
+.overview .card { padding: 8px; border: 2px solid $sel; border-radius: $radius; background-color: rgba($sel, 0.4); }
+.overview .card:hover, .overview .card:focus { border-color: $acc; }
+.overview .card.on { border-color: $fg; }
+.overview .ws { background-color: $acc; color: $bg; padding: 0 6px; border-radius: $radius; font-weight: 700; }
+
+// The side panel (quick): tiles, sliders, a segmented profile, icon buttons
+.qpanel { padding: 0; border-color: $sel; border-radius: $radius * 1.5; }
+.qpanel .head { color: $mute; font-weight: 700; font-size: 12px; padding: 0 2px; }
+.qpanel .dim { padding: 0; }
+.qpanel .small { font-size: 11px; }
+.qpanel .acc { color: $acc; }
+.qhead { padding: 14px 14px 10px 16px; border-bottom: 1px solid $sel; }
+.qtime { font-size: 24px; font-weight: 700; font-family: $mono; }
+.qdate { font-size: 12px; }
+.qbat { padding: 4px 10px; border-radius: 999px; background-color: rgba($sel, 0.6); margin-right: 4px; }
+.qbat.low, .qbat.low label { color: $crit; }
+.qbat:hover { background-color: $sel; }
+.hbtn { padding: 6px; border-radius: 999px; min-width: 20px; }
+.hbtn label { color: $mute; }
+.hbtn:hover { background-color: $sel; }
+.hbtn:hover label { color: $fg; }
+.qbody { padding: 12px 14px; }
+.tile { background-color: rgba($sel, 0.55); border-radius: $radius * 1.5; border: 1px solid transparent; }
+.tile:hover { border-color: $sel; background-color: $sel; }
+.tile.on { background-color: $acc; }
+.tile.on label { color: $bg; }
+.tmain { padding: 10px 6px 10px 12px; }
+.tile .ticon { font-size: 20px; min-width: 22px; }
+.tlabel { font-weight: 700; }
+.tsub { font-size: 11px; color: $mute; }
+.tile.on .tsub { color: rgba($bg, 0.75); }
+.tmore { padding: 0 8px; border-radius: 0 $radius * 1.5 $radius * 1.5 0; }
+.tmore label { color: $mute; font-size: 14px; }
+.tile.on .tmore { border-left: 1px solid rgba($bg, 0.25); }
+.tile.on .tmore label { color: $bg; }
+.tmore:hover label { color: $fg; }
+.slider .tmore { padding: 0; border-radius: 999px; }
+.mini { padding: 8px 0 6px 0; border-radius: $radius * 1.5; background-color: rgba($sel, 0.55); border: 1px solid transparent; }
+.mini:hover { background-color: $sel; }
+.mini.on { background-color: $acc; }
+.mini.on label { color: $bg; }
+.mlabel { font-size: 10px; }
+.mini.alert label { color: $crit; }
+.card { background-color: rgba($sel, 0.35); border-radius: $radius * 1.5; padding: 8px 10px; }
+.rowcard:hover { background-color: $sel; }
+.slider { min-height: 30px; }
+.sicon { color: $fg; padding: 2px 0; border-radius: 999px; }
+.sicon label { color: $fg; }
+button.sicon:hover { background-color: $sel; }
+.sicon.off label { color: $crit; }
+.qpanel .num { font-family: $mono; font-size: 12px; color: $mute; }
+.qpanel scale trough { min-height: 8px; border-radius: 999px; }
+.qpanel scale highlight { min-height: 8px; border-radius: 999px; }
+.qpanel scale slider { min-width: 16px; min-height: 16px; border-radius: 999px; margin: -5px 0; background-color: $fg; }
+.list { padding: 4px 0 4px 6px; }
+.item { padding: 5px 8px; border-radius: $radius; }
+.item:hover { background-color: $sel; }
+.item.on label { color: $acc; }
+.item .dim { font-size: 11px; }
+.rescan { padding: 0 8px; border-radius: $radius; }
+.rescan:hover { background-color: $sel; }
+.seg { background-color: rgba($sel, 0.55); border-radius: $radius * 1.5; padding: 3px; }
+.segb { padding: 6px 4px; border-radius: $radius * 1.2; }
+.segb label { color: $mute; }
+.segb:hover label { color: $fg; }
+.segb.on { background-color: $bg; }
+.segb.on label { color: $acc; }
+.media .micon { font-size: 22px; color: $acc; padding: 0 4px; }
+.mbtn { padding: 6px; border-radius: 999px; min-width: 20px; }
+.mbtn:hover { background-color: $sel; }
+.mbtn.play { background-color: $acc; }
+.mbtn.play label { color: $bg; }
+.qpanel .upd { padding: 8px 12px; border-radius: $radius * 1.5; }
+.empty { padding: 14px 0; }
+.empty .big { font-size: 26px; }
+.pill { padding: 3px 10px; border-radius: 999px; background-color: rgba($sel, 0.55); font-size: 11px; }
+.pill:hover { background-color: $sel; }
+.pill.on { background-color: $acc; color: $bg; }
+.qpanel .note { padding: 8px 10px; border-left: none; border-radius: $radius * 1.2; background-color: rgba($sel, 0.45); }
+.qpanel .badge { background-color: $acc; color: $bg; font-size: 10px; font-weight: 700; padding: 0 6px; margin-left: 6px; border-radius: 999px; }
+.qpanel .nbody { color: $mute; font-size: 12px; }
+.qpanel .group { padding: 6px 2px 0 2px; }
+.qpanel .x label { font-size: 12px; }
+.qfoot { padding: 10px 14px 12px 14px; border-top: 1px solid $sel; }
+.pbtn { padding: 9px 0; border-radius: $radius * 1.5; background-color: rgba($sel, 0.55); }
+.pbtn:hover { background-color: $sel; }
+.pbtn:hover label { color: $acc; }
+.pbtn.off:hover { background-color: $crit; }
+.pbtn.off:hover label { color: $bg; }
+.pbtn.armed { background-color: $crit; }
+.pbtn.armed label { color: $bg; font-weight: 700; }
+.problems { background-color: rgba($crit, 0.1); border-radius: $radius * 1.5; padding: 8px 10px; }
+.wday { padding: 4px 0; }
+
+// Colours in the widgets' data (mkt json, widgets data ...): classes, never colours in the text
+.up { color: $ok; }
+.down { color: $crit; }
+.warn { color: $warn; }
+.acc { color: $acc; }
+.b { font-weight: 700; }
+.panel .btn { padding: 0 6px; }

@@ -9,6 +9,7 @@ main loop (run_async, in_thread). Commands run as the command line would run the
 
 import os
 import re
+import string
 import subprocess
 import threading
 import time
@@ -22,6 +23,7 @@ import hubicons  # noqa: E402
 
 HUB = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 BIN = os.path.join(HUB, "bin")
+STYLES = os.path.join(HUB, "config", "styles")
 
 
 def tool(name):
@@ -75,11 +77,14 @@ def palette():
                 pal[m.group(1)] = m.group(2).strip().strip('"')
     except OSError:
         pass
+    pal["mute"] = pal.get("sub", pal["mute"])  # a style with layered grounds: secondary text that reads on them
     return pal
 
 
 def grounds(p):
-    """(tile, line, side): the soft grounds between background and text."""
+    """(tile, line, side): the soft grounds between background and text (from the style, or mixed here)."""
+    if "tile" in p:
+        return p["tile"], p["line"], p["side"]
     return mix(p["bg"], p["fg"], 0.06), mix(p["bg"], p["fg"], 0.14), mix(p["bg"], p["fg"], 0.035)
 
 
@@ -88,92 +93,21 @@ def rounding(p, most):
     return f"{min(int(re.sub(r'[^0-9]', '', p['radius']) or 0), most)}px"
 
 
-def css(p):
-    tile, line, side = grounds(p)
-    small, big = rounding(p, 9), rounding(p, 12)
-    return f"""
-    window, .main {{ background-color: {p['bg']}; color: {p['fg']}; font-family: "{p['font']}"; }}
-    label {{ color: {p['fg']}; }}
-    .head {{ color: {p['acc']}; font-weight: bold; margin-top: 6px; }}
-    .dim, .dim label {{ color: {p['mute']}; }}
-    /* GTK's spin buttons have these names too */
-    .up:not(button) {{ color: {p['ok']}; }} .down:not(button) {{ color: {p['crit']}; }} .warn {{ color: {p['warn']}; }} .acc {{ color: {p['acc']}; }}
-    .b {{ font-weight: bold; }}
-    .mono, .mono label {{ font-family: "{p['mono']}"; }}
-    button, dropdown > button, spinbutton, entry {{ background: {p['bg']}; color: {p['fg']}; border: 1px solid {p['sel']};
-      box-shadow: none; border-radius: {p['radius']}; }}
-    button:hover {{ border-color: {p['acc']}; }}
-    button.on, button:checked {{ background: {p['sel']}; border-color: {p['acc']}; }}
-    button.go {{ background: {p['acc']}; color: {p['bg']}; border-color: {p['acc']}; }}
-    button.go label {{ color: {p['bg']}; }}
-    button.small {{ min-height: 18px; min-width: 18px; padding: 0 6px; }}
-    entry:focus-within {{ border-color: {p['acc']}; }}
-    row {{ padding: 2px 4px; }}
-    row:selected {{ background: {p['sel']}; }}
-    list {{ background: transparent; }}
-    switch:checked {{ background: {p['acc']}; }}
-    scale trough {{ background: {p['sel']}; border: none; min-height: 6px; }}
-    scale highlight {{ background: {p['acc']}; border: none; margin: 0; min-width: 0; min-height: 0; }}
-    /* centred on the 6px trough; Adwaita's own -9px margin made GTK size the 16px knob negative (a warning per draw) */
-    scale slider {{ background: {p['fg']}; border: none; min-width: 16px; min-height: 16px; margin: -5px; }}
-    scale value {{ color: {p['mute']}; }}
-    levelbar trough {{ background: {p['sel']}; border: none; min-height: 6px; }}
-    levelbar block.filled {{ background: {p['acc']}; border: none; }}
-    levelbar block.empty {{ background: transparent; border: none; }}
-    stackswitcher button {{ padding: 2px 12px; }}
-    .panel {{ border: 1px solid {p['sel']}; padding-bottom: 8px; }}
-    .panel .title {{ background: {p['acc']}; color: {p['bg']}; font-size: 1em; font-weight: bold; padding: 2px 8px; }}
-    .panel .rows {{ padding: 4px 8px 0 8px; }}
-    .status {{ color: {p['mute']}; padding: 4px 8px; }}
-    .thumb {{ padding: 2px; border: 2px solid transparent; }}
-    .thumb.on {{ border-color: {p['acc']}; }}
+def style_name(p):
+    """The design in use (`look style`): a folder of config/styles."""
+    return p.get("style") if os.path.isfile(os.path.join(STYLES, p.get("style", ""), "gtk.css")) else "classic"
 
-    .side {{ background: {side}; border-right: 1px solid {line}; padding: 10px 6px; }}
-    .side list {{ background: transparent; }}
-    .side row {{ padding: 7px 12px; border-radius: {small}; margin: 1px 2px; outline-color: {p['acc']}; }}
-    .side row:selected {{ background: {tile}; }}
-    .side row:selected label {{ color: {p['acc']}; }}
-    .side row:selected label.pill.acc, .side row:selected label.pill.warn {{ color: {p['bg']}; }}
-    .side .glyph {{ font-family: "{p['mono']}"; min-width: 22px; color: {p['mute']}; }}
-    .navgroup {{ color: {p['mute']}; font-size: 10px; font-weight: 700; letter-spacing: 2px; padding: 12px 14px 4px 14px; }}
-    .navkey {{ color: {p['mute']}; font-size: 10px; font-family: "{p['mono']}"; }}
-    .brand {{ font-weight: 900; color: {p['acc']}; font-size: 17px; letter-spacing: 3px; padding: 4px 12px 2px 8px; }}
-    .brandsub {{ color: {p['mute']}; font-size: 11px; padding: 0 12px 8px 12px; }}
-    .title {{ font-size: 22px; font-weight: 800; }}
-    .subtitle {{ color: {p['mute']}; }}
-    .section {{ color: {p['mute']}; font-size: 11px; font-weight: 700; letter-spacing: 2px; margin-top: 4px; }}
-    .tile {{ background: {tile}; border: 1px solid {line}; border-radius: {big}; padding: 8px 12px; }}
-    .tile .k {{ color: {p['mute']}; font-size: 10px; font-weight: 700; letter-spacing: 1.5px; }}
-    .tile .v {{ font-size: 22px; font-weight: 800; font-family: "{p['mono']}"; }}
-    .tile .s {{ color: {p['mute']}; font-size: 11px; }}
-    button.tile:hover, button.tile.on {{ border-color: {p['acc']}; }}
-    .panel2 {{ background: {tile}; border: 1px solid {line}; border-radius: {big}; padding: 12px; }}
-    .pill {{ border-radius: 999px; padding: 1px 9px; background: {line}; font-size: 11px; font-weight: 700; }}
-    .pill.acc {{ background: {p['acc']}; color: {p['bg']}; }}
-    .pill.down {{ background: {p['crit']}; color: {p['bg']}; }}
-    .pill.warn {{ background: {p['warn']}; color: {p['bg']}; }}
-    .pill.up {{ background: {p['ok']}; color: {p['bg']}; }}
-    .planrow {{ background: {tile}; border: 1px solid {line}; border-radius: {big}; padding: 6px 10px; }}
-    .planrow button {{ padding: 2px 8px; min-height: 0; }}
-    button.chip, menubutton.chip > button {{ border-radius: 999px; padding: 2px 10px; min-height: 0; font-size: 12px; }}
-    button.go {{ font-weight: 800; }}
-    button.flat {{ background: transparent; border-color: transparent; font-weight: normal; }}
-    button:disabled {{ opacity: 0.4; }}
-    paned > separator {{ background: transparent; min-width: 12px; border: none; }}
-    popover {{ font-family: "{p['font']}"; }}
-    popover > contents {{ background: {p['bg']}; color: {p['fg']}; border: 1px solid {line}; border-radius: {big}; }}
-    popover > arrow {{ background: {p['bg']}; border: 1px solid {line}; }}
-    entry text {{ color: {p['fg']}; caret-color: {p['acc']}; }}
-    selection {{ background: {p['acc']}; color: {p['bg']}; }}
-    link, label link {{ color: {p['acc']}; }}
-    .bubble {{ border-radius: 14px; padding: 9px 13px; }}
-    .bubble.me {{ background: {p['acc']}; }} .bubble.me label {{ color: {p['bg']}; }}
-    .bubble.ai {{ background: {tile}; border: 1px solid {line}; }}
-    check {{ background: {p['bg']}; border: 1px solid {line}; }}
-    check:checked {{ background: {p['acc']}; border-color: {p['acc']}; color: {p['bg']}; }}
-    /* dim text on a selected row: the mute colour is too weak there */
-    row:selected .dim, row:selected .meta {{ color: {mix(p['sel'], p['fg'], 0.8)}; }}
-    """
+
+def css(p):
+    """The look of the style: its gtk.css, with ${name} filled in."""
+    tile, line, side = grounds(p)
+    names = {**p, "tile": tile, "line": line, "side": side, "small": rounding(p, 9), "big": rounding(p, 12),
+             "onsel": mix(p["sel"], p["fg"], 0.8), "tiny": rounding(p, 4), "full": "0" if p["radius"] in ("0", "0px") else "999px",
+             # the accent as a ground, as an edge, and under the pointer; the edge of a switch or a check that is off
+             "accsoft": mix(p["bg"], p["acc"], 0.18), "accline": mix(p["bg"], p["acc"], 0.55),
+             "acchover": mix(p["acc"], p["fg"], 0.18), "edge": mix(p["bg"], p["fg"], 0.34)}
+    with open(os.path.join(STYLES, style_name(p), "gtk.css")) as f:
+        return string.Template(f.read()).safe_substitute(names)
 
 
 _providers, _own = [], []

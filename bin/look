@@ -4,10 +4,13 @@
 #   look                    every switch and its value
 #   look <name> on|off      set one (corners takes 0, 4, 8 or 12, term a percent); every app follows at once
 #   look on <name>          exit 0 if it is on (for scripts and key bindings)
+#   look style <name>       the design (look styles)
+#   look styles             the designs there are, with what they are
 #   look json               all of it as JSON (settings window)
 #   look daily              a random wallpaper, once a day, if `daily` is on
 #                           (a timer and the login run it)
 # Switches:
+#   style    the shape of everything: bar, popups, apps, gaps, borders (config/styles; default classic)
 #   lock     themed lock screen: blurred wallpaper, clock, palette colours (lock)
 #   blur     blur behind the bar, launcher, notifications, terminal (see-through)
 #   shadows  shadows under windows and popups
@@ -51,14 +54,17 @@
 set -eu
 
 f=${XDG_CONFIG_HOME:-$HOME/.config}/pal/look
-names="lock blur shadows dim anim corners term osd notifs quick pickers search wsicons logo toolkit wallpal daily onebar compact calendar media overview updates vault quiet nudges day wind track exams lessons sessions breaks plug sounds notes"
-default() { case $1 in corners) REPLY=8 ;; term) REPLY=90 ;; wallpal | daily | quiet) REPLY=off ;; *) REPLY=on ;; esac; }
+names="style lock blur shadows dim anim corners term osd notifs quick pickers search wsicons logo toolkit wallpal daily onebar compact calendar media overview updates vault quiet nudges day wind track exams lessons sessions breaks plug sounds notes"
+default() { case $1 in style) REPLY=classic ;; corners) REPLY=8 ;; term) REPLY=90 ;; wallpal | daily | quiet) REPLY=off ;; *) REPLY=on ;; esac; }
+styles=$(dirname "$(dirname "$(readlink -f "$0")")")/config/styles
 get() { sed -n "s/^$1=//p" "$f" 2>/dev/null | grep . || { default "$1"; echo "$REPLY"; }; }
 
 set_one() { # set_one <name> <value>
   echo " $names " | grep -q " $1 " || { echo "look: no switch '$1' (have: $names)" >&2; exit 1; }
   local v=${2:?usage: look $1 on|off}
   case "$1 $v" in
+    "style "*) case $v in */* | .*) false ;; *) [ -f "$styles/$v/style" ] ;; esac ||
+      { echo "look: no style '$v' (look styles)" >&2; exit 1; } ;;
     "corners "[0-9] | "corners "[0-9][0-9]) ;;
     "corners "*) echo "look: corners takes pixels, e.g. 0 4 8 12" >&2; exit 1 ;;
     "term "[3-9][0-9] | "term 100") ;;
@@ -96,10 +102,11 @@ case ${1:-} in
     out=
     for n in $names; do
       x=${v[$n]:-}; [ -n "$x" ] || { default "$n"; x=$REPLY; }
-      case $x in on) x=true ;; off) x=false ;; *[!0-9]* | "") x=null ;; esac
+      case $x in on) x=true ;; off) x=false ;; "") x=null ;; *[!0-9]*) x="\"$x\"" ;; esac
       out+=",\"$n\":$x"
     done
     echo "{${out#,}}" ;;
+  styles) for d in "$styles"/*/style; do n=$(dirname "$d"); printf '%-9s %s\n' "${n##*/}" "$(sed -n '1s/^# *//p' "$d")"; done ;;
   daily) # `look daily` runs it; `look daily on|off` sets the switch
     [ -z "${2:-}" ] || { set_one "$@"; exit; }
     [ "$(get daily)" = on ] || exit 0

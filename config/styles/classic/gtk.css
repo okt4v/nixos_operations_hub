@@ -1,0 +1,83 @@
+/* The hub's GTK apps (config/apps/hubgtk.py fills in ${name}: the palette's colours, font, mono, radius;
+   tile line side: soft grounds; small big: the radius, capped; onsel: dim text on a selected row). */
+window, .main { background-color: ${bg}; color: ${fg}; font-family: "${font}"; }
+label { color: ${fg}; }
+.head { color: ${acc}; font-weight: bold; margin-top: 6px; }
+.dim, .dim label { color: ${mute}; }
+/* GTK's spin buttons and the arrows of its menus have these names too */
+.up:not(button):not(arrow) { color: ${ok}; } .down:not(button):not(arrow) { color: ${crit}; } .warn { color: ${warn}; } .acc { color: ${acc}; }
+.b { font-weight: bold; }
+.mono, .mono label { font-family: "${mono}"; }
+button, dropdown > button, spinbutton, entry { background: ${bg}; color: ${fg}; border: 1px solid ${sel};
+  box-shadow: none; border-radius: ${radius}; }
+button:hover { border-color: ${acc}; }
+button.on, button:checked { background: ${sel}; border-color: ${acc}; }
+button.go { background: ${acc}; color: ${bg}; border-color: ${acc}; }
+button.go label { color: ${bg}; }
+button.small { min-height: 18px; min-width: 18px; padding: 0 6px; }
+entry:focus-within { border-color: ${acc}; }
+row { padding: 2px 4px; }
+row:selected { background: ${sel}; }
+list { background: transparent; }
+switch:checked { background: ${acc}; }
+scale trough { background: ${sel}; border: none; min-height: 6px; }
+scale highlight { background: ${acc}; border: none; margin: 0; min-width: 0; min-height: 0; }
+/* centred on the 6px trough; Adwaita's own -9px margin made GTK size the 16px knob negative (a warning per draw) */
+scale slider { background: ${fg}; border: none; min-width: 16px; min-height: 16px; margin: -5px; }
+scale value { color: ${mute}; }
+levelbar trough { background: ${sel}; border: none; min-height: 6px; }
+levelbar block.filled { background: ${acc}; border: none; }
+levelbar block.empty { background: transparent; border: none; }
+stackswitcher button { padding: 2px 12px; }
+.panel { border: 1px solid ${sel}; padding-bottom: 8px; }
+.panel .title { background: ${acc}; color: ${bg}; font-size: 1em; font-weight: bold; padding: 2px 8px; }
+.panel .rows { padding: 4px 8px 0 8px; }
+.status { color: ${mute}; padding: 4px 8px; }
+.thumb { padding: 2px; border: 2px solid transparent; }
+.thumb.on { border-color: ${acc}; }
+
+.side { background: ${side}; border-right: 1px solid ${line}; padding: 10px 6px; }
+.side list { background: transparent; }
+.side row { padding: 7px 12px; border-radius: ${small}; margin: 1px 2px; outline-color: ${acc}; }
+.side row:selected { background: ${tile}; }
+.side row:selected label { color: ${acc}; }
+.side row:selected label.pill.acc, .side row:selected label.pill.warn { color: ${bg}; }
+.side .glyph { font-family: "${mono}"; min-width: 22px; color: ${mute}; }
+.navgroup { color: ${mute}; font-size: 10px; font-weight: 700; letter-spacing: 2px; padding: 12px 14px 4px 14px; }
+.navkey { color: ${mute}; font-size: 10px; font-family: "${mono}"; }
+.brand { font-weight: 900; color: ${acc}; font-size: 17px; letter-spacing: 3px; padding: 4px 12px 2px 8px; }
+.brandsub { color: ${mute}; font-size: 11px; padding: 0 12px 8px 12px; }
+.title { font-size: 22px; font-weight: 800; }
+.subtitle { color: ${mute}; }
+.section { color: ${mute}; font-size: 11px; font-weight: 700; letter-spacing: 2px; margin-top: 4px; }
+.tile { background: ${tile}; border: 1px solid ${line}; border-radius: ${big}; padding: 8px 12px; }
+.tile .k { color: ${mute}; font-size: 10px; font-weight: 700; letter-spacing: 1.5px; }
+.tile .v { font-size: 22px; font-weight: 800; font-family: "${mono}"; }
+.tile .s { color: ${mute}; font-size: 11px; }
+button.tile:hover, button.tile.on { border-color: ${acc}; }
+.panel2 { background: ${tile}; border: 1px solid ${line}; border-radius: ${big}; padding: 12px; }
+.pill { border-radius: 999px; padding: 1px 9px; background: ${line}; font-size: 11px; font-weight: 700; }
+.pill.acc { background: ${acc}; color: ${bg}; }
+.pill.down { background: ${crit}; color: ${bg}; }
+.pill.warn { background: ${warn}; color: ${bg}; }
+.pill.up { background: ${ok}; color: ${bg}; }
+.planrow { background: ${tile}; border: 1px solid ${line}; border-radius: ${big}; padding: 6px 10px; }
+.planrow button { padding: 2px 8px; min-height: 0; }
+button.chip, menubutton.chip > button { border-radius: 999px; padding: 2px 10px; min-height: 0; font-size: 12px; }
+button.go { font-weight: 800; }
+button.flat { background: transparent; border-color: transparent; font-weight: normal; }
+button:disabled { opacity: 0.4; }
+paned > separator { background: transparent; min-width: 12px; border: none; }
+popover { font-family: "${font}"; }
+popover > contents { background: ${bg}; color: ${fg}; border: 1px solid ${line}; border-radius: ${big}; }
+popover > arrow { background: ${bg}; border: 1px solid ${line}; }
+entry text { color: ${fg}; caret-color: ${acc}; }
+selection { background: ${acc}; color: ${bg}; }
+link, label link { color: ${acc}; }
+.bubble { border-radius: 14px; padding: 9px 13px; }
+.bubble.me { background: ${acc}; } .bubble.me label { color: ${bg}; }
+.bubble.ai { background: ${tile}; border: 1px solid ${line}; }
+check { background: ${bg}; border: 1px solid ${line}; }
+check:checked { background: ${acc}; border-color: ${acc}; color: ${bg}; }
+/* dim text on a selected row: the mute colour is too weak there */
+row:selected .dim, row:selected .meta { color: ${onsel}; }

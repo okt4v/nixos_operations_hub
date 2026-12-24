@@ -10,3 +10,5 @@ config/sway/workspaces
 config/eww/pal.scss
 config/waybar/pal.css
 __pycache__/
+config/eww/shape.scss
+config/waybar/shape.css

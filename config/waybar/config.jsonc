@@ -3,14 +3,13 @@
 // ~/.config/pal/bar-full.jsonc and bar-small.jsonc; until they exist the full bar is everywhere.
 // The modules themselves are in modules.jsonc. The workspaces (names, or app icons with
 // `look wsicons`) and the full bar's right side (tidy with `look compact`, the full list
-// without) come from the palette files `theme` writes.
+// without), the height and the margins (look style) come from the palette files `theme` writes.
 [
 {
     "name": "full",
     "include": ["~/.config/pal/bar-full.jsonc", "~/.config/pal/current/bar.jsonc", "~/.config/waybar/modules.jsonc"],
     "layer": "top",
     "position": "top",
-    "height": 26,
     "spacing": 0,
     "modules-left": [
         "image#hub",
@@ -36,7 +35,6 @@
     "include": ["~/.config/pal/bar-small.jsonc", "~/.config/waybar/nowhere.jsonc", "~/.config/pal/current/bar.jsonc", "~/.config/waybar/modules.jsonc"],
     "layer": "top",
     "position": "top",
-    "height": 26,
     "spacing": 0,
     "modules-left": ["sway/workspaces", "sway/mode", "custom/bars"],
     "modules-center": ["clock#time", "clock#date"],
