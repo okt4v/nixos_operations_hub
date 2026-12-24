@@ -92,6 +92,8 @@ case ${1:-sync} in
     swaymsg mode default >/dev/null
     ;;
   forget)
+    # eww opens again after a reload what was open: closed for good, or it stays up without its Escape
+    timeout 5 eww close quick calendar overview >/dev/null 2>&1
     : >"$st"
     # the overview went too; its mode has no window left to close
     [ "$(swaymsg -t get_binding_state -r 2>/dev/null | jq -r .name)" != overview ] || swaymsg mode default >/dev/null
