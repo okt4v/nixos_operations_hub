@@ -91,6 +91,10 @@ in
   home.file.".claude/skills/ophub".source =
     config.lib.file.mkOutOfStoreSymlink "${osConfig.hub.dir}/.claude/skills/ophub";
 
+  # its search agent, on Haiku instead of the chat's model
+  home.file.".claude/agents/Explore.md".source =
+    config.lib.file.mkOutOfStoreSymlink "${osConfig.hub.dir}/.claude/agents/Explore.md";
+
   # feature computeruse: how Claude uses the screen (`computer` refuses without it)
   home.file.".claude/skills/computer" = lib.mkIf (osConfig.hub.features.computeruse or false) {
     source = config.lib.file.mkOutOfStoreSymlink "${osConfig.hub.dir}/.claude/skills/computer";

@@ -1,0 +1,6 @@
+{
+  "name": "hub",
+  "version": "0.1.0",
+  "description": "Picks the model per chat, shortens command output (rtk), and a few skills",
+  "types": "./types/index.d.ts"
+}

@@ -54,6 +54,7 @@
     # Tools
     devenv
     unstable.claude-code # moves fast; stable lags ~100 versions
+    unstable.rtk # shortens command output for Claude Code (hook in config/claude/hub)
     duckdb
     exercism # coding exercises with mentors' tests, offline (`learn` coding blocks)
     age

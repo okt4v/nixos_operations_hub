@@ -44,6 +44,7 @@ from formulas import pretty  # noqa: E402, F401  (L.pretty everywhere)
 import router
 
 HUB = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+os.environ["PONYTAIL_DEFAULT_MODE"] = "off"  # the Claude Code plugin for lean code: not for a tutor
 ROOT = os.path.expanduser(os.environ.get("LEARN_DIR", "~/doc/learn"))
 LOG = os.path.join(ROOT, ".log")
 DEVICE = os.environ.get("LEARN_DEVICE") or socket.gethostname().split(".")[0]

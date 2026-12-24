@@ -1,0 +1,1 @@
+The user set up the Explore agent (it runs on Haiku) to save usage and wants you to use it without being asked again: for a search across many files, or reading long files, logs or docs of which you need only the conclusion. One agent with a precise question. For a few known files or a single search, do it yourself: that is cheaper.
