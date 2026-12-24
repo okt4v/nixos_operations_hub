@@ -9,7 +9,7 @@ import time
 
 from gi.repository import GLib, Gtk, Pango
 
-from hubgtk import button, clear, hbox, label, vbox
+from hubgtk import button, clear, hbox, label, padded, vbox
 from learnhomework import open_url
 from learnkit import ell, json_async, learn_async, pick, picked, pill, scrolled, set_strings, step_async
 
@@ -217,7 +217,7 @@ class EduPage:
             r.append(v)
             if c["new"]:
                 r.append(pill(f"{c['new']} new", "acc"))
-            row.set_child(r)
+            row.set_child(padded(r, 6))
             self.ed_list.append(row)
             if c["id"] == self.ed_cid:
                 chosen = row
@@ -254,6 +254,8 @@ class EduPage:
             self.ed_head.append(label(f"{len(hits)} found", "title"))
             for c, s, m in hits[:60]:
                 self.ed_body.append(self.panel(f"{c['name']} › {s['name']}", self.ed_mod(m, c["subject"])))
+            if not hits or len(hits) > 60:
+                self.ed_body.append(label("Names, texts and file names are searched, in the courses that were read (an older one is read when you open it)." if not hits else "The first 60: another word finds fewer.", "dim", wrap=True))
             return
         c = self.ed_course()
         if not c:
@@ -280,10 +282,24 @@ class EduPage:
     def ed_text(self, text):
         lb = label(text, "dim", wrap=True)
         lb.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        if len(text) < 500 and text.count("\n") < 7:
+            return lb
         lb.set_lines(6)
         lb.set_ellipsize(Pango.EllipsizeMode.END)
-        lb.set_tooltip_text(text[:1500] if len(text) > 300 else None)
-        return lb
+        v = vbox(4, hexpand=True)
+        v.append(lb)
+
+        def flip():
+            whole = lb.get_ellipsize() == Pango.EllipsizeMode.NONE
+            lb.set_ellipsize(Pango.EllipsizeMode.END if whole else Pango.EllipsizeMode.NONE)
+            lb.set_lines(6 if whole else -1)
+            lb.set_selectable(not whole)
+            b.set_label("all of it" if whole else "less")
+
+        b = button("all of it", flip, None, "chip")
+        b.set_halign(Gtk.Align.START)
+        v.append(b)
+        return v
 
     def ed_mod(self, m, subject):
         """One thing of a course: its name and text, its files."""

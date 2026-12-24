@@ -314,6 +314,8 @@ class AbaPage(ReadPage, DataPage):
         bar.append(ask)
         missing = [name for i, name, most, must, _h in o["fields"] if (must and not f.get(i, "").strip()) or (most and len(f.get(i, "")) > most)]
         bar.append(label(self.ab_busy or (f"empty or too long: {', '.join(missing)}" if missing else "every compulsory field is filled in, and none is too long"), "acc" if self.ab_busy else "dim", wrap=True))
+        bar.append(Gtk.Box(hexpand=True))
+        bar.append(button("copy all", lambda: (self.get_clipboard().set_content(Gdk.ContentProvider.new_for_value(self.ab_expose())), self.say("copied: every field that has something in it, with its name")), "the whole topic as text, for your supervisor"))
         self.ab_body.append(bar)
         if fb.get("say") and not self.ab_busy:
             self.ab_body.append(self.panel(f"Claude on {day_of(fb['at'])}", rich(fb["say"])))
@@ -439,6 +441,13 @@ class AbaPage(ReadPage, DataPage):
 
     ab_agenda = False
     ab_kind = ""  # what kind of line you add to the protocol
+
+    def ab_expose(self):
+        """The topic as one text: the facts, then the fields that have something in them (what is typed but not saved yet, too)."""
+        o = self.ab
+        f = {**o["form"], **self.ab_fields}
+        facts = [f"{name}: {f[i]}" for i, name in o["facts"] if (f.get(i) or "").strip()]
+        return "\n\n".join((["\n".join(facts)] if facts else []) + [f"{name}\n{f[i].strip()}" for i, name, *_ in o["fields"] if (f.get(i) or "").strip()]) + "\n"
 
     def ab_meeting(self):
         """What to talk about, from what is written down already: no AI."""
