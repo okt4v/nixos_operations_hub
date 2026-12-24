@@ -70,6 +70,8 @@ in
       source-file ${cfg}/tmux/tmux.conf
       source-file ${cfg}/tmux/keybindings.conf
       source-file ${config.xdg.configHome}/pal/current/tmux.conf
+      # continuum saves from the status line, which the palette just set anew: without this nothing was saved
+      set -ga status-right "#(${pkgs.tmuxPlugins.continuum}/share/tmux-plugins/continuum/scripts/continuum_save.sh)"
     '';
   };
 

@@ -22,15 +22,36 @@ let
       systemd
       procps
       iptables
+      coreutils
+      util-linux # flock
     ];
     text = ''
-      # net-trust [untrusted|auto] — apply the policy for the current network
-      ssid=$(iwctl station wlan0 show 2>/dev/null | awk '/Connected network/ { $1=$2=""; sub(/^ +/, ""); sub(/ +$/, ""); print }')
-      state=untrusted
-      if [ "''${1:-auto}" = auto ]; then
-        while IFS= read -r t; do [ "$ssid" = "$t" ] && state=trusted; done < ${pkgs.writeText "trusted-wifi" (lib.concatLines trusted)}
-        [ -z "$ssid" ] && state=trusted # wired or offline: nothing to protect against
+      # net-trust [untrusted|auto|event] — apply the policy for the current network
+      #   untrusted   whatever the wifi, with the VPN forced, until `auto` (mode travel)
+      #   auto        by the wifi's name again
+      #   event       an address came or went: the policy as it stands. An address event must never end
+      #               `untrusted`: the VPN's own interface sends one the moment it connects
+      # /run/net-trust-forced is mode travel's, /run/net-trust-hack the hack profile's (modules/hack.nix)
+      forced() { [ -e /run/net-trust-forced ] || [ -e /run/net-trust-hack ]; }
+      exec 9>/run/net-trust.lock
+      flock 9 # an event and a change of mode at the same time
+      case "''${1:-auto}" in
+        untrusted) touch /run/net-trust-forced ;;
+        auto) rm -f /run/net-trust-forced ;;
+        event) ;;
+        *) echo "usage: net-trust [untrusted|auto|event]" >&2; exit 1 ;;
+      esac
+      # iwd may not be up yet (boot): then there is no network to judge either
+      ssid=$(iwctl station wlan0 show 2>/dev/null | awk '/Connected network/ { $1=$2=""; sub(/^ +/, ""); sub(/ +$/, ""); print }') || ssid=
+      state=untrusted mode=forced
+      if ! forced; then
+        mode=auto
+        while IFS= read -r t; do [ "$ssid" != "$t" ] || state=trusted; done < ${pkgs.writeText "trusted-wifi" (lib.concatLines trusted)}
+        [ -n "$ssid" ] || state=trusted # wired or offline: nothing to protect against
       fi
+      # address events come every few minutes (IPv6 lifetimes) and change nothing
+      if [ "''${1:-auto}" = event ] && [ "$(cat /run/net-trust-key 2>/dev/null)" = "$mode $state $ssid" ]; then exit 0; fi
+      rm -f /run/net-trust-key # written again at the end: a run that was cut short is repeated
       # dev servers (dev.nix, 8000 and 8080) are for your phone at home, and
       # phone link (KDE Connect): no pairing offers to strangers. Its ports are closed on
       # the wifi, both ways, and so is mDNS; the daemon runs on and is back at home
@@ -44,16 +65,16 @@ let
           [ "$state" = trusted ] || "$ipt" -w -I "''${r[@]}" -j DROP || true
         done
       done
-      # the VPN is forced only by `net-trust untrusted` (mode travel); with no mode it is
+      # the VPN is forced only by mode travel and the hack profile; with neither it is
       # off, also on untrusted wifi. Leaving travel, or the first run after boot (Mullvad
       # may auto-connect), disconnects it; otherwise a VPN you turned on yourself stays on.
-      if [ "''${1:-auto}" = untrusted ]; then
+      if [ "$mode" = forced ]; then
         mullvad lockdown-mode set on || true
         mullvad connect || true
         touch /run/net-trust-vpn
-      else
+      elif [ -e /run/net-trust-vpn ] || [ ! -e /run/net-trust ]; then
         mullvad lockdown-mode set off || true
-        if [ -e /run/net-trust-vpn ] || [ ! -e /run/net-trust ]; then mullvad disconnect || true; fi
+        mullvad disconnect || true
         rm -f /run/net-trust-vpn
       fi
       if [ "$state" = trusted ]; then
@@ -63,6 +84,7 @@ let
         pkill -x uxplay || true # AirPlay: its firewall ports stay open, nothing listens
       fi
       echo "$state" > /run/net-trust
+      echo "$mode $state $ssid" > /run/net-trust-key
     '';
   };
 in
@@ -135,11 +157,15 @@ in
       description = "Apply network trust policy on network changes";
       wantedBy = [ "multi-user.target" ];
       after = [ "mullvad-daemon.service" ];
-      serviceConfig.Restart = "always";
+      serviceConfig = {
+        Restart = "always";
+        RestartSec = 2;
+      };
       script = ''
-        ${trust}/bin/net-trust auto
+        ${trust}/bin/net-trust event || true
         ${pkgs.iproute2}/bin/ip -o monitor address | while read -r _; do
-          ${trust}/bin/net-trust auto
+          while read -r -t 1 _; do :; done # a connection sends several at once: one look for all
+          ${trust}/bin/net-trust event || true
         done
       '';
     };

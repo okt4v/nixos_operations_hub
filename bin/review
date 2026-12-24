@@ -33,7 +33,7 @@ if [ ! -f "$file" ]; then
     fi
     printf '\n## Open\n\n'
     pj -l 2>/dev/null | awk '$1 == "wip" || $1 == "paused" { print "- " $2 " (" $1 ")" }'
-    echo "- inbox: $(grep -c '^- ' "$notes/inbox.md" 2>/dev/null || echo 0) item(s) — \`triage\`"
+    echo "- inbox: $(cat "$notes/inbox.md" 2>/dev/null | grep -c '^- ' || true) item(s) — \`triage\`"
     printf '\n## Went well\n\n\n## Change next week\n\n'
   } >"$file"
 fi

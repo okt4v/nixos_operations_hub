@@ -4,6 +4,7 @@
 #   mode          pick from a menu ("none" leaves the current mode)
 #   mode <name> [value]   enter a mode (a value for it: mode exam 90, the minutes)
 #   mode -        leave the current mode
+#   mode --login  after a login: ends the mode of the last session, offers it again
 #   mode --bar    print the current mode as JSON for waybar
 set -eu
 
@@ -18,6 +19,16 @@ if [ "${1:-}" = --bar ]; then
   end=$(cat "${XDG_RUNTIME_DIR:-/tmp}/mode-end" 2>/dev/null || true)
   [ -z "$cur" ] || [ -z "$end" ] || [ "$end" -le "$(date +%s)" ] || text="$cur $(((end - $(date +%s) + 59) / 60))m"
   printf '{"text":"%s","class":"%s"}\n' "$text" "${cur:-none}"
+  exit 0
+fi
+# at login (config/sway/startup.conf): a mode does not outlive the session (its VPN, held notifications
+# and timers are gone), so the bar must not go on naming it; a button brings it back
+if [ "${1:-}" = --login ]; then
+  [ -n "$cur" ] || exit 0
+  : >"$state"
+  pkill -RTMIN+8 waybar 2>/dev/null || true
+  a=$(notify-send -a mode -t 60000 -A on="Switch it on again" "Mode $cur ended" "it was on when you logged out" 2>/dev/null) || exit 0
+  [ "$a" != on ] || exec "$0" "$cur"
   exit 0
 fi
 export MODE_ARG=${2:-} # the mode's value, for its up()

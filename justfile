@@ -61,12 +61,20 @@ rollback:
 update: stage
     #!/usr/bin/env bash
     set -eu
-    if git rev-parse -q --verify upd >/dev/null && ! git diff --quiet HEAD upd -- flake.lock; then
+    # the prepared one only while it is an update of this lock: after a newer one came in (hub pull,
+    # an earlier hub update) it would take the packages back
+    if git rev-parse -q --verify upd >/dev/null && ! git diff --quiet HEAD upd -- flake.lock &&
+      git diff --quiet HEAD upd~1 -- flake.lock; then
       git checkout upd -- flake.lock
     else
       nix flake update
     fi
-    nh os switch . --ask
+    if ! nh os switch . --ask; then
+      echo
+      echo "Not switched. The new flake.lock is still here and the next hub switch would use it; to drop it:"
+      echo "  git -C {{ justfile_directory() }} restore --staged --worktree flake.lock"
+      exit 1
+    fi
     : > "${XDG_STATE_HOME:-$HOME/.local/state}/hub/update"
     bin/upd mark
     # the running system is built from this lock: commit it, or it stays an edit nobody remembers
@@ -108,8 +116,10 @@ net *args:
 # build this config and show which packages would change, without activating
 [group('system')]
 diff: stage
-    nix build .#nixosConfigurations.{{ host }}.config.system.build.toplevel -o /tmp/hub-diff
-    nvd diff /run/current-system /tmp/hub-diff
+    #!/usr/bin/env bash
+    set -eu
+    new=$(nix build --no-link --print-out-paths .#nixosConfigurations.{{ host }}.config.system.build.toplevel)
+    nvd diff /run/current-system "$new"
 
 # list system generations
 [group('system')]
