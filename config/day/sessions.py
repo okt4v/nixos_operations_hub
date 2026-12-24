@@ -45,9 +45,14 @@ def read():
     return {"sessions": [], "reminders": [], "habits": [], "ticks": {}, "run": None, "n": 0, **d}
 
 
+KEPT = ("sessions", "reminders", "habits", "ticks")  # what can be taken back; not the session that runs
+UNDO = 15  # minutes
+
+
 @contextlib.contextmanager
-def change():
-    """The plan as a dict; what is changed in it is written. A file that cannot be read is never written over."""
+def change(undo=""):
+    """The plan as a dict; what is changed in it is written. A file that cannot be read is never written over. undo: what the
+    change is called; the parts it changes are kept as they were, for take_back()."""
     os.makedirs(os.path.dirname(path()), mode=0o700, exist_ok=True)
     with open(path() + ".lock", "w") as lk:
         fcntl.flock(lk, fcntl.LOCK_EX)
@@ -55,10 +60,33 @@ def change():
         old = json.dumps(d, sort_keys=True)
         yield d
         if json.dumps(d, sort_keys=True) != old:
+            if undo:
+                was = json.loads(old)
+                parts = {k: was[k] for k in KEPT if json.dumps(d[k], sort_keys=True) != json.dumps(was[k], sort_keys=True)}
+                with open(path() + ".undo", "w") as f:
+                    json.dump({"what": undo, "at": dt.datetime.now().timestamp(), "was": parts}, f, ensure_ascii=False)
             with open(path() + ".new", "w") as f:
                 json.dump(d, f, ensure_ascii=False)
             os.replace(path() + ".new", path())
             W.run("pkill", "-RTMIN+19", "waybar")
+
+
+def take_back(now=None):
+    """The last change made by hand, undone: what it was. Once, and only soon after: the plan has gone on since."""
+    now = now or dt.datetime.now()
+    with change() as d:
+        try:
+            with open(path() + ".undo") as f:
+                u = json.load(f)
+        except (OSError, ValueError):
+            u = {"at": 0}
+        if not 0 <= now.timestamp() - u["at"] <= UNDO * 60:
+            raise ValueError("nothing to take back")
+        if d["run"] and "sessions" in u["was"] and all(s["id"] != d["run"]["id"] for s in u["was"]["sessions"]):
+            raise ValueError(f"{d['run']['subject']} is running: stop it first")
+        d.update(u["was"])
+        os.remove(path() + ".undo")
+    return u["what"]
 
 
 def new_id(d):
@@ -88,8 +116,9 @@ def clock(text, night=False):
     return f"{int(m[1]):02d}:{m[2] or '00'}"
 
 
-def moment(date, at):
-    return dt.datetime.combine(dt.date.fromisoformat(date), dt.time.fromisoformat(at))
+def moment(date, at, night=False):
+    """night: a time before 05:00 is the late night of that day, so of the next date."""
+    return dt.datetime.combine(dt.date.fromisoformat(date) + dt.timedelta(days=night and mins(at) >= 24 * 60), dt.time.fromisoformat(at))
 
 
 # ---------------------------------------------------------------- sessions --
@@ -239,25 +268,48 @@ def lessons(date):
                    for p in periods if p.get("date") == date.isoformat() and p.get("state") != "cancelled"), key=lambda p: p["start"])
 
 
+def iso(text):
+    """khal's 07.12.2026 (or 2026-12-07) as 2026-12-07, None for anything else."""
+    m = re.fullmatch(r"(\d\d)\.(\d\d)\.(\d{4})|\d{4}-\d\d-\d\d", text.strip())
+    return m and (f"{m[3]}-{m[2]}-{m[1]}" if m[1] else m[0])
+
+
 def events(first, last):
-    """{date: [{start, end, title}]} of the calendar, "" as the start of an all-day one. One khal for all days: it takes its time."""
+    """{date: [{start, end, title}]} of the calendar, "" as the start of an all-day one. One khal for all days: it takes its time.
+    khal names an event on every day it touches, always with its first and last hour: here each day has its own part of it. A time
+    before 05:00 belongs to the night of the day before, and the same event in two calendars is one."""
     out = {(first + dt.timedelta(days=i)).isoformat(): [] for i in range((last - first).days + 1)}
-    ok, text = W.run("khal", "list", f"{first:%d.%m.%Y}", f"{last:%d.%m.%Y}", "--day-format", "{date-long}", "--format", "{start-time}|{end-time}|{title}")
+    ok, text = W.run("khal", "list", f"{first:%d.%m.%Y}", f"{last + dt.timedelta(days=1):%d.%m.%Y}", "--day-format", "{date-long}",
+                     "--format", "{start-time}|{end-time}|{start-date-long}|{end-date-long}|{title}")
     day = None
     for ln in text.splitlines() if ok else []:
-        if ln.count("|") >= 2:
-            if day is not None:
-                day.append(dict(zip(("start", "end", "title"), ln.split("|", 2))))
-        elif m := re.fullmatch(r"(\d\d)\.(\d\d)\.(\d{4})|(\d{4})-(\d\d)-(\d\d)", ln.strip()):  # a title may have lines of its own
-            day = out.get(f"{m[3]}-{m[2]}-{m[1]}" if m[1] else m[0])
-    return out
+        if ln.count("|") >= 4:
+            start, end, a, b, title = ln.split("|", 4)
+            a, b, on = iso(a) or day, iso(b) or day, day
+            if day is None:
+                continue
+            if start and a < b:  # over midnight
+                if on != a:
+                    if on == b and mins(end) >= 24 * 60 or end == "00:00" and on == b:
+                        continue  # its end after midnight: it stands with the evening it began
+                    start, end = ("", "") if on < b else (hm(H.STARTS * 60), end)
+                elif (dt.date.fromisoformat(b) - dt.date.fromisoformat(a)).days > 1 or H.STARTS <= int(end[:2]):
+                    end = hm(H.STARTS * 60)  # the whole of the rest of this day
+            if start and mins(start) >= 24 * 60:
+                on = (dt.date.fromisoformat(on) - dt.timedelta(days=1)).isoformat()
+            e = {"start": start, "end": end, "title": title}
+            if on in out and e not in out[on]:
+                out[on].append(e)
+        elif got := iso(ln):  # a title may have lines of its own
+            day = got
+    return {day: sorted(es, key=lambda e: mins(e["start"]) if e["start"] else -1) for day, es in out.items()}
 
 
 def gaps(busy, first, last):
     """The free (from, to) in minutes between first and last; busy is [(from, to)]."""
     out, at = [], first
     for a, b in sorted(busy):
-        if a - at >= 15 and at < last:
+        if min(a, last) - at >= 15:
             out.append((at, min(a, last)))
         at = max(at, b)
     if last - at >= 15:
@@ -276,7 +328,7 @@ def free(d, date, now, school_rows, calendar):
     first = mins(max(p["end"] for p in school_rows)) + 60 if school_rows else mins("10:00")
     if date == H.day_of(now):
         first = max(first, (minute(now) + 9) // 5 * 5)
-    busy = [(mins(e["start"]), mins(e["end"]) if e["end"] > e["start"] else 24 * 60) for e in calendar if e["start"] and e["end"]]  # past midnight: to the end
+    busy = [(mins(e["start"]), mins(e["end"]) if mins(e["end"]) > mins(e["start"]) else 24 * 60) for e in calendar if e["start"] and e["end"]]
     busy += [(mins(o["start"]) - PAUSE, mins(o["start"]) + o["min"] + PAUSE) for o in occurrences(d, date) if o["state"] != "skipped"]
     return gaps(busy, first, min(mins("21:30"), bedtime(date)))
 
@@ -425,8 +477,11 @@ def parse(text, now):
     if len(times) > 1:
         raise ValueError(f"two times, {words[times[0]]} and {words[times[1]]}: which one?")
     if reminder and lengths and not times:
+        if length(words[lengths[0]]) > 366 * 24 * 60:
+            raise ValueError(f"{words[lengths[0]]}: that is more than a year")
         t = now + dt.timedelta(minutes=length(words[lengths[0]]))
-        at, date = f"{t:%H:%M}", t.date()
+        # one that repeats counts days as the plan does: 00:10 is the late night of the day before
+        at, date = f"{t:%H:%M}", H.day_of(t) if "repeat" in kinds else t.date()
     elif times:
         at = clock(words[times[0]].lower())
     else:
@@ -435,6 +490,8 @@ def parse(text, now):
         date = today if moment(today.isoformat(), at) > now else today + dt.timedelta(days=1)
     repeat = next((w.lower() for w, k in zip(words, kinds) if k == "repeat"), "")
     repeat = {"täglich": "daily", "wöchentlich": "weekly"}.get(repeat, repeat)
+    if reminder and times and not repeat and moment(date.isoformat(), at) <= now:
+        raise ValueError(f"{words[day_at]} {at} is over")
     if reminder:
         return "reminder", {"date": date.isoformat(), "time": at, "text": " ".join(w for w, k in zip(words, kinds) if k == "text"), "repeat": repeat}
     minutes = length(words[lengths[0]]) if lengths else None
@@ -593,7 +650,7 @@ def tick(now=None, here=True, held=False):
             for r in list(d["reminders"]):
                 # a one-off that was due while the machine was off still comes, late
                 due = r["date"] if not r["repeat"] else day
-                if r["fired"] != due and reminds_on(r, dt.date.fromisoformat(due)) and moment(due, r["time"]) <= now:
+                if r["fired"] != due and reminds_on(r, dt.date.fromisoformat(due)) and moment(due, r["time"], bool(r["repeat"])) <= now:
                     say.append(("Reminder", r["text"], (), 0, due, True))
                     r["fired"] = due
                     if not r["repeat"]:

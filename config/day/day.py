@@ -129,8 +129,8 @@ def lessons():
 
 
 def agenda():
-    rows = out(["khal", "list", "today", "today", "--day-format", "", "--format", "{start-time}|{title}"])
-    return [dict(zip(("time", "title"), ln.split("|", 1))) for ln in rows.splitlines() if "|" in ln]
+    today = H.day_of()
+    return [{"time": e["start"], "title": e["title"]} for e in P.events(today, today)[today.isoformat()]]
 
 
 def homework():
@@ -331,13 +331,16 @@ def card(now, day, run, pause):
     todo = [o for o in day["sessions"] if o["state"] == "todo"]
     if o := next((o for o in todo if P.mins(o["start"]) - P.SOON <= at < P.mins(o["start"]) + o["min"]), None):
         return {"kind": "session", "title": f"{o['subject']}  {o['topic']}".strip(), "sub": f"{o['start']} · {o['min']} min", "id": o["id"], "date": o["date"]}
+    if e := next((e for e in day["events"] if e["start"] and P.mins(e["start"]) <= at < max(P.mins(e["end"]), P.mins(e["start"]) + 1)), None):
+        return {"kind": "event", "title": e["title"].strip(), "sub": f"until {e['end']}"}
     if pause:
         return {"kind": "break", "title": "Break", "sub": f"{max(1, int(pause - now.timestamp() + 59) // 60)} minutes: get up, drink something"}
-    # an event before 05:00 is the night before this day, already gone
     coming = [(o["start"], o["subject"]) for o in todo] + [(p["start"], p["title"]) for p in day["lessons"]] + [
-        (e["start"], e["title"]) for e in day["events"] if e["start"] >= f"{H.STARTS:02d}:00"]
+        (e["start"], e["title"]) for e in day["events"] if e["start"]]
     if later := min((c for c in coming if P.mins(c[0]) > at), default=None, key=lambda c: P.mins(c[0])):
         return {"kind": "free", "title": f"Free until {later[0]}", "sub": f"then {later[1]}"}
+    if at < 18 * 60:
+        return {"kind": "free", "title": "Nothing planned from here on", "sub": "start a session, or let the free time be free"}
     return {"kind": "done", "title": "Nothing else planned", "sub": "start a session, plan one, or call it a day"}
 
 
@@ -385,7 +388,11 @@ def save_plan(new):
             store(picks=[p["uuid"] for p in picks()])  # a done one stays one of today's
         task(new["uuid"], "done") if new["done"] else task(new["uuid"], "modify", "status:pending")
         return refresh()
-    with P.change() as d:
+    if op == "undo":
+        return f"taken back: {P.take_back()}"
+    said = {"add": "added", "edit": "changed", "delete": "deleted", "skip": "skipped", "done": "done", "reopen": "open again", "tomorrow": "moved to tomorrow",
+            "unremind": "reminder removed", "reminder": "changed", "unhabit": "habit removed"}.get(op, "")
+    with P.change(undo=said) as d:
         if op == "add":
             for row in new["rows"]:
                 P.add(d, row["date"], row["start"], row["min"], row["subject"], row.get("topic", ""), row.get("repeat", ""))
@@ -416,6 +423,7 @@ def save_plan(new):
             P.tick_habit(d, new["id"], new["date"], new["done"])
         else:
             raise ValueError(f"no such change: {op}")
+    return f"{said}   (Ctrl+Z takes it back)" if said else None
 
 
 def quick(text):
@@ -428,7 +436,7 @@ def quick(text):
         add_task(f["text"], f["due"])
         refresh()
         return f"a task: {f['text']}, due {P.day_word(dt.date.fromisoformat(f['due']), H.day_of(now)).removeprefix('on ')}"
-    with P.change() as d:
+    with P.change(undo=f"“{text}”") as d:
         if kind == "habit":
             P.habit(d, f["name"])
             return f"a habit: {f['name']}"
@@ -475,7 +483,7 @@ def session_cmd(args):
         with P.change() as d:
             if what == "later":
                 o = next(o for o in P.occurrences(d, dt.date.fromisoformat(date)) if o["id"] == sid)
-                at = max(P.minute(dt.datetime.now()), P.mins(o["start"])) + 10
+                at = min(max(P.minute(dt.datetime.now()), P.mins(o["start"])) + 10, (24 + H.STARTS) * 60 - 1)  # still this night
                 P.mark(d, sid, date, start=P.clock(P.hm(at % (24 * 60)), night=True))
             elif what == "skip":
                 P.mark(d, sid, date, state="skipped")
@@ -631,13 +639,13 @@ def watch():
             if W.switch("track"):
                 now_seen = safely("screen time", lambda: screen.sample(w, apps, here, screen.players(), tabs.all()))
                 if now_seen:
-                    times.add(now_seen, secs)
+                    safely("screen time", times.add, now_seen, secs)  # a full disk is no reason to stop reminding
                     site = now_seen["site"]
                 there = bool(now_seen and now_seen["focus"])  # also a video watched without a touch
                 if there:
                     safely("hours", lambda: log.add((w["app"], *H.look_at(w, rs, site)), secs))
                 else:
-                    log.flush()
+                    safely("hours", log.flush)
             n += 1
             if n % 6 == 1:
                 safely("wind-down", W.tick, fresh=fresh, can_ask=here and not held())
@@ -650,8 +658,8 @@ def watch():
                 if os.path.exists(H.RULES) and os.path.getmtime(H.RULES) != seen:
                     rs, seen = H.rules(), os.path.getmtime(H.RULES)
     finally:
-        times.save()
-        log.flush()
+        safely("screen time", times.save)
+        safely("hours", log.flush)
         idle.stop()
 
 
@@ -800,6 +808,11 @@ def main(args):
                 print(quick(" ".join(rest)))
         except (ValueError, StopIteration) as e:
             die(str(e) or "no such session")
+    elif what == "undo":
+        try:
+            print(f"taken back: {P.take_back()}")
+        except ValueError as e:
+            die(str(e))
     elif what == "show":
         show()
     elif what == "time":

@@ -69,9 +69,13 @@ def lz4(src):
 
 
 def domain(url):
-    p = urlsplit(url)
+    try:
+        p = urlsplit(url)
+        host = p.hostname or ""
+    except ValueError:  # http://[… : one odd tab must not hide all the others
+        return UNKNOWN
     if p.scheme in ("http", "https"):
-        return (p.hostname or "").removeprefix("www.") or UNKNOWN
+        return host.removeprefix("www.") or UNKNOWN
     return "local files" if p.scheme == "file" else "browser pages"
 
 
