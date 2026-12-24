@@ -313,6 +313,8 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.t_right.set_size_request(-1 if narrow else 270, -1)
         self.t_right.set_hexpand(narrow)
         self.ts_width(w)
+        self.bk_width(w)
+        self.ab_width(w)
 
     # --------------------------------------------------- school or quant --
     def space_switch(self):

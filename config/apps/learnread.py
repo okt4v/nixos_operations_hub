@@ -144,7 +144,9 @@ class ReadPage:
             b.set_child(v)
             b.connect("clicked", lambda _b, i=f["id"]: self.rd_open(i))
             self.rd_none.append(b)
-        self.rd_none.append(label("Drag over text to highlight it, to copy it with its citation,\nor to ask about it.", "dim", xalign=0.5))
+        hint = label("Drag over text to highlight it, to copy it with its citation, or to ask about it.", "dim", xalign=0.5, wrap=True)
+        hint.set_max_width_chars(44)
+        self.rd_none.append(hint)
 
     def rd_fill(self):
         """What is there, unless a search is shown."""

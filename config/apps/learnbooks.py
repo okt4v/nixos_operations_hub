@@ -7,7 +7,7 @@ Marks are digi4school's own (page units: the SVG's pixels), so what you draw her
 other way round. Claude's marks are a layer of their own.
 
 Layout: the page in the middle gets the room. Beside it two panels that fold away (Ctrl+B: books, contents and
-page thumbnails; Ctrl+K: Claude), a floating palette of tools on the page, and F for focus (the page alone).
+page thumbnails; C: Claude), a floating palette of tools on the page, and F for focus (the page alone).
 
 Two modes (Ctrl+E): reading, where nothing you do changes a page, and editing, with the pen and the other tools. Every
 change goes through save_kind, which refuses while reading. Claude marks a page only when you ask it to, in both.
@@ -201,6 +201,7 @@ def swatch(hx, size=16):
 
 class BooksPage:
     """Mixed into the window: page_books builds it, load_books fills it."""
+    bk_first = None  # the first book the filter leaves
 
     # ----------------------------------------------------------------- build --
     def page_books(self):
@@ -230,6 +231,7 @@ class BooksPage:
         self.bk_right.set_child(fixed(self.bk_claude_panel(), 360))
         body.append(self.bk_right)
         root.append(body)
+        self.book_unfind()
         GLib.timeout_add(250, self.bk_refit)
         return root
 
@@ -299,7 +301,7 @@ class BooksPage:
         self.bk_audio = imenu("music", "The book's audio tracks", cls="flat")
         self.bk_audio.set_visible(False)
         bar.append(self.bk_audio)
-        self.bk_tr = itoggle("sparkle", "Ask Claude about what you see (Ctrl+K)", text="Claude", active=self.bk["ui"]["right"])
+        self.bk_tr = itoggle("sparkle", "Ask Claude about what you see (C)", text="Claude", active=self.bk["ui"]["right"])
         self.bk_tr.connect("toggled", lambda b: self.bk_panel("right", b.get_active()))
         bar.append(self.bk_tr)
         bar.append(flat(ibutton("focus", self.toggle_focus, "Focus: only the page (F; Esc comes back)")))
@@ -316,6 +318,7 @@ class BooksPage:
         books = vbox(6)
         self.bk_filter = Gtk.SearchEntry(placeholder_text="Find a book")
         self.bk_filter.connect("search-changed", lambda *_: self.fill_book_list())
+        self.bk_filter.connect("activate", lambda *_: self.bk_first and self.open_book(self.bk_first))
         books.append(self.bk_filter)
         self.bk_list = vbox(2)
         sc = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
@@ -656,6 +659,8 @@ class BooksPage:
     # ----------------------------------------------------------- panels --
     def bk_panel(self, side, show):
         (self.bk_left if side == "left" else self.bk_right).set_reveal_child(show)
+        if show:
+            self.bk["last_side"] = side
         btn = self.bk_tl if side == "left" else self.bk_tr
         if btn.get_active() != show:
             btn.set_active(show)
@@ -665,12 +670,24 @@ class BooksPage:
         self.save_ui()
         if side == "right" and show:
             self.bk_q.grab_focus()
+        if show:
+            self.bk_make_room(side)
+
+    def bk_make_room(self, keep):
+        """In a window too narrow for both panels the page counts: the other one folds away (what you like is kept)."""
+        w = self.bk_scroll.get_root() and self.bk_scroll.get_parent().get_parent().get_width()  # the row of panel, page, panel
+        if not w or not self.bk["data"] or w - 350 - 360 >= 480 or not (self.bk_left.get_reveal_child() and self.bk_right.get_reveal_child()):
+            return
+        self.bk["folding"] = True
+        self.bk_panel("left" if keep == "right" else "right", False)
+        self.bk["folding"] = False
 
     def bk_show_tab(self, tab):
         self.bk_tabs.set_visible_child_name(tab)
         self.bk["folding"] = True  # to look at the pages once is no wish to keep the panel
         self.bk_panel("left", True)
         self.bk["folding"] = False
+        self.bk_make_room("left")
 
     def bk_tab_changed(self, *_):
         self.bk["ui"]["tab"] = self.bk_tabs.get_visible_child_name()
@@ -802,6 +819,9 @@ class BooksPage:
         q = self.bk_filter.get_text().lower()
         books = [b for b in self.bk["books"] if not q or q in (b["title"] + b["key"] + (b.get("subject") or "")).lower()]
         years = sorted({b.get("year") or "" for b in books}, reverse=True)
+        self.bk_first = next((b["key"] for y in years for b in books if (b.get("year") or "") == y), None) if q else None  # Enter opens it
+        if not books:
+            self.bk_list.append(label("no book has that in its name or subject" if q else "No books yet: “Sign in” with your digi4school login, then “Refresh”.", "dim", wrap=True))
         for i, y in enumerate(years):
             items = [b for b in books if (b.get("year") or "") == y]
             name = f"School year {y}/{int(y) + 1 - 2000}" if y else "Websites and others"
@@ -885,6 +905,7 @@ class BooksPage:
     def book_unfind(self):
         self.bk["found"] = {}
         clear(self.bk_found)
+        self.bk_found.append(label("Several words: pages that have all of them. The pages you have opened are searched, and those kept by Release.", "dim", wrap=True))
         self.bk_canvas.queue_draw()
 
     def load_toc(self):
@@ -979,6 +1000,15 @@ class BooksPage:
             in_thread(lambda: [GdkPixbuf.Pixbuf.new_from_file(x["png"]) for x in ds],
                       lambda pix, err: seq == self.bk["seq"] and (self.say(err) if err else self.show_pages(d, ds, pix)))
 
+        def lost():
+            """It did not come (the status line says why): the page that is still there is the one you see."""
+            if key != self.bk["key"] or seq != self.bk["seq"]:
+                return
+            if self.bk["data"]:
+                self.show_where()
+            else:
+                self.bk_where.set_text("the page could not be loaded: see below")
+
         both = self.bk["ui"].get("spread") and pages and self.bk.get("parity_key") == key and self.bk.get("parity") is not None
         if both:  # where the other page of the spread is, is known: both at once
             ns = self.pair({"n": n, "pages": pages, "label": ""})
@@ -987,15 +1017,15 @@ class BooksPage:
             def one(m, d):
                 got[m] = d
                 if len(got) == len(ns):
-                    show(got[n], list(got.values())) if got[n] else None
+                    show(got[n], list(got.values())) if got[n] else lost()
 
             for m in ns:
                 self.bk_json(["book", "page", key, f"#{m}"], lambda d, m=m: one(m, d))
             return None
 
         def got(d):
-            if not d or key != self.bk["key"]:
-                return
+            if key != self.bk["key"] or not d:
+                return lost()
             if not self.bk["ui"].get("spread"):
                 return show(d, [d])
             others = [x for x in self.pair(d) if x != d["n"]]
@@ -1425,7 +1455,8 @@ class BooksPage:
             self.apply_pending_scroll()
             return
         elif self.bk["fit"]:
-            aw = (self.bk_scroll.get_width() or 900) - 2 * 72  # the palette's gutter on both sides, so the page stays centred
+            # the palette's gutter on both sides, so the page stays centred; in a narrow place it lies below
+            aw = (self.bk_scroll.get_width() or 900) - 2 * (14 if self.bk.get("narrow") else 72)
             ah = (self.bk_scroll.get_height() or 700) - 34
             cw, ch = self.content_size()
             self.bk["zoom"] = max(0.15, aw / cw if self.bk["fit"] == "width" else min(aw / cw, ah / ch))
@@ -1460,8 +1491,27 @@ class BooksPage:
             w = (self.bk_scroll.get_width(), self.bk_scroll.get_height())
             if w != self.bk["last_w"]:
                 self.bk["last_w"] = w
+                self.bk_narrow(w[0] < 620)
+                self.bk_make_room(self.bk.get("last_side", "right"))
                 self.book_zoom(None)
         return True
+
+    def bk_width(self, w):
+        """A narrow window: the buttons above the page without their words (their tooltips say them)."""
+        for b in (self.bk_read, self.bk_edit, self.bk_tr):
+            b.get_child().text_label.set_visible(w >= 1150)
+
+    def bk_narrow(self, on):
+        """Little room: the tools lie in a row under the page instead of beside it."""
+        if on == bool(self.bk.get("narrow")):
+            return
+        self.bk["narrow"] = on
+        flat_, up = Gtk.Orientation.HORIZONTAL, Gtk.Orientation.VERTICAL
+        self.bk_palette.set_orientation(flat_ if on else up)
+        self.bk_edit_only[2].set_orientation(up if on else flat_)  # the line between tools and colour
+        self.bk_palette.set_halign(Gtk.Align.CENTER if on else Gtk.Align.START)
+        self.bk_palette.set_valign(Gtk.Align.END if on else Gtk.Align.CENTER)
+        self.bk_canvas.set_margin_bottom(76 if on else 16)  # the end of the page can be scrolled clear of them
 
     def book_scroll(self, c, dx, dy):
         if c.get_current_event_state() & Gdk.ModifierType.CONTROL_MASK:
@@ -2303,8 +2353,9 @@ class BooksPage:
         if ctrl and kv == Gdk.KEY_b:
             self.bk_panel("left", not self.bk_left.get_reveal_child())
             return True
-        if ctrl and kv == Gdk.KEY_k:
-            self.bk_panel("right", not self.bk_right.get_reveal_child())
+        if ctrl and kv == Gdk.KEY_f and self.bk["data"]:
+            self.bk_show_tab("find")
+            self.bk_find.grab_focus()
             return True
         if isinstance(self.get_focus(), (Gtk.Text, Gtk.TextView, Gtk.Entry)):
             if ctrl and kv == Gdk.KEY_Return and self.get_focus() is self.bk_q:
@@ -2319,6 +2370,8 @@ class BooksPage:
         elif ctrl and kv == Gdk.KEY_e:
             if self.bk["data"] and not self.bk["drag"]:
                 (self.bk_read if self.bk["edit"] else self.bk_edit).set_active(True)
+        elif not ctrl and kv == Gdk.KEY_c:
+            self.bk_panel("right", not self.bk_right.get_reveal_child())
         elif not ctrl and kv == Gdk.KEY_d:
             self.toggle_spread()
         elif kv == Gdk.KEY_Home and self.bk["data"]:

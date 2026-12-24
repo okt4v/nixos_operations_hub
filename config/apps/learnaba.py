@@ -101,6 +101,16 @@ class AbaPage(ReadPage, DataPage):
                     self.ab_again = True
         return then
 
+    ab_slim = False
+
+    def ab_width(self, w):
+        """A narrow window: two columns become one."""
+        slim = w < 1080
+        if slim != self.ab_slim:
+            self.ab_slim = slim
+            if self.ab and self.ab_tab in ("over", "paper"):
+                refill(self.ab_scroll, self.fill_aba)
+
     def ab_unsaved(self):
         """For Escape: what closing the window would lose here."""
         return "something you were writing on ABA" if any(t.strip() for k, t in self.ab_kept.items() if k != "day") else ""
@@ -204,7 +214,7 @@ class AbaPage(ReadPage, DataPage):
             b.set_sensitive(not self.ab_busy)
             row.append(b)
             self.ab_body.append(row)
-        cols = Gtk.Box(spacing=12, homogeneous=True)
+        cols = Gtk.Box(spacing=12, homogeneous=not self.ab_slim, orientation=Gtk.Orientation.VERTICAL if self.ab_slim else Gtk.Orientation.HORIZONTAL)
         left, right = vbox(12), vbox(12)
         todo, done = [s for s in o["steps"] if not s["done"]], [s for s in o["steps"] if s["done"]]
         kids, last = [], None
@@ -458,7 +468,7 @@ class AbaPage(ReadPage, DataPage):
                 bar.append(button("read the PDF", lambda: self.ab_read_it(p["pdf"])))
             bar.append(label(self.ab_busy or f"{os.path.relpath(p['path'], o['folder'])}, changed {dt.datetime.fromtimestamp(p['edited']):%d.%m.%Y %H:%M}", "acc" if self.ab_busy else "dim"))
             self.ab_body.append(bar)
-            cols = Gtk.Box(spacing=12, homogeneous=True)
+            cols = Gtk.Box(spacing=12, homogeneous=not self.ab_slim, orientation=Gtk.Orientation.VERTICAL if self.ab_slim else Gtk.Orientation.HORIZONTAL)
             rows, most = [], max([c["chars"] for c in p["chapters"]] or [1]) or 1
             for n, c in enumerate(p["chapters"], 1):
                 v = vbox(3)
@@ -508,7 +518,7 @@ class AbaPage(ReadPage, DataPage):
         r = hbox(8)
         dd = Gtk.DropDown.new_from_strings([n for _s, n in READ])
         dd.set_selected([s_ for s_, _n in READ].index(x["state"]))
-        note = self.ab_keep(Gtk.Entry(text=x["note"], placeholder_text="what you take from it (Enter)", width_chars=34), "lit:" + x["id"])
+        note = self.ab_keep(Gtk.Entry(text=x["note"], placeholder_text="what you take from it (Enter)", width_chars=20 if self.ab_slim else 34), "lit:" + x["id"])
         save = lambda *_: GLib.idle_add(lambda: (self.ab_do("reading", self.ab_did("lit:" + x["id"]), id=x["id"], state=READ[dd.get_selected()][0], note=note.get_text().strip()), False)[1])  # noqa: E731
         dd.connect("notify::selected", save)
         note.connect("activate", save)
