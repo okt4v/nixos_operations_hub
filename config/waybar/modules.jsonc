@@ -202,7 +202,7 @@
         "interval": 300,
         "signal": 12,
         "on-click": "upd run",
-        "on-click-right": "settings page system; settings",
+        "on-click-right": "settings page updates; settings",
         "tooltip": false
     },
     "custom/media": {
