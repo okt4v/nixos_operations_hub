@@ -268,8 +268,19 @@ def registry():
     try:
         with open(os.path.join(BOOKS, "books.json"), encoding="utf-8") as f:
             return json.load(f)
-    except (OSError, ValueError):
+    except OSError:
         return {}
+    except ValueError:
+        set_aside(os.path.join(BOOKS, "books.json"))
+        return {}
+
+
+def set_aside(path):
+    """A file of yours that cannot be read is kept beside: the next change would write over it."""
+    to = f"{path}.broken-{int(time.time())}"
+    with contextlib.suppress(OSError):
+        os.replace(path, to)
+        print(f"learn: {path} cannot be read; it is kept as {os.path.basename(to)}", file=sys.stderr)
 
 
 def save_registry(reg):
@@ -345,9 +356,12 @@ def ensure_open(key, web=None, force=False):
                               "year": b.get("year", ""), "id": b.get("id")}
         st, vurl, out = web.req(f"{root}{sub}/index.html", headers={"Referer": root})
         b.update(viewer_info(vurl, text(out)))
-    reg[key] = b
-    save_registry(reg)
-    return b
+    now = registry()  # again: opening took seconds, and meanwhile a book may have been released, or renamed
+    for k, x in reg.items():
+        now.setdefault(k, x)
+    now[key] = {**b, **{k: now[key][k] for k in ("released", "subject", "title", "offset") if k in now[key]}}
+    save_registry(now)
+    return now[key]
 
 
 def label_to_index(b, label):
@@ -409,7 +423,8 @@ def svg_url(web, key, b, n):
         return f"{b['base']}{n}.svg"
     layout = "dir" if "/" in m.group(1) else "flat"
     reg = registry()
-    reg[key]["layout"] = b["layout"] = layout
+    b["layout"] = layout
+    reg.setdefault(key, b)["layout"] = layout
     save_registry(reg)
     return urllib.parse.urljoin(f"{b['base']}{n}.html", m.group(1))
 
@@ -438,8 +453,13 @@ def fetch_page(key, n, web=None):
             href = html.unescape(m.group(2))
             if href.startswith(("#", "data:")):
                 return m.group(0)
-            ist, _iu, data = web.req(urllib.parse.urljoin(url, href), headers={"Referer": b["base"]})
-            if ist != 200:
+            for _ in range(2):
+                ist, _iu, data = web.req(urllib.parse.urljoin(url, href), headers={"Referer": b["base"]})
+                if ist == 200 and not data[:200].lstrip().lower().startswith((b"<!doctype html", b"<html", b"<form")):
+                    break
+            else:
+                if ist not in (404, 410):  # kept, the page would lack its picture for ever
+                    die(f"a picture of page {n} could not be loaded ({ist}): try again")
                 return m.group(0)
             mime = "image/png" if data[:4] == b"\x89PNG" else "image/jpeg" if data[:2] == b"\xff\xd8" else "image/svg+xml"
             return f'{m.group(1)}"data:{mime};base64,{base64.b64encode(data).decode()}"'
@@ -582,7 +602,10 @@ def load_marks(key):
     try:
         with open(marks_path(key), encoding="utf-8") as f:
             m = json.load(f)
-    except (OSError, ValueError):
+    except OSError:
+        m = {}
+    except ValueError:
+        set_aside(marks_path(key))
         m = {}
     m.setdefault("para", {})
     m.setdefault("claude", {})
@@ -1311,10 +1334,11 @@ def audio(key, which):
         if st != 200 or data[:15].lstrip().startswith(b"<"):
             b = ensure_open(key, web, force=True)
             st, _u, data = web.req(a["href"], headers={"Referer": b["base"]})
-        if st != 200:
+        if st != 200 or data[:15].lstrip().startswith(b"<"):
             die(f"could not load the track ({st})")
-        with open(path, "wb") as f:
+        with open(beside(path), "wb") as f:
             f.write(data)
+        os.replace(beside(path), path)
     print(path)
     subprocess.Popen(["mpv", "--force-window=no", path] if shutil.which("mpv") else ["xdg-open", path], start_new_session=True)
 
