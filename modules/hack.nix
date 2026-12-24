@@ -18,14 +18,19 @@
       description = "Mullvad lockdown mode: no traffic outside the VPN";
       wantedBy = [ "multi-user.target" ];
       after = [ "mullvad-daemon.service" ];
+      before = [ "net-trust.service" ]; # which would switch it off again without the mark below
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
         ExecStart = [
+          "${pkgs.coreutils}/bin/touch /run/net-trust-hack"
           "${pkgs.mullvad}/bin/mullvad lockdown-mode set on"
           "${pkgs.mullvad}/bin/mullvad connect"
         ];
-        ExecStop = "${pkgs.mullvad}/bin/mullvad lockdown-mode set off";
+        ExecStop = [
+          "${pkgs.coreutils}/bin/rm -f /run/net-trust-hack"
+          "${pkgs.mullvad}/bin/mullvad lockdown-mode set off"
+        ];
       };
     };
   };

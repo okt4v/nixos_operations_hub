@@ -12,6 +12,7 @@
 #   hp wake <host> [<mac>]                wake it over the network (wake-on-LAN; same network only)
 #   hp edit                  ~/.ssh/config in the editor
 #   hp status                every machine: up or down, system, address (the hosts widget)
+#   hp bar                   for the bar: which of them are off, by name when one or two (JSON)
 #   hp --list | --bar        tailnet machines and their state (status bar; nothing while Tailscale is off)
 # In the picker: Enter connects (tmux resumed: you find your session as you left it),
 # Ctrl-S a plain shell, Ctrl-O its files, Ctrl-W wakes it, Ctrl-Y copies the ssh command,
@@ -216,6 +217,12 @@ case ${1:-} in
   wake) shift; wake "$@" ;;
   # the bar and the system widget: tailnet machines only while Tailscale is on (off is not "down")
   --bar) TS=$(ts); ts_on || exit 0; hosts | awk -F'\t' '$2 != "ssh" { n++; if ($2 == "online") up++ } END { if (n) printf "hosts %d/%d\n", up, n }' ;;
+  bar) # phones sleep and laptops are shut: a calm "2 of 4 off", who on pointing
+    TS=$(ts); ts_on || { echo '{"text":""}'; exit 0; }
+    hosts | jq -Rnc '[inputs | split("\t") | select(.[1] != "ssh")] as $h | [$h[] | select(.[1] != "online")] as $off
+      | {text: (if ($h | length) == 0 then "" elif ($off | length) == 0 then "󰒋  \($h | length)" else "󰒋  \($off | length) of \($h | length) off" end),
+         class: (if ($off | length) == 0 then "up" else "off" end),
+         tooltip: (($h | map((if .[1] == "online" then "● " else "○ " end) + .[0] + "  " + .[1]) | join("\n")) + "\n\nclick: connect to one")}' ;;
   --list) TS=$(ts); ts_on || exit 0; hosts | awk -F'\t' '$2 != "ssh" { printf "%-14s %s\n", $1, $2 }' ;;
   info) info "${2:?usage: hp info <host>}" ;;
   add) shift; add "$@" ;;

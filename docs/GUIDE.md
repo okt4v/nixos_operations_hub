@@ -11,35 +11,38 @@ results show as you type, with where each one is; ↑ ↓ and Enter jump there a
 has a copy button. New here? Start with the [tutorial](TUTORIAL.md).
 
 **The settings window** (`Super+Shift+W`, or `settings`; a normal window that starts floating:
-move it, resize it, tile it; Escape leaves a field you typed in, then closes it, as does `Super+Shift+W` again) does most of it by click, in tabs: *look*
-(palette, wallpaper, effects, lock screen, fonts), *apps* (default apps, optional apps), *system*
-(updates, do not disturb, night light, power profile, mode, features, energy, health), *desktop* (bar, side panel, calendar, overview, pickers, the wallpaper widgets), *help* (the
-docs, the open setup steps); `Ctrl+1`…`Ctrl+5` or `Ctrl+Page Up/Down` switch tabs. The **find** box
-(`Ctrl+F`) jumps to the tab for a word (`blur`, `browser`, `wifi`, `keys`...). Each click is the
-same as a command, named at the bottom of its tab.
+move it, resize it, tile it; Escape leaves a field you typed in, then closes it, as does `Super+Shift+W` again) does most of it by click. Its pages, down
+the left side: *theme* (whole themes, palette, wallpaper: *add…* takes a picture from anywhere), *effects*, *fonts*;
+*bar and panel*, *widgets*; *now* (do not disturb, night light, power, mode, health, restore a file), *day* (what offers
+itself, the evening), *updates*, *features*; *apps* (default apps, optional apps); *help* (the docs, the open
+setup steps). `Ctrl+1`…`Ctrl+9` and `Ctrl+Page Up/Down` switch pages. The **find** box (`Ctrl+F`)
+shows every row that has your words (`blur`, `browser`, `night`...), from all pages, to switch right there; `Escape` empties it.
+Under each row stands what it does. An app or feature you switch waits for **Apply** (at the bottom, from then on), which runs `hub switch`.
 
 **The bar** has the workspaces, mode, focus, cards due, drafted cards that wait, the next test (from a week before; `look exams off`) and the next calendar event on the left, and only
 time and date in the middle, so the clock does not move. It keeps its right side short: one **status button** shows network, bluetooth, volume,
 battery, the power profile when it is not balanced, and unread notifications as icons (point at it
 for the details; scroll for the volume). cpu, memory and temperature fold behind the chip icon
 (point at it; it shows the temperature or memory on its own when they run high), the tray behind
-the arrow (click). The rest appears only while it matters: VPN, problems, unread mail, hosts down,
-"awake", what plays, and **update**. `look compact off` brings back the full row.
+the arrow (click). The rest appears only while it matters: VPN, what is wrong (one thing in words, several as "3 problems";
+point at it for the list, click it for the side panel, right click for `hub health` in a terminal), unread mail, "2 of 4 off" (your
+machines on the tailnet: point at it for which, click to connect to one), "awake", what plays, and **update**. `look compact off` brings back the full row.
 With several screens the whole bar is on the leftmost one (arrange them with `hub mon`); the others
 get a small bar with the workspaces, the time, a recording and `● claude` (`bars` says which screen
 has it; `look onebar off`: the whole bar everywhere, which costs the bar's scripts once per screen).
 
 **The side panel** (click the status button, or `Super+Shift+Q`): the time and the battery (with the measured time left; a click opens `energy`) at the
-top (the cog opens all settings), then quick settings as tiles (wifi and bluetooth with the network
+top (the cog opens all settings), then what **needs attention**, if anything (from `hub health`; *look* runs the command that shows
+more), then quick settings as tiles (wifi and bluetooth with the network
 or the number of devices, do not disturb, night light; small ones for the microphone, stay awake (no
-lock, no dark screen when idle), the touchpad while typing, quiet for an hour or until 7:00), sliders
+lock, no dark screen when idle), the touchpad while typing, quiet for an hour or until 7:00; below them a screenshot, the text in an area, a colour from the screen, a recording), sliders
 for volume (its icon mutes; its `▸` lists the outputs and each app that plays, with its own volume), the
 microphone, brightness and the night light's warmth, the power profile, what plays
 (play/pause, next), the
 next event today, "update" with the new commits when the machine is behind the repo, the
 **notifications** grouped by app (each with its own buttons, such as Open or Reply, while it is
 still on screen; `×` dismisses one, *clear* an app's, *mute* hides that app's from now on, *later* holds that app back for the digest, *clear
-all* every one), and at the bottom lock, sleep, log out, restart, off (hover for the name).
+all* every one), and at the bottom lock, sleep, log out, restart, off (hover for the name; the last three ask *sure?*: a second click within 5 seconds does it).
 Brightness goes on a curve, as the eye sees it: the keys step by 5 and by 1 at the dim end, so the
 screen never goes black; volume steps to the next multiple of 5. The `▸` next to wifi, bluetooth and volume
 opens a list: networks (a click connects; a new one with a password asks in a terminal; the
@@ -48,9 +51,9 @@ plays there) (`connect`). An open list follows devices that connect or leave by 
 sound over bluetooth: a phone cannot play through it. The list's `↻` looks again: a fresh wifi scan, or 8 seconds of bluetooth
 discovery, after which new devices nearby are listed too ("new: click to pair": a click pairs, trusts
 and connects one in pairing mode; one that wants a PIN pairs in `bluetoothctl`). *quiet 1 h* and *quiet until 7:00* are do not disturb that ends by itself.
-Muted apps are listed in the settings window (tab *desktop*), where a click unmutes one. **The digest:** an app held with *later* pops up no more; what it sends waits in the panel, and at 12:00, 17:00 and 20:00 one notification says who wrote ("Thunderbird 3: Theo, Anna"). `notifs digest at 09:30 18:00` sets the times, `notifs digest now` sums up at once, *held* in the panel lets the app through again. Right click on the status button opens the settings window.
+Muted apps are listed in the settings window (*bar and panel*), where a click unmutes one. **The digest:** an app held with *later* pops up no more; what it sends waits in the panel, and at 12:00, 17:00 and 20:00 one notification says who wrote ("Thunderbird 3: Theo, Anna"). `notifs digest at 09:30 18:00` sets the times, `notifs digest now` sums up at once, *held* in the panel lets the app through again. Right click on the status button opens the settings window.
 Popups open on the screen you are working on. A click on the **date** opens a month with
-today's weather and the agenda; click a day for its agenda. **`Super+X`** shows every window, numbered, with workspace and a
+the day's agenda, what begins in the next seven days, and the weather; click a day for its agenda, *today* to come back. **`Super+X`** shows every window, numbered, with workspace and a
 picture: click one or press its number; `Escape` closes.
 
 `Super` is the Windows key. Every key binding on the machine is searchable with `Alt+Ctrl+K`
@@ -107,15 +110,16 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | have my study time planned | *Plan* › `plan` under a day, or *plan my day* on *Now*: untick what you do not want, *Add them* |
 | be reminded of something | `remind 20m tea`, `remind fri 17:30 leave`, `remind 07:00 daily vitamins`; `remind list`, `remind rm <n>` |
 | keep a habit | type `habit read` on *Now*, tick it each day; *Week* shows the streaks |
-| start the day | it opens by itself at the first use of a day; `Super+Ctrl+T` or `day morning`. Pick today's things (no limit): they are at the top of the *tasks* widget |
+| take back a change to my plan | `Ctrl+Z` in the day window, or `day undo`: the last session, reminder, habit or plan you added, moved, skipped or deleted, for 15 minutes |
+| start the day | a notification offers it at the first use of a day; or `Super+Ctrl+T` › *Morning*, `day morning`. Pick today's things (no limit): they are at the top of the *tasks* widget |
 | close the day | it opens when you choose *Wind down*; `hub shutdown` or `day close`: done, tomorrow (its deadline moves to tomorrow) or later (a week from now), the inbox (a line made a task is due by the day at its end, else in a week), one line into today's note |
 | get mail and chats in batches, not one by one | the side panel, the app's *later*: its notifications wait there, and one summary comes at 12:00, 17:00 and 20:00 (`notifs digest at …`) |
 | see whether my battery is wearing out | `energy health`: capacity month by month and the points lost since the first (it starts counting once the feature `power` runs) |
 | see where my hours went | `Super+Ctrl+T` › *Time*, `day time`, `day time week`, the *time* widget. Something counted wrong: `day now`, then a line in `config/day/rules` |
-| go to bed earlier | `day wind at 22:30 23:30` (the second: before a day without school), or the settings window, *system*: then it asks. Wind down any time: `day wind now`; end it: `day wind stop` |
+| go to bed earlier | `day wind at 22:30 23:30` (the second: before a day without school), or the settings window, *day*: then it asks. Wind down any time: `day wind now`; end it: `day wind stop` |
 | add a calendar event | in your calendar app (phone, Thunderbird): with the feature `calendar`, iCloud calendars sync here (`vdirsyncer sync`); or `khal new 2026-12-10 14:00 15:00 Dentist`. The *agenda* widget and the bar show what is next |
 | sit a timed practice test | `mode exam 90` (minutes; `mode exam` alone: 50): notifications held, the screen does not sleep, the bar counts down, a note 5 minutes before and at the end, then the mode ends by itself. `mode -` stops early. Nothing is blocked |
-| switch to a mode (work, school, game…) | `Super+O`, or the settings window, *system* (each mode's tooltip says what it does) |
+| switch to a mode (work, school, game…) | `Super+O`, or the settings window, *now* (each mode's tooltip says what it does) |
 | leave a mode (be in none) | `Super+O` → *none*, the *none* button in the settings window, or `mode -` |
 | arrange the wallpaper widgets | the widgets app (`Super+Ctrl+W`): drag them on its map of the screen, or down to *switched off*; a click shows what each shows; it says when a side of the screen gets too full (`widgets check`) |
 | change the quote on the wallpaper | click it (or `widgets quote`). How often it changes by itself: the widgets app, *quote*, or `widgets opt quote every 60` (minutes; 0 = only on a click). Your own quotes: a line in `config/quotes/quotes` |
@@ -123,8 +127,8 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | watch a homelab service | a line `name url` in `config/homelab/services`: the *services* widget and the bar's health show when it is down |
 | change the weather location | `weather` in your user file (`users/<login>.nix`), then `hub switch` |
 | turn the widgets off for one theme | hub Themes (`Super+Shift+T`), *edit*, widgets *off*; or `theme set <theme> widgets off` |
-| change colours, wallpaper, fonts | `Super+Shift+T` (hub Themes: all of it in one click), `Super+T` (dark/light), the settings window, *look* |
-| make the terminal see-through | `look term 88` (percent; 100 = solid), the slider in hub Themes, the settings window's *look* |
+| change colours, wallpaper, fonts | `Super+Shift+T` (hub Themes: all of it in one click), `Super+T` (dark/light), the settings window, *theme* and *fonts* |
+| make the terminal see-through | `look term 88` (percent; 100 = solid), the slider in hub Themes, the settings window's *effects* |
 | install or remove an app | the settings window, *apps*, then Apply; or `hub apps on <name>` and `hub switch` |
 | find anything by name | `Super+I`: files in `~/doc`, projects, saved links, cards. Names only; its first entry, *search the text of files*, looks inside the text files and PDFs of `~/doc` |
 | see where your time went | `day screen [today\|week\|month]`, or the *Time* page of `Super+Ctrl+T`: apps, programs in terminals (nvim, claude), websites, what played (also in the background), how long things ran |
@@ -154,13 +158,14 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | get ready for a Schularbeit | *Planner* › `+ test`, *choose* its topics; Today's plan then has each day's step |
 | get cards from a school book | *Books* › Claude's panel › ⋯ › *Cards from this page or chapter*: Claude drafts them and finds the topic, you keep the good ones |
 | set a goal | *Planner* › Goals |
+| practise an oral Matura exam | the learn window › *Matura* (`Ctrl+M`) › *Oral exam*: draw two topics, take one, prepare against the clock, speak |
 | plan which subjects to take for the Matura | the learn window › *Matura* (`Ctrl+M`) › *Choose*; `learn matura` shows your plan and the dates. See *Matura and ABA* |
 | work on my ABA | the learn window › *ABA* (`Ctrl+L`); `learn aba` says what is next |
 | read a paper for my ABA and keep quotes with their page | *ABA* › *Read*: drag over the text, *quote for LaTeX* |
 | look into a data file (CSV, Excel, a zip of CSVs) | *ABA* › *Data*; the file has to be in the folder of your paper |
 | note a meeting about my ABA, or that I used AI | *ABA* › *Protocol*, or `learn aba log "Gliederung besprochen" meeting`, `learn aba ai "sources on CACs" ChatGPT` |
 | enter my school marks | the *Grades* page, or `learn marks add mathe 2 "SA 1" 2` (1-5, what, how much it counts); `learn marks need mathe 2` says what the next one needs |
-| look at a page of my school book with Claude | *Books*, the page (or two), Ctrl+K, write the question, *Ask* (tick *mark it on the page* to have it marked); A selects one part to ask about; `learn book ask mathematik 43 "Hinweis zu 2.91"` |
+| look at a page of my school book with Claude | *Books*, the page (or two), C, write the question, *Ask* (tick *mark it on the page* to have it marked); A selects one part to ask about; `learn book ask mathematik 43 "Hinweis zu 2.91"` |
 | draw in my book | *Books*, *Edit* (Ctrl+E): pen, highlighter, box, text, note; it shows in digi4school too |
 | ask any AI about school | just ask Claude Code or OpenCode: they read `learn brief` (tests, lessons, homework), and enter a lesson you tell them about |
 | see how much AI I have used, and my limits | `aiuse`, or the *AI* widget on the wallpaper (`widgets on ai`) |
@@ -174,13 +179,14 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | get ready for a Schularbeit with my own material | *Planner* › the test › *prepare ›*: tell Claude in the chat what comes (or Ctrl+V a photo or screenshot of the Stoff), or click *Such das Material* and it looks itself; what it chooses shows up beside the chat, then *make cards + practice test*, and let it quiz you there; or `learn prepare chat englisch` in the terminal |
 | make the topic lists follow my class | *Topics* › a subject › ⋯ › *follow my lessons*; all of them: `learn follow all` |
 | find time for homework | new homework from WebUntis or eduvidual comes as a notification with *Plan it*: a 30-minute session in the first free time before it is due (after school, around your calendar and sessions). Any time: `day fit mathe 2027-01-14 45 Referat` |
-| see my homework | the learn window › *Homework* (`Ctrl+H`), or `learn homework`: WebUntis and eduvidual in one list |
+| see my homework | the learn window › *Homework* (`Ctrl+H`), or `learn homework`: WebUntis, eduvidual and your own in one list |
+| put in homework that was only said in class | *Homework* › `+ homework` (subject, what, for when), or `learn homework add fri mathe S. 45, 3a`; `learn homework rm <n>` takes your own away again |
 | get my courses and assignments from eduvidual | the learn window › *eduvidual* (`Ctrl+U`) › *sign in in the browser* (or `learn edu login`). See *eduvidual* |
 | make cards from a file on eduvidual | the learn window › *eduvidual* › the file's `cards`; `ask` talks about it with the tutor |
 | am I ready for a test? | the bar's test shows a percentage: how much of its cards you would remember on the day without more study (red under 85%); its tooltip, `learn tests` and the test's page say how many of the weakest cards get you there (`learn cram <subject>`). The *tests* widget shows it too |
 | note what we did in class | half an hour after your last lesson a notification asks, with a button per lesson (the ones the teacher described in WebUntis first): it opens `learn lesson` with that entry, you add your keywords, Claude makes notes and cards in the right topic. Any time: `learn lesson mathe` |
 | see tomorrow's lessons or my homework | *Today* in the learn window, `learn untis`, `learn untis week 1`, `learn homework`; on the wallpaper: `widgets fields study due plan lessons homework` |
-| put a Schularbeit in the calendar | *Today* › `+ test`, or `learn test add 2027-01-14 mathe "Integrale, Ableitungen"` (`learn tests` lists them; the same one twice is refused). Changed or cancelled: *Planner* › the test › ⋯ (name, day, subject, note; remove), or `learn test edit "2027-01-14\|Mathe SA" --date=2027-01-21 --title=… --note=… --subject=…`, `learn test rm "2027-01-14\|Mathe SA"`. A test of your calendar is changed in the calendar; one of WebUntis only in learn (WebUntis keeps its own), and removing it hides it: *show again* under the tests, or `learn test show all` |
+| put a Schularbeit in the calendar | *Today* › `+ test`, or `learn test add 2027-01-14 mathe "Integrale, Ableitungen"` (a day can also be typed as `14.1.`, `fri` or `morgen`; `learn tests` lists them; the same one twice is refused). Changed or cancelled: *Planner* › the test › ⋯ (name, day, subject, note; remove), or `learn test edit "2027-01-14\|Mathe SA" --date=2027-01-21 --title=… --note=… --subject=…`, `learn test rm "2027-01-14\|Mathe SA"`. A test of your calendar is changed in the calendar; one of WebUntis only in learn (WebUntis keeps its own), and removing it hides it: *show again* under the tests, or `learn test show all` |
 | set a card aside | *suspend* in review or on the *Cards* page (`learn suspend <id>`) |
 | pick which AI answers | the *Claude model* list in the window's sidebar (also on Books): Fable, Opus, Sonnet, Haiku (always that one) or Auto (free models for easy tasks), for every AI tool in the window; in the terminal `model = …` in `learn conf`, or `LEARN_MODEL=haiku learn …` |
 | change the topic lists or my daily goal | `learn edit <subject>` (its `topics.md`, `[matura]` marks the Matura pool); `learn conf` (goal, block length, new cards a day, the review cap, Matura date, the folder of your ABA) |
@@ -222,7 +228,7 @@ The repo lives at `~/tec/nix`.
   (`Super+Shift+C` for sway), done. No rebuild. Exception: `config/kanata` needs `hub switch`.
 - **Everything else** (`modules/`, `home/`, `hosts/`): edit, then `hub switch`.
   `hub test` activates until the next reboot only; `hub rollback` returns to the previous generation.
-- `hub diff` shows which packages a switch would change. `hub check` evaluates all hosts, lints the scripts and Python and runs the `day`, `bkmarker` and `learn` tests. `hub test-apps` opens every app window on a hidden screen and fails on a crash; `hub test-apps data` does it for every page of every app in `hub sandbox` (a headless sway with a copy of your real home and this repo, never your logins, driven with clicks and keys: `hub sandbox base` once, then `hub sandbox <name> start|shot|click|key|type|stop`; its header says more) and also fails on a Gtk warning. `bin/check-tools` (part of `hub check`) tests triage, cap, review, restore, restore-test, focus and the clipboard guards with invented data, and fails when a key binding in `config/sway/keybindings.conf` has no description: the comment line directly above it is the description that `keys` and the docs show. `hub health` also names programs that crashed three times in a week; `health seen` forgets the ones so far. Boot does not wait for the network. Docker starts at the first `docker` command, not at boot. Ports 8000 and 8080 (dev servers, for your phone) are closed on wifi that is not in `hub.net.trusted`. Mullvad is on only while you turn it on (`vpn`) or in `mode travel`, which forces it with lockdown; leaving `travel` turns it off. Tailscale works beside it: tailnet addresses and Tailscale's DNS go around the VPN (`modules/network.nix`).
+- `hub diff` shows which packages a switch would change. `hub check` evaluates all hosts, lints the scripts and Python and runs the `day`, `bkmarker` and `learn` tests. `hub test-apps` opens every app window on a hidden screen and fails on a crash; `hub test-apps data` does it for every page of every app in `hub sandbox` (a headless sway with a copy of your real home and this repo, never your logins, driven with clicks and keys: `hub sandbox base` once, then `hub sandbox <name> start|shot|click|key|type|stop`; its header says more) and also fails on a Gtk warning. `bin/check-tools` (part of `hub check`) tests triage, cap, review, restore, restore-test, focus and the clipboard guards with invented data, and fails when a key binding in `config/sway/keybindings.conf` has no description: the comment line directly above it is the description that `keys` and the docs show. `hub health` also names programs that crashed three times in a week; `health seen` forgets the ones so far; it says "all well" when there is nothing. Boot does not wait for the network. Docker starts at the first `docker` command, not at boot. Ports 8000 and 8080 (dev servers, for your phone) are closed on wifi that is not in `hub.net.trusted`. Mullvad is on only while you turn it on (`vpn`) or in `mode travel`, which forces it with lockdown; leaving `travel` turns it off. Tailscale works beside it: tailnet addresses and Tailscale's DNS go around the VPN (`modules/network.nix`).
 - **Tests** (local, need KVM): `hub test-install [whole|dual|replace|tui|fresh|desk]` installs with the real
   installer in a VM (`tui` through its menus by keystroke; `desk` a full desktop in two stages, base then first boot); `whole` also hibernates and resumes the installed system; `hub test-tools` runs `hub selftest`
   inside a dev-hub VM (a failure is named again in the summary); `hub test-configs` evaluates every configuration the installer can write.
@@ -241,13 +247,13 @@ The repo lives at `~/tec/nix`.
   the repo has nothing new and only your own commits are not applied yet (`hub switch` clears it;
   a switch remembers the files it was built from, so committing them afterwards does not count);
   the side panel and the settings window list the new commits. Click it (or *update now* in the side panel or the
-  settings window, tab *system*): a terminal shows what is new (`upd log`), Enter pulls the repo
+  settings window, *updates*): a terminal shows what is new (`upd log`), Enter pulls the repo
   (`hub pull`) and switches (`hub switch`); it asks for your password there. `upd` says what is out of
   date; the switch `updates` turns the check off.
 - **Package updates:** a weekly timer builds the newest packages on the branch `upd` and notifies
   you; `upd log` (the update terminal too) lists them with old and new versions; `hub update` (or
   *install package updates* in the settings window) installs them and commits and pushes the new
-  `flake.lock`, so the repo says what runs. Firmware
+  `flake.lock`, so the repo says what runs; say no and it tells you how to drop the new lock again. Firmware
   updates show there too (feature `firmware`).
 - `hub gc` deletes old generations (keeps 5). `hub search <words>` searches nixpkgs. `, <program>` runs a program once without installing it.
 - `hub vm [host]` boots a host's config in a throwaway VM window (password `test`). `Super+Shift+Escape` gives your shortcuts back to the host.
@@ -259,7 +265,7 @@ installed. The same controls as features:
 
 - `hub apps` opens a menu (also in the desktop menu, `Super+Shift+Space` → apps): Tab marks,
   Enter toggles, then it offers `hub switch`, which installs or removes them.
-- Or click them in the settings window (`Super+Shift+W`, tab *apps*), then **Apply**: that runs
+- Or click them in the settings window (`Super+Shift+W`, page *apps*), then **Apply**: that runs
   `hub switch` in a terminal.
 - `hub apps list`, `hub apps on|off <name>`.
 
@@ -271,7 +277,7 @@ one in each host's `apps.nix`; a name there that the catalog does not know stops
 its name. New hosts from the installer start with none and pick in a checklist.
 
 **Default apps** (which app opens links, PDFs, images, video, audio, text, folders and mail):
-the settings window, tab *apps*, or `defaults` (all roles), `defaults list browser`, `defaults
+the settings window, page *apps*, or `defaults` (all roles), `defaults list browser`, `defaults
 browser firefox`. It writes `~/.config/mimeapps.list`, no rebuild; links, `xdg-open` and `$BROWSER`
 follow it. A new machine starts with Zen, zathura, imv, mpv and Nautilus. Firefox and Chromium
 are apps above (`hub apps on firefox`, then `hub switch`); with the feature `browser` Firefox gets
@@ -280,7 +286,7 @@ the same extensions and privacy settings as Zen.
 ## Features
 
 Switch them with `hub feature`, or click them in the settings window (`Super+Shift+W`, tab
-*system*), then **Apply** (`hub switch`).
+*features*), then **Apply** (`hub switch`).
 
 Everything optional is a flag in `hosts/<host>/features.nix`, one per line.
 
@@ -359,7 +365,7 @@ spinner (feature `splash`), on the installer's boot menu, as the icon `ophub` (`
 hub bkmarker, hub Day, hub Screen Time, hub Docs, each with its own icon from the same family (a dark
 tile, the sign in light grey, one part amber; `logo/apps/`).
 
-**Switches** (`look`, or click them in the settings window, tabs *look* and *desktop*): each part
+**Switches** (`look`, or click them in the settings window, pages *effects* and *bar and panel*): each part
 can be switched off completely, and every app follows at once. `look` (or `hub look`) lists them, `look <name>
 on|off` sets one.
 
@@ -400,7 +406,7 @@ on|off` sets one.
 | `wallpal` | Each wallpaper change makes a palette from it (off) |
 | `daily` | A random wallpaper from `~/med/img/wall` every day (off) |
 
-**Fonts** (`font`, or the settings window, tab *look*, which shows each font in itself): two
+**Fonts** (`font`, or the settings window, page *fonts*, which shows each font in itself): two
 roles. `font ui <family>` is the interface font (bar, widgets, launcher, notifications, window
 titles, GTK apps and the default sans-serif, which browsers and other apps use); `font mono
 <family>` the terminal and code font (and the default monospace). Every app follows at once; `font`
@@ -440,7 +446,7 @@ Mono, unscii; more are a line in `fonts.packages` (`modules/desktop.nix`).
 | `Super+Ctrl+B` | bkmarker, your link library: search, videos, read later, ask Claude, discover, sort |
 | `Super+Shift+B` | Save the link in the clipboard to bkmarker |
 | `Super+Ctrl+S` | SSH: pick one of your machines and connect (`hub ssh`) |
-| `Super+Shift+W` | Settings window: look (palette, wallpaper, effects, lock screen, fonts), apps (default and optional), system (updates, do not disturb, night light, power, mode, features), desktop (bar, side panel, calendar, overview, widgets), help (docs, setup) |
+| `Super+Shift+W` | Settings window: theme, effects, fonts, bar and panel, widgets, now (do not disturb, night light, power, mode, health), day, updates, features, apps, help |
 | `Esc` / `q` | Close the side panel, settings window or calendar while one is open (in the settings window only `Esc`: `q` goes to its find box). Until it closes, other `Super` keys wait |
 | `Super+F1` | The docs in the browser: everything on the machine, every key binding and command, this guide |
 | `Alt+Ctrl+L` | Lock (`lock`; themed with the switch `lock`) |
@@ -492,12 +498,11 @@ a normal window (it starts floating; move it, resize it, tile it like any other)
 **a map of the screen**: its nine places (top-left top top-right, left center right, bottom-left
 bottom bottom-right), each with its widgets in their rows, as they stand on the wallpaper. **Drag a
 widget** where it should be: onto another widget (it goes just before it, in the same row), onto the
-free end of a row (the end of that row), onto *+ new row* (a row of its own below), into an empty
-place, or down to *switched off*; drag it from there back onto the map to switch it on. A click on a
+free end of a row (the end of that row), into the place's empty part (a row of its own below), or down to *switched off*; drag it from there back onto the map to switch it on, or pick it from the **+** of a place. A click on a
 widget opens it on the right: a switch, its place, ◀ ▶ (earlier, later) and *new row* do the same
-from the keyboard (`widgets put|move|row` from a terminal); then the fields it shows in order (↑ ↓ to reorder, ✕ to hide one, "⇄ swap for…" to put another field in
+from the keyboard (`widgets put|move|row` from a terminal); then the fields it shows in order (↑ ↓ to reorder, ✕ to hide one, "swap…" to put another field in
 exactly its place, say the 1-month change where the intraday change was), the fields it could also
-show (a click adds one), its options (days ahead, how many lines) and a preview with live data. It
+show (a click adds one), its options (days ahead, how many lines); above them a preview with live data. It
 follows the two files below, so an edit by hand or by command shows there at once. The fields per widget:
 
 | Widget | Fields (options) |
@@ -535,7 +540,8 @@ boot, sway and X apps alike. The installer writes it for you.
 
 `mode <name>` enters a mode, `mode -` leaves it, `mode` alone asks (the current mode is listed
 first, then **none**, which leaves it; the settings window's mode row has **none** too). The bar
-shows the current one. Entering a mode first runs the previous mode's clean-up.
+shows the current one. Entering a mode first runs the previous mode's clean-up. A mode ends with the
+session: after the next login a notification says which one was on and offers it again.
 
 | Mode | For |
 |---|---|
@@ -548,7 +554,7 @@ shows the current one. Entering a mode first runs the previous mode's clean-up.
 | `meet` / `present` | Nothing pops up, the screen stays on |
 | `game` | Full power, no interruptions |
 | `battery` | Stretch a charge |
-| `travel` | Untrusted networks: VPN forced, no local sharing, quick lock |
+| `travel` | Untrusted networks: VPN forced and kept until you leave the mode, no local sharing, power saver |
 
 A mode is one file, `config/mode/<name>.sh`, with an `up()` and a `down()` function. Add a file to add a mode.
 
@@ -557,7 +563,7 @@ A mode is one file, `config/mode/<name>.sh`, with an `up()` and a `down()` funct
 - `hub new <template> <name>` creates `<name>` in the folder you are in, with its own devshell and direnv, and always asks whether it gets a git repository (Enter: yes). `pj` lists the projects in `~/dev/<status>/`, so make code projects in `~/dev/active`.
   Templates: `py`, `quant`, `dsa` (coding problems with tests, `solve`), `node`, `c`, `go`, `rust`, `pen`; `tex` and `typst` make documents in `~/doc` instead (see *Documents*).
   Libraries belong in the project's `flake.nix`, never in the system.
-- `pj [query]` opens or resumes the project's tmux session (nvim plus a shell) and starts time tracking.
+- `pj [query]` opens or resumes the project's tmux session (nvim plus a shell) and starts time tracking. tmux saves its windows every 10 minutes while it is open and brings them back after a reboot.
 - In tmux, `Alt+h/j/k/l` moves between panes. In nvim `Alt+j/k` move lines instead; `Ctrl+h/j/k/l` moves between splits and panes, from the shell too (`prefix Ctrl+l` clears the screen).
 - Word keys work the same in and out of tmux (Claude Code, zsh, nvim, bash/python prompts): `Ctrl+Backspace` deletes the word before the cursor, `Ctrl+Delete` the one after, `Ctrl+←/→` jump by word.
 - `pj -s [plan|wip|paused|done]` sets the status of the project you are in; `pj -l` lists all. Done projects sort last.
@@ -620,7 +626,8 @@ command or subcommand completes as soon as its header says so. `ls` is plain lsd
 `day` (`Super+Ctrl+T`) is the window that guides through the day. A day runs from 05:00 to 05:00, so a late
 night still belongs to the day before. Its pages are down the left side, `Ctrl+1` to `Ctrl+6` (`Ctrl+Page Up/Down`
 the one beside); `Ctrl+F` is the line on *Now*. Escape first leaves a field, then closes the form under the week, and
-closes the window last; typed text in *Morning* or *Evening* it names first (a second Escape closes).
+closes the window last; typed text in *Morning* or *Evening* it names first (a second Escape closes), and that text waits
+while you look at another page. `Ctrl+Z` takes back the last change to the plan. *Week* goes back to earlier weeks with `‹`.
 
 - **Now** is what it opens: on top what to do now (the lesson, the running or next session, "free until
   16:00") with a button for it and what comes next; the line to type into, which says what it understood
@@ -675,7 +682,7 @@ evening page, until 05:00 or `day wind stop`. No site is ever blocked by the clo
 you had switched it on or to `night auto`).
 
 Each can be switched off: `look day off`, `look track off`, `look wind off`, or the settings window,
-*system*. In the modes present, meet and game, and while you are away, nothing asks. `day watch`, started by sway, does all this; a
+*day*. In the modes present, meet and game, and while you are away, nothing asks. `day watch`, started by sway, does all this; a
 slow sway or a dead swayidle does not stop it, and `hub health` says when it is not running (`day watch running`).
 
 ## Learning
@@ -722,19 +729,19 @@ cards, topics, library and stats follow it, and the choice is kept. Opening some
 |---|---|
 | Today | tiles (cards waiting: click to review, today's reviews, streak, days to the Matura, memory, level); *start* begins the plan's next block; `+ lesson`; *practice*; ⋯ (plan again, weekly report, settings); the plan, what is left first (▶ start, ↑ earlier, ✓ done, skip; a skipped block can be brought back). Every block opens on the page it belongs to (cards in Review, interview questions and pretests in Practice, blurts in Write) and counts as done when the work there is, so you can stop and go on later; then Today asks for one line learned and one still unclear. Under the plan the weakest topics and the reviews of the week ahead; on the right the tests coming up (`+ test` puts one into the calendar; the same test twice is refused), homework (when the plan has homework blocks, only what is not in it), school today, goals, 25/50-minute focus blocks. If `learn` cannot read Today it says so with *try again*; a card file it could not read is named under the plan |
 | Planner | *Tests*: every test in the calendar; its name or *prepare ›* opens the test's own page (`learn app test` opens the next one): a chat with Claude about the test, and beside it (*material ›* shows or hides it; drag the line between them) everything else. In the chat you say what comes, paste photos of the Stoff (Ctrl+V, or 🖼 for a file), or let Claude look: it goes through eduvidual, your homework, what the teacher wrote down and the school books, opens the files and book pages it needs, and says where it has it from; what it settles on becomes the test's material and topics. Then it explains, quizzes you one question at a time and checks your answers; once it has checked three or more answers on a topic it gives a score, which counts like a blurt (the topic's mastery, how ready you are, when the topic comes back). What it opened is linked under its answer (a book's page opens in Books), your photos show as small pictures. Its suggestions for what to say next are buttons under the chat, and ▶ buttons are things to do it offers (make the cards and practice test, a blurt, a sheet, review the cards); *cards from this chat* turns the conversation into cards to keep or drop, *new conversation* starts over (the material stays). A message you began stays with its test when you switch to another, and the Planner shows where each test's conversation stands (*go on ›*). Enter sends, Shift+Enter is a new line, *stop* takes your message back. Beside the chat: today's step, its cards, a practice test, a blurt, *quiz me*; the material, ticked for *make cards + practice test* (and *add files…* of your own); its topics with how well you know each (*learn* ▾: ask in the chat, learn it, its cards, a blurt, a sheet); what you made for it and the subject's homework; the steps up to the day. On the Planner each test shows its topics (*choose*), how ready you are (the mean mastery of its topics), and the steps up to the day: learn, write down what you know, practice tasks, check again, every card once more. Every test has ⋯: change its name, day, subject or note, or remove it (one of WebUntis is only hidden here; *show again* below the tests brings it back). It is worked out anew from your mastery every day, and the day's step is in Today's plan. The *Timetable* comes from WebUntis (below); without it you click your subjects per day together. After school Today asks what you did in each, and the plan goes over what you had and what comes next. *Goals*: study time, cards, exercises or interview questions a week; Matura topics begun, mastery or Blind 75 problems by a day; with where you should be now, also on Today |
-| Homework | everything to do from WebUntis and eduvidual, by when it is due (the buttons at the top show one of them). Tick it off here; *open* leads to the assignment on eduvidual, where you hand it in, and what you handed in is ticked by itself. An assignment that is announced in WebUntis too (the same subject and day, and the text fits) is one entry. An assignment's files are there to open, for cards or to ask about; *ask the tutor* gives a hint. What is more than three days late is folded away under *earlier* (*tick them all*) |
+| Homework | everything to do from WebUntis and eduvidual and what you put in yourself (`+ homework`, for what was only said in class: *remove* takes it away again), by when it is due (the buttons at the top show one of them). Tick it off here; *open* leads to the assignment on eduvidual, where you hand it in, and what you handed in is ticked by itself. An assignment that is announced in WebUntis too (the same subject and day, and the text fits) is one entry. An assignment's files are there to open, for cards or to ask about; *ask the tutor* gives a hint. What is more than three days late is folded away under *earlier* (*tick them all*) |
 | eduvidual | your courses and their material (below) |
 | ABA | your abschließende Arbeit: what is next, the topic for the portal, the Begleitprotokoll, the paper, a reader for your sources, a viewer for your data, Claude as a critical supervisor (see *Matura and ABA*) |
 | Matura | which subjects to take, as plans side by side with what the rules say; the days that count; what your marks would give (see *Matura and ABA*) |
-| Review | the card; `j k l` say how sure you are, Space shows the answer; each grade button shows the pause it would give (again 5m, good 9d…); `u` or *undo* takes the last grade back (again: the one before); a key pressed while the next card comes counts for it; a session bar; when the cards cannot be read it says so (*try again*), never "nothing due"; say, edit, suspend. The list at the top has the subjects, and the topic you came from |
+| Review | the card; `j k l` say how sure you are, Space shows the answer; each grade button shows the pause it would give (again 5m, good 9d…); `u` or *undo* takes the last grade back (again: the one before); a key pressed while the next card comes counts for it; a session bar; at the end the cards you did not know this time, with their answers; when the cards cannot be read it says so (*try again*), never "nothing due"; say, edit, suspend. The list at the top has the subjects, and the topic you came from |
 | Practice | every drill as a tile with your record, done in the page itself. *Interview questions* (Fermi, probability, expected value, brainteasers): write your answer with its working, ask for a hint, Ctrl+Enter has Claude mark it; then the solution in steps, *keep as a card*, *ask the tutor*. A Fermi estimate is marked by its order of magnitude. Each kind has a level from 1 to 5 that follows your answers (up with a right one without a hint, down with a wrong one), and the questions with it; *What you need most* asks your weakest kind. The *mock interview* is 30 minutes with an interviewer who pushes back, then a written debrief that counts for the levels; one you leave is kept (*go on where you left it*, the minutes left with it). *Weak spots* drills the sums you are slowest at (7×, ÷8, 15%…). The *mock Matura*: Claude writes it, the clock runs (also while the window is closed), you hand in photos or typed answers, it is marked per task. *Mental maths* against the clock, *market making* on hidden cards (with a debrief), *today's move*, French, Latin and English forms, translations with your version next to the text, the *Blind 75*. Enter goes on (also *try again* after a failure), Esc goes back (asks first when what you wrote or a running drill would be lost) |
 | Write | blurt, Feynman or an essay (with its task), with a timer and word count, and the feedback next to it; Ctrl+Enter checks it |
 | Tutor | a chat about a topic: Socratic (leads you there), explain-then-check, or quiz me. Each topic and manner has its own conversation, kept after the window is closed (two weeks): picking it again shows it and goes on. *new chat* starts it over. When Claude does not answer, your message goes back into the field. *cards from it* turns the conversation into cards |
-| Books | your digi4school books, page by page. The page gets the room: the left panel (☰, Ctrl+B; it folds away when a book opens, unless you opened it with a book open last time) has your books with covers (this school year first, older years folded), the book's contents (and the pages you marked), all pages as thumbnails and *Find* (words on the pages kept here, marked on the page); the right panel (Claude, Ctrl+K) is a conversation about the book: Claude sees what is on screen (the page, or both pages of a spread) with your marks, remembers what you talked about (also after closing the window; ⋯ › *New conversation* starts over), looks up other pages of the book by itself, and the pages it names are links. Buttons for explain, a hint, check my answer, mark what matters, summarise, quiz me; *Stop* ends an answer. The box tool (A): drag a box around a diagram or a task and ask about just that part. *mark it on the page* has Claude highlight, box, circle and label things on the pages you see: they show in digi4school too, and *Claude's marks* (◉) hides or removes them. **Read / Edit** (Ctrl+E): a book opens for reading, where nothing you do changes a page (a click opens a sticky note; Claude still marks when you ask it to); *Edit* brings the tools: pen, highlighter, box, text, sticky note, eraser, colour and line, undo. Sticky notes and texts (in Edit): drag one to move it, click it to edit (text, colour, size, *open on the page* for a note, handwriting or print for a text, delete; Ctrl+Enter saves, an empty text deletes); your marks are synced with digi4school, so they show in the browser too. Two pages side by side as in the book (the spread button, D): the even page on the left, page turns go by two, the page box shows both numbers (72–73), and your tools work on the page you click. A book whose file has no printed page numbers: Claude reads one off a page the first time, so the numbers are the ones in the book. Keys: ← → (Space, Backspace) turn pages, Home End, Ctrl+G a page, Ctrl+E read or edit, V A look and ask about a part, P H B T N E the editing tools, Ctrl+Z undo (also after turning the page; one eraser drag is one step), Ctrl+scroll zooms where the pointer is (Ctrl ± around the middle), the middle mouse button (or the left one with the hand) moves the page, F focus (the page alone), Esc back |
+| Books | your digi4school books, page by page. The page gets the room: the left panel (☰, Ctrl+B; it folds away when a book opens, unless you opened it with a book open last time) has your books with covers (this school year first, older years folded), the book's contents (and the pages you marked), all pages as thumbnails and *Find* (Ctrl+F: words on the pages kept here, marked on the page); in a narrow window only one of the two panels is open at a time and the tools lie under the page; the right panel (Claude, C) is a conversation about the book: Claude sees what is on screen (the page, or both pages of a spread) with your marks, remembers what you talked about (also after closing the window; ⋯ › *New conversation* starts over), looks up other pages of the book by itself, and the pages it names are links. Buttons for explain, a hint, check my answer, mark what matters, summarise, quiz me; *Stop* ends an answer. The box tool (A): drag a box around a diagram or a task and ask about just that part. *mark it on the page* has Claude highlight, box, circle and label things on the pages you see: they show in digi4school too, and *Claude's marks* (◉) hides or removes them. **Read / Edit** (Ctrl+E): a book opens for reading, where nothing you do changes a page (a click opens a sticky note; Claude still marks when you ask it to); *Edit* brings the tools: pen, highlighter, box, text, sticky note, eraser, colour and line, undo. Sticky notes and texts (in Edit): drag one to move it, click it to edit (text, colour, size, *open on the page* for a note, handwriting or print for a text, delete; Ctrl+Enter saves, an empty text deletes); your marks are synced with digi4school, so they show in the browser too. Two pages side by side as in the book (the spread button, D): the even page on the left, page turns go by two, the page box shows both numbers (72–73), and your tools work on the page you click. A book whose file has no printed page numbers: Claude reads one off a page the first time, so the numbers are the ones in the book. Keys: ← → (Space, Backspace) turn pages, Home End, Ctrl+G a page, Ctrl+E read or edit, V A look and ask about a part, P H B T N E the editing tools, Ctrl+Z undo (also after turning the page; one eraser drag is one step), Ctrl+scroll zooms where the pointer is (Ctrl ± around the middle), the middle mouse button (or the left one with the hand) moves the page, F focus (the page alone), Esc back |
 | Topics | subjects with their mastery and cards due; per topic its mastery, where class is (*not yet*, *in class*, *taught ✓*: click to move on), cards, blurt, tutor and ⋯ (write a card, cards from a file, image cards, starter cards, pretest, cram, sheet, resources, edit); a mixed sheet and a mock Matura per subject |
 | Cards | every card: `+ card` writes one (basic, both ways, typed, explain), search, filter (due, new, leeches, suspended, by kind), details, edit, suspend. *drafts*: cards Claude made (from a book page or chapter, a file, the chat, starter cards) wait here: untick, change (kept at once), keep; a card you have already comes unticked as *you have it*, and keeping skips doubles. *image cards…* opens a page where you draw boxes over a diagram's labels (Esc goes back) |
 | Library | every sheet, mock exam, essay, blurt, resource list and coach note, to open; by kind and subject |
-| Grades | your school marks: the average per subject (weighted: a Schularbeit counts 2×), and what the next one needs for the grade you want; a click on a mark can remove it |
+| Grades | your school marks: the average per subject (weighted: a Schularbeit counts 2×; only this school year's, from 1 September, the years before as one line below), and what the next one needs for the grade you want; a click on a mark can remove it |
 | Stats | for 7, 30, 90 days or a year, against the period before, in tabs. *Overview*: time studied, days, reviews, remembered %, exercises, score; time per day (school and quant, with your goal), both halves side by side, a heatmap. *Subjects*: a table (time and its change, reviews, due, mastery, topics and Matura topics begun, mark, next test, when last) and how mastery moves. *School work*: the scores of blurts, essays, sheets, translations and mock exams, the Matura pool, marks. *Quant*: interview questions by kind (level, score, time, hints), mental maths runs, the sums that take you longest, mock interviews, market-making P&L, Blind 75 by category. *Memory*: remembered %, where your cards stand, calibration, time of day, reviews ahead, badly written cards, the Anki export. *Errors*: why and where, the log (add your own). *Activity*: everything you did, and the achievements. *Report*: the weekly report, what went well, what slipped, three things for the next week (the one after checks them) and settings to accept; Today says when it is due. Point at a chart for its numbers |
 
 Your material lives in `~/doc/learn`, as plain Markdown next to your notes:
@@ -789,7 +796,7 @@ card's back keeps its history; changing its front makes it a new card.
 
 **Today's plan** (`learn`, the *Today* tab) is made fresh every morning from:
 - cards due;
-- homework due by the day after tomorrow (WebUntis and eduvidual);
+- homework due by the day after tomorrow (WebUntis, eduvidual, your own);
 - tests in your calendar and in WebUntis in the next 3 weeks: an event whose title has Schularbeit, SA, Test,
   Prüfung… and the subject (Mathe, D, E, L, F, Ph…). Write the topics into the event's
   description, and the plan revises those. The day before, a *cram* block goes through every card
@@ -879,7 +886,8 @@ hides for its students is not there (the page says so); marks are not read. *sig
 | `learn untis` | the next lessons, homework, tests, today's messages |
 | `learn untis week [n]` | this week, or n weeks on (`1` the next, `-1` the last) |
 | `learn untis sync` / `login` / `logout` | fetch it now / sign in / forget it all |
-| `learn homework [done\|todo <n>]` | homework (WebUntis and eduvidual); tick one off |
+| `learn homework [done\|todo <n>]` | homework (WebUntis, eduvidual, your own); tick one off |
+| `learn homework add <day> <subject> <what>` / `rm <n>` | homework only said in class (`fri`, `14.1.`, `morgen`); it joins the day's plan like the rest |
 | `learn follow <subject>` / `all` | makes the topic list from what class really does (the eduvidual course, homework, lesson entries, tests, this year's school book) and marks what is taught now and what is done. `[matura]` topics and topics you have cards or work in always stay. `learn follow undo <subject>` takes it back |
 | `learn prepare [subject or test]` | what the next test covers: Claude chooses its topics, files from eduvidual and pages of the school books, and says how sure it is; then cards and a practice test from them. In the window (*Planner* › the test › *prepare ›*) this is a chat: you tell Claude the Stoff or paste a picture of it (Ctrl+V: a photo of the board, a screenshot of the teacher's message), it opens files and book pages itself, and you untick things, add your own files (photos of handouts) and choose which cards to keep. `learn prepare chat [test]` is the same conversation in the terminal |
 
@@ -986,7 +994,7 @@ imported before are updated, not doubled. Formulas come out as MathJax.
 - the bar shows `cards N` while cards are due (click: review);
 - the *study* widget shows cards due, streak, today's plan and tests (`widgets fields study`);
 - the mode `school` opens the window;
-- **reminders** (`look nudges`, on; the settings window, *system*): today's plan at 08:00, with
+- **reminders** (`look nudges`, on; the settings window, *day*): today's plan at 08:00, with
   the deadlines of the Matura and the ABA that are near. At 19:30,
   only if you have not studied yet, your streak and how little keeps it. On Sundays, the coach.
 
@@ -1003,7 +1011,10 @@ in *Matura* › *How it works*, as the law stood in December 2026; your school's
   compare (they are shown side by side); ★ marks the one that counts. *compare them for me* has Claude propose plans from your marks, what you like and what you want to do after school.
 - *Subjects*: the weekly hours (5th to 8th year added up, from your school's Stundentafel: check them), topics, how much you like each, notes.
 - *Dates*: from the last day to decide against the ABA to the oral exams. "Not certain" is the ministry's draft or an estimate: *change* puts in the real day.
-- *Marks*: what comes out with which mark in the 8th year and in the exam, up to *mit ausgezeichnetem Erfolg*; and how likely one of the two topics you draw is one you know.
+- *Marks*: what comes out with which mark in the 8th year and in the exam, up to *mit ausgezeichnetem Erfolg*.
+- *Oral exam*: practise it. *draw two topics* takes two of the subject's Matura pool (`[matura]` in its `topics.md`; all its topics while none is marked), you choose
+  one, a clock gives you 20 minutes to prepare with notes (15 for a living language), then it counts how long you speak. No AI, no grade; afterwards *Write* or the
+  *Tutor* on that topic is one click away. Below: how likely one of the two topics you draw is one you know.
 
 Deadlines of the next 40 days are on *Today* under *coming up*. The morning reminder names them 14, 7 and 3 days before, the day before and on the day.
 Your plans are in `~/doc/learn/matura.json`; the year comes from `matura` in `learn conf`. In the terminal `learn matura` shows your plan, whether it is allowed, and the dates.
@@ -1013,8 +1024,8 @@ Your plans are in `~/doc/learn/matura.json`; the year comes from `matura` in `le
 | Tab | What is on it |
 |---|---|
 | Overview | the steps up to the presentation with their days, and your own; from the folder's `README.md` the sections *Next steps*, *Open questions* and *Timeline*; the open boxes (`- [ ]`) of the notes at the top of the folder. *save a version* commits the whole folder in git, on this computer only: it is no backup |
-| Topic | the fields of the ABA portal (the Erwartungshorizont) with their limits, saved as you write, each with *copy*. *what is missing?*: Claude points at gaps, it writes nothing |
-| Protocol | a line each time you worked or met your supervisor, and every use of AI with what you did yourself. *make the PDF* turns both into the Begleitprotokoll; *prepare the next meeting* puts together what you did since the last one, your open questions, what was unclear while reading, and what is next |
+| Topic | the fields of the ABA portal (the Erwartungshorizont) with their limits, saved as you write, each with *copy*, and *copy all* for your supervisor; which compulsory ones are empty or too long. *what is missing?*: Claude points at gaps, it writes nothing |
+| Protocol | a line each time you worked or met your supervisor, and every use of AI with what you did yourself (tick *only those that do not say yet* to fill them in). *make the PDF* turns both into the Begleitprotokoll; *prepare the next meeting* puts together what you did since the last one, your open questions, what was unclear while reading, and what is next |
 | Paper | the chapters of your LaTeX with their length; what it still lacks (the abstract's length, sources that are cited but missing, TODOs, what the portal accepts); *build the PDF*; how it grows from day to day, and what the length you agreed on asks of a week; your reading list, the PDFs in `literature/` |
 | Read | the PDFs, pictures and notes of the folder (below) |
 | Data | its tables (below) |
@@ -1022,8 +1033,9 @@ Your plans are in `~/doc/learn/matura.json`; the year comes from `matura` in `le
 
 **Reading** (*ABA* › *Read*):
 
-- A PDF opens at the page where you stopped. Drag over text, then highlight it as a *quote*, *for my argument*, *method* or *unclear* (keys `1` to `4`); each
-  highlight can have a note, and the list on the right also shows those of all documents.
+- A PDF opens at the page where you stopped; before one is open, *Go on reading* lists those you began. *fit* (`0`) makes the page as wide as its place, again: only its text, without the margins. Drag over text, then highlight it as a *quote*, *for my argument*, *method* or *unclear* (keys `1` to `4`); each
+  highlight can have a note, and the list on the right also shows those of all documents. A note is saved when you leave its field. *copy* takes all
+  highlights of the list with their pages and notes as Markdown: your excerpt.
 - *quote for LaTeX* copies the passage with its `\footcite`; a highlight's ⋯ also has the footnote for your own words (`cf.`, in German `vgl.`). The page is the one
   printed on it, read from the pages; *Source* puts it right where that went wrong.
 - *Source*: how far you are, what you take from it, and its entry in your `.bib`: choose one, or have one drafted from the first pages and check every field. Without one, citations say `KEY`.
@@ -1032,7 +1044,7 @@ Your plans are in `~/doc/learn/matura.json`; the year comes from `matura` in `le
   *edit* opens the note in the editor, and it is read again when you come back. Highlights are for PDFs only.
 - The search (`Ctrl+F`) goes over all PDFs and notes: several words have to be on the same page, `"exit yield"` in quotes is exactly that. It counts the pages
   of every document and lists the first 20 of each; a document's name opens it at its first hit.
-- `PgUp`/`PgDn` turn pages, `Space` and the arrows scroll, `Ctrl`+wheel zooms, ☾ makes the pages dark, ☰ and ▤ hide the sides. The list of documents folds away
+- `PgUp`/`PgDn` turn pages, `Home`/`End` go to the first and last, `Space` and the arrows scroll, `Ctrl`+wheel zooms, ☾ makes the pages dark, ☰ and ▤ hide the sides. The list of documents folds away
   when the first one opens; open it again with ☰ and it stays open from then on.
 
 **Data** (*ABA* › *Data*) shows `.csv`, `.tsv`, `.xlsx` and the CSVs inside a `.zip`, also with tens of thousands of rows (the first time takes some seconds):
@@ -1070,10 +1082,10 @@ Its pages are `Ctrl+1` … `Ctrl+9`:
 
 | Page | What is on it |
 |---|---|
-| Home | one field that searches, or saves a link you paste; what you saved last, what waits for later, and a handful you saved and never opened (others every day); your categories and the twelve most used tags |
+| Home | one field that searches, or saves a link you paste; what you saved last, what waits for later (or, when nothing does, what you opened lately), and a handful you saved and never opened (others every day); your categories and the twelve most used tags |
 | Links | categories on the left, the list, and the link you picked on the right: open, favourite, later, category (with a guess when enough of the links most like it agree), tags, notes (saved by themselves), what it is, the saved text, *more like this*. *find more* looks for similar ones on GitHub or the web. Drag a link onto a category to file it. **Several at once**: `Ctrl`+click, `Shift`+click or `Shift`+`↑` `↓`, `Ctrl+A` for all that are shown; then file, tag, mark, open, copy or throw them away together. A search shows under each link the place in your note or the page that has the words, and says *Nothing fits* when no word is there and nothing is close in meaning. The tags of the link are buttons: a click lists the links with it (`tag:x`) |
 | Videos | YouTube links with their pictures; what is said in them is found, too |
-| Read later | what you put there with `l` |
+| Read later | what you put there with the button *later* or the key `l` |
 | Ask | ask in your own words ("what do I have for…"): Claude answers from your links and names them |
 | Discover | Claude searches the web for pages you do not have yet; *save* keeps one |
 | Add | paste any text with links in it; import from a browser on this machine, a file (a browser's export, a copy from here, any text) or GitHub stars; export as HTML (for a browser) or JSON (a copy) into `~/dl` |
@@ -1092,6 +1104,8 @@ In a terminal: `bkmarker <words>`, `bkmarker open <number>`, `bkmarker add`, `bk
   once). *Read their archived copies* asks archive.org for the
   addresses. Only *Ask*, *ask Claude*, *let Claude propose* and *Discover* send something to Claude. The first three: the links in question,
   with a part of their text. *Discover*: what you look for, and the addresses of up to 40 links of yours close to it, so that it leaves them out; it searches the web.
+- Addresses at home (`localhost:8096`, `192.168.…`, `nas.local`) can be saved too. They are never sent to archive.org, and one that does not
+  answer is not called gone: you may only be elsewhere.
 - GitHub allows 60 questions an hour; after `gh auth login` it is 5000, and *GitHub stars* can import your own without a name.
 - Everything is in `~/.local/share/bkmarker`. The snapshots of `/home` have it; a copy on another disk or machine only once a backup
   is on (`backupExternal`, `backupHomelab`, `backupCloud`, see *Safety*), or when you export one (*Add*, *a copy (JSON)*).
@@ -1133,7 +1147,7 @@ of unplugging a notification offers the power saver, and on the charger balanced
 ## Safety
 
 - `/home` is snapshotted automatically. **Restore a file** (`hub restore`, menu *restore*, or the
-  settings window, tab *system*): pick a file (deleted ones too), then a version by date; it is put
+  settings window, *updates*): pick a file (deleted ones too), then a version by date; it is put
   back and what was there is kept as `<file>.before-restore`. `restore <file>` skips the first
   step. The snapshots themselves are under `/home/.snapshots/<n>/snapshot/`.
 - `hub bak` runs every enabled backup now. Backups are off until you switch on `backupExternal`,

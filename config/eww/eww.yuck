@@ -157,7 +157,7 @@
 ;; the notifications themselves, so they never go into a command line.
 (defvar quick_open false)
 (defpoll quick :interval "5s" :run-while quick_open
-  :initial '{"wifi":false,"bt":false,"vol":0,"muted":false,"mic":false,"micvol":0,"bright":-1,"ssid":"","btn":0,"battery":{"pct":-1,"charging":false,"state":"","left":""},"time":"","date":"","profile":"","night":false,"nightok":false,"dnd":false,"awake":false,"dwt":false,"pad":false,"warm":4000,"next":"","media":{"status":"","title":"","artist":""},"upd":{"text":""},"look":{}}'
+  :initial '{"wifi":false,"bt":false,"vol":0,"muted":false,"mic":false,"micvol":0,"bright":-1,"ssid":"","btn":0,"battery":{"pct":-1,"charging":false,"state":"","left":""},"time":"","date":"","profile":"","night":false,"nightok":false,"dnd":false,"awake":false,"dwt":false,"pad":false,"warm":4000,"next":"","problems":[],"media":{"status":"","title":"","artist":""},"upd":{"text":""},"look":{}}'
   "quick json")
 (defpoll notifs :interval "3s" :initial '{"items":[],"dnd":false,"until":"","muted":[]}' :run-while quick_open "notifs json")
 ;; the open list (`connect wifi|bt|audio`): filled when opened, [] when closed
@@ -183,7 +183,7 @@
           (label :class "icon dot" :text {it.on ? "󰄬" : ""} :width 16)
           (label :hexpand true :xalign 0 :limit-width 26 :text {it.label})
           (label :class "dim" :text {it.sub}))))
-    (label :class "dim" :xalign 0 :visible {arraylength(quick_items) == 0} :text "nothing found")))
+    (label :class "dim" :xalign 0 :visible {arraylength(quick_items) == 0 && !quick_scan} :text "nothing found")))
 ;; a toggle: icon, name and state; `more` (wifi, bt or "") adds the arrow that opens its list
 (defwidget tile [on icon label sub cmd more ?tip]
   (box :class "tile ${on ? 'on' : ''}" :space-evenly false
@@ -202,11 +202,19 @@
     (box :orientation "v" :space-evenly false :spacing 2
       (label :class "icon" :text icon)
       (label :class "mlabel" :text label))))
+(defwidget tool [icon label cmd tip]
+  (button :class "mini tool" :tooltip tip :timeout "10s" :onclick "quick do tool ${cmd}"
+    (box :orientation "v" :space-evenly false :spacing 2 (label :class "icon" :text icon) (label :class "mlabel" :text label))))
 (defwidget act [n i]
   (button :class "pill" :visible {arraylength(n.actions) > i} :timeout "10s" :onclick "notifs act ${n.id} ${i}"
     {arraylength(n.actions) > i ? n.actions[i].label : ""}))
+;; the ones that end the session ask first: a click arms the button (class armed, "sure?"), a second within 5 s does it
+(defvar quick_arm "")
 (defwidget pbtn [icon cmd tip ?cls]
-  (button :class "pbtn ${cls ?: ''}" :tooltip tip :timeout "10s" :onclick "quick do power ${cmd}" (label :class "icon" :text icon)))
+  (button :class "pbtn ${cls ?: ''} ${quick_arm == cmd ? 'armed' : ''}" :tooltip tip :timeout "10s" :onclick "quick do power ${cmd}"
+    (box :space-evenly false :halign "center"
+      (label :class "icon" :visible {quick_arm != cmd} :text icon)
+      (label :class "sure" :visible {quick_arm == cmd} :text "sure?"))))
 (defwindow quick
   :monitor 0 :stacking "overlay" :exclusive false :focusable false :namespace "eww-popup"
   :geometry (geometry :x "12px" :y "34px" :width "380px" :height "92%" :anchor "top right")
@@ -227,6 +235,14 @@
     ;; one scroll for all of it: the panel is as tall as the screen allows
     (scroll :vscroll true :hscroll false :vexpand true
     (box :class "qbody" :orientation "v" :space-evenly false :spacing 12
+    ;; what needs attention (`health`: the bar's "! …"), each with the command that shows or mends it
+    (box :class "problems" :orientation "v" :space-evenly false :spacing 4 :visible {arraylength(quick.problems ?: "[]") > 0}
+      (label :class "head" :xalign 0 :text {arraylength(quick.problems ?: "[]") == 1 ? "Needs attention" : "Needs attention  ${arraylength(quick.problems ?: '[]')}"})
+      (for p in {quick.problems ?: "[]"}
+        (box :class "problem" :space-evenly false :spacing 8
+          (label :class "icon bad" :valign "start" :text "󰀦")
+          (label :hexpand true :xalign 0 :wrap true :limit-width 90 :text {p.t})
+          (button :class "pill" :valign "center" :timeout "10s" :tooltip "in a terminal: ${p.cmd}" :onclick "quick do fix ${p.i}" "look"))))
     (box :orientation "v" :space-evenly false :spacing 8 :visible {quick.look.quick ?: true}
       (box :spacing 8
         (tile :on {quick.wifi} :icon {quick.wifi ? "󰖩" : "󰖪"} :label "Wi-Fi" :cmd "wifi" :more "wifi"
@@ -247,6 +263,12 @@
           (box :orientation "v" :space-evenly false :spacing 2 (label :class "icon" :text "󱎫") (label :class "mlabel" :text "quiet 1 h")))
         (button :class "mini" :timeout "10s" :tooltip "do not disturb until 07:00" :onclick "notifs dnd morning"
           (box :orientation "v" :space-evenly false :spacing 2 (label :class "icon" :text "󰽥") (label :class "mlabel" :text "till 7:00"))))
+      ;; what is on the screen, taken away: the panel closes first
+      (box :spacing 8
+        (tool :icon "󰆞" :label "shot" :cmd "shot" :tip "a screenshot of an area you draw (Print)")
+        (tool :icon "󰊄" :label "text" :cmd "text" :tip "the text in an area, into the clipboard (Alt+Print)")
+        (tool :icon "󰈊" :label "colour" :cmd "color" :tip "a colour from the screen, into the clipboard")
+        (tool :icon "󰑊" :label "record" :cmd "rec" :tip "record an area you draw; a click on ● rec in the bar ends it"))
       ;; the levels: the icon mutes (volume), the arrow picks where the sound goes
       (box :class "card" :orientation "v" :space-evenly false :spacing 6
         (box :class "slider" :space-evenly false :spacing 10
@@ -346,30 +368,58 @@
     (box :class "qfoot" :spacing 8
       (pbtn :icon "󰌾" :cmd "lock" :tip "lock the screen; your password unlocks it")
       (pbtn :icon "󰤄" :cmd "suspend" :tip "sleep: everything stays as it is, almost no power")
-      (pbtn :icon "󰍃" :cmd "logout" :tip "log out: open apps close")
-      (pbtn :icon "󰜉" :cmd "reboot" :tip "restart")
-      (pbtn :icon "󰐥" :cmd "poweroff" :tip "power off" :cls "off"))))
+      (pbtn :icon "󰍃" :cmd "logout" :tip "log out: open apps close (asks once)")
+      (pbtn :icon "󰜉" :cmd "reboot" :tip "restart (asks once)")
+      (pbtn :icon "󰐥" :cmd "poweroff" :tip "power off (asks once)" :cls "off"))))
 
 ;; a month and a day's agenda (`calendar`, a click on the bar's date; look calendar)
-(defvar cal_day "")
-(defvar cal_agenda "")
+;; cal_d, cal_m, cal_y: the day marked in the month (set on opening, and by "today": after a look at
+;; another month the window used to come back there, with today's agenda under it)
+(defvar cal_d 1)
+(defvar cal_m 1)
+(defvar cal_y 2026)
+(defvar cal_name "")
+(defvar cal_today true)
+(defvar cal_agenda "[]")
+(defvar cal_week "[]")
 (defvar cal_weather "")
+(defvar cal_days "[]")
 (defwindow calendar
   :monitor 0 :stacking "overlay" :exclusive false :focusable false :namespace "eww-popup"
-  :geometry (geometry :y "34px" :width "340px" :anchor "top center")
-  (box :class "popup qpanel" :orientation "v" :space-evenly false
+  :geometry (geometry :y "34px" :width "380px" :anchor "top center")
+  (box :class "popup qpanel cal" :orientation "v" :space-evenly false
     (box :class "qhead" :space-evenly false :spacing 10
       (label :class "icon acc" :text "󰃭")
-      (label :class "tlabel" :hexpand true :xalign 0 :text "Calendar")
+      (label :class "tlabel" :hexpand true :xalign 0 :text cal_name)
+      (button :class "pill" :valign "center" :visible {!cal_today} :timeout "10s" :onclick "calendar today" "today")
+      (button :class "hbtn" :tooltip "add or change events (khal, in a terminal)" :timeout "10s" :onclick "calendar; pad agenda &" (label :class "icon" :text "󰃰"))
       (button :class "hbtn" :tooltip "close (Escape)" :timeout "10s" :onclick "calendar" (label :class "icon" :text "󰅖")))
     (box :class "qbody" :orientation "v" :space-evenly false :spacing 10
-      (box :class "card" (calendar :show-week-numbers true :timeout "10s" :onclick "calendar day {0} {1} {2}"))
-      (box :class "card" :space-evenly false :spacing 10 :visible {cal_weather != ""}
-        (label :class "icon acc" :text "󰖐")
-        (label :xalign 0 :wrap true :hexpand true :text cal_weather))
+      (box :class "card" (calendar :hexpand true :show-week-numbers true :day cal_d :month cal_m :year cal_y :timeout "10s" :onclick "calendar day {0} {1} {2}"))
       (box :class "card" :orientation "v" :space-evenly false :spacing 4
-        (label :class "head" :xalign 0 :text cal_day)
-        (label :xalign 0 :wrap true :text {cal_agenda == "" ? "nothing planned" : cal_agenda})))))
+        (label :class "dim" :xalign 0 :visible {arraylength(cal_agenda) == 0} :text "nothing planned")
+        (box :orientation "v" :space-evenly false :spacing 4
+          (for e in cal_agenda
+            (box :space-evenly false :spacing 10
+              (label :class "mono acc" :width 56 :xalign 0 :valign "start" :text {e.at})
+              (label :hexpand true :xalign 0 :wrap true :text {e.what})))))
+      (box :class "card" :orientation "v" :space-evenly false :spacing 4 :visible {arraylength(cal_week) > 0}
+        (label :class "head" :xalign 0 :text "Next seven days")
+        (box :orientation "v" :space-evenly false :spacing 4
+          (for e in cal_week
+            (box :space-evenly false :spacing 10
+              (label :class "mono dim" :width 56 :xalign 0 :valign "start" :text {e.at})
+              (label :hexpand true :xalign 0 :wrap true :text "${e.time != '' ? '${e.time}  ' : ''}${e.what}")))))
+      (box :class "card" :orientation "v" :space-evenly false :spacing 6 :visible {cal_weather != ""}
+        (box :space-evenly false :spacing 10
+          (label :class "icon acc" :text "󰖐")
+          (label :xalign 0 :wrap true :hexpand true :text cal_weather))
+        (box :spacing 6
+          (for w in cal_days
+            (box :class "wday" :orientation "v" :space-evenly false :spacing 1
+              (label :class "dim small" :text {w.day})
+              (label :text {w.t})
+              (label :class "dim small" :text "${w.sky}  ${w.rain}"))))))))
 
 ;; every window (`overview`, Super+X; look overview). Rows of four fixed places:
 ;; eww renders no loop inside a loop. Keys 1-9 and Escape are a sway mode.

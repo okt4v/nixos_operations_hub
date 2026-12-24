@@ -3,6 +3,7 @@
 
 import html
 import re
+import unicodedata
 
 UP, DOWN, END = "\ue000", "\ue001", "\ue002"  # superscript, subscript, end: private characters until the text is escaped
 SUPS, SUBS = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿˣⁱᵃᵏ", "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₙₓᵢₐₖ"
@@ -23,6 +24,23 @@ SYMS = {"cdot": "·", "times": "×", "div": "÷", "pm": "±", "mp": "∓", "leq"
 OVER = {"bar": "\u0304", "overline": "\u0304", "vec": "\u20d7", "hat": "\u0302", "tilde": "\u0303"}  # written over one letter
 BB = {"R": "ℝ", "N": "ℕ", "Z": "ℤ", "Q": "ℚ", "C": "ℂ"}
 SKIP = ("left", "right", "displaystyle", "limits", "big", "Big", "bigl", "bigr", "Bigl", "Bigr")
+
+
+def answers(right):
+    """The right answers in a typed card's back: all of it, and the parts of "a / b" or "a; b" (a slash may belong to it: km/h, 1/2)."""
+    whole = " ".join(right.split())
+    return [whole] + [x.strip() for x in re.split(r"[;/]", whole) if x.strip() and x.strip() != whole and not (x.strip().isdigit() and "/" in whole)]
+
+
+def plain(x):
+    """Without accents, case and spaces: what "almost right" compares."""
+    return "".join(ch for ch in unicodedata.normalize("NFD", x) if unicodedata.category(ch) != "Mn").casefold().replace(" ", "")
+
+
+def typed(ans, right):
+    """A typed answer: 3 right, 2 only accents, case or spaces differ, 1 wrong."""
+    a, opts = unicodedata.normalize("NFC", " ".join(ans.split())), [unicodedata.normalize("NFC", o) for o in answers(right)]
+    return 3 if a in opts else 2 if plain(a) and plain(a) in [plain(o) for o in opts] else 1
 
 
 def _group(t, i):

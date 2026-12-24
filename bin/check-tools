@@ -84,6 +84,14 @@ rm -rf "$t/notes/weekly"
 w=$(sed -n '/### Weakest topics/,/## Open/p' "$t/notes"/weekly/*.md | grep '^- ' | head -3 | tr '\n' '|')
 expect "review: weakest topics sorted" "$w" "- eng/tenses (5%)|- math/beta (20%)|- math/delta (45%)|"
 
+expect "review: an inbox without lines is 0, once" "$(: >"$t/notes/inbox.md"; rm -rf "$t/notes/weekly"; "$hub/bin/review" >/dev/null 2>&1; grep -h '^- inbox' "$t/notes"/weekly/*.md)" "- inbox: 0 item(s) — \`triage\`"
+
+# --- mode: one does not outlive the session
+mkdir -p "$t/state/hub"; echo travel >"$t/state/hub/mode"; reset
+"$hub/bin/mode" --login
+expect "mode --login: the last session's mode is over" "$("$hub/bin/mode" --bar)" '{"text":"","class":"none"}'
+expect "mode --login: it is offered, not switched on" "$(calls | grep -c '^notify-send .*travel')$(calls | grep -c '^sudo')" 10
+
 # --- restore and restore-test on a fake /home with snapshots
 r=$t/hroot; me=$(id -un)
 mkdir -p "$r/.snapshots/1/snapshot/$me/doc" "$r/.snapshots/2/snapshot/$me/doc" "$r/.snapshots/2/snapshot/$me/dev/p/node_modules" "$r/.snapshots/2/snapshot/$me/dev/p/src" "$r/$me/doc"

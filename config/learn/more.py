@@ -22,6 +22,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import learn as L  # noqa: E402
+from formulas import typed  # noqa: E402
 from ui import TTY, acc, bad, bold, busy, dim, die, editor, known, ok, sent, wrap, where_arg, written  # noqa: E402
 
 CACHE = os.path.expanduser("~/.cache/learn")
@@ -144,13 +145,7 @@ def fold(s):
 
 def typed_mark(ans, correct):
     """3 right, 2 only accents/case/spaces differ, 1 wrong. Several right answers: a / b, or a; b."""
-    options = [x.strip() for x in re.split(r"\s*[;/]\s*", correct) if x.strip()] or [correct]
-    a = " ".join(ans.split())
-    if any(a == o for o in options):
-        return 3
-    if any(fold(a).replace(" ", "") == fold(o).replace(" ", "") for o in options):
-        return 2
-    return 1
+    return typed(ans, correct)
 
 
 VOICES = {  # piper voices (rhasspy/piper-voices), else espeak-ng

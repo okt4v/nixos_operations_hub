@@ -659,15 +659,27 @@ def edu_login():
 
 
 def homework_cmd(args, short=False):
-    """learn homework [done|todo <n>]"""
+    """learn homework [done|todo|rm <n>] | add <day> <subject> <what>"""
     import planner
-    if not os.path.exists(U.CRED) and not os.path.exists(E.CRED):
-        die("homework comes from WebUntis and eduvidual: learn untis login, learn edu login")
+    if args and args[0] == "add":  # said in class, in no WebUntis
+        if len(args) < 4:
+            die('learn homework add <day> <subject> <what>   (14.1., fri, morgen: learn homework add fri mathe "S. 45, 3a-d")')
+        s = where_arg(args[2], False)[0]
+        if msg := planner.add_homework(s, " ".join(args[3:]), args[1]):
+            die(msg)
+        return print(f"{s}: for {L.parse_day(args[1]):%a %d.%m.%Y}")
+    if not planner.load()["own"] and not os.path.exists(U.CRED) and not os.path.exists(E.CRED):
+        die("homework comes from WebUntis and eduvidual (learn untis login, learn edu login), or by hand: learn homework add fri mathe \"S. 45\"")
     hs = [h for h in planner.homework() if h["days"] >= -3]
     if args:
-        if len(args) < 2 or args[0] not in ("done", "todo") or not args[1].isdigit() or not 1 <= int(args[1]) <= len(hs):
-            die(f"learn homework done|todo <1-{len(hs)}>")
+        if len(args) < 2 or args[0] not in ("done", "todo", "rm") or not args[1].isdigit() or not 1 <= int(args[1]) <= len(hs):
+            die(f"learn homework done|todo|rm <1-{len(hs)}>")
         h = hs[int(args[1]) - 1]
+        if args[0] == "rm":
+            if h["src"] != "yours":
+                die(f"that one is from {h['src']}: tick it off (learn homework done {args[1]})")
+            planner.drop_homework(h["id"])
+            return print("removed")
         planner.tick([h["id"]], args[0] == "done")
         return print(f"{h['show']}: {args[0]}")
     print(bold("homework") if any(not h["done"] for h in hs) else dim("no homework"))

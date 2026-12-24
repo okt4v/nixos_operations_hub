@@ -8,6 +8,8 @@ With LEARN_TOKEN set, every request needs it (?k=<token> once; a cookie keeps it
 tailnet. Over HTTPS (`tailscale serve`) the page itself also opens without a connection (a service worker).
 """
 
+import hmac
+import http.cookies
 import http.server
 import json
 import mimetypes
@@ -22,16 +24,16 @@ import learn as L  # noqa: E402
 
 TOKEN = os.environ.get("LEARN_TOKEN", "")
 
-SW = r"""const C = "learn-v3";
+SW = r"""const C = "learn-v4";
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(["./",
   "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css",
   "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js",
   "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"]).catch(() => {}))) });
-self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
+self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET" || u.pathname.startsWith("/api/")) return;
-  e.respondWith(fetch(e.request).then(r => { const copy = r.clone(); caches.open(C).then(c => c.put(e.request, copy)); return r; })
+  e.respondWith(fetch(e.request).then(r => { if (r.ok || r.type === "opaque") { const copy = r.clone(); caches.open(C).then(c => c.put(e.request, copy)); } return r; })
     .catch(() => caches.match(e.request).then(r => r || (u.pathname.endsWith("/img") ? undefined : caches.match(e.request, { ignoreSearch: true })))));
 });"""
 
@@ -75,14 +77,14 @@ button small{display:block;color:var(--mute);font-size:12px}button.pick{outline:
 <div class="mark" id="mark"></div><div class="back" id="back"></div></div></main>
 <div class="bar" id="bar"></div>
 <script>
-const $=s=>document.querySelector(s), K="learn-pending", Q="learn-batch", C="learn-v3";
+const $=s=>document.querySelector(s), K="learn-pending", Q="learn-batch", C="learn-v4";
 let queue=[], cur=null, t0=0, conf=0, sugg=0, streak=0, due=0, last=null, busy=false;
 const sending=new Set(), key=x=>x.id+"|"+x.t+"|"+(x.undo??"");
 const math=el=>window.renderMathInElement&&renderMathInElement(el,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false});
 const pending=()=>{try{return JSON.parse(localStorage.getItem(K)||"[]")}catch(e){return[]}};
 const setPending=p=>{try{localStorage.setItem(K,JSON.stringify(p))}catch(e){}};
 const fold=s=>s.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/\s+/g,"");
-function typedMark(a,right){const opts=right.split(/\s*[;/]\s*/).filter(Boolean);a=a.trim().replace(/\s+/g," ");
+function typedMark(a,right){const opts=[right.trim(),...right.split(/\s*[;/]\s*/).filter(o=>o&&!(/^\d+$/.test(o)&&right.includes("/")))];a=a.trim().replace(/\s+/g," ");
  if(opts.some(o=>o===a))return 3;if(opts.some(o=>fold(o)===fold(a)))return 2;return 1}
 // one request at a time; what was sent is removed by what it is, never by count (grades given meanwhile stay)
 async function sync(){if(busy)return true;busy=true;
@@ -139,7 +141,7 @@ function undo(){if(!last)return;const it=last.it,p=pending(),i=p.findIndex(x=>ke
  if(it.g===1){const j=queue.indexOf(last.card);if(j>=0)queue.splice(j,1)}
  if(cur)queue.unshift(cur);queue.unshift(last.card);last=null;net();next();sync()}
 $("#undo").onclick=undo;
-document.addEventListener("keydown",e=>{if(/TEXTAREA|INPUT/.test(e.target.tagName)){if(e.key==="Enter"&&e.target.id==="typed"){e.preventDefault();checkTyped()}return}
+document.addEventListener("keydown",e=>{if(!cur||e.ctrlKey||e.metaKey||e.altKey)return;if(/TEXTAREA|INPUT/.test(e.target.tagName)){if(e.key==="Enter"&&e.target.id==="typed"){e.preventDefault();checkTyped()}return}
  if(e.key===" "){e.preventDefault();reveal()}if(e.key==="u"||e.key==="Backspace"){e.preventDefault();undo()}if("1234".includes(e.key)&&$("#back").style.display==="block")rate(+e.key)});
 $("#where").onchange=load;window.addEventListener("online",sync);setInterval(sync,30000);
 fetch("api/subjects").then(r=>r.json()).then(s=>s.forEach(x=>{const o=document.createElement("option");o.value=x.name;o.textContent=`${x.name} (${x.due})`;$("#where").append(o)})).catch(()=>{});
@@ -151,21 +153,32 @@ FIELDS = ("id", "subject", "topic", "section", "kind", "front", "back", "box", "
 
 
 class H(http.server.BaseHTTPRequestHandler):
+    timeout = 30  # a connection that says nothing more does not hold a thread for ever
+
     def log_message(self, format, *args):  # quiet
         pass
 
     def authed(self, q):
         if not TOKEN:
             return True
-        if q.get("k", [""])[0] == TOKEN:
-            return True
-        return f"lk={TOKEN}" in (self.headers.get("Cookie") or "")
+        try:
+            had = http.cookies.SimpleCookie(self.headers.get("Cookie") or "").get("lk")
+        except http.cookies.CookieError:
+            had = None
+        return any(hmac.compare_digest(x.encode(), TOKEN.encode()) for x in (q.get("k", [""])[0], had.value if had else ""))
+
+    def foreign(self):
+        """A request some other website makes your browser send: grades come only from the page itself."""
+        o = self.headers.get("Origin")
+        return bool(o) and urllib.parse.urlparse(o).netloc != (self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "")
 
     def send(self, code, body, ctype="application/json", cookie=False, keep=False):
         data = body.encode() if isinstance(body, str) else body
         self.send_response(code)
         self.send_header("Content-Type", ctype + ("; charset=utf-8" if ctype.startswith(("text", "application")) else ""))
         self.send_header("Content-Length", str(len(data)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")  # the address may hold the token
         self.send_header("Cache-Control", "private, max-age=604800" if keep else "no-store")  # pictures may stay for the bus
         if cookie and TOKEN:
             self.send_header("Set-Cookie", f"lk={TOKEN}; Max-Age=31536000; Path=/; SameSite=Strict; HttpOnly")
@@ -197,13 +210,14 @@ class H(http.server.BaseHTTPRequestHandler):
         if u.path == "/api/batch":
             L.NOW = time.time()
             return self.send(200, self.batch(q.get("where", [""])[0]))
-        if u.path == "/img":  # image cards: only files under the learn folder
+        if u.path == "/img":  # image cards: only pictures under the learn folder (its settings and logs are no pictures)
             rel = q.get("p", [""])[0]
             path = os.path.realpath(os.path.join(L.ROOT, rel))
-            if not path.startswith(os.path.realpath(L.ROOT) + os.sep) or not os.path.isfile(path):
+            kind = mimetypes.guess_type(path)[0] or ""
+            if not path.startswith(os.path.realpath(L.ROOT) + os.sep) or not kind.startswith("image/") or not os.path.isfile(path):
                 return self.send(404, "{}")
             with open(path, "rb") as f:
-                return self.send(200, f.read(), mimetypes.guess_type(path)[0] or "application/octet-stream", keep=True)
+                return self.send(200, f.read(), kind, keep=True)
         if u.path == "/api/subjects":
             L.NOW = time.time()
             cards, st = L.all_cards(), L.states()
@@ -219,8 +233,13 @@ class H(http.server.BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         if not self.authed(urllib.parse.parse_qs(u.query)):
             return self.send(403, "no", "text/plain")
+        if self.foreign():
+            return self.send(403, "no", "text/plain")
         try:
-            body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 2_000_000)) or b"{}")
+            size = int(self.headers.get("Content-Length") or 0)
+            if not 0 <= size <= 2_000_000:
+                return self.send(413, "{}")
+            body = json.loads(self.rfile.read(size) or b"{}")
         except ValueError:
             return self.send(400, "{}")
         if u.path == "/api/rate-batch":

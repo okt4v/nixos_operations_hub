@@ -67,12 +67,7 @@ setopt PROMPT_SUBST
 PROMPT='%F{blue}%~%f${vcs_info_msg_0_}${_hub_env}${_hub_took}
 %(?.❯.%F{red}❯%f) '
 
-autoload -Uz compinit
-if [[ -n ${ZDOTDIR:-$HOME}/.zcompdump(#qN.mh+24) ]]; then
-  compinit
-else
-  compinit -C
-fi
+# compinit ran before this file (completionInit in home/shell.nix)
 zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'
 
 export ZSH_AUTOSUGGEST_STRATEGY=(history completion)
@@ -82,11 +77,6 @@ bindkey -M viins '^F' autosuggest-accept
 autoload -Uz edit-command-line
 zle -N edit-command-line
 bindkey -M vicmd v edit-command-line
-
-# hub <Tab> completes recipe names
-_hub() { local -a recipes; recipes=(${=$(hub --summary 2>/dev/null)}); compadd -a recipes }
-compdef _hub hub
-
 
 # `cd` is zoxide: a real directory is entered directly (errors shown),
 # anything else is matched against visited directories.

@@ -261,6 +261,7 @@ class Sidebar(Gtk.Box):
     def __init__(self, brand, pages, pick, keys=None):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         self.add_css_class("side")
+        self.set_hexpand(False)  # the centred logo of thin() would ask for half the window
         self.mark = hubicons.logo(20)  # the ophub logo; alone while thin
         self.brand = label(brand, "brand")
         head = hbox(0)

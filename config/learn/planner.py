@@ -41,6 +41,7 @@ def load(strict=False):
         L.problem(path, e)
         d = {}
     return {"timetable": d.get("timetable") or {}, "tests": d.get("tests") or {}, "goals": d.get("goals") or [],
+            "own": [h for h in d.get("own") or [] if isinstance(h, dict) and h.get("id") and h.get("due")],  # homework you put in yourself: {id, subject, text, due, given}
             # one-character keys: an old bug ticked the digits of an id one by one
             "homework": {k: v for k, v in (d.get("homework") or {}).items() if len(k) > 1},  # homework you ticked off (WebUntis, eduvidual): its id, the day
             "names": d.get("names") or {}}  # WebUntis subject, or edu:<course>: yours ("": none of them), where the guess is wrong
@@ -279,6 +280,10 @@ def homework(un=None, both=True):
                     "attached": t["files"], "remark": "  ·  ".join(x for x in (t["grade"], t["said"]) if x), "url": t["url"], "src": "eduvidual", "subject": s,
                     "show": title(s) or names.get(t["course"], "eduvidual"), "days": (dt.date.fromisoformat(t["due"]) - today()).days if t["due"] else NO_DATE,
                     "done": bool(ticked[t["id"]]) if t["id"] in ticked else t["done"]})
+    for h in kept["own"] if both else []:
+        out.append({"id": h["id"], "name": "", "long": "", "given": h.get("given", ""), "due": h["due"], "time": "", "title": "", "text": h.get("text", ""), "files": [], "attached": [],
+                    "remark": "", "url": "", "src": "yours", "subject": h.get("subject", ""), "show": title(h.get("subject", "")) or "Homework",
+                    "days": (dt.date.fromisoformat(h["due"]) - today()).days, "done": bool(ticked.get(h["id"]))})
     out = one_each(out)
     return sorted(out, key=lambda h: (h["done"], abs(h["days"]) if h["done"] or h["days"] < 0 else h["days"]))
 
@@ -296,12 +301,38 @@ def tick(which, done):
     with change() as d:
         d["homework"].update({i: today().isoformat() if done else "" for i in which})
         un, ed = [{h["id"] for h in x} for x in (U.cached().get("homework") or [], E.cached().get("tasks") or [])]
-        d["homework"] = {k: v for k, v in d["homework"].items() if k in which or k in un or k in ed or not (ed if k.startswith("edu-") else un)}
+        mine = {h["id"] for h in d["own"]}
+        d["homework"] = {k: v for k, v in d["homework"].items() if k in which or k in mine or k in un or k in ed or not (ed if k.startswith("edu-") else un)}
     if os.path.exists(L.plan_path()):
         with L.change_plan() as blocks:
             for b in blocks:
                 if b.get("hw") in which and b["state"] != "skipped":
                     b["state"] = "done" if done else "todo"
+
+
+def add_homework(subject, text, due):
+    """Homework said in class that is in no WebUntis: what went wrong, or ""."""
+    text, day = " ".join((text or "").split()), L.parse_day(due or "")
+    if not text:
+        return "what is it?"
+    if not day or day < today():
+        return "a day still to come: 14.1., fri or morgen"
+    with change() as d:
+        old = (today() - dt.timedelta(days=60)).isoformat()
+        d["own"] = [h for h in d["own"] if h["due"] >= old]
+        d["own"].append({"id": f"own-{L.time.time_ns() // 1000000}", "subject": subject or "", "text": text, "due": day.isoformat(), "given": today().isoformat()})
+    plan_homework()
+    return ""
+
+
+def drop_homework(i):
+    """One you put in yourself is gone, from today's plan too."""
+    with change() as d:
+        d["own"] = [h for h in d["own"] if h["id"] != i]
+        d["homework"].pop(i, None)
+    if os.path.exists(L.plan_path()):
+        with L.change_plan() as blocks:
+            blocks[:] = [b for b in blocks if b.get("hw") != i or b["state"] == "done"]
 
 
 def homework_blocks():
@@ -479,7 +510,7 @@ def add_goal(g):
         return "a goal and a number"
     new = {"id": str(int(L.NOW * 10)), "kind": g["kind"], "of": g.get("of") or "", "target": int(g["target"]), "from": today().isoformat()}
     if GOALS[g["kind"]][1] == "date":
-        by = L.parse_date(g.get("by") or "")
+        by = L.parse_day(g.get("by") or "")
         if not by or by <= today():
             return "a date that is still to come"
         new.update(by=by.isoformat(), start=goal_now(new))

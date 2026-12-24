@@ -52,7 +52,7 @@ weather, month and AI use on the right, machines, markets and today's hours alon
 ## Step 4: make it yours
 
 1. `Super+Shift+w` opens the settings window.
-2. Under *look*, pick a palette, wallpaper and fonts. `Super+t` flips dark and light.
+2. Under *theme* pick a palette and a wallpaper, under *fonts* the fonts. `Super+t` flips dark and light.
 3. Under *apps*, tick what you want and press **Apply**.
 4. Under *help*, press **fix** on any setup step that is still open (or run `hub setup`).
 

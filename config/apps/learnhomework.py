@@ -1,5 +1,5 @@
 """The Homework page of the learn window (a mixin of its Window, its methods start with hw_): what is to do from WebUntis and from
-eduvidual in one list, by when it is due; and the same rows on Today. The data is `learn json homework` (config/learn/planner.py)."""
+eduvidual, and what you put in yourself, in one list, by when it is due; and the same rows on Today. The data is `learn json homework` (config/learn/planner.py)."""
 
 import datetime as dt
 import subprocess
@@ -7,9 +7,9 @@ import subprocess
 from gi.repository import GLib, Gtk, Pango
 
 from hubgtk import button, clear, hbox, label, vbox
-from learnkit import ell, json_async, pill, scrolled, section, step_async
+from learnkit import ell, json_async, padded, picked, pill, scrolled, section, set_strings, step_async
 
-SOURCES = [("", "All"), ("WebUntis", "WebUntis"), ("eduvidual", "eduvidual")]
+SOURCES = [("", "All"), ("WebUntis", "WebUntis"), ("eduvidual", "eduvidual"), ("yours", "Mine")]
 
 
 def when(h):
@@ -45,12 +45,47 @@ class HomeworkPage:
         bar.append(tabs)
         self.hw_info = ell(label("", "dim"), 70)
         bar.append(self.hw_info)
+        self.hw_add = self.hw_add_button()
+        bar.append(self.hw_add)
         bar.append(button("↻", self.hw_fetch, "fetch it now (it does that itself every half hour)"))
         outer.append(bar)
         self.hw_body = vbox(12)
         self.hw_scroll = scrolled(self.hw_body)
         outer.append(self.hw_scroll)
         return outer
+
+    def hw_add_button(self):
+        """+ homework: what was only said in class."""
+        mb = Gtk.MenuButton(label="+ homework", tooltip_text="something that was only said in class: into the list and the day's plan")
+        pop = Gtk.Popover()
+        b = padded(vbox(6))
+        b.append(label("homework from class", "b"))
+        subj = Gtk.DropDown.new_from_strings(["…"])
+        text = Gtk.Entry(placeholder_text="what, e.g. S. 45, 3a–d", width_chars=32)
+        due = Gtk.Entry(placeholder_text="for when: fri, morgen, 14.1.")
+        msg = label("", "warn", wrap=True)
+        msg.set_max_width_chars(32)
+
+        def added():
+            for e in (text, due):
+                e.set_text("")
+            pop.popdown()
+            self.load_homework()
+            self.say("in the list, and in the plan when it is due soon")
+
+        def add(*_):
+            if not text.get_text().strip() or not due.get_text().strip():
+                return msg.set_text("what, and for when")
+            step_async(["addhomework"], {"subject": picked(subj) or "", "text": text.get_text(), "due": due.get_text()}, lambda _r: added(), msg.set_text)
+
+        text.connect("activate", lambda *_: due.grab_focus())
+        due.connect("activate", add)
+        for w in (subj, text, due, msg, button("add", add, None, "go")):
+            b.append(w)
+        pop.set_child(b)
+        pop.connect("show", lambda *_: (msg.set_text(""), self.with_topics(lambda: set_strings(subj, [s for s in self.topics if s not in ("coding", "quant")]), False), text.grab_focus()))
+        mb.set_popover(pop)
+        return mb
 
     def load_homework(self):
         def done(d):
@@ -78,12 +113,15 @@ class HomeworkPage:
         at = adj.get_value()
         GLib.timeout_add(50, lambda: (adj.set_value(at), False)[1])  # a tick does not send you back to the top
         clear(self.hw_body)
-        info = []
+        info, forms = [], []
+        self.side_box.count("homework", len([h for h in self.hw["rows"] if not h["done"] and -3 <= h["days"] < 9000]), "warn")
         for name, s_, form in (("WebUntis", self.hw["school"], self.un_connect), ("eduvidual", self.hw["edu"], self.ed_connect)):
             if self.hw_src not in ("", name):
                 continue
             if not s_["on"] or s_["again"]:
-                self.hw_body.append(form(s_.get("error") or ""))
+                forms.append(form(s_.get("error") or ""))
+                if s_.get("again"):  # it was signed in: that comes first
+                    self.hw_body.append(forms.pop())
             else:
                 at = dt.datetime.fromtimestamp(s_["at"]) if s_["at"] else None
                 info.append(f"{name} " + ("not fetched yet" if not at else f"{at:%H:%M}" if at.date() == dt.date.today() else f"{at:%d.%m. %H:%M}"))
@@ -101,8 +139,9 @@ class HomeworkPage:
             if here:
                 shown = True
                 self.hw_body.append(self.panel(f"{name} · {len(here)}", *[self.hw_row(h, True) for h in here]))
-        if not shown and info:
-            self.hw_body.append(self.panel("", label("Nothing to do", "b"), label("What your teachers put into WebUntis and eduvidual shows here by itself.", "dim", wrap=True)))
+        if not shown:
+            self.hw_body.append(self.panel("", label("Nothing to do ✓", "b"), label(
+                ("What your teachers put into WebUntis and eduvidual shows here by itself. " if info else "") + "What was only said in class goes in with + homework.", "dim", wrap=True)))
         old = [h for h in rows if not h["done"] and h["days"] < -3]  # nobody ticks every old one: they must not bury what is next
         done = [h for h in rows if h["done"]][:40]
         for name, here in ((f"earlier, not ticked · {len(old)}", old), (f"done · {len(done)}", done)):
@@ -116,6 +155,8 @@ class HomeworkPage:
                 ex.connect("notify::expanded", lambda ex, _p, n=name.split(" ·")[0]: (self.hw_open.add if ex.get_expanded() else self.hw_open.discard)(n))
                 ex.set_child(self.panel("", *kids))
                 self.hw_body.append(ex)
+        for f in forms:  # not signed in: what there is to do comes first
+            self.hw_body.append(f)
 
     def hw_tick(self, h, on, full, check):
         def failed(msg):
@@ -128,14 +169,14 @@ class HomeworkPage:
 
     def hw_row(self, h, full=False):
         r = hbox(8)
-        c = Gtk.CheckButton(active=h["done"], valign=Gtk.Align.START, tooltip_text=f"done (only here: {h['src']} is not changed)")
+        c = Gtk.CheckButton(active=h["done"], valign=Gtk.Align.START, tooltip_text="done" if h["src"] == "yours" else f"done (only here: {h['src']} is not changed)")
         c.hw_toggled = c.connect("toggled", lambda c: self.hw_tick(h, c.get_active(), full, c))
         r.append(c)
         v = vbox(2, hexpand=True)
         top = hbox(8)
         top.append(ell(label(h["show"], "b"), 40 if full else 16))
         if full:
-            top.append(label(h["src"], "dim"))
+            top.append(label("said in class" if h["src"] == "yours" else h["src"], "dim"))
         if not h["done"]:
             top.append(pill(when(h), "down" if h["days"] <= 1 else "warn" if h["days"] <= 3 else ""))
         elif h["due"]:
@@ -164,11 +205,14 @@ class HomeworkPage:
             v.append(self.ed_file(f, h["subject"]))
         r.append(v)
         if full:
-            acts = vbox(4, valign=Gtk.Align.START)
+            acts = hbox(6)
+            acts.set_valign(Gtk.Align.START)
             if h["url"]:
                 acts.append(button("open", lambda: open_url(h["url"]), "on eduvidual, in the browser: hand it in there"))
             if not h["done"] and h["subject"]:
                 acts.append(button("ask the tutor", lambda: self.hw_tutor(h), "a hint when you are stuck: it asks, it does not do it for you"))
+            if h["src"] == "yours":
+                acts.append(button("remove", lambda: step_async(["drophomework"], {"id": h["id"]}, lambda _r: self.load_homework(), self.say), "out of the list and the plan"))
             r.append(acts)
         return r
 

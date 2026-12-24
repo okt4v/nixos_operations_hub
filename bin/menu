@@ -21,7 +21,8 @@ case ${1:-} in
     ;;
   windows)
     id=$(swaymsg -t get_tree | jq -r '.. | objects | select(.pid != null and .type != "workspace")
-      | "\(.id)\t\(.app_id // .window_properties.class // "?")  \(.name)"' | pick window | cut -f1) || exit 0
+      | "\(.id)\t\(.app_id // .window_properties.class // "?")  \(.name)"' | pick window | cut -f1)
+    [ -n "$id" ] || exit 0 # Escape
     swaymsg "[con_id=$id] focus" >/dev/null
     ;;
   restore) exec restore ;;
@@ -59,8 +60,10 @@ case ${1:-} in
     ;;
   emoji) BEMOJI_PICKER_CMD='fuzzel --dmenu --prompt emoji>' exec bemoji -c -n ;;
   audio)
-    sink=$(pactl -f json list sinks | jq -r '.[] | "\(.name)\t\(.description)"' | pick output | cut -f1) || exit 0
+    sink=$(pactl -f json list sinks | jq -r '.[] | "\(.name)\t\(.description)"' | pick output | cut -f1)
+    [ -n "$sink" ] || exit 0 # Escape
     pactl set-default-sink "$sink"
+    pactl list short sink-inputs | cut -f1 | while read -r i; do pactl move-sink-input "$i" "$sink"; done # what plays goes along, as in the side panel
     ;;
   wifi) exec kitty impala ;;
   bluetooth) exec kitty bluetui ;;

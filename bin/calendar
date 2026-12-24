@@ -1,26 +1,60 @@
 #!/usr/bin/env bash
 # calendar — a month and the agenda of a day (look calendar): a click on the
-# bar's date opens it, a click on a day shows that day (khal); today's weather.
+# bar's date opens it, a click on a day shows that day (khal); what comes in the
+# next seven days, and the weather with the coming days.
 #   calendar                open/close it, on today
+#   calendar today          back to today (its button)
 #   calendar day <d> <m> <y>  show that day's agenda (the month counts from 0, as eww's calendar gives it)
+#   calendar bar            the bar's next event: today's next one with a time, else what lasts all day
 set -eu
+eww() { timeout 5 eww "$@"; } # its daemon stalls at times
 
-day() { # day <yyyy-mm-dd>
+# khal's lines as rows for the panel: {at: time or "all day", what}; doubles (one event in two calendars) once
+rows() { awk -F'\037' '!seen[$0]++' | jq -Rnc '[inputs | select(. != "") | split("\u001f") | {at: (if .[0] == "" then "all day" else .[0] end), what: (.[1] // "")}] | .[:12]'; }
+day() { # day <yyyy-mm-dd>: that day's agenda, and the day marked in the month
   local a
-  a=$(khal list --format '{start-time} {title}' --day-format '' "$(date -d "$1" +%d.%m.%Y)" 1d 2>/dev/null | sed 's/^ \+/all day  /' | awk '!seen[$0]++' | head -12) || true
-  eww update cal_day="$(date -d "$1" '+%A %d %B')" cal_agenda="${a:-nothing scheduled}"
+  a=$(timeout 10 khal list --format $'{start-time}\x1f{title}' --day-format '' "$(date -d "$1" +%d.%m.%Y)" 1d 2>/dev/null | rows) || true
+  eww update cal_name="$(date -d "$1" '+%A %-d %B')" cal_agenda="${a:-[]}" cal_today="$([ "$(date -d "$1" +%F)" = "$(date +%F)" ] && echo true || echo false)"
+}
+mark() { touch "${XDG_RUNTIME_DIR:-/tmp}/hub-calendar-today"; eww update cal_d="$(date +%-d)" cal_m="$(date +%-m)" cal_y="$(date +%Y)"; } # today, in the month shown
+week() { # the seven days after today: what has a time, or begins that day (a holiday of two weeks once)
+  local a
+  a=$(timeout 10 khal list --once --notstarted --format $'{start-date-long}\x1f{start-time}\x1f{title}' --day-format '' "$(date -d tomorrow +%d.%m.%Y)" 7d 2>/dev/null |
+    awk -F'\037' '!seen[$0]++' | head -8 | jq -Rnc '[inputs | select(. != "") | split("\u001f") | {at: (.[0] | strptime("%d.%m.%Y") | mktime | strftime("%a %-d.")), time: (.[1] // ""), what: (.[2] // "")}]') || true
+  eww update cal_week="${a:-[]}"
+}
+sky() {
+  local w; w=$(timeout 12 weather 4 2>/dev/null | sed 's/^ *//') || true
+  eww update cal_weather="$(head -1 <<<"$w")" cal_days="$(sed -n '3,5p' <<<"$w" | jq -Rnc '[inputs | [splits("  +")] | {day: .[0], t: (.[1] // ""), rain: (.[2] // ""), sky: (.[3] // "")}]')"
 }
 
 case ${1:-} in
-  day) day "$(printf '%04d-%02d-%02d' "$4" $(($3 + 1)) "$2")" ;;
+  day) # one click on a day of the month before tells eww of two days (the month, then the day): the later one
+    # counts, by its process number, as the two start at once in any order; and "today" sets off some of its own
+    tok=${XDG_RUNTIME_DIR:-/tmp}/hub-calendar
+    [ -z "$(find "$tok-today" -newermt '-1 second' 2>/dev/null)" ] || exit 0
+    exec 9>"$tok.lock"; flock 9
+    [ -z "$(find "$tok" -newermt '-1 second' 2>/dev/null)" ] || [ "$(cat "$tok")" -lt $$ ] || exit 0
+    echo "$$" >"$tok"
+    exec 9>&-
+    sleep 0.15
+    [ "$(cat "$tok")" = $$ ] || exit 0
+    day "$(printf '%04d-%02d-%02d' "$4" $(($3 + 1)) "$2")" ;;
+  today) mark; day today ;;
+  bar)
+    timeout 10 khal list now 1d --format '{start-time} {title}' --day-format '' 2>/dev/null |
+      awk 'NF && /^[0-9]/ { print; t = 1; exit } NF && !a { a = $0 } END { if (!t && a) { sub(/^ +/, "", a); print a } }' ;;
   "")
     [ "$(look get calendar)" = on ] || exit 0
     popup daemon # one daemon, answering
     if popup is calendar; then popup shut calendar; else # Escape or q closes it
-      day today
-      eww update cal_weather="$(timeout 12 weather 2>/dev/null | head -1 | sed 's/^ *//')" & # cached; slow only once in 30 min
+      mark
+      day today & # each fills its part as it comes; the window does not wait for them
+      week &
+      sky & # cached; slow only once in 30 min
       popup open calendar
+      wait
     fi
     ;;
-  *) sed -n '2,6p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
+  *) sed -n '2,9p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
 esac

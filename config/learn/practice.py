@@ -223,7 +223,7 @@ def maths(mode):
 def main(args):
     step, rest = (args[0], args[1:]) if args else ("", [])
     given = {}
-    if step in ("mark", "score", "mm", "debrief", "formsdone", "pretestdone", "translated", "moved", "keep", "problem", "reflect", "track", "interview", "interviewdone", "exammake", "exammark", "settings", "topics", "timetable", "goal", "dropgoal", "nolesson", "homework", "untisname", "aba", "matura"):
+    if step in ("mark", "score", "mm", "debrief", "formsdone", "pretestdone", "translated", "moved", "keep", "problem", "reflect", "track", "interview", "interviewdone", "exammake", "exammark", "settings", "topics", "timetable", "goal", "dropgoal", "nolesson", "homework", "addhomework", "drophomework", "untisname", "aba", "matura"):
         raw = sys.stdin.read()
         given = json.loads(raw) if raw.strip() else {}
     g = given.get
@@ -324,6 +324,13 @@ def main(args):
         out = {}
     elif step == "homework":
         planner.tick([str(i) for i in g("ids") or [g("id")]], bool(g("done")))
+        out = {}
+    elif step == "addhomework":  # said in class, in no WebUntis
+        if msg := planner.add_homework(g("subject"), g("text"), g("due")):
+            die(msg)
+        out = {}
+    elif step == "drophomework":
+        planner.drop_homework(str(g("id")))
         out = {}
     elif step == "untisname":  # which of your subjects a WebUntis one is
         with planner.change() as d:

@@ -90,6 +90,7 @@
       enable = true;
       configurationLimit = 10;
     };
+    boot.loader.timeout = lib.mkDefault 3; # any key holds the menu (Windows, an older generation)
     boot.loader.efi.canTouchEfiVariables = true;
     # systemd in the initrd: needed later for TPM unlock, and it carries the
     # console keymap so the disk passphrase is typed on hub.keyboard's layout.

@@ -14,7 +14,7 @@ from gi.repository import Gio, GLib, Gtk, Pango  # noqa: E402
 from hubgtk import button, ell, label, padded, pill, scrolled, section, tile, tool, vbox  # noqa: E402, F401  (the pages take them from here)
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "learn"))
-from formulas import markup  # noqa: E402  (the one module of config/learn the window uses itself: text only)
+from formulas import answers, markup, typed  # noqa: E402, F401  (the one module of config/learn the window uses itself: text only)
 
 LEARN = tool("learn")
 SPACE = [""]  # what the window shows: "" everything, "school", "quant" (with coding); every `learn json` gets it

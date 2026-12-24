@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # health seen    — the crashes so far are known: only newer ones are named
 # health [--bar] — things that need attention: failed units, full disk,
-# repeated crashes, disk errors (btrfs, SMART), stale snapshots or backups, homelab services that are down, a waiting update. Prints nothing when all is
-# fine; --bar gives JSON for waybar.
+# repeated crashes, disk errors (btrfs, SMART), stale snapshots or backups, homelab services that are down, a waiting update. Says so when all is
+# well (on stderr, stdout stays empty); --bar gives JSON for waybar.
 set -u
 
 seen=${XDG_STATE_HOME:-$HOME/.local/state}/hub/crashes-seen
@@ -78,4 +78,6 @@ if [ "${1:-}" = --bar ]; then
   fi
 elif [ ${#problems[@]} -gt 0 ]; then
   printf '%s\n' "${problems[@]}"
+else
+  echo "all well: nothing needs attention" >&2 # not on stdout: status and the widgets read an empty one as fine
 fi

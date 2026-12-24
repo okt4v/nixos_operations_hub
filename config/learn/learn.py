@@ -519,7 +519,7 @@ W = load_w()
 
 
 def retrievability(elapsed_days, s):
-    return (1 + FACTOR * elapsed_days / s) ** DECAY
+    return (1 + FACTOR * max(elapsed_days, 0) / s) ** DECAY  # below 0: a phone whose clock runs ahead
 
 
 def interval(s, r):
@@ -581,7 +581,8 @@ def states():
 
 def day_start(t=None):
     d = dt.datetime.fromtimestamp(t or NOW)
-    return dt.datetime(d.year, d.month, d.day, 4).timestamp() - (DAY if d.hour < 4 else 0)  # a day ends at 4 am
+    d -= dt.timedelta(days=d.hour < 4)  # a day ends at 4 am, by the clock on the wall (summer time or not)
+    return dt.datetime(d.year, d.month, d.day, 4).timestamp()
 
 
 def is_due(s):
@@ -853,12 +854,20 @@ def achievements():
     return [{"id": i, "name": n, "how": h, "got": have.get(i, False)} for i, n, h in ACHIEVEMENTS]
 
 
-def marks():
-    """School marks (learn marks add): per subject the entries and the weighted average (1 best, 5 worst)."""
+def school_year(day=None):
+    """The day the school year began (1 September) that a day is in."""
+    d = day or dt.date.today()
+    return dt.date(d.year - (d.month < 9), 9, 1)
+
+
+def marks(every=False):
+    """School marks (learn marks add) of this school year: per subject the entries and the weighted average (1 best, 5 worst).
+    every: those of the years before too."""
+    since = 0 if every else dt.datetime.combine(school_year(), dt.time()).timestamp()
     gone = {e.get("rm") for e in read_log("marks") if e.get("rm")}
     out = {}
     for e in read_log("marks"):
-        if e.get("rm") or e["t"] in gone or not e.get("subject"):
+        if e.get("rm") or e["t"] in gone or not e.get("subject") or e["t"] < since:
             continue
         out.setdefault(e["subject"], []).append(e)
     res = {}
@@ -1395,6 +1404,32 @@ def parse_date(s):
     return None
 
 
+WEEKDAYS = (("mon", "montag", "mo"), ("tue", "dienstag", "di"), ("wed", "mittwoch", "mi"), ("thu", "donnerstag", "do"),
+            ("fri", "freitag", "fr"), ("sat", "samstag", "sa"), ("sun", "sonntag", "so"))
+
+
+def parse_day(s, base=None):
+    """A day as you type it: what parse_date reads, 14.1. (the next one: in December that is next year's), today, morgen, fri, Freitag."""
+    s, base = s.strip().lower(), base or dt.date.today()
+    if d := parse_date(s):
+        return d
+    near = {"today": 0, "heute": 0, "tomorrow": 1, "morgen": 1, "übermorgen": 2, "uebermorgen": 2}
+    if s in near:
+        return base + dt.timedelta(days=near[s])
+    for i, (en, de, short) in enumerate(WEEKDAYS):
+        if s.startswith(en) or s in (de, short):
+            return base + dt.timedelta(days=(i - base.weekday() - 1) % 7 + 1)
+    if m := re.fullmatch(r"(\d{1,2})\.\s*(\d{1,2})\.?", s):
+        for y in range(base.year, base.year + 9):  # 29.2. may be some years away
+            try:
+                d = dt.date(y, int(m.group(2)), int(m.group(1)))
+            except ValueError:
+                continue
+            if d >= base:
+                return d
+    return None
+
+
 def matura_days():
     try:
         return (dt.date.fromisoformat(conf()["matura"]) - dt.date.today()).days
@@ -1453,7 +1488,12 @@ def make_plan():
                        "why": ("you had it today" if r["subject"] in school["today"] else "you have it " + ("tomorrow" if school["next_in"] == 1 else "next")
                                if r["subject"] in school["next"] else "in class now") + (f", mastery {r['m']}%" if r["m"] is not None else ", nothing done yet")})
     # 2b. topics due for another blurt or sheet (spaced like cards)
-    for (s, tp), e in sorted(((k, e) for k, e in topic_due().items() if e["due"] <= NOW), key=lambda ke: ke[1]["due"])[:2]:
+    # what can be blurted: topics of subjects you have, listed, with cards or blurted before; not a drill's score, nor one without a topic
+    have = set(subjects())
+    mine = {(s, t["slug"]) for s in have for t in topics(s)} | {(x["subject"], x["topic"]) for x in cards} \
+        | {(e.get("subject"), e["topic"]) for e in read_log("events") if e.get("topic") and e.get("kind") in ("blurt", "feynman", "sheet", "quiz", "pretest")}
+    mine = {k for k in mine if k[0] in have}
+    for (s, tp), e in sorted(((k, e) for k, e in topic_due().items() if e["due"] <= NOW and k in mine), key=lambda ke: ke[1]["due"])[:2]:
         blocks.append({"kind": "recheck", "subject": s, "topic": tp, "min": block,
                        "why": f"blurt it again: last {e['score']}%"})
     # 2c. what you wrote down as unclear after a block, not cleared up yet
@@ -1474,14 +1514,14 @@ def make_plan():
             s = max(recent, key=recent.get)
             blocks.append({"kind": "mixed", "subject": s, "topic": "", "min": 40, "why": "weekly mixed sheet, the last 4 weeks"})
     # 3. the weakest topics you have started
-    weak = sorted(((k, e) for k, e in mast.items() if e["m"] is not None and e["m"] < 70 and k[0] not in ("inbox",)),
+    weak = sorted(((k, e) for k, e in mast.items() if e["m"] is not None and e["m"] < 70 and k in mine),
                   key=lambda ke: ke[1]["m"])
     for (s, tp), e in weak[:2]:
         blocks.append({"kind": "weak", "subject": s, "topic": tp, "min": block, "why": f"mastery {e['m']}%"})
     # 4. Matura topics nobody has touched yet (more as the date comes closer)
     md = matura_days()
     untouched = [r for s in subjects() for r in topic_table(s, mast) if r["matura"] and r["m"] is None]
-    if untouched and md is not None:
+    if untouched and md is not None and md >= 0:
         k = 2 if md < 200 else 1
         random.Random(dt.date.today().toordinal()).shuffle(untouched)
         untouched.sort(key=lambda r: r.get("cls") != "done")  # taught in class but never studied: those first

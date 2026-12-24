@@ -420,6 +420,66 @@ web.rate_batch([{"id": "ph1", "undo": T0, "t": L.NOW}])
 same("taken back on the phone", [r for r in L.read_log("reviews") if r["id"] == "ph1"], [])
 web.rate_batch([g])
 same("and stays so when the grade comes again", [r for r in L.read_log("reviews") if r["id"] == "ph1"], [])
+# L39: a slash can be part of the answer (km/h, 1/2), not only between two right ones
+import more as M  # noqa: E402
+
+same("a slash in a typed answer", [M.typed_mark(a, r) for a, r in (("km/h", "km/h"), ("1/2", "1/2"), ("begin", "begin / start"), ("franzosisch", "Französisch"), ("m/s", "km/h"))],
+     [3, 3, 3, 2, 1])
+
+# L40: a review from a device whose clock runs ahead breaks nothing
+same("a clock that runs ahead", L.retrievability(-0.2, 0.01), 1.0)
+
+# L41: the plan takes no topic that is only a drill, a score without a topic, or a subject you do not have yet
+for s_, t_ in (("quant", "interview"), ("mathe", ""), ("biologie", "zelle")):
+    L.log("events", {"kind": "drill" if s_ == "quant" else "exam-result", "subject": s_, "topic": t_, "score": 5}, L.NOW - 3 * L.DAY)
+put(f"{tmp.name}/quant/topics.md", "- Wahrscheinlichkeit\n")
+put(f"{tmp.name}/biologie/topics.md", "- Zelle\n")
+put(f"{tmp.name}/learn.conf", "ai = claude\nlater.biologie = 2099-09-01\ngoal = 600\nmatura = 2020-05-03\n")
+got = [(b["kind"], b["subject"], b["topic"]) for b in L.make_plan()]
+same("weak spots are topics", [b for b in got if b[0] in ("weak", "recheck") and b[1:] in (("quant", "interview"), ("mathe", ""), ("biologie", "zelle"))], [])
+same("no Matura topics once it is over", [b for b in got if b[0] == "matura"], [])
+put(f"{tmp.name}/learn.conf", "ai = claude\n")
+
+# L42: marks count for their school year (September to August)
+y = L.school_year()
+L.log("marks", {"subject": "chemie", "grade": 5, "what": "alt", "weight": 1}, dt.datetime(y.year, 6, 1).timestamp())
+L.log("marks", {"subject": "chemie", "grade": 1, "what": "neu", "weight": 1})
+same("last year's marks are not in the average", (L.marks()["chemie"]["avg"], L.marks(every=True)["chemie"]["avg"]), (1.0, 3.0))
+same("the school year begins in September", [L.school_year(dt.date(*d)) for d in ((2026, 12, 31), (2027, 1, 1), (2027, 8, 31), (2027, 9, 1))],
+     [dt.date(2026, 9, 1)] * 3 + [dt.date(2027, 9, 1)])
+
+# L43: a block is moved by its id, whatever its place is by then
+put(L.plan_path(), json.dumps([{"kind": "new", "subject": "mathe", "topic": f"t{i}", "min": 25, "why": "", "id": f"b{i}", "state": "todo"} for i in range(1, 5)]))
+learn("plan", "up", "b4", "b2")
+same("up to another block, by id", [b["id"] for b in json.load(open(L.plan_path()))], ["b1", "b4", "b2", "b3"])
+code, out, err = learn("go", "9")
+same("a block that is not there", (code, "Traceback" in err), (1, False))
+
+# L44: days as they are typed: a date without a year is the next one, over New Year too
+base = dt.date(2026, 12, 24)  # a Thursday
+same("days as you type them", [str(L.parse_day(x, base)) for x in ("14.1.", "14.01", "24.12.", "fri", "Do", "morgen", "29.2.", "2027-01-14", "31.2.", "bald")],
+     ["2027-01-14", "2027-01-14", "2026-12-24", "2026-12-25", "2026-12-31", "2026-12-25", "2028-02-29", "2027-01-14", "None", "None"])
+
+# L45: homework that was only said in class: in the list and the plan, ticked like the others, a WebUntis tick leaves it, removed again
+put(L.plan_path(), "[]")
+code, out, err = learn("homework", "add", "morgen", "mathe", "S. 45,", "3a–d")
+h = next((x for x in planner.homework() if x["src"] == "yours"), {})
+same("homework by hand", (code, h.get("text"), h.get("subject"), 0 < h.get("days", 0) <= 2), (0, "S. 45, 3a–d", "mathe", True))
+same("it is in the plan", [b.get("hw") for b in L.plan()], [h["id"]])
+planner.tick([h["id"]], True)
+put(f"{home.name}/.cache/learn/untis.json", json.dumps({"homework": [{"id": "u1", "name": "E", "long": "Englisch", "due": base.isoformat(), "given": "", "done": False, "text": "x", "remark": "", "files": []}]}))
+planner.tick(["u1"], True)
+same("another tick leaves its own", next(x["done"] for x in planner.homework() if x["id"] == h["id"]), True)
+os.unlink(f"{home.name}/.cache/learn/untis.json")
+planner.drop_homework(h["id"])
+same("and removed", [x for x in planner.homework() if x["src"] == "yours"], [])
+code, out, err = learn("homework", "add", "gestern", "mathe", "x")
+same("a day that is none is refused", (code, "Traceback" in err), (1, False))
+
+# L46: the review block says what is due now, not what was due when the plan was made
+put(L.plan_path(), json.dumps([{"kind": "review", "subject": "", "topic": "", "min": 10, "why": "999 due, 0 new", "id": "r1", "state": "todo"}]))
+code, out, err = learn("json", "dashboard")
+same("the review block is up to date", (code, "999" in json.loads(out)["plan"][0]["why"]), (0, False))
 __import__("check_material").run(same)  # books, PDFs, tables
 
 print(f"{fails} failed" if fails else "learn: all good")

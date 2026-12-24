@@ -180,10 +180,12 @@ class PdfView(Canvas):
 
     def refit(self):
         if self.pages:
-            at, self.still = self.here(), True
+            at, side, self.still = self.here(), (self.h.get_value() - 12) / getattr(self, "s", 1), True
             self.place()
             super().refit()
             self.there(at)
+            if self.wide * self.s + 24 > self.area.get_width():  # the same edge on the left, whatever the width is now
+                self.h.set_value(side * self.s + 12)
             self.still = False
             if self.now:
                 self.moved()
@@ -205,6 +207,20 @@ class PdfView(Canvas):
         if self.h.get_upper() > self.h.get_page_size():
             self.h.set_value((self.h.get_upper() - self.h.get_page_size()) / 2)
         self.on_zoom()
+
+    def fit(self):
+        """As wide as the place; when it is that already, only the text of the page, without its margins."""
+        full = [w for w in self.words.values() if len(w) > 100]  # a title page has other margins than the rest
+        ws = [x for w in full for x in w] or self.words.get(self.now - 1) or []
+        if self.zoom != 1.0 or len(ws) < 20:
+            return self.zoom_by(0)
+        xs, ends = sorted(w[0] for w in ws), sorted(w[2] for w in ws)
+        k = len(ws) // 200  # a stray word in the margin (a stamp, a line number) does not count
+        x0, x1 = xs[k], ends[-1 - k]
+        self.zoom_by(min(self.wide / max(x1 - x0 + 16, 1), 2.5))
+        i = self.now - 1
+        self.h.set_value(self.left(i) + self.h.get_value() + (x0 - 8) * self.s)
+        return None
 
     def goto(self, n, y=None):
         """Page n from 1; y: a height on it in points that should be seen."""

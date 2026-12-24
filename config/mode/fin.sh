@@ -4,6 +4,7 @@ up() {
   on 2 kitty fava-open
 }
 down() {
-  pkill -x fava || true
+  pkill -f 'fava.* --port 5001' || true # nixpkgs wraps it: the process is .fava-wrapped
+  sleep 0.5 # it holds the ledger open, and the vault would not close
   vault close || true
 }

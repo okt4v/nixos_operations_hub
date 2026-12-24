@@ -16,7 +16,8 @@ School:
   learn follow <subject>|all|undo <subject>   the topic list from what class really does (eduvidual, homework, books), with where class is
   learn prepare [subject|test]       what the next test covers: its files and book pages, then cards and a practice test from them
   learn prepare chat [test]          prepare for it in a conversation: Claude finds the material (opens files and book pages), explains, quizzes you
-  learn homework [done|todo <n>]     what is to do (WebUntis and eduvidual); done also ticks it in today's plan
+  learn homework [done|todo|rm <n>]  what is to do (WebUntis, eduvidual, yours); done also ticks it in today's plan
+  learn homework add <day> <subject> <what>   one that was only said in class (day: 14.1., fri, morgen)
   learn edu [find|get|text <words>|sync|login|logout]   eduvidual: your courses, their material, assignments.
                              get: fetches a file and prints its path (learn cards "$(learn edu get integral skript)" mathe/integralrechnung)
   learn matura               the subjects you plan to take, whether the rules allow it, the days that count (the window: Matura)
@@ -152,17 +153,18 @@ def do_plan(args):
     hw = None
     with L.change_plan() as blocks:
         # a block by its number, or by its id (b3), which stays the same when another change moves it
-        i = next((k for k, b in enumerate(blocks) if len(args) > 1 and b["id"] == args[1]), None)
-        if i is None and len(args) > 1 and args[1].isdigit() and 1 <= int(args[1]) <= len(blocks):
-            i = int(args[1]) - 1
+        def at(x):
+            return next((k for k, b in enumerate(blocks) if b["id"] == x), int(x) - 1 if x.isdigit() and 1 <= int(x) <= len(blocks) else None)
+
+        i = at(args[1]) if len(args) > 1 else None
         if i is None:
             die(f"learn plan {cmd} <block number 1-{len(blocks)}, or its id>")
         if cmd in ("skip", "done", "todo"):
             blocks[i]["state"] = {"skip": "skipped", "done": "done", "todo": "todo"}[cmd]
             if cmd == "done":
                 L.log("events", {"kind": "block", "subject": blocks[i]["subject"], "topic": blocks[i]["topic"], "why": blocks[i].get("why", "")})
-        elif cmd == "up" and len(args) > 2 and args[2].isdigit() and 1 <= int(args[2]) <= i:  # learn plan up <n> <m>: to where m is
-            blocks.insert(int(args[2]) - 1, blocks.pop(i))
+        elif cmd == "up" and len(args) > 2 and (to := at(args[2])) is not None and to < i:  # learn plan up <n> <m>: to where m is
+            blocks.insert(to, blocks.pop(i))
         elif cmd in ("up", "down"):
             js = range(i - 1, -1, -1) if cmd == "up" else range(i + 1, len(blocks))
             j = next((j for j in js if blocks[j]["state"] == "todo"), None)  # past the done ones: a swap with those changes nothing
@@ -179,8 +181,10 @@ def do_plan(args):
 
 def go(args):
     blocks = L.plan()
-    if args and args[0].isdigit():
-        b = blocks[int(args[0]) - 1]
+    if args:
+        b = next((x for x in blocks if args[0] in (x["id"], str(x["n"]))), None)
+        if not b:
+            die(f"learn go <block number 1-{len(blocks)}>")
     else:
         b = next((x for x in blocks if x["state"] == "todo"), None)
         if not b:
@@ -1124,7 +1128,13 @@ def json_cmd(args, space=""):
     elif what == "library":
         jdump([e for e in L.library() if L.in_space(e["subject"], space)])
     elif what == "marks":
-        jdump({"marks": L.marks(), "subjects": [s_ for s_ in L.subjects() if L.in_space(s_, "school")]})
+        now, old = L.marks(), {}
+        for s_, m in L.marks(every=True).items():
+            es = [e for e in m["entries"] if e not in now.get(s_, {}).get("entries", [])]
+            if w := sum(e.get("weight", 1) for e in es):
+                old[s_] = round(sum(e["grade"] * e.get("weight", 1) for e in es) / w, 2)
+        y = L.school_year().year
+        jdump({"marks": now, "year": f"{y}/{(y + 1) % 100:02d}", "earlier": old, "subjects": [s_ for s_ in L.subjects() if L.in_space(s_, "school")]})
     elif what == "masked":  # learn json masked <card id>: the image card as a PNG (boxes drawn)
         cd = next((x for x in L.all_cards() if x["id"] == (args[1] if len(args) > 1 else "")), None)
         if not cd or cd["kind"] != "image":
@@ -1261,9 +1271,9 @@ def test_cmd(args, opt=None):
         o = {k[2:]: v for k, v in (opt or {}).items()}
         day = None
         if o.get("date", "").strip():
-            day = L.parse_date(o["date"])
+            day = L.parse_day(o["date"])
             if not day:
-                die(f"not a date: {o['date']} (2027-01-14 or 14.01.2027)")
+                die(f"not a date: {o['date']} (2027-01-14, 14.1. or fri)")
         subject = o.get("subject")
         if subject and subject.strip():
             subject = where_arg(subject.strip(), need_topic=False)[0]
@@ -1273,9 +1283,9 @@ def test_cmd(args, opt=None):
         if len(args) < (2 if args[0] == "rm" else 3):
             die("learn test rm <key>   or   learn test move <key> <YYYY-MM-DD>   (key: 2026-12-15|Mathe SA)")
         if args[0] == "move":
-            day = L.parse_date(args[2])
+            day = L.parse_day(args[2])
             if not day:
-                die(f"not a date: {args[2]} (2027-01-14 or 14.01.2027)")
+                die(f"not a date: {args[2]} (2027-01-14, 14.1. or fri)")
             good, msg = L.move_test(args[1], day)
         else:
             good, msg = L.remove_test(args[1])
@@ -1292,9 +1302,9 @@ def test_cmd(args, opt=None):
         return
     if len(args) < 3:
         die('learn test add <YYYY-MM-DD> <subject> ["topics, comma-separated"] [SA|Test|PÜ]')
-    date = L.parse_date(args[1])
+    date = L.parse_day(args[1])
     if not date:
-        die(f"not a date: {args[1]} (2027-01-14 or 14.01.2027)")
+        die(f"not a date: {args[1]} (2027-01-14, 14.1. or fri)")
     s_ = where_arg(args[2], need_topic=False)[0]
     good, msg = L.add_test(date.isoformat(), s_, args[3] if len(args) > 3 else "", args[4] if len(args) > 4 else "SA")
     print(msg) if good else die(msg)

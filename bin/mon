@@ -19,7 +19,7 @@ case ${1:-} in
           # by make, model and serial: a dock renumbers its ports, the monitor stays the same
           | (if (.serial // "Unknown") == "Unknown" or .name == "eDP-1" then .name else "\"\(.make) \(.model) \(.serial)\"" end) as $id
         | if .active
-        then "    output \($id) mode \(.current_mode.width)x\(.current_mode.height)@\(.current_mode.refresh / 1000)Hz position \(.rect.x),\(.rect.y) scale \(.scale)"
+        then "    output \($id) mode \(.current_mode.width)x\(.current_mode.height)@\(.current_mode.refresh / 1000)Hz position \(.rect.x),\(.rect.y) scale \(.scale)\(if (.transform // "normal") == "normal" then "" else " transform \(.transform)" end)"
         else "    output \($id) disable" end'
       echo "}"
     } >>"$cfg"

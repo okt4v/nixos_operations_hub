@@ -4,10 +4,11 @@ import os
 import sqlite3
 import struct
 import tempfile
+import time
 
 from bkmarker import ai, fetch, files
 from bkmarker.store import Store, fts, fuse, parse, symbols, vote
-from bkmarker.urls import duration, extract, github_repo, host_of, normalize, same_key, youtube_id
+from bkmarker.urls import duration, extract, github_repo, host_of, is_local, normalize, same_key, youtube_id
 
 EXPORT = """<!DOCTYPE NETSCAPE-Bookmark-file-1><TITLE>Bookmarks</TITLE><H1>Bookmarks</H1><DL><p>
 <DT><H3 PERSONAL_TOOLBAR_FOLDER="true">Bookmarks Toolbar</H3><DL><p><DT><H3>Dev</H3><DL><p><DT><A HREF="https://a.com/x/" ADD_DATE="1700000000" TAGS="One">A &amp; B</A><DD>a note
@@ -23,6 +24,11 @@ def check_urls():
     assert extract("(see http://a.com/x). www.b.org/y_(z), http://a.com/x and xhttp://no.com <https://c.io>") == ["http://a.com/x", "https://www.b.org/y_(z)", "https://c.io"]
     assert host_of("https://me:pw@www.a.com:8080/x") == "a.com:8080"
     assert same_key("http://www.A.com/index.html") == same_key("https://a.com")
+    assert same_key("https://a.com/?v=aB") != same_key("https://a.com/?v=Ab")
+    assert extract("http://localhost:8085/x, http://homelab:3000 http://word http://[::1]:80/") == ["http://localhost:8085/x", "http://homelab:3000", "http://[::1]"]
+    for u, local in {"http://192.168.1.4": 1, "http://100.122.1.2:80/x": 1, "http://nas": 1, "http://[::1]:80": 1, "https://me:pw@a.com/x": 1, "http://nas.local:81": 1,
+                     "https://a.com/x": 0, "https://a.com/?q=@b": 0, "http://1.1.1.1": 0}.items():
+        assert is_local(u) == bool(local), u
     assert github_repo("https://github.com/a/b.git") == ("a", "b") and not github_repo("https://github.com/a/b/issues") and not github_repo("https://github.com/topics/x")
     assert (duration(75), duration(3700)) == ("1:15", "1:01:40")
 
@@ -38,6 +44,22 @@ def check_reading():
     assert cap == "b" and d["video"] == {"channel": "C", "published": "2024-01-02", "seconds": 61}
     assert fetch.read_captions({"events": [{"segs": [{"utf8": "a\n"}, {"utf8": "b"}]}, {}]}) == "a b"
     assert fetch.read_captions({"events": [{"segs": [{"utf8": "a 3."}]}, {"segs": [{"utf8": "It's"}]}]}) == "a 3. It's"
+    # pages nobody wrote with care, or with bad intentions
+    assert "all the text" in fetch.read_html("<title>T</title><nav>menu<main>all the text</main>")["body"]
+    assert "x" not in fetch.read_html("<p>a<script>x")["body"]
+    for kind in ("undefined", "idna", "nonsense"):
+        assert fetch.Reply(200, 0, f"text/html; charset={kind}", 0, b"<title>x\xff").text().startswith("<title>x"), kind
+    was, t0 = fetch.http, time.monotonic()
+    fetch.http = lambda url, **_kw: fetch.Reply(200, 0, "text/html", 0, b'<title>Good</title><link rel=icon href="http://[bad">')
+    try:
+        assert fetch.page("https://a.com")["title"] == "Good"
+        assert fetch.archived({"url": "http://192.168.1.4/x", "http_status": 0})["status"] == "failed"  # never asked archive.org
+    finally:
+        fetch.http = was
+    for text in ("<!--" * 50000, "![" * 50000, "<a" * 50000):
+        fetch.read_markdown(text)
+    fetch.read_html("<nav>" * 100000 + "</p>" * 3000)
+    assert time.monotonic() - t0 < 20, "a hostile page takes too long"
     assert fetch.Reply(404).dead and not fetch.Reply(403).dead and not fetch.Reply(0, 28).dead and fetch.Reply(0, 6).dead
     ico = struct.pack("<HHH", 0, 1, 2) + struct.pack("<BBBBHHII", 16, 16, 0, 0, 1, 32, 3, 38) + struct.pack("<BBBBHHII", 0, 0, 0, 0, 1, 32, 5, 41)
     assert fetch.one_size(ico + b"abc\x89PNG!") == b"\x89PNG!" and fetch.one_size(ico[:9]) == ico[:9]
@@ -58,6 +80,8 @@ def check_files():
 def check_store(tmp):
     s = Store(tmp)
     new, known = s.add(files.read_export(EXPORT))
+    for text in ("is:site", "is:tag", "is:cat", "is:section", "is:text", "is:", "x\0y", "NEAR(", '"', "_"):  # typed letter by letter
+        s.search(parse(text) | {"section": "links"})
     assert (len(new), len(known)) == (3, 0)
     a, b, c = new
     assert s.add([{"url": "https://a.com/x#y", "tags": "two"}]) == ([], [a])
