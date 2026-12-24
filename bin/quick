@@ -73,6 +73,7 @@ problems() {
   # shellcheck disable=SC2016 # expanded by that shell
   [ -n "$(find "$c" -mmin -1 2>/dev/null)" ] ||
     setsid -f sh -c 'exec 9>"$1.lock"; flock -n 9 || exit 0; timeout 60 health >"$1.new" 2>/dev/null; mv "$1.new" "$1"' _ "$c" </dev/null >/dev/null 2>&1
+  [ -e "$c" ] || { echo '[]'; return; } # the first time: nothing known yet
   jq -Rnc '[inputs | select(. != "") | . as $l
     | ([capture("(?<c>(hub [a-z-]+|journalctl [a-z0-9 -]+|coredumpctl list|swaymsg exec [a-z ]+))").c][0] // (if test("failed unit") then "systemctl --failed; systemctl --user --failed" elif startswith("down:") then "probe" elif startswith("disk ") then "df -h / /home" else "health" end)) as $cmd
     | {t: ($l | sub(": (hub|journalctl|coredumpctl|swaymsg) .*$"; "") | sub(" \\(hub [a-z-]+\\)$"; "")), cmd: $cmd}] | to_entries | map(.value + {i: .key})' "$c" 2>/dev/null || echo '[]'

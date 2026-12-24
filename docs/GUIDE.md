@@ -11,35 +11,38 @@ results show as you type, with where each one is; ↑ ↓ and Enter jump there a
 has a copy button. New here? Start with the [tutorial](TUTORIAL.md).
 
 **The settings window** (`Super+Shift+W`, or `settings`; a normal window that starts floating:
-move it, resize it, tile it; Escape leaves a field you typed in, then closes it, as does `Super+Shift+W` again) does most of it by click, in tabs: *look*
-(palette, wallpaper, effects, lock screen, fonts), *apps* (default apps, optional apps), *system*
-(updates, do not disturb, night light, power profile, mode, features, energy, health), *desktop* (bar, side panel, calendar, overview, pickers, the wallpaper widgets), *help* (the
-docs, the open setup steps); `Ctrl+1`…`Ctrl+5` or `Ctrl+Page Up/Down` switch tabs. The **find** box
-(`Ctrl+F`) jumps to the tab for a word (`blur`, `browser`, `wifi`, `keys`...). Each click is the
-same as a command, named at the bottom of its tab.
+move it, resize it, tile it; Escape leaves a field you typed in, then closes it, as does `Super+Shift+W` again) does most of it by click. Its pages, down
+the left side: *theme* (whole themes, palette, wallpaper: *add…* takes a picture from anywhere), *effects*, *fonts*;
+*bar and panel*, *widgets*; *now* (do not disturb, night light, power, mode, health, restore a file), *day* (what offers
+itself, the evening), *updates*, *features*; *apps* (default apps, optional apps); *help* (the docs, the open
+setup steps). `Ctrl+1`…`Ctrl+9` and `Ctrl+Page Up/Down` switch pages. The **find** box (`Ctrl+F`)
+shows every row that has your words (`blur`, `browser`, `night`...), from all pages, to switch right there; `Escape` empties it.
+Under each row stands what it does. An app or feature you switch waits for **Apply** (at the bottom, from then on), which runs `hub switch`.
 
 **The bar** has the workspaces, mode, focus, cards due, drafted cards that wait, the next test (from a week before; `look exams off`) and the next calendar event on the left, and only
 time and date in the middle, so the clock does not move. It keeps its right side short: one **status button** shows network, bluetooth, volume,
 battery, the power profile when it is not balanced, and unread notifications as icons (point at it
 for the details; scroll for the volume). cpu, memory and temperature fold behind the chip icon
 (point at it; it shows the temperature or memory on its own when they run high), the tray behind
-the arrow (click). The rest appears only while it matters: VPN, problems, unread mail, hosts down,
-"awake", what plays, and **update**. `look compact off` brings back the full row.
+the arrow (click). The rest appears only while it matters: VPN, what is wrong (one thing in words, several as "3 problems";
+point at it for the list, click it for the side panel, right click for `hub health` in a terminal), unread mail, "2 of 4 off" (your
+machines on the tailnet: point at it for which, click to connect to one), "awake", what plays, and **update**. `look compact off` brings back the full row.
 With several screens the whole bar is on the leftmost one (arrange them with `hub mon`); the others
 get a small bar with the workspaces, the time, a recording and `● claude` (`bars` says which screen
 has it; `look onebar off`: the whole bar everywhere, which costs the bar's scripts once per screen).
 
 **The side panel** (click the status button, or `Super+Shift+Q`): the time and the battery (with the measured time left; a click opens `energy`) at the
-top (the cog opens all settings), then quick settings as tiles (wifi and bluetooth with the network
+top (the cog opens all settings), then what **needs attention**, if anything (from `hub health`; *look* runs the command that shows
+more), then quick settings as tiles (wifi and bluetooth with the network
 or the number of devices, do not disturb, night light; small ones for the microphone, stay awake (no
-lock, no dark screen when idle), the touchpad while typing, quiet for an hour or until 7:00), sliders
+lock, no dark screen when idle), the touchpad while typing, quiet for an hour or until 7:00; below them a screenshot, the text in an area, a colour from the screen, a recording), sliders
 for volume (its icon mutes; its `▸` lists the outputs and each app that plays, with its own volume), the
 microphone, brightness and the night light's warmth, the power profile, what plays
 (play/pause, next), the
 next event today, "update" with the new commits when the machine is behind the repo, the
 **notifications** grouped by app (each with its own buttons, such as Open or Reply, while it is
 still on screen; `×` dismisses one, *clear* an app's, *mute* hides that app's from now on, *later* holds that app back for the digest, *clear
-all* every one), and at the bottom lock, sleep, log out, restart, off (hover for the name).
+all* every one), and at the bottom lock, sleep, log out, restart, off (hover for the name; the last three ask *sure?*: a second click within 5 seconds does it).
 Brightness goes on a curve, as the eye sees it: the keys step by 5 and by 1 at the dim end, so the
 screen never goes black; volume steps to the next multiple of 5. The `▸` next to wifi, bluetooth and volume
 opens a list: networks (a click connects; a new one with a password asks in a terminal; the
@@ -48,9 +51,9 @@ plays there) (`connect`). An open list follows devices that connect or leave by 
 sound over bluetooth: a phone cannot play through it. The list's `↻` looks again: a fresh wifi scan, or 8 seconds of bluetooth
 discovery, after which new devices nearby are listed too ("new: click to pair": a click pairs, trusts
 and connects one in pairing mode; one that wants a PIN pairs in `bluetoothctl`). *quiet 1 h* and *quiet until 7:00* are do not disturb that ends by itself.
-Muted apps are listed in the settings window (tab *desktop*), where a click unmutes one. **The digest:** an app held with *later* pops up no more; what it sends waits in the panel, and at 12:00, 17:00 and 20:00 one notification says who wrote ("Thunderbird 3: Theo, Anna"). `notifs digest at 09:30 18:00` sets the times, `notifs digest now` sums up at once, *held* in the panel lets the app through again. Right click on the status button opens the settings window.
+Muted apps are listed in the settings window (*bar and panel*), where a click unmutes one. **The digest:** an app held with *later* pops up no more; what it sends waits in the panel, and at 12:00, 17:00 and 20:00 one notification says who wrote ("Thunderbird 3: Theo, Anna"). `notifs digest at 09:30 18:00` sets the times, `notifs digest now` sums up at once, *held* in the panel lets the app through again. Right click on the status button opens the settings window.
 Popups open on the screen you are working on. A click on the **date** opens a month with
-today's weather and the agenda; click a day for its agenda. **`Super+X`** shows every window, numbered, with workspace and a
+the day's agenda, what begins in the next seven days, and the weather; click a day for its agenda, *today* to come back. **`Super+X`** shows every window, numbered, with workspace and a
 picture: click one or press its number; `Escape` closes.
 
 `Super` is the Windows key. Every key binding on the machine is searchable with `Alt+Ctrl+K`
@@ -112,10 +115,10 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | get mail and chats in batches, not one by one | the side panel, the app's *later*: its notifications wait there, and one summary comes at 12:00, 17:00 and 20:00 (`notifs digest at …`) |
 | see whether my battery is wearing out | `energy health`: capacity month by month and the points lost since the first (it starts counting once the feature `power` runs) |
 | see where my hours went | `Super+Ctrl+T` › *Time*, `day time`, `day time week`, the *time* widget. Something counted wrong: `day now`, then a line in `config/day/rules` |
-| go to bed earlier | `day wind at 22:30 23:30` (the second: before a day without school), or the settings window, *system*: then it asks. Wind down any time: `day wind now`; end it: `day wind stop` |
+| go to bed earlier | `day wind at 22:30 23:30` (the second: before a day without school), or the settings window, *day*: then it asks. Wind down any time: `day wind now`; end it: `day wind stop` |
 | add a calendar event | in your calendar app (phone, Thunderbird): with the feature `calendar`, iCloud calendars sync here (`vdirsyncer sync`); or `khal new 2026-12-10 14:00 15:00 Dentist`. The *agenda* widget and the bar show what is next |
 | sit a timed practice test | `mode exam 90` (minutes; `mode exam` alone: 50): notifications held, the screen does not sleep, the bar counts down, a note 5 minutes before and at the end, then the mode ends by itself. `mode -` stops early. Nothing is blocked |
-| switch to a mode (work, school, game…) | `Super+O`, or the settings window, *system* (each mode's tooltip says what it does) |
+| switch to a mode (work, school, game…) | `Super+O`, or the settings window, *now* (each mode's tooltip says what it does) |
 | leave a mode (be in none) | `Super+O` → *none*, the *none* button in the settings window, or `mode -` |
 | arrange the wallpaper widgets | the widgets app (`Super+Ctrl+W`): drag them on its map of the screen, or down to *switched off*; a click shows what each shows; it says when a side of the screen gets too full (`widgets check`) |
 | change the quote on the wallpaper | click it (or `widgets quote`). How often it changes by itself: the widgets app, *quote*, or `widgets opt quote every 60` (minutes; 0 = only on a click). Your own quotes: a line in `config/quotes/quotes` |
@@ -123,8 +126,8 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | watch a homelab service | a line `name url` in `config/homelab/services`: the *services* widget and the bar's health show when it is down |
 | change the weather location | `weather` in your user file (`users/<login>.nix`), then `hub switch` |
 | turn the widgets off for one theme | hub Themes (`Super+Shift+T`), *edit*, widgets *off*; or `theme set <theme> widgets off` |
-| change colours, wallpaper, fonts | `Super+Shift+T` (hub Themes: all of it in one click), `Super+T` (dark/light), the settings window, *look* |
-| make the terminal see-through | `look term 88` (percent; 100 = solid), the slider in hub Themes, the settings window's *look* |
+| change colours, wallpaper, fonts | `Super+Shift+T` (hub Themes: all of it in one click), `Super+T` (dark/light), the settings window, *theme* and *fonts* |
+| make the terminal see-through | `look term 88` (percent; 100 = solid), the slider in hub Themes, the settings window's *effects* |
 | install or remove an app | the settings window, *apps*, then Apply; or `hub apps on <name>` and `hub switch` |
 | find anything by name | `Super+I`: files in `~/doc`, projects, saved links, cards. Names only; its first entry, *search the text of files*, looks inside the text files and PDFs of `~/doc` |
 | see where your time went | `day screen [today\|week\|month]`, or the *Time* page of `Super+Ctrl+T`: apps, programs in terminals (nvim, claude), websites, what played (also in the background), how long things ran |
@@ -241,7 +244,7 @@ The repo lives at `~/tec/nix`.
   the repo has nothing new and only your own commits are not applied yet (`hub switch` clears it;
   a switch remembers the files it was built from, so committing them afterwards does not count);
   the side panel and the settings window list the new commits. Click it (or *update now* in the side panel or the
-  settings window, tab *system*): a terminal shows what is new (`upd log`), Enter pulls the repo
+  settings window, *updates*): a terminal shows what is new (`upd log`), Enter pulls the repo
   (`hub pull`) and switches (`hub switch`); it asks for your password there. `upd` says what is out of
   date; the switch `updates` turns the check off.
 - **Package updates:** a weekly timer builds the newest packages on the branch `upd` and notifies
@@ -259,7 +262,7 @@ installed. The same controls as features:
 
 - `hub apps` opens a menu (also in the desktop menu, `Super+Shift+Space` → apps): Tab marks,
   Enter toggles, then it offers `hub switch`, which installs or removes them.
-- Or click them in the settings window (`Super+Shift+W`, tab *apps*), then **Apply**: that runs
+- Or click them in the settings window (`Super+Shift+W`, page *apps*), then **Apply**: that runs
   `hub switch` in a terminal.
 - `hub apps list`, `hub apps on|off <name>`.
 
@@ -271,7 +274,7 @@ one in each host's `apps.nix`; a name there that the catalog does not know stops
 its name. New hosts from the installer start with none and pick in a checklist.
 
 **Default apps** (which app opens links, PDFs, images, video, audio, text, folders and mail):
-the settings window, tab *apps*, or `defaults` (all roles), `defaults list browser`, `defaults
+the settings window, page *apps*, or `defaults` (all roles), `defaults list browser`, `defaults
 browser firefox`. It writes `~/.config/mimeapps.list`, no rebuild; links, `xdg-open` and `$BROWSER`
 follow it. A new machine starts with Zen, zathura, imv, mpv and Nautilus. Firefox and Chromium
 are apps above (`hub apps on firefox`, then `hub switch`); with the feature `browser` Firefox gets
@@ -280,7 +283,7 @@ the same extensions and privacy settings as Zen.
 ## Features
 
 Switch them with `hub feature`, or click them in the settings window (`Super+Shift+W`, tab
-*system*), then **Apply** (`hub switch`).
+*features*), then **Apply** (`hub switch`).
 
 Everything optional is a flag in `hosts/<host>/features.nix`, one per line.
 
@@ -359,7 +362,7 @@ spinner (feature `splash`), on the installer's boot menu, as the icon `ophub` (`
 hub bkmarker, hub Day, hub Screen Time, hub Docs, each with its own icon from the same family (a dark
 tile, the sign in light grey, one part amber; `logo/apps/`).
 
-**Switches** (`look`, or click them in the settings window, tabs *look* and *desktop*): each part
+**Switches** (`look`, or click them in the settings window, pages *effects* and *bar and panel*): each part
 can be switched off completely, and every app follows at once. `look` (or `hub look`) lists them, `look <name>
 on|off` sets one.
 
@@ -400,7 +403,7 @@ on|off` sets one.
 | `wallpal` | Each wallpaper change makes a palette from it (off) |
 | `daily` | A random wallpaper from `~/med/img/wall` every day (off) |
 
-**Fonts** (`font`, or the settings window, tab *look*, which shows each font in itself): two
+**Fonts** (`font`, or the settings window, page *fonts*, which shows each font in itself): two
 roles. `font ui <family>` is the interface font (bar, widgets, launcher, notifications, window
 titles, GTK apps and the default sans-serif, which browsers and other apps use); `font mono
 <family>` the terminal and code font (and the default monospace). Every app follows at once; `font`
@@ -440,7 +443,7 @@ Mono, unscii; more are a line in `fonts.packages` (`modules/desktop.nix`).
 | `Super+Ctrl+B` | bkmarker, your link library: search, videos, read later, ask Claude, discover, sort |
 | `Super+Shift+B` | Save the link in the clipboard to bkmarker |
 | `Super+Ctrl+S` | SSH: pick one of your machines and connect (`hub ssh`) |
-| `Super+Shift+W` | Settings window: look (palette, wallpaper, effects, lock screen, fonts), apps (default and optional), system (updates, do not disturb, night light, power, mode, features), desktop (bar, side panel, calendar, overview, widgets), help (docs, setup) |
+| `Super+Shift+W` | Settings window: theme, effects, fonts, bar and panel, widgets, now (do not disturb, night light, power, mode, health), day, updates, features, apps, help |
 | `Esc` / `q` | Close the side panel, settings window or calendar while one is open (in the settings window only `Esc`: `q` goes to its find box). Until it closes, other `Super` keys wait |
 | `Super+F1` | The docs in the browser: everything on the machine, every key binding and command, this guide |
 | `Alt+Ctrl+L` | Lock (`lock`; themed with the switch `lock`) |
@@ -492,12 +495,11 @@ a normal window (it starts floating; move it, resize it, tile it like any other)
 **a map of the screen**: its nine places (top-left top top-right, left center right, bottom-left
 bottom bottom-right), each with its widgets in their rows, as they stand on the wallpaper. **Drag a
 widget** where it should be: onto another widget (it goes just before it, in the same row), onto the
-free end of a row (the end of that row), onto *+ new row* (a row of its own below), into an empty
-place, or down to *switched off*; drag it from there back onto the map to switch it on. A click on a
+free end of a row (the end of that row), into the place's empty part (a row of its own below), or down to *switched off*; drag it from there back onto the map to switch it on, or pick it from the **+** of a place. A click on a
 widget opens it on the right: a switch, its place, ◀ ▶ (earlier, later) and *new row* do the same
-from the keyboard (`widgets put|move|row` from a terminal); then the fields it shows in order (↑ ↓ to reorder, ✕ to hide one, "⇄ swap for…" to put another field in
+from the keyboard (`widgets put|move|row` from a terminal); then the fields it shows in order (↑ ↓ to reorder, ✕ to hide one, "swap…" to put another field in
 exactly its place, say the 1-month change where the intraday change was), the fields it could also
-show (a click adds one), its options (days ahead, how many lines) and a preview with live data. It
+show (a click adds one), its options (days ahead, how many lines); above them a preview with live data. It
 follows the two files below, so an edit by hand or by command shows there at once. The fields per widget:
 
 | Widget | Fields (options) |
@@ -675,7 +677,7 @@ evening page, until 05:00 or `day wind stop`. No site is ever blocked by the clo
 you had switched it on or to `night auto`).
 
 Each can be switched off: `look day off`, `look track off`, `look wind off`, or the settings window,
-*system*. In the modes present, meet and game, and while you are away, nothing asks. `day watch`, started by sway, does all this; a
+*day*. In the modes present, meet and game, and while you are away, nothing asks. `day watch`, started by sway, does all this; a
 slow sway or a dead swayidle does not stop it, and `hub health` says when it is not running (`day watch running`).
 
 ## Learning
@@ -986,7 +988,7 @@ imported before are updated, not doubled. Formulas come out as MathJax.
 - the bar shows `cards N` while cards are due (click: review);
 - the *study* widget shows cards due, streak, today's plan and tests (`widgets fields study`);
 - the mode `school` opens the window;
-- **reminders** (`look nudges`, on; the settings window, *system*): today's plan at 08:00, with
+- **reminders** (`look nudges`, on; the settings window, *day*): today's plan at 08:00, with
   the deadlines of the Matura and the ABA that are near. At 19:30,
   only if you have not studied yet, your streak and how little keeps it. On Sundays, the coach.
 
@@ -1133,7 +1135,7 @@ of unplugging a notification offers the power saver, and on the charger balanced
 ## Safety
 
 - `/home` is snapshotted automatically. **Restore a file** (`hub restore`, menu *restore*, or the
-  settings window, tab *system*): pick a file (deleted ones too), then a version by date; it is put
+  settings window, *updates*): pick a file (deleted ones too), then a version by date; it is put
   back and what was there is kept as `<file>.before-restore`. `restore <file>` skips the first
   step. The snapshots themselves are under `/home/.snapshots/<n>/snapshot/`.
 - `hub bak` runs every enabled backup now. Backups are off until you switch on `backupExternal`,
