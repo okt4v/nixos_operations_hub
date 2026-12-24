@@ -1128,7 +1128,13 @@ def json_cmd(args, space=""):
     elif what == "library":
         jdump([e for e in L.library() if L.in_space(e["subject"], space)])
     elif what == "marks":
-        jdump({"marks": L.marks(), "subjects": [s_ for s_ in L.subjects() if L.in_space(s_, "school")]})
+        now, old = L.marks(), {}
+        for s_, m in L.marks(every=True).items():
+            es = [e for e in m["entries"] if e not in now.get(s_, {}).get("entries", [])]
+            if w := sum(e.get("weight", 1) for e in es):
+                old[s_] = round(sum(e["grade"] * e.get("weight", 1) for e in es) / w, 2)
+        y = L.school_year().year
+        jdump({"marks": now, "year": f"{y}/{(y + 1) % 100:02d}", "earlier": old, "subjects": [s_ for s_ in L.subjects() if L.in_space(s_, "school")]})
     elif what == "masked":  # learn json masked <card id>: the image card as a PNG (boxes drawn)
         cd = next((x for x in L.all_cards() if x["id"] == (args[1] if len(args) > 1 else "")), None)
         if not cd or cd["kind"] != "image":

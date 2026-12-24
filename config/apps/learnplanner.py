@@ -90,9 +90,11 @@ class PlannerPage:
     # --------------------------------------------------------------- tests --
     def pl_tests(self):
         if not self.pl["tests"]:
+            first = button("+ put in a test", lambda: self.pl_add.popup(), None, "go")
+            first.set_halign(Gtk.Align.START)
             self.pl_body.append(self.panel("", label("No tests in the next two months", "b"), label(
                 "Put in a Schularbeit or a test (+ test). You get its topics, how ready you are for each, and a schedule up to the day; every day's plan "
-                "then has that day's step. Tests in your calendar and in WebUntis show up by themselves.", "dim", wrap=True)))
+                "then has that day's step. Tests in your calendar and in WebUntis show up by themselves.", "dim", wrap=True), first))
         for t in self.pl["tests"]:
             self.pl_body.append(self.pl_test(t))
         hid = self.pl.get("hidden") or []
@@ -190,7 +192,7 @@ class PlannerPage:
         if not own:
             box.append(label(f"from {t.get('src') or 'WebUntis'}: changed only here", "dim"))
         title = Gtk.Entry(text=t["title"], placeholder_text="name, e.g. Mathe SA", width_chars=28)
-        day = Gtk.Entry(text=t["date"], placeholder_text="2027-01-14 or 14.01.2027", width_chars=16)
+        day = Gtk.Entry(text=t["date"], placeholder_text="2027-01-14, 14.1. or fri", width_chars=16)
         subj = Gtk.DropDown.new_from_strings(["…"])
         note = Gtk.Entry(text=t.get("note") or "", placeholder_text="a note: room, time, what comes")
         msg = label("", "warn", wrap=True)
@@ -1004,7 +1006,7 @@ class PlannerPage:
                     (["everything"] if not SPACE[0] else []) + [{"school": "all school", "quant": "quant and coding"}[x] for x in ("school", "quant") if SPACE[0] in ("", x)]
                     + [n for n in names if n != "quant"])
         num = Gtk.Entry(placeholder_text="how many", width_chars=9)
-        by = Gtk.Entry(placeholder_text="by: 01.06.2027", width_chars=15)
+        by = Gtk.Entry(placeholder_text="by: 1.6.", width_chars=15)
 
         def fit(*_):
             k = kinds[kind.get_selected()]
@@ -1033,7 +1035,7 @@ class PlannerPage:
         for g in self.pl["goals"]:
             self.pl_body.append(self.panel("", self.goal_row(g, True)))
         if not self.pl["goals"]:
-            self.pl_body.append(label("No goals yet. One or two are enough: they show on Today.", "dim"))
+            self.pl_body.append(label("No goals yet. One or two are enough: they show on Today. For example 300 minutes a week, or 20 Matura topics begun by the summer.", "dim", wrap=True))
 
     def goal_row(self, g, full=False):
         v = vbox(4)

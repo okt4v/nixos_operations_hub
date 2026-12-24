@@ -14,7 +14,7 @@ import time
 from gi.repository import GLib, Gdk, Gtk
 
 from hubgtk import button, clear, hbox, label, vbox
-from learnkit import Tiles, LEARN, fold, in_space, menu_button, pill, rich, scrolled, section, set_rich, step_async, text_view, tile, tv_text
+from learnkit import Tiles, LEARN, answers, in_space, menu_button, pill, rich, scrolled, section, set_rich, step_async, text_view, tile, tv_text, typed
 
 # id: (group it starts, name, what it is, the view it uses, the key of its record in `learn practice overview`)
 DRILLS = {
@@ -567,9 +567,9 @@ class PracticePage:
         it["ans"] = " ".join(self.pr_fe.get_text().split())
         if self.pr_id == "pretest":
             return self.forms_next()  # the answers come at the end
-        good = it["ans"].casefold() in [x.strip().casefold() for x in it["a"].replace(";", "/").split("/")]
+        good = it["ans"].casefold() in [x.casefold() for x in answers(it["a"])]
         self.pr_fr.remove_css_class("answer")
-        near = not good and fold(it["ans"]) in [fold(x) for x in it["a"].replace(";", "/").split("/")]
+        near = not good and typed(it["ans"], it["a"]) > 1
         self.pr_fr.add_css_class("up" if good else "warn" if near else "down")
         set_rich(self.pr_fr, "✓ " + it["a"] if good else ("almost: " if near else "→ ") + "**" + it["a"] + "**")
         subprocess.Popen([LEARN, "say", SUBJECT[self.pr_id], it["a"]], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

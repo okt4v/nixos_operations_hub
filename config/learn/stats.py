@@ -106,7 +106,9 @@ def dashboard(space=""):
     today, day = L.history(1, space)[0], study_time(1)[0]
     plan = []
     for b in L.plan():
-        if b["subject"] or not space:
+        if b["kind"] == "review" and not b["subject"] and not space and b["state"] == "todo":  # as it is now, not as it was in the morning
+            plan.append({**b, "why": f"{len(due)} due, {len(new)} new" if due or new else "all cards are done for now"})
+        elif b["subject"] or not space:
             if L.in_space(b["subject"], space):
                 plan.append(b)
         elif due or new or b["state"] != "todo":  # the block with every subject's cards: this space's part of it

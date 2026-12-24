@@ -42,11 +42,11 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
-from hubgtk import Sidebar, button, clear, escape, fit, grounds, hbox, label, on_width, run_async, start_css, vbox  # noqa: E402
+from hubgtk import Sidebar, button, clear, escape, fit, grounds, hbox, label, on_width, rounding, run_async, start_css, vbox  # noqa: E402
 from learnbooks import BooksPage  # noqa: E402
 from learncharts import P, chart, draw_bars, draw_ring, mix, rgb, text_at  # noqa: E402
 from learnkit import (Tiles, LEARN, SPACE, complaint, edit_file, edit_term, edited, ell, fold, json_async, learn_async, in_space, menu_button, padded,  # noqa: E402
-                      pick, picked, pill, rich, scrolled, section, set_rich, set_strings, space_flag, step_async, term, text_view, tile, topic_dropdown, tv_text)
+                      pick, picked, pill, rich, scrolled, section, set_rich, set_strings, space_flag, step_async, term, text_view, tile, topic_dropdown, tv_text, typed)
 from learnaba import AbaPage  # noqa: E402
 from learndraft import DraftPage  # noqa: E402
 from learnedu import EduPage  # noqa: E402
@@ -120,18 +120,25 @@ def app_css(p):
     """What this window has beside hubgtk's rules; its charts take the colours too."""
     P.update(p)
     tile_bg, line, side = grounds(p)
+    r, big = rounding(p, 9), rounding(p, 14)
     return f"""
     .spaces {{ margin: 4px 4px 4px 4px; }}
-    .tabs button {{ padding: 3px 7px; }}
+    .tabs button {{ padding: 3px 10px; }}
+    /* sixteen pages: all of them fit the default window */
+    .side row {{ padding-top: 5px; padding-bottom: 5px; }}
+    .side .navgroup {{ padding-top: 8px; padding-bottom: 2px; }}
+    /* GTK's arrows have the class of what gets worse (hubgtk: .down) */
+    menubutton arrow.down, dropdown arrow.down {{ color: {p['mute']}; }}
+    .subjects row {{ padding: 6px 10px; border-radius: {r}; }}
     progressbar.thin trough {{ min-width: 30px; }}
     .side.thin .pill {{ font-size: 0; min-width: 8px; min-height: 8px; padding: 0; }}
     listview {{ background: transparent; color: {p['fg']}; }}
-    listview > row {{ padding: 3px 6px; border-radius: 8px; }}
+    listview > row {{ padding: 3px 6px; border-radius: {r}; }}
     listview > row:selected {{ background: {p['sel']}; }}
     .spaces button {{ padding: 3px 2px; min-height: 0; font-size: 12px; }}
     .spaces button:checked {{ background: {p['acc']}; border-color: {p['acc']}; }}
     .spaces button:checked label {{ color: {p['bg']}; }}
-    button.les {{ padding: 4px 8px; min-height: 0; border-radius: 8px; background: {tile_bg}; border: 1px solid {line}; border-left: 3px solid {p['acc']}; }}
+    button.les {{ padding: 4px 8px; min-height: 0; border-radius: {r}; background: {tile_bg}; border: 1px solid {line}; border-left: 3px solid {p['acc']}; }}
     button.les:hover {{ border-color: {p['acc']}; }}
     button.les.over {{ border-left-color: {line}; }}
     button.les.now {{ border-color: {p['acc']}; }}
@@ -146,43 +153,43 @@ def app_css(p):
     .thead {{ color: {p['mute']}; font-size: 10px; font-weight: 700; letter-spacing: 1px; padding: 3px 8px; }}
     .planrow.done {{ opacity: 0.5; }}
     .planrow.next {{ border-color: {p['acc']}; }}
-    .face {{ background: {tile_bg}; border: 1px solid {line}; border-radius: 18px; padding: 28px 32px; }}
+    .face {{ background: {tile_bg}; border: 1px solid {line}; border-radius: {big}; padding: 28px 32px; }}
     .front {{ font-size: 24px; font-weight: 700; }}
     .answer {{ font-size: 18px; color: {p['ok']}; }}
     .crumb {{ color: {p['mute']}; font-size: 12px; letter-spacing: 1px; }}
-    button.grade {{ padding: 10px 4px; border-radius: 10px; }}
+    button.grade {{ padding: 10px 4px; border-radius: {r}; }}
     button.g1 {{ border-color: {p['crit']}; }} button.g1 label {{ color: {p['crit']}; }}
     button.g2 {{ border-color: {p['warn']}; }} button.g2 label {{ color: {p['warn']}; }}
     button.g3 {{ border-color: {p['ok']}; }} button.g3 label {{ color: {p['ok']}; }}
     button.g4 {{ border-color: {p['acc']}; }} button.g4 label {{ color: {p['acc']}; }}
     button.grade label.ivl {{ color: {p['mute']}; font-size: 11px; }}
     button.big {{ padding: 12px 18px; font-weight: 800; }}
-    .ach {{ background: {tile_bg}; border: 1px solid {line}; border-radius: 10px; padding: 8px 10px; }}
+    .ach {{ background: {tile_bg}; border: 1px solid {line}; border-radius: {r}; padding: 8px 10px; }}
     .ach.got {{ border-color: {p['acc']}; }}
     .ach.locked {{ opacity: 0.4; }}
     .editor, .editor text {{ background: {tile_bg}; color: {p['fg']}; caret-color: {p['acc']}; }}
     .md .h1 {{ font-size: 24px; font-weight: 800; margin-top: 8px; }} .md .h2 {{ font-size: 19px; font-weight: 800; margin-top: 14px; }}
     .md .h3 {{ font-size: 16px; font-weight: 700; margin-top: 8px; color: {p['acc']}; }} .md .h4 {{ font-weight: 700; margin-top: 4px; }}
     .md link, .md label link {{ color: {p['acc']}; }}
-    .md .code {{ background: {p['bg']}; border: 1px solid {line}; border-radius: 10px; }} .md .code label {{ padding: 10px 12px; }}
+    .md .code {{ background: {p['bg']}; border: 1px solid {line}; border-radius: {r}; }} .md .code label {{ padding: 10px 12px; }}
     .md .quoted {{ border-left: 3px solid {p['acc']}; padding-left: 12px; }} .md separator {{ background: {line}; min-height: 1px; }}
     .mdtable {{ border: 1px solid {line}; }} .mdtable .th, .mdtable .td {{ padding: 6px 10px; border-right: 1px solid {line}; border-bottom: 1px solid {line}; }}
     .mdtable .th {{ background: {line}; }} .mdtable .th label {{ font-weight: 700; }} .mdtable .odd {{ background: {side}; }}
     .canvas scrollbar {{ background: transparent; border: none; }} .canvas scrollbar slider {{ background: {p['mute']}; }}
     .panel2 .editor {{ border: 1px solid {line}; }} .panel2 .editor, .panel2 .editor text {{ background: {p['bg']}; }}
-    .editor {{ border-radius: 10px; font-family: "{p['font']}"; font-size: 15px; }}
+    .editor {{ border-radius: {r}; font-family: "{p['font']}"; font-size: 15px; }}
     progressbar trough, progressbar progress {{ border: none; box-shadow: none; margin: 0; }}
     .tile progressbar trough {{ min-width: 40px; }}
     progressbar trough {{ background: {line}; min-height: 6px; border-radius: 3px; }}
     progressbar progress {{ background: {p['acc']}; min-height: 6px; border-radius: 3px; }}
-    button.drill {{ background: {tile_bg}; border: 1px solid {line}; border-radius: 12px; padding: 12px 14px; }}
+    button.drill {{ background: {tile_bg}; border: 1px solid {line}; border-radius: {r}; padding: 12px 14px; }}
     button.drill:hover {{ border-color: {p['acc']}; }}
     .bigq {{ font-size: 46px; font-weight: 800; font-family: "{p['mono']}"; }}
     entry.biga {{ font-size: 30px; font-family: "{p['mono']}"; min-height: 60px; }}
     .score {{ font-size: 34px; font-weight: 800; font-family: "{p['mono']}"; }}
     .question {{ font-size: 19px; font-weight: 600; }}
     .reply {{ font-size: 15px; }}
-    .mmcard {{ background: {tile_bg}; border: 1px solid {line}; border-radius: 10px; min-width: 52px; min-height: 70px;
+    .mmcard {{ background: {tile_bg}; border: 1px solid {line}; border-radius: {r}; min-width: 52px; min-height: 70px;
                font-size: 24px; font-weight: 800; font-family: "{p['mono']}"; }}
     .mmcard.open {{ border-color: {p['acc']}; color: {p['acc']}; }}
     .bkbar {{ padding: 0 0 10px 0; }}
@@ -191,12 +198,12 @@ def app_css(p):
     .bkbar button.toggle:checked label {{ color: {p['acc']}; }}
     .bktitle {{ font-weight: 800; font-size: 15px; }}
     .bkwhere {{ color: {p['mute']}; font-size: 12px; }}
-    .bkpanel {{ background: {side}; border: 1px solid {line}; border-radius: 14px; padding: 10px; margin: 0 10px 0 0; }}
+    .bkpanel {{ background: {side}; border: 1px solid {line}; border-radius: {big}; padding: 10px; margin: 0 10px 0 0; }}
     revealer:last-child .bkpanel {{ margin: 0 0 0 10px; }}
-    .bkdesk {{ background: {mix(p['bg'], '#000000', 0.35)}; border-radius: 14px; }}
-    .bkpalette {{ background: {tile_bg}; border: 1px solid {line}; border-radius: 14px; padding: 5px;
+    .bkdesk {{ background: {mix(p['bg'], '#000000', 0.35)}; border-radius: {big}; }}
+    .bkpalette {{ background: {tile_bg}; border: 1px solid {line}; border-radius: {big}; padding: 5px;
                   box-shadow: 0 4px 16px rgba(0,0,0,0.35); }}
-    .bkpalette button {{ min-width: 34px; min-height: 34px; padding: 0; border-radius: 9px;
+    .bkpalette button {{ min-width: 34px; min-height: 34px; padding: 0; border-radius: {r};
                   background: transparent; border: none; box-shadow: none; }}
     .bkpalette button.toggle:checked {{ background: {p['acc']}; color: {p['bg']}; }}
     .bkpalette button.toggle:checked label, .bkpalette button.toggle:checked {{ color: {p['bg']}; }}
@@ -209,21 +216,21 @@ def app_css(p):
     .bktoast {{ background: {tile_bg}; border: 1px solid {line}; border-radius: 999px; padding: 6px 16px;
                 box-shadow: 0 4px 16px rgba(0,0,0,0.35); }}
     .bkpanel stackswitcher button {{ min-width: 0; padding-left: 14px; padding-right: 14px; }}
-    .bkarea {{ border: 1px dashed {p['acc']}; border-radius: 9px; padding: 2px 8px; font-size: 12px; }}
+    .bkarea {{ border: 1px dashed {p['acc']}; border-radius: {r}; padding: 2px 8px; font-size: 12px; }}
     button.bkref {{ background: transparent; border: none; box-shadow: none; color: inherit; opacity: 0.75; font-size: 11px; padding: 0 2px; min-height: 0; min-width: 0; }}
     .bkbig {{ font-size: 48px; color: {p['mute']}; }}
-    button.bkbook {{ background: transparent; border: none; box-shadow: none; padding: 6px; border-radius: 10px; }}
+    button.bkbook {{ background: transparent; border: none; box-shadow: none; padding: 6px; border-radius: {r}; }}
     button.bkbook:hover {{ background: {tile_bg}; }}
     button.bkbook.cur {{ background: {tile_bg}; box-shadow: inset 3px 0 0 {p['acc']}; }}
     .cover {{ border-radius: 4px; }}
     .coverph {{ background: {line}; border-radius: 4px; color: {p['mute']}; }}
     expander.bkyear title label {{ color: {p['mute']}; font-size: 11px; font-weight: 700; letter-spacing: 1px; }}
     .bktoc {{ background: transparent; }}
-    .bktoc row {{ padding: 5px 4px; border-radius: 8px; }}
+    .bktoc row {{ padding: 5px 4px; border-radius: {r}; }}
     .bktoc row:selected {{ background: {tile_bg}; box-shadow: inset 3px 0 0 {p['acc']}; }}
     .bktoc row:selected label {{ color: {p['acc']}; }}
     button.chip.claude {{ border-color: {p['warn']}; }}
-    button.bkthumb {{ background: transparent; border: 2px solid transparent; box-shadow: none; padding: 4px; border-radius: 8px; }}
+    button.bkthumb {{ background: transparent; border: 2px solid transparent; box-shadow: none; padding: 4px; border-radius: {r}; }}
     button.bkthumb.cur {{ border-color: {p['acc']}; }}
     button.bksync label {{ color: {p['mute']}; font-size: 12px; }}
     """
@@ -300,18 +307,29 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.go(page)
         if self.stack.get_visible_child_name() != "today":
             self.load_today()  # the sidebar's numbers
+        self.with_topics(lambda: None)  # the forms (+ lesson, + test, + homework) have their subjects when they open
         GLib.timeout_add_seconds(60, self.tick)
         GLib.timeout_add_seconds(1, self.tick_focus)
 
     def on_width(self, w):
         """Narrower windows: the sidebar as glyphs, then Today's two columns one under the other."""
         self.side_box.thin(w < 1180)
-        narrow = w < 900
+        narrow = w < 960
         Tiles.wide(w >= 1100)
         self.t_cols.set_orientation(Gtk.Orientation.VERTICAL if narrow else Gtk.Orientation.HORIZONTAL)
         self.t_right.set_size_request(-1 if narrow else 270, -1)
         self.t_right.set_hexpand(narrow)
         self.ts_width(w)
+        if narrow or self.narrow:  # the page's second half keeps a third, never a strip
+            for p in (self.w_paned, self.cb_paned):
+                p.set_position(min(600, round((w - 90) * 0.6)))
+        self.tp_paned.set_position(170 if narrow else 230)
+        if narrow != self.narrow:
+            self.narrow = narrow
+            if self.tp_sel:
+                self.fill_topic_list(self.tp_sel)
+
+    narrow = False
 
     # --------------------------------------------------- school or quant --
     def space_switch(self):
@@ -480,7 +498,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             lost.append("the image boxes")
         if self.practice_unsaved():
             lost.append(self.practice_unsaved())
-        if self.chat_busy or self.dr_busy or self.jobs or any(x["asking"] for x in self.ts_talks.values()):
+        if self.chat_busy or self.dr_busy or self.jobs or self.lessons_busy or any(x["asking"] for x in self.ts_talks.values()):
             lost.append("what is still on its way")
         return ", ".join(lost)
 
@@ -597,7 +615,8 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
                 ("◐", "a new conversation with the tutor", "chat tutor new", lambda: (self.go("tutor"), self.new_chat())),
                 ("★", "add a goal", "goals planner target", lambda: self.open_planner("goals"))]
         if school:
-            acts += [("+", "add a test", "schularbeit test exam calendar new", lambda: self.jump_later(lambda: (self.open_planner("tests"), self.pl_add.popup()))),
+            acts += [("+", "add homework", "hausübung task said in class", lambda: self.jump_later(lambda: (self.go("homework"), self.hw_add.popup()))),
+                     ("+", "add a test", "schularbeit test exam calendar new", lambda: self.jump_later(lambda: (self.open_planner("tests"), self.pl_add.popup()))),
                      ("+", "put today's lesson in", "lesson school notes photo", lambda: self.jump_later(lambda: (self.go("today"), self.t_lesson.popup())))]
         drills = [("✦", f"practise: {name}", f"practice drill {what}", lambda d=did: self.practice(d)) for did, (_g, name, what, _v, _k) in DRILLS.items()
                   if in_space("deutsch" if did in LANGUAGE else "quant")]
@@ -728,14 +747,14 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
 
         learn_async(args, done, stdin)
 
-    def bg(self, args, msg, then=None):
+    def bg(self, args, msg, then=None, failed=None):
+        """A long `learn` in the background; then() only when it worked, else failed()."""
         self.say(msg)
 
         def done(ok, out, err):
-            text = (out if ok else err).strip()
-            self.say(text.splitlines()[-1][:220] if text else "done")
-            if then:
-                then()
+            self.say((out.strip().splitlines() or ["done"])[-1][:220] if ok else "that did not work: " + complaint(out, err))
+            if then if ok else failed:
+                (then if ok else failed)()
 
         learn_async(args, done)
 
@@ -836,7 +855,9 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.t_report.add_css_class("panel2")
         self.t_report.append(label("Your weekly report is due", "b"))
         self.t_report.append(label("What you did, what slipped, three things for next week.", "dim"))
-        self.t_report.append(button("write it", lambda: self.open_report(True), "Claude reads two weeks of your logs (Stats › Report)", "go"))
+        write = button("write it", lambda: self.open_report(True), "Claude reads two weeks of your logs (Stats › Report)")
+        write.set_halign(Gtk.Align.START)
+        self.t_report.append(write)
         left.append(self.t_report)
         self.t_school = vbox(6, visible=False)
         self.t_school.add_css_class("panel2")
@@ -1037,6 +1058,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.t_start.set_label(f"▶  start  ·  {todo[0]['kind']}, {todo[0]['min']} min" if todo else "✓  done for today" if d["plan"] else "▶  start")
         self.t_start.get_child().set_ellipsize(Pango.EllipsizeMode.END)  # a long block name must not widen the window
         clear(self.t_plan)
+        self.t_kinds = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)  # every row's text starts in the same place
         for b in todo + [b for b in d["plan"] if b["state"] != "todo"]:  # what is left first
             row = hbox(8)
             row.add_css_class("planrow")
@@ -1047,26 +1069,29 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
                 row.add_css_class("next")
             row.append(pill("✓" if st == "done" else "–" if st == "skipped" else str(todo.index(b) + 1), "up" if st == "done" else ""))
             kind = pill(b["kind"], KINDS.get(b["kind"], ""))
-            kind.set_size_request(64, -1)
             kind.set_xalign(0.5)
+            kind.set_valign(Gtk.Align.CENTER)
+            self.t_kinds.add_widget(kind)
             row.append(kind)
             info = vbox(0, hexpand=True)
             where = f"{b['subject']}/{b['topic']}" if b["topic"] else b["subject"]
             info.append(label(self.name_of(where) if where else "all subjects", "b", wrap=True))
             info.append(label(f"{b['min']} min · {b['why']}", "dim", wrap=True))
             row.append(info)
-            n = str(b["n"])
+            n = b["id"]  # not its place: the plan may have changed since it was drawn
             acts = []
             if st == "todo":
                 acts = [("▶", lambda n=n: self.start(n), "start this block")]
                 if b is not todo[0]:
-                    before = str(todo[todo.index(b) - 1]["n"])
-                    up = ["plan", "up", n] + ([before] if int(before) < b["n"] else [])
+                    before = todo[todo.index(b) - 1]
+                    up = ["plan", "up", n] + ([before["id"]] if before["n"] < b["n"] else [])
                     acts.append(("↑", lambda up=up: self.run_then(up, self.load_today), "earlier"))
                 acts += [("✓", lambda n=n: self.run_then(["plan", "done", n], self.load_today), "mark it done"),
                          ("skip", lambda n=n: self.run_then(["plan", "skip", n], self.load_today), "not today")]
             elif st == "skipped":
                 acts = [("bring back", lambda n=n: self.run_then(["plan", "todo", n], self.load_today), "do it today after all")]
+            else:
+                acts = [("undo", lambda n=n: self.run_then(["plan", "todo", n], self.load_today), "not done after all")]
             for text, cb, tip in acts:
                 bt = button(text, cb, tip)
                 bt.set_valign(Gtk.Align.CENTER)
@@ -1087,7 +1112,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             b_ = button(t["title"], lambda: self.open_planner("tests"), f"{t['date'][8:10]}.{t['date'][5:7]}.: topics and the days up to it", "tcell")
             b_.get_child().set_ellipsize(Pango.EllipsizeMode.END)
             b_.get_child().set_max_width_chars(18)
-            b_.get_child().set_xalign(0)
+            b_.get_child().set_halign(Gtk.Align.START)
             b_.set_hexpand(True)
             r.append(b_)
             if t["ready"] is not None:
@@ -1099,7 +1124,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             b_ = button(x["title"], lambda x=x: self.go(x["of"]), f"{x['date'][8:10]}.{x['date'][5:7]}.: {x['what']}", "tcell")
             b_.get_child().set_ellipsize(Pango.EllipsizeMode.END)
             b_.get_child().set_max_width_chars(24)
-            b_.get_child().set_xalign(0)
+            b_.get_child().set_halign(Gtk.Align.START)
             r.append(b_)
             self.t_tests.append(r)
         if not d.get("tests"):
@@ -1127,7 +1152,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         for s_ in ("top", "bottom", "start", "end"):
             getattr(b, f"set_margin_{s_}")(8)
         b.append(label("a test in the calendar", "b"))
-        date = Gtk.Entry(placeholder_text="date: 2027-01-14 or 14.01.2027")
+        date = Gtk.Entry(placeholder_text="date: 14.1., fri, 2027-01-14")
         subj = Gtk.DropDown.new_from_strings(["…"])
         kind = Gtk.DropDown.new_from_strings(["SA", "Test", "PÜ", "Matura"])
         tops = Gtk.Entry(placeholder_text="topics, comma-separated (the plan revises these)")
@@ -1166,7 +1191,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
     def start(self, n):
         """A block of the plan, on the page it belongs to; it is done when the work there is (worked)."""
         if not n:  # the next one of what is shown
-            n = next((str(x["n"]) for x in self.dash.get("plan") or [] if x["state"] == "todo"), "0")
+            n = next((x["id"] for x in self.dash.get("plan") or [] if x["state"] == "todo"), "")
         if self.starting:
             return
         self.starting = True
@@ -1175,7 +1200,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         def got(d):
             self.starting = False
             self.t_start.set_sensitive(True)
-            b = next((x for x in d["plan"] if str(x["n"]) == n and x["state"] == "todo"), None)
+            b = next((x for x in d["plan"] if x["id"] == n and x["state"] == "todo"), None)
             if not b:
                 return self.say("all done for today: Practice, or ⋯ › plan again")
             self.start_block(b)
@@ -1257,7 +1282,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
     def block_done_in(self, want, d):
         b = next((x for x in d["plan"] if x["state"] == "todo" and (x["kind"], x["subject"], x["topic"]) == want), None)
         if b:
-            self.run_then(["plan", "done", str(b["n"])], lambda: self.say("that block of the plan is done ✓ (Today has the next)"))
+            self.run_then(["plan", "done", b["id"]], lambda: self.say("that block of the plan is done ✓ (Today has the next)"))
             if want[0] not in ("review", "cram"):
                 self.reflect_on = want
                 self.t_reflect_head.set_text(" · ".join(dict.fromkeys([want[0], self.name_of("/".join(x for x in want[1:] if x))])) + ": done ✓")
@@ -1312,32 +1337,38 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
 
             dlg.open_multiple(self, None, done)
 
-        self.lesson_tmp = None
-
-        def after():
-            if self.lesson_tmp and os.path.exists(self.lesson_tmp):
-                os.unlink(self.lesson_tmp)
-            self.load_today()
-
         def add():
             s_ = picked(subj)
             text = tv_text(tv).strip()
             if not s_ or not (text or self.lesson_files):
                 return self.say("a subject, and what you did or a photo")
             pop.popdown()
-            args = ["lesson", s_]
-            if self.lesson_files:
-                args += self.lesson_files
-            else:
-                f = tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8")
-                f.write(text)
-                f.close()
-                args.append(f"--text-file={f.name}")
-                self.lesson_tmp = f.name
+            files, tmp = self.lesson_files, None
+            if not files:
+                with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:
+                    f.write(text)
+                tmp = f.name
             tv.get_buffer().set_text("")
             self.lesson_files = []
             files_lb.set_text("")
-            self.bg(args, f"Claude is sorting the {s_} lesson into its topic…", after)
+            self.lessons_busy += 1
+
+            def over():
+                self.lessons_busy -= 1
+                if tmp and os.path.exists(tmp):
+                    os.unlink(tmp)
+
+            def back():  # Claude did not answer: nothing you typed is lost
+                over()
+                if text and not tv_text(tv).strip():
+                    tv.get_buffer().set_text(text)
+                    pick(subj, s_)
+                if files and not self.lesson_files:
+                    self.lesson_files = files
+                    files_lb.set_text(", ".join(os.path.basename(p) for p in files))
+                self.say(self.status.get_text() + "  ·  the lesson is back in + lesson")
+
+            self.bg(["lesson", s_, *(files or [f"--text-file={tmp}"])], f"Claude is sorting the {s_} lesson into its topic…", lambda: (over(), self.load_today()), back)
 
         row = hbox(6)
         row.append(button("photos…", pick_files, "photos of the board or the book; they replace the text"))
@@ -1349,6 +1380,8 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         pop.connect("show", lambda *_: (refresh(), tv.grab_focus()))
         mb.set_popover(pop)
         return mb
+
+    lessons_busy = 0  # lessons Claude is sorting in now
 
     def open_lesson(self, s_, text=""):
         """The + lesson form, for a subject; text: what the teacher wrote down (WebUntis)."""
@@ -1410,6 +1443,8 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.rv_back = label("", "answer", wrap=True)
         self.rv_back.set_selectable(True)
         face.append(self.rv_back)
+        self.rv_missed = vbox(6, visible=False)
+        face.append(self.rv_missed)
         face.append(Gtk.Box(vexpand=True))
         box.append(scrolled(face))  # a long card scrolls in a low window
         self.rv_buttons = Gtk.Box(spacing=8, homogeneous=True)
@@ -1487,6 +1522,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.rv_back.set_text("")
         self.rv_sep.set_visible(False)
         self.rv_say.get_buffer().set_text("")
+        self.rv_missed.set_visible(False)
         clear(self.rv_buttons)
         left = d.get("left", 0)
         done = self.session["done"]
@@ -1501,11 +1537,12 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         if not self.card:
             took = (time.time() - self.session["t0"]) / 60
             self.rv_crumb.set_text("")
-            msg = "Nothing due right now ✓"
+            msg = "No cards yet" if self.dash and not self.dash.get("cards") else "Nothing due right now ✓"
             self.rv_key = None
             if done:
                 msg += f"\n\n{done} reviews, {round(100 * self.session['good'] / done)}% good, {took:.0f} min"
             self.rv_front.set_text(msg)
+            self.show_missed()
             for w in (self.rv_img, self.rv_typed, self.rv_say_box):
                 w.set_visible(False)
             if self.where:
@@ -1514,6 +1551,8 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
                     self.rv_buttons.append(button("cram it anyway", lambda: self.start_review(self.where, True), "every card of it, due or not"))
             self.rv_buttons.append(button("add cards", lambda: self.go("topics"), "Topics: seed, or ⋯ › cards from a file"))
             self.rv_buttons.append(button("today's plan", lambda: self.go("today"), None, "go big"))
+            if done and not self.block and not self.where and not self.cram:  # all cards, reviewed without starting the plan's block
+                self.block, self.block_page = ("review", "", ""), "review"
             self.worked("review")
             return
         c = self.card
@@ -1541,13 +1580,29 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         if key and c["kind"] != "typed":  # pressed while this card was on its way
             self.review_key(key, 0)
 
+    def show_missed(self):
+        """After a session: the cards you did not know, with their answers, to read once more."""
+        clear(self.rv_missed)
+        missed = list(self.session.get("missed", {}).values())
+        self.rv_missed.set_visible(bool(missed))
+        if not missed:
+            return
+        self.rv_missed.append(section(f"not known this time · {len(missed)}"))
+        for c in missed[:12]:
+            row = vbox(2)
+            row.add_css_class("planrow")
+            row.append(rich(c["front"] if c["kind"] != "image" else "image card", "b"))
+            row.append(rich(c["back"], "dim"))
+            self.rv_missed.append(row)
+        if len(missed) > 12:
+            self.rv_missed.append(label(f"and {len(missed) - 12} more", "dim"))
+
     def check_typed(self):
         if not self.card or self.card["kind"] != "typed" or self.rv_back.get_text():
             return
         ans = " ".join(self.rv_typed.get_text().split())
         right = self.card["back"]
-        opts = [o.strip() for o in right.replace(";", "/").split("/") if o.strip()] or [right]
-        self.suggested = 3 if ans in opts else 2 if any(fold(ans) == fold(o) for o in opts) else 1
+        self.suggested = typed(ans, right)
         self.rv_feedback.set_text({3: "✓ right", 2: "≈ almost: accents or case", 1: f"✗ not quite (you: {ans or '–'})"}[self.suggested])
         self.reveal()
 
@@ -1592,6 +1647,8 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             self.rated.append((c["id"], g))
             self.session["done"] += 1
             self.session["good"] += g >= 3
+            if g == 1:
+                self.session.setdefault("missed", {})[c["id"]] = c
             try:  # learn rate --next answers with the next card (an older learn prints nothing)
                 d = json.loads(out)
             except ValueError:
@@ -1621,6 +1678,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
                 self.rated.pop()
                 self.session["done"] -= 1
                 self.session["good"] -= g >= 3
+                self.session.get("missed", {}).pop(cid, None)
             self.next_card()
 
         learn_async(["unrate", cid], done)
@@ -1728,6 +1786,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         right = vbox(6)
         right.add_css_class("panel2")
         right.append(section("feedback"))
+        self.w_paned = paned
         self.w_result = vbox(6)
         self.w_result.append(label("Write without looking anything up. Claude compares it with your notes, lists what is missing "
                                    "or wrong, and adds cards for the gaps. Essays get the Matura criteria, every mistake with "
@@ -2215,7 +2274,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
     def page_topics(self):
         paned = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL, position=230, vexpand=True, shrink_start_child=False, shrink_end_child=False)
         left = vbox(6)
-        self.tp_subjects = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+        self.tp_subjects = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE, css_classes=["subjects"])
         self.tp_subjects.connect("row-selected", lambda _lb, row: row and self.fill_topic_list(row.sid))
         left.append(scrolled(self.tp_subjects))
         paned.set_start_child(left)
@@ -2233,7 +2292,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         head.append(button("mock Matura", lambda: self.practice("exam"), "a full exam, timed and marked (Practice)"))
         head.append(menu_button("⋯", "starter cards for what is taught, the topic list", [
             ("starter cards for every taught topic", lambda: self.tp_sel and self.bg(
-                ["seed", self.tp_sel, "--yes"], "Claude is writing starter cards for every taught topic without cards…", self.load_topics),
+                ["seed", self.tp_sel, "--yes"], "Claude is writing starter cards for every taught topic without cards…", self.load_topics, self.load_topics),
              "from the curriculum, for each topic class has reached that has no cards yet"),
             ("follow my lessons", lambda: self.tp_sel and self.follow_class(self.tp_sel), "Claude makes the list from what class really does: eduvidual, homework, the school book"),
             ("undo: the list before that", lambda: self.tp_sel and self.run_then(["follow", "undo", self.tp_sel], self.load_topics), None),
@@ -2244,6 +2303,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         right.append(self.tp_scroll)
         paned.set_end_child(right)
         self.tp_sel = None
+        self.tp_paned = paned
         return paned
 
     def load_topics(self):
@@ -2261,7 +2321,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             row = Gtk.ListBoxRow()
             row.sid = s_
             b = hbox(8)
-            b.append(label(s_, hexpand=True))
+            b.append(ell(label(s_, hexpand=True), 18))
             due = sum(r["due"] or 0 for r in rows)
             if due:
                 b.append(pill(str(due), "acc"))
@@ -2302,7 +2362,8 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             row.append(info)
             lb = Gtk.LevelBar(min_value=0, max_value=100, value=r["m"] or 0, valign=Gtk.Align.CENTER)
             lb.set_size_request(60, 8)
-            row.append(lb)
+            if not self.narrow:  # the number says it too
+                row.append(lb)
             pc = label("–" if r["m"] is None else f"{r['m']}%", "dim" if r["m"] is None else "down" if r["m"] < 50 else "warn" if r["m"] < 80 else "up", xalign=1)
             pc.set_width_chars(4)
             row.append(pc)
@@ -2317,9 +2378,10 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
                       "no cards yet: starter cards from the curriculum (check them against class)"))
             for text, cb, tip in (first,
                                   ("blurt", lambda w=w: self.goto_write(w), "write what you remember"),
-                                  ("tutor", lambda w=w: self.goto_tutor(w), "chat about it")):
+                                  *([] if self.narrow else [("tutor", lambda w=w: self.goto_tutor(w), "chat about it")])):
                 row.append(button(text, cb, tip))
             row.append(menu_button("⋯", "more cards, cram, pretest, practice sheet, resources, the topic file", [
+                *([("ask the tutor", lambda w=w: self.goto_tutor(w), None)] if self.narrow else []),
                 ("write a card…", lambda w=w: (self.go("cards"), self.new_card(w)), None),
                 ("cards from a file…", lambda w=w: self.cards_from_file(w), "a PDF, notes, a photo"),
                 ("image cards…", lambda w=w: (self.go("images"), self.set_where(w, self.im_subject, self.im_topic)), "boxes over a diagram"),
@@ -2409,13 +2471,16 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         fac.connect("setup", self.card_row_setup)
         fac.connect("bind", self.card_row_bind)
         self.cb_list = Gtk.ListView(model=self.cb_sel, factory=fac)
+        self.cb_none = label("", "dim", wrap=True)
+        left.append(self.cb_none)
         left.append(scrolled(self.cb_list))
         paned.set_start_child(left)
         self.cb_detail = vbox(10)
         self.cb_detail.add_css_class("panel2")
-        self.cb_detail.append(label("pick a card", "dim"))
+        self.cb_detail.append(label("Pick a card: its answer, how often you knew it, its file. The arrow keys go down the list.", "dim", wrap=True))
         paned.set_end_child(scrolled(self.cb_detail))
         self.cb_all = []
+        self.cb_paned = paned
         return paned
 
     def new_card_button(self):
@@ -2497,6 +2562,9 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
                 continue
             sel.append(c)
         self.cb_count.set_text(f"{len(sel)} of {len(self.cb_all)} cards")
+        self.cb_none.set_visible(not sel)
+        self.cb_none.set_text("No card matches: another word, or all kinds and subjects." if self.cb_all else
+                              "No cards yet. + card writes one; Topics › seed makes starter cards for a topic; + lesson on Today turns your notes into some.")
         self.cb_filling = True
         self.cb_store.splice(0, self.cb_store.get_n_items(), [CardItem(c) for c in sel])
         at = next((i for i, c in enumerate(sel) if c["id"] == self.cb_shown), Gtk.INVALID_LIST_POSITION)
@@ -2620,7 +2688,7 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         json_async(["marks"], self.fill_grades, self.say)
 
     def fill_grades(self, d):
-        self.marks = d["marks"]
+        self.marks, earlier = d["marks"], d.get("earlier") or {}
         set_strings(self.gr_subject, d["subjects"])
         set_strings(self.gr_nsubject, list(self.marks) or ["(no marks yet)"])
         clear(self.gr_tiles)
@@ -2630,11 +2698,11 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         self.gr_tiles.append(tile("best", ranked[0][0] if ranked else "–", f"Ø {ranked[0][1]['avg']:.2f}" if ranked else "", "up"))
         self.gr_tiles.append(tile("needs work", ranked[-1][0] if ranked else "–", f"Ø {ranked[-1][1]['avg']:.2f}" if ranked else "",
                                   "down" if ranked and ranked[-1][1]["avg"] >= 3.5 else "warn"))
-        self.gr_tiles.append(tile("marks", str(sum(len(m["entries"]) for m in self.marks.values())), "entered"))
+        self.gr_tiles.append(tile("marks", str(sum(len(m["entries"]) for m in self.marks.values())), f"in {d['year']}" if d.get("year") else "entered"))
         clear(self.gr_list)
         if not self.marks:
-            self.gr_list.append(label("No marks yet. Add your Schularbeiten and tests on the right: the average per subject, "
-                                      "and what the next one needs.", "dim", wrap=True))
+            self.gr_list.append(self.panel("", label(f"No marks yet in {d.get('year', 'this school year')}", "b"), label(
+                "Add your Schularbeiten and tests on the right: the average per subject, and what the next one needs.", "dim", wrap=True)))
         for s_, m in sorted(self.marks.items(), key=lambda kv: -(kv[1]["avg"] or 0)):
             row = vbox(6)
             row.add_css_class("planrow")
@@ -2650,6 +2718,9 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
                     ("remove this mark", lambda s_=s_, i=i: self.run_then(["marks", "rm", s_, str(i)], self.load_grades), None)]))
             row.append(es)
             self.gr_list.append(row)
+        if earlier:
+            self.gr_list.append(section("the years before"))
+            self.gr_list.append(label("  ·  ".join(f"{s_} Ø {avg:.2f}" for s_, avg in sorted(earlier.items())), "dim", wrap=True))
         self.calc_need()
 
     def add_mark(self):
