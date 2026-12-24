@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import time
+import unicodedata
 
 from gi.repository import GLib, Gtk, Pango
 
@@ -247,10 +248,11 @@ class EduPage:
     def ed_fill_right(self):
         clear(self.ed_head)
         clear(self.ed_body)
-        words = self.ed_search.get_text().lower().split()
+        one = lambda s_: unicodedata.normalize("NFC", s_).lower()  # noqa: E731  # teachers' files often have ü as u and two dots
+        words = one(self.ed_search.get_text()).split()
         if words:
             hits = [(c, s, m) for c in self.ed["courses"] for s in c["sections"] for m in s["mods"]
-                    if all(w in f"{c['name']} {s['name']} {m['name']} {m['text']} {' '.join(f['name'] for f in m['files'])}".lower() for w in words)]
+                    if (text := one(f"{c['name']} {s['name']} {m['name']} {m['text']} {' '.join(f['name'] for f in m['files'])}")) and all(w in text for w in words)]
             self.ed_head.append(label(f"{len(hits)} found", "title"))
             for c, s, m in hits[:60]:
                 self.ed_body.append(self.panel(f"{c['name']} › {s['name']}", self.ed_mod(m, c["subject"])))

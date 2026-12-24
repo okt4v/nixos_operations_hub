@@ -154,6 +154,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | get ready for a Schularbeit | *Planner* › `+ test`, *choose* its topics; Today's plan then has each day's step |
 | get cards from a school book | *Books* › Claude's panel › ⋯ › *Cards from this page or chapter*: Claude drafts them and finds the topic, you keep the good ones |
 | set a goal | *Planner* › Goals |
+| practise an oral Matura exam | the learn window › *Matura* (`Ctrl+M`) › *Oral exam*: draw two topics, take one, prepare against the clock, speak |
 | plan which subjects to take for the Matura | the learn window › *Matura* (`Ctrl+M`) › *Choose*; `learn matura` shows your plan and the dates. See *Matura and ABA* |
 | work on my ABA | the learn window › *ABA* (`Ctrl+L`); `learn aba` says what is next |
 | read a paper for my ABA and keep quotes with their page | *ABA* › *Read*: drag over the text, *quote for LaTeX* |
@@ -1003,7 +1004,10 @@ in *Matura* › *How it works*, as the law stood in December 2026; your school's
   compare (they are shown side by side); ★ marks the one that counts. *compare them for me* has Claude propose plans from your marks, what you like and what you want to do after school.
 - *Subjects*: the weekly hours (5th to 8th year added up, from your school's Stundentafel: check them), topics, how much you like each, notes.
 - *Dates*: from the last day to decide against the ABA to the oral exams. "Not certain" is the ministry's draft or an estimate: *change* puts in the real day.
-- *Marks*: what comes out with which mark in the 8th year and in the exam, up to *mit ausgezeichnetem Erfolg*; and how likely one of the two topics you draw is one you know.
+- *Marks*: what comes out with which mark in the 8th year and in the exam, up to *mit ausgezeichnetem Erfolg*.
+- *Oral exam*: practise it. *draw two topics* takes two of the subject's Matura pool (`[matura]` in its `topics.md`; all its topics while none is marked), you choose
+  one, a clock gives you 20 minutes to prepare with notes (15 for a living language), then it counts how long you speak. No AI, no grade; afterwards *Write* or the
+  *Tutor* on that topic is one click away. Below: how likely one of the two topics you draw is one you know.
 
 Deadlines of the next 40 days are on *Today* under *coming up*. The morning reminder names them 14, 7 and 3 days before, the day before and on the day.
 Your plans are in `~/doc/learn/matura.json`; the year comes from `matura` in `learn conf`. In the terminal `learn matura` shows your plan, whether it is allowed, and the dates.
@@ -1013,8 +1017,8 @@ Your plans are in `~/doc/learn/matura.json`; the year comes from `matura` in `le
 | Tab | What is on it |
 |---|---|
 | Overview | the steps up to the presentation with their days, and your own; from the folder's `README.md` the sections *Next steps*, *Open questions* and *Timeline*; the open boxes (`- [ ]`) of the notes at the top of the folder. *save a version* commits the whole folder in git, on this computer only: it is no backup |
-| Topic | the fields of the ABA portal (the Erwartungshorizont) with their limits, saved as you write, each with *copy*. *what is missing?*: Claude points at gaps, it writes nothing |
-| Protocol | a line each time you worked or met your supervisor, and every use of AI with what you did yourself. *make the PDF* turns both into the Begleitprotokoll; *prepare the next meeting* puts together what you did since the last one, your open questions, what was unclear while reading, and what is next |
+| Topic | the fields of the ABA portal (the Erwartungshorizont) with their limits, saved as you write, each with *copy*, and *copy all* for your supervisor; which compulsory ones are empty or too long. *what is missing?*: Claude points at gaps, it writes nothing |
+| Protocol | a line each time you worked or met your supervisor, and every use of AI with what you did yourself (tick *only those that do not say yet* to fill them in). *make the PDF* turns both into the Begleitprotokoll; *prepare the next meeting* puts together what you did since the last one, your open questions, what was unclear while reading, and what is next |
 | Paper | the chapters of your LaTeX with their length; what it still lacks (the abstract's length, sources that are cited but missing, TODOs, what the portal accepts); *build the PDF*; how it grows from day to day, and what the length you agreed on asks of a week; your reading list, the PDFs in `literature/` |
 | Read | the PDFs, pictures and notes of the folder (below) |
 | Data | its tables (below) |
@@ -1022,8 +1026,9 @@ Your plans are in `~/doc/learn/matura.json`; the year comes from `matura` in `le
 
 **Reading** (*ABA* › *Read*):
 
-- A PDF opens at the page where you stopped. Drag over text, then highlight it as a *quote*, *for my argument*, *method* or *unclear* (keys `1` to `4`); each
-  highlight can have a note, and the list on the right also shows those of all documents.
+- A PDF opens at the page where you stopped; before one is open, *Go on reading* lists those you began. *fit* (`0`) makes the page as wide as its place, again: only its text, without the margins. Drag over text, then highlight it as a *quote*, *for my argument*, *method* or *unclear* (keys `1` to `4`); each
+  highlight can have a note, and the list on the right also shows those of all documents. A note is saved when you leave its field. *copy* takes all
+  highlights of the list with their pages and notes as Markdown: your excerpt.
 - *quote for LaTeX* copies the passage with its `\footcite`; a highlight's ⋯ also has the footnote for your own words (`cf.`, in German `vgl.`). The page is the one
   printed on it, read from the pages; *Source* puts it right where that went wrong.
 - *Source*: how far you are, what you take from it, and its entry in your `.bib`: choose one, or have one drafted from the first pages and check every field. Without one, citations say `KEY`.
@@ -1032,7 +1037,7 @@ Your plans are in `~/doc/learn/matura.json`; the year comes from `matura` in `le
   *edit* opens the note in the editor, and it is read again when you come back. Highlights are for PDFs only.
 - The search (`Ctrl+F`) goes over all PDFs and notes: several words have to be on the same page, `"exit yield"` in quotes is exactly that. It counts the pages
   of every document and lists the first 20 of each; a document's name opens it at its first hit.
-- `PgUp`/`PgDn` turn pages, `Space` and the arrows scroll, `Ctrl`+wheel zooms, ☾ makes the pages dark, ☰ and ▤ hide the sides. The list of documents folds away
+- `PgUp`/`PgDn` turn pages, `Home`/`End` go to the first and last, `Space` and the arrows scroll, `Ctrl`+wheel zooms, ☾ makes the pages dark, ☰ and ▤ hide the sides. The list of documents folds away
   when the first one opens; open it again with ☰ and it stays open from then on.
 
 **Data** (*ABA* › *Data*) shows `.csv`, `.tsv`, `.xlsx` and the CSVs inside a `.zip`, also with tens of thousands of rows (the first time takes some seconds):

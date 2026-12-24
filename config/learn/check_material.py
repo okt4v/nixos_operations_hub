@@ -141,6 +141,11 @@ def search_all(same, pdfs, tmp):
         paths.append(os.path.join(tmp, name))
         with open(paths[-1], "w") as f:
             f.write("Vorwort. " * 40 + "Der Haircut ist der Verlust der Gläubiger. " + "Mehr Text. " * 30)
+    note = os.path.join(tmp, "nfd.md")
+    with open(note, "w", encoding="utf-8") as f:
+        f.write("Die Pru\u0308fung")
+    same("a search finds ü written as u and dots, and goes on after a file that is gone",
+         [h[0] for h in pdfs.search([os.path.join(tmp, "gone.pdf"), note], "Prüfung")[0]], [note])
     hits, count = pdfs.search(paths, "haircut", each=1)
     same("every document is searched", (len(hits), count), (2, {paths[0]: 1, paths[1]: 1}))
     text, (a, b) = hits[0][2], hits[0][3]
