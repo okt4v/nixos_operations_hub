@@ -8,6 +8,7 @@ import html
 import os
 import re
 import subprocess
+import unicodedata
 from collections import Counter
 
 CACHE = os.path.expanduser("~/.cache/learn/pdfs")
@@ -16,6 +17,11 @@ CACHE = os.path.expanduser("~/.cache/learn/pdfs")
 def run(*args):
     p = subprocess.run(args, capture_output=True, timeout=120)
     return p.stdout
+
+
+def whole(s):
+    """ä as one letter: many PDFs (LaTeX, macOS) have it as an a and two dots, which no search for ä finds."""
+    return unicodedata.normalize("NFC", s)
 
 
 def key(path):
@@ -47,7 +53,7 @@ def words(path, n, _key=""):
         if m.group(1) is None:
             line += 1
         elif m.group(5).strip():
-            out.append((*(float(m.group(k)) for k in (1, 2, 3, 4)), html.unescape(m.group(5)), line))
+            out.append((*(float(m.group(k)) for k in (1, 2, 3, 4)), whole(html.unescape(m.group(5))), line))
     return out
 
 
@@ -76,7 +82,7 @@ def text(path):
     """The text of every page: [str]. Kept, so that a search over all papers is quick. A note is one page."""
     if not path.lower().endswith(".pdf"):
         with open(path, encoding="utf-8", errors="replace") as fh:
-            return [fh.read()]
+            return [whole(fh.read())]
     os.makedirs(CACHE, mode=0o700, exist_ok=True)
     f = os.path.join(CACHE, key(path) + ".txt")
     if not os.path.exists(f):
@@ -85,7 +91,7 @@ def text(path):
             out.write(raw)
         os.replace(f"{f}.{os.getpid()}", f)
     with open(f, encoding="utf-8", errors="replace") as fh:
-        return fh.read().split("\f")[:-1] or [""]
+        return whole(fh.read()).split("\f")[:-1] or [""]
 
 
 def offset(path):
@@ -117,13 +123,17 @@ def search(paths, find, each=20):
     """Where words stand, in several PDFs: ([(path, page, the text around it, where the hit is in that text: (a, b))], {path: pages
     found}); at most `each` pages of a document are listed, every document is searched. Several words: a page that has them all,
     "in quotes" as it is."""
-    want = [a or b for a, b in re.findall(r'"([^"]+)"|(\S+)', find)]
+    want = [a or b for a, b in re.findall(r'"([^"]+)"|(\S+)', whole(find))]
     if not want:
         return [], {}
     rx = [re.compile(r"\s+".join(re.escape(x) for x in w.split()), re.I) for w in want]
     out, count = [], {}
     for p in paths:
-        for n, t in enumerate(text(p), 1):
+        try:
+            pages = text(p)
+        except OSError:  # moved or deleted since the list was read: the others are searched all the same
+            continue
+        for n, t in enumerate(pages, 1):
             t = re.sub(r"(\w)[-­‐]\n(?=[a-zäöüß])", r"\1", t)
             m = rx[0].search(t)
             if m and all(r.search(t) for r in rx[1:]):

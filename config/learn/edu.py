@@ -13,6 +13,7 @@ import datetime as dt
 import fcntl
 import hashlib
 import html
+import http.client
 import json
 import os
 import re
@@ -58,7 +59,7 @@ def post(path, fields, timeout=40):
             d = json.loads(r.read())
     except urllib.error.HTTPError as e:
         raise Refused("net", f"eduvidual answered with an error ({e.code})") from None
-    except OSError:
+    except (OSError, http.client.HTTPException):
         raise Refused("net", "eduvidual cannot be reached") from None
     except ValueError:
         raise Refused("net", "eduvidual answered something unreadable") from None
@@ -366,13 +367,19 @@ def known_file(url):
                  + [f for t in d.get("tasks") or [] for f in t["files"]] if f["url"] == url), None)
 
 
+def short_name(name, most=180):
+    """A file's name in as many bytes as a file system takes (255, with room for .txt and .part), its ending kept."""
+    stem, ext = os.path.splitext(name)
+    return stem.encode()[:most - len(ext.encode())].decode("utf-8", "ignore") + ext
+
+
 def get(url):
     """One of your courses' files, fetched once (again when the teacher changed it): its path here."""
     f = known_file(url)
     if not f or not ours(url):
         raise Refused("", "no such file in your courses")
     d = os.path.join(FILES, hashlib.sha1(f"{url} {f['t']}".encode()).hexdigest()[:12])
-    path = os.path.join(d, re.sub(r"[/\0]", "-", f["name"]).lstrip(".") or "file")
+    path = os.path.join(d, short_name(re.sub(r"[/\0]", "-", f["name"]).lstrip(".") or "file"))
     if os.path.exists(path):
         return path
     os.makedirs(d, mode=0o700, exist_ok=True)
@@ -386,7 +393,7 @@ def get(url):
                 raise Refused(e, SAY.get(e) or f"eduvidual does not give the file ({e})")
             shutil.copyfileobj(r, out)
         os.replace(tmp, path)
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):
         raise Refused("net", "the file could not be fetched") from None
     finally:
         with contextlib.suppress(OSError):
@@ -415,7 +422,7 @@ def readable(path, into=""):
         try:
             with zipfile.ZipFile(path) as z:
                 names = sorted((n for n in z.namelist() if re.fullmatch(parts[ext], n)), key=lambda n: (len(n), n))
-                text = "\n\n".join(html.unescape(re.sub(r"<[^>]+>", "", re.sub(r"</(w:p|a:p|text:p|text:h)>|<w:br/>|<w:tab/>", "\n", z.read(n).decode("utf-8", "replace")))) for n in names)
+                text = "\n\n".join(html.unescape(re.sub(r"<[^>]+>", "", re.sub(r"</(w:p|a:p|text:p|text:h)>|<(w|a):br/>|<text:line-break/>", "\n", re.sub(r"<w:tab/>|<text:tab/>", "\t", z.read(n).decode("utf-8", "replace"))))) for n in names)
         except (zipfile.BadZipFile, OSError):
             raise Refused("", "the file cannot be read") from None
         text = re.sub(r"\n{3,}", "\n\n", text)

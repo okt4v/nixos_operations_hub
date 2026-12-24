@@ -4,14 +4,16 @@ every change `learn practice matura` (config/learn/matura.py), which sends the p
 
 import datetime as dt
 import json
+import random
+import time
 
 from gi.repository import GLib, Gtk
 
 from hubgtk import button, clear, hbox, label, vbox
 from learnhomework import open_url
-from learnkit import ell, json_async, padded, pill, rich, scrolled, step_async
+from learnkit import ell, json_async, padded, pill, rich, scrolled, step_async, text_view, tv_text
 
-TABS = [("choose", "Choose"), ("subjects", "Subjects"), ("dates", "Dates"), ("marks", "Marks"), ("how", "How it works")]
+TABS = [("choose", "Choose"), ("subjects", "Subjects"), ("dates", "Dates"), ("marks", "Marks"), ("oral", "Oral exam"), ("how", "How it works")]
 WRITTEN = [("must", "compulsory"), ("lang", "living language"), ("more", "as a further one"), ("", "no")]
 
 
@@ -60,6 +62,9 @@ class MaturaPage:
     mt_id = None  # the plan that is shown
     mt_busy = False
     mt_draw = (18, 12)
+    mt_oral = None  # the oral exam you practise: {s, two, topic, at (preparing since), spoke (speaking since), long, notes}
+    mt_oral_s = ""  # its subject
+    mt_clock = None
 
     def page_matura(self):
         outer = vbox(10)
@@ -110,7 +115,9 @@ class MaturaPage:
         if not self.mt:
             return
         clear(self.mt_body)
-        getattr(self, f"mt_{self.mt_tab}")()
+        if self.mt_tab == "oral":
+            return self.mt_oral_page() if self.topics else self.with_topics(lambda: self.mt_tab == "oral" and refill(self.mt_scroll, lambda: (clear(self.mt_body), self.mt_oral_page())), again=False)
+        return getattr(self, f"mt_{self.mt_tab}")()
 
     def mt_plan(self):
         return next(p for p in self.mt["plans"] if p["id"] == self.mt_id)
@@ -378,7 +385,6 @@ class MaturaPage:
         kids = [label("What would come out? The year and the exam count half each; in between, the exam decides. A failed written exam counts with the year's mark only from 30 % of its points.", "dim", wrap=True), g]
         kids.append(label(p["result"].capitalize() if p["result"] else "Put in all marks to see the result.", *(["title"] if p["result"] else ["dim"])))
         self.mt_body.append(self.panel("your certificate", *kids))
-        self.mt_body.append(self.mt_luck())
 
     def mt_mark(self, p, a, k, mark):
         a[k] = mark
@@ -427,6 +433,128 @@ class MaturaPage:
         top.append(which)
         top.set_visible(bool(oral))  # no oral subject in this plan yet: only your own numbers
         return self.panel("the draw", top, row, label("You draw two topics and choose one, so you may leave out one topic and are still safe.", "dim", wrap=True))
+
+    # ---------------------------------------------------------- oral exam --
+    def mt_oral_page(self):
+        """Practise the draw: two topics blindly, one of them, the time to prepare, then speaking. No AI, nothing is graded."""
+        o, subs = self.mt_oral, self.mt["subjects"]
+        have = [s_ for s_ in self.topics if self.topics[s_] and s_ in subs and not subs[s_]["off"]]
+        mine = [s_ for s_ in self.mt_plan()["oral"] if s_ in have]
+        have = mine + sorted((s_ for s_ in have if s_ not in mine), key=lambda s_: self.mt_pool(s_)[1])  # those with a Matura pool first
+        if not have:
+            return self.mt_body.append(label("No subject has topics yet: put them in with Topics, or learn edit <subject>.", "dim", wrap=True))
+        if not o:
+            s_ = self.mt_oral_s if self.mt_oral_s in have else have[0]
+            pool, all_ = self.mt_pool(s_)
+            dd = Gtk.DropDown.new_from_strings([subs[x]["name"] + (" ★" if x in mine else "") for x in have])
+            dd.set_selected(have.index(s_))
+            dd.set_tooltip_text("★ an oral subject of the plan that is shown under Choose")
+            dd.connect("notify::selected", lambda dd, _p: (setattr(self, "mt_oral_s", have[dd.get_selected()]), GLib.idle_add(lambda: (self.fill_matura(), False)[1])))
+            row = hbox(8)
+            row.append(dd)
+            go = button("draw two topics", lambda: self.mt_drawn(s_), "blindly, as on the day", "go")
+            go.set_sensitive(len(pool) > 1)
+            row.append(go)
+            what = f"{len(pool)} topics" + (", all of the subject: none is marked [matura] in its topics.md yet" if all_ else " of the Matura pool")
+            row.append(label(what if len(pool) > 1 else "too few topics to draw two", "dim", wrap=True, hexpand=True))
+            self.mt_body.append(self.panel("practise it", row, label(
+                f"You draw two topics, choose one, and have {self.mt_minutes(s_)} minutes to prepare with notes; then you speak for 10 to 20 minutes, best aloud and standing. "
+                "In the exam you get a task on the topic: here the topic is all there is, so set yourself one (explain, compare, take a side).", "dim", wrap=True)))
+            self.mt_body.append(self.mt_luck())
+            return None
+        name = subs[o["s"]]["name"]
+        if not o["topic"]:
+            row = Gtk.Box(spacing=12, homogeneous=True)
+            for t in o["two"]:
+                b = button("take this one", lambda t=t: self.mt_take(t), None, "go")
+                b.set_halign(Gtk.Align.START)
+                known = "not begun" if t["m"] is None else f"mastery {t['m']} %"
+                row.append(self.panel("topic", label(t["name"], "title", wrap=True), label(known, "dim"), b))
+            self.mt_body.append(label(f"{name}: which one?", "title"))
+            self.mt_body.append(row)
+            self.mt_body.append(self.mt_oral_end("draw again"))
+            return None
+        top = hbox(12)
+        v = vbox(2, hexpand=True)
+        v.append(label(f"{name}  ·  " + ("speaking" if o["spoke"] else "preparing"), "dim"))
+        v.append(label(o["topic"]["name"], "title", wrap=True))
+        top.append(v)
+        self.mt_time = label("", "score")
+        top.append(self.mt_time)
+        self.mt_body.append(top)
+        self.mt_hint = label("", "dim", wrap=True)
+        self.mt_body.append(self.mt_hint)
+        tv = text_view()
+        tv.set_size_request(-1, 260)
+        tv.get_buffer().set_text(o["notes"])
+        tv.get_buffer().connect("changed", lambda *_: o.update(notes=tv_text(tv)))
+        self.mt_body.append(self.panel("your notes: key words, not sentences", tv))
+        row = hbox(8)
+        w = f"{o['s']}/{o['topic']['slug']}"
+        if not o["spoke"]:
+            row.append(button("I am ready: speak", self.mt_speak, "the clock counts up from here", "go"))
+        else:
+            row.append(button("write down what was missing", lambda: self.goto_write(w), "Write: everything you remember on the topic, then the gaps", "go"))
+            row.append(button("ask the tutor", lambda: self.goto_tutor(w), "the topic in the Tutor"))
+        row.append(self.mt_oral_end("end"))
+        self.mt_body.append(row)
+        if not o["spoke"]:
+            GLib.idle_add(lambda: (tv.grab_focus(), False)[1])
+        self.mt_tick()
+        if not self.mt_clock:
+            self.mt_clock = GLib.timeout_add(500, self.mt_tick)
+        return None
+
+    def mt_pool(self, s_):
+        """The topics an oral exam draws from, and whether that is every topic because none is marked."""
+        marked = [t for t in self.topics.get(s_) or [] if t["matura"]]
+        return (marked, False) if len(marked) > 1 else (self.topics.get(s_) or [], True)
+
+    def mt_minutes(self, s_):
+        return 15 if self.mt["subjects"][s_]["written"] == "lang" else 20
+
+    def mt_drawn(self, s_):
+        self.mt_oral = {"s": s_, "two": random.sample(self.mt_pool(s_)[0], 2), "topic": None, "at": 0, "spoke": 0, "notes": ""}
+        self.fill_matura()
+
+    def mt_take(self, t):
+        self.mt_oral.update(topic=t, at=time.time(), rang=False)
+        self.fill_matura()
+
+    def mt_speak(self):
+        self.mt_oral["spoke"] = time.time()
+        self.fill_matura()
+
+    def mt_oral_end(self, name):
+        def end():
+            self.mt_oral = None
+            self.fill_matura()
+
+        b = button(name, end, "back to the draw; notes are not kept")
+        b.set_halign(Gtk.Align.START)
+        return b
+
+    def mt_tick(self):
+        o = self.mt_oral
+        if not o or not o["topic"]:
+            self.mt_clock = None
+            return False
+        if o["spoke"]:
+            gone = int(time.time() - o["spoke"])
+            say, cls = f"{gone // 60}:{gone % 60:02}", "up" if 600 <= gone <= 1200 else "warn" if gone > 1200 else ""
+            hint = "Up to 10 minutes: go on, with an example or the other side." if gone < 600 else "10 to 20 minutes: come to your conclusion." if gone <= 1200 else "Over 20 minutes: in the exam it would be over."
+        else:
+            left = int(o["at"] + 60 * self.mt_minutes(o["s"]) - time.time())
+            say, cls = f"{max(left, 0) // 60}:{max(left, 0) % 60:02}", "warn" if left < 180 else ""
+            hint = "Order first: what the topic is about, three points, an example for each, a conclusion." if left > 0 else "The time is up: speak now. (In the exam you have at least this long.)"
+            if left <= 0 and not o["rang"]:
+                o["rang"] = True
+                self.say("the time to prepare is up")
+        self.mt_time.set_text(say)
+        for c in ("up", "warn"):
+            (self.mt_time.add_css_class if c == cls else self.mt_time.remove_css_class)(c)
+        self.mt_hint.set_text(hint)
+        return True
 
     # ----------------------------------------------------------------- how --
     def mt_how(self):

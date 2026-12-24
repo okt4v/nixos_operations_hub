@@ -118,7 +118,10 @@ def ai_path():
 
 
 def cells(ln):
-    return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", ln.strip())[1:-1]]
+    parts = re.split(r"(?<!\\)\|", ln.strip())[1:]
+    if parts and not parts[-1].strip():  # the closing | may be left out
+        parts.pop()
+    return [c.strip().replace("\\|", "|") for c in parts]
 
 
 def ai_rows():
@@ -264,6 +267,26 @@ def bib_path():
     return os.path.join(d, "literatur.bib")
 
 
+def bib_field(body, name):
+    """A field of an entry: in braces (nested as deep as you like), in quotation marks, or bare."""
+    depth, i = 0, 0
+    while i < len(body):
+        m = re.compile(r"\s*([\w-]+)\s*=\s*").match(body, i) if not depth and (not i or body[i - 1] == ",") else None
+        if not m:
+            depth += {"{": 1, "}": -1}.get(body[i], 0)
+            i += 1
+            continue
+        start, k, quoted, d = m.end(), m.end(), False, 0
+        while k < len(body) and (d or quoted or body[k] != ","):
+            d += {"{": 1, "}": -1}.get(body[k], 0)
+            quoted ^= body[k] == '"' and not d
+            k += 1
+        if m.group(1).lower() == name:
+            return " ".join(re.sub(r"[{}]", "", body[start:k].strip().strip('"')).split())
+        i = k + 1
+    return ""
+
+
 def entries(t):
     """The entries of a .bib: [{key, title, author, year, text}]."""
     out = []
@@ -275,8 +298,7 @@ def entries(t):
         if depth:
             continue
         body = t[m.end():i - 1]
-        field = lambda *ns: next((" ".join(re.sub(r"[{}]", "", x.group(1) or x.group(2)).split()) for n in ns  # noqa: E731
-                                  if (x := re.search(rf'\b{n}\s*=\s*(?:\{{((?:[^{{}}]|\{{[^{{}}]*\}})*)\}}|"?([^",\n]+)"?)', body, re.I))), "")
+        field = lambda *ns: next((x for n in ns if (x := bib_field(body, n))), "")  # noqa: E731
         out.append({"key": m.group(2), "title": field("title"), "author": field("author", "editor"), "year": field("year", "date")[:4], "text": t[m.start():i].strip()})
     return out
 
@@ -329,13 +351,24 @@ def tex_path():
     return ""
 
 
+def sources(path, deep=0):
+    """The .tex and every file it takes in."""
+    out = [path]
+    for name in re.findall(r"\\(?:input|include)\{([^}]+)\}", re.sub(r"(?<!\\)%.*", "", text_of(path))) if deep < 5 else []:
+        p = os.path.join(os.path.dirname(tex_path()), name.strip())
+        p = p if os.path.isfile(p) else p + ".tex"
+        if os.path.isfile(p) and p not in out:
+            out += [x for x in sources(p, deep + 1) if x not in out]
+    return out
+
+
 def source(path, deep=0):
     """A .tex with its comments gone and its \\input and \\include in place."""
     t = re.sub(r"(?<!\\)%.*", "", text_of(path))
 
     def put(m):
         p = os.path.join(os.path.dirname(tex_path()), m.group(1).strip())
-        return source(p if os.path.exists(p) else p + ".tex", deep + 1) if deep < 5 else ""
+        return source(p if os.path.isfile(p) else p + ".tex", deep + 1) if deep < 5 else ""
 
     return re.sub(r"\\(?:input|include)\{([^}]+)\}", put, t)
 
@@ -370,9 +403,12 @@ def paper():
     cited = {k.strip() for c in re.findall(r"\\(?:foot|auto|paren|text|full|footfull|no)?cite\w*\*?(?:\[[^\]]*\])*\{([^}]+)\}", body) for k in c.split(",")}
     bibs = {b for x in re.findall(r"\\(?:addbibresource|bibliography)\{([^}]+)\}", src) for b in x.split(",")}
     keys = {k for b in bibs for k in re.findall(r"^\s*@(?!comment|string|preamble)\w+\s*\{\s*([^,\s]+)", text_of(os.path.join(os.path.dirname(path), b if b.endswith(".bib") else b + ".bib")), re.M | re.I)}
-    left = [(n, ln.strip()) for n, ln in enumerate(text_of(path).splitlines(), 1) if re.search(r"\b(TODO|VERIFY|FIXME|XXX)\b", ln)]
+    files_ = sources(path)
+    left = [(f"line {n}" if p == path else f"{os.path.relpath(p, os.path.dirname(path))}, line {n}", ln.strip())
+            for p in files_ for n, ln in enumerate(text_of(p).splitlines(), 1) if re.search(r"\b(TODO|VERIFY|FIXME|XXX)\b", ln)]
+    edited = max(os.path.getmtime(p) for p in files_)
     out = {"path": path, "chapters": chapters, "chars": sum(c["chars"] for c in chapters), "words": sum(c["words"] for c in chapters), "abstract": len(abstract),
-           "sources": len(keys), "cited": len(cited & keys), "edited": os.path.getmtime(path), "pdf": ""}
+           "sources": len(keys), "cited": len(cited & keys), "edited": edited, "pdf": ""}
     ch = []
     say = lambda ok, text, why="": ch.append({"ok": ok, "say": text, "why": why})  # noqa: E731
     say(bool(re.search(r"\\(begin\{titlepage\}|maketitle)", body)), "a title page")
@@ -384,13 +420,13 @@ def paper():
     if lost := sorted(cited - keys - {"*"}):
         say(False, f"cited, but not in the .bib: {', '.join(lost[:6])}")
     if idle := sorted(keys - cited) if "*" not in cited else []:
-        say(None, f"{len(idle)} sources in the .bib are never cited", ", ".join(idle[:20]))
+        say(None, f"{len(idle)} source{'s' if len(idle) != 1 else ''} in the .bib {'are' if len(idle) != 1 else 'is'} never cited", ", ".join(idle[:20]))
     if "\\begin{figure}" in body and "\\listoffigures" not in body:
         say(False, "figures, but no list of figures")
     if "\\begin{table}" in body and "\\listoftables" not in body:
         say(False, "tables, but no list of tables")
     if left:
-        say(False, f"{len(left)} places still say TODO or VERIFY", "\n".join(f"line {n}: {t[:90]}" for n, t in left[:8]))
+        say(False, f"{len(left)} place{'s' if len(left) != 1 else ''} still say{'' if len(left) != 1 else 's'} TODO or VERIFY", "\n".join(f"{at}: {t[:90]}" for at, t in left[:8]))
     lang = (load().get("form") or {}).get("language", "").lower()
     b = re.search(r"\\usepackage\[([^\]]*)\]\{babel\}", src)
     last = b.group(1).split(",")[-1].strip() if b else ""
@@ -401,7 +437,8 @@ def paper():
         out["pdf"] = pdf
         size = os.path.getsize(pdf) / 1e6
         say(size <= 30 and len(os.path.basename(pdf)) <= 96, f"the PDF has {size:.1f} MB (the portal takes 30, and a name of up to 96 characters)")
-        say(os.path.getmtime(pdf) >= os.path.getmtime(path), "the PDF is as new as the text")
+        new = os.path.getmtime(pdf) >= edited
+        say(new, "the PDF is as new as the text" if new else "the PDF is older than the text: build it again")
         if shutil.which("pdftotext"):
             got = subprocess.run(["pdftotext", pdf, "-"], capture_output=True, text=True, errors="replace")
             say(got.returncode == 0 and len(got.stdout.strip()) > 500, "the PDF's text can be read (no scan, not encrypted)")

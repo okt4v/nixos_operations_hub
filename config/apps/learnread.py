@@ -2,7 +2,9 @@
 highlights and notes, a search over all of them, the citation for a passage with the page number that is printed on it, and Claude on what you
 selected. Highlights and places are in the folder's aba.json (config/learn/aba.py); the pages come from config/learn/pdfs.py."""
 
+import json
 import os
+import subprocess
 
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
 
@@ -10,7 +12,7 @@ from hubgtk import button, clear, hbox, label, vbox
 from learnbooks import fixed
 from learncharts import P
 from learnhomework import open_url
-from learnkit import edit_file, ell, padded, scrolled, section, set_rich, set_strings, step_async, text_view, tv_text
+from learnkit import LEARN, edit_file, ell, padded, scrolled, section, set_rich, set_strings, step_async, text_view, tv_text
 from learnmatura import tabbar
 from learnmd import Doc
 from learnview import PdfView, keep_side, side_open, work
@@ -28,6 +30,7 @@ class ReadPage:
     rd_sel = None  # (text, page, rects)
     rd_every = False  # the highlights of all documents
     rd_later = None
+    rd_place = None  # where you are in a document, not kept yet
     rd_off = 0
     rd_folding = False  # the list is folded by the page, not by you
 
@@ -51,7 +54,7 @@ class ReadPage:
         pages.append(self.rd_of)
         pages.append(button("›", lambda: self.rd_view.goto(self.rd_view.now + 1), "the next page (Page down)"))
         pages.append(button("−", lambda: self.rd_view.zoom_by(1 / 1.15), "smaller (Ctrl+wheel)"))
-        pages.append(button("fit", lambda: self.rd_view.zoom_by(0), "as wide as the place"))
+        pages.append(button("fit", lambda: self.rd_view.fit(), "as wide as the place; again: only the text, without the page's margins (0)"))
         pages.append(button("+", lambda: self.rd_view.zoom_by(1.15), "bigger"))
         night = Gtk.ToggleButton(label="☾", tooltip_text="dark pages")
         night.connect("toggled", lambda b: (setattr(self.rd_view, "night", b.get_active()), self.rd_view.area.queue_draw()))
@@ -79,12 +82,15 @@ class ReadPage:
         self.rd_view.colours = COLOURS
         self.rd_view.on_page, self.rd_view.on_select, self.rd_view.on_mark = self.rd_at, self.rd_selected, self.rd_marked
         self.rd_text = vbox(0, valign=Gtk.Align.START)
+        self.rd_words = {}  # notes half written: (what, document, highlight) -> text
         self.rd_notes = scrolled(padded(self.rd_text, 22))
+        self.rd_notes.get_hadjustment().connect("changed", lambda *_: self.rd_measure())
         self.rd_notes.add_css_class("panel2")
         self.rd_stack = Gtk.Stack(hexpand=True, vexpand=True)
         self.rd_stack.add_named(self.rd_view, "pages")
         self.rd_stack.add_named(self.rd_notes, "text")
-        self.rd_stack.add_named(label("Choose a document on the left. Drag over text to highlight it, to copy it with its citation, or to ask about it.", "dim", xalign=0.5, wrap=True), "none")
+        self.rd_none = vbox(10, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        self.rd_stack.add_named(self.rd_none, "none")
         self.rd_stack.set_visible_child_name("none")
         row.append(self.rd_stack)
         right = vbox(8)
@@ -117,8 +123,35 @@ class ReadPage:
         first = {"literature": 0, "paper": 1, "expose": 2}
         return sorted((f for f in self.ab["files"] if f["kind"] in ("pdf", "image", "text")), key=lambda f: (first.get(f["group"], 3), f["kind"] == "text", f["group"], f["name"]))
 
+    def rd_measure(self):
+        """A note's lines no longer than reading is comfortable: the rest of a wide window is margin."""
+        side = max((self.rd_notes.get_width() - 44 - 780) // 2, 0)
+        if side != self.rd_text.get_margin_start():
+            GLib.idle_add(lambda: (self.rd_text.set_margin_start(side), self.rd_text.set_margin_end(side), False)[2])
+
+    def rd_empty(self):
+        """Before a document is open: go on with what you began."""
+        clear(self.rd_none)
+        docs = {f["id"]: f for f in self.ab["files"]}
+        begun = [(docs[i], r) for i, r in self.ab["reading"].items() if i in docs and r.get("state") != "read" and (r.get("page") or 1) > 1]
+        self.rd_none.append(label("Go on reading" if begun else "Choose a document on the left", "title", xalign=0.5))
+        for f, r in begun[:4]:
+            b = Gtk.Button(css_classes=["tile"], tooltip_text=f["id"])
+            v = vbox(4)
+            v.append(ell(label(f["name"], "b"), 44))
+            v.append(Gtk.ProgressBar(fraction=min(r["page"] / max(r.get("pages") or 1, 1), 1)))
+            v.append(label(f"page {r['page']} of {r.get('pages') or '?'}", "dim"))
+            b.set_child(v)
+            b.connect("clicked", lambda _b, i=f["id"]: self.rd_open(i))
+            self.rd_none.append(b)
+        hint = label("Drag over text to highlight it, to copy it with its citation, or to ask about it.", "dim", xalign=0.5, wrap=True)
+        hint.set_max_width_chars(44)
+        self.rd_none.append(hint)
+
     def rd_fill(self):
         """What is there, unless a search is shown."""
+        if not self.rd:
+            self.rd_empty()
         if not self.rd_find.get_text().strip():
             self.rd_files()
         if self.rd:
@@ -140,7 +173,12 @@ class ReadPage:
                 self.rd_list.append(section(group))
             b = Gtk.Button(css_classes=["bkbook"] + (["cur"] if self.rd and self.rd["id"] == f["id"] else []), tooltip_text=f["id"])
             v = vbox(1)
-            v.append(ell(label(f["name"] if f["group"] in ("literature", ".") or f["kind"] != "text" else f["id"]), 28))
+            nm = label(f["name"] if f["group"] in ("literature", ".") or f["kind"] != "text" else f["id"], wrap=True)
+            nm.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            nm.set_lines(2)
+            nm.set_ellipsize(Pango.EllipsizeMode.END)
+            nm.set_max_width_chars(28)
+            v.append(nm)
             r, n = self.ab["reading"].get(f["id"]) or {}, len(self.ab["marks"].get(f["id"]) or [])
             bits = [dict(STATES)[r["state"]]] if r.get("state") else []
             if r.get("page") and r.get("pages"):
@@ -202,13 +240,16 @@ class ReadPage:
     def rd_open(self, i, page=None, find="", y=None):
         """A document of the folder by its id, at a page of the file (else where you were)."""
         f = next((x for x in self.ab["files"] if x["id"] == i), None)
-        if not f:
+        if not f or not os.path.exists(f["path"]):
             return self.say("that file is gone")
+        self.rd_flush()
         new = not self.rd or self.rd["id"] != i
         if not self.rd and not find:  # the first document: the page gets the room, unless you keep the list open
             self.rd_folding = True
             self.rd_side.set_active(side_open("read"))
             self.rd_folding = False
+            if self.rd_stack.get_width() < 640 and not self.ab["marks"].get(i):  # nothing in it yet: it comes back when you select something
+                self.rd_more.set_active(False)
         self.rd = f
         words = [w.casefold() for w in find.replace('"', " ").split() if len(w) > 1]
         if not new and f["kind"] == "pdf" and self.rd_view.path == f["path"] and os.path.getmtime(f["path"]) == self.rd_time:
@@ -362,13 +403,34 @@ class ReadPage:
             r.update(page=n, pages=pages)
             if self.rd_later:
                 GLib.source_remove(self.rd_later)
+            self.rd_place = {"do": "reading", "id": i, "page": n, "pages": pages}
+            self.rd_later = GLib.timeout_add(1500, lambda: (setattr(self, "rd_later", None), self.rd_flush(notes=False), False)[2])
 
-            def save():
-                self.rd_later = None
-                step_async(["aba"], {"do": "reading", "id": i, "page": n, "pages": pages}, lambda _r: None, self.say)
-                return False
+    def rd_flush(self, wait=False, notes=True):
+        """Keep what is not kept yet: the place in the document, and notes you left without Enter."""
+        if self.rd_later:
+            GLib.source_remove(self.rd_later)
+            self.rd_later = None
+        out, self.rd_place = [self.rd_place] if self.rd_place else [], None
+        if notes:
+            for (what, i, mid), new in self.rd_words.items():
+                has = self.ab["reading"].setdefault(i, {}) if what == "note" else next((m for m in self.ab["marks"].get(i) or [] if m["id"] == mid), None)
+                if has is not None and (has.get("note") or "") != new:
+                    has["note"] = new
+                    out.append({"do": "reading", "id": i, "note": new} if what == "note" else {"do": "marknote", "doc": i, "id": mid, "note": new})
+            self.rd_words.clear()
+        for given in out:
+            if wait:  # the window closes
+                subprocess.run([LEARN, "practice", "aba"], input=json.dumps(given), text=True, capture_output=True, timeout=10)
+            else:
+                step_async(["aba"], given, lambda _r: None, lambda e: self.say(f"not saved: {e}"))
 
-            self.rd_later = GLib.timeout_add(1500, save)
+    def rd_leave(self, w, key, get):
+        """A field for a note: what is in it is saved when you leave it, too."""
+        (w.get_buffer() if isinstance(w, Gtk.TextView) else w).connect("changed", lambda *_: self.rd_words.update({key: get().strip()}))
+        out = Gtk.EventControllerFocus()
+        out.connect("leave", lambda *_: GLib.idle_add(lambda: (self.rd_flush(), False)[1]))
+        w.add_controller(out)
 
     # ------------------------------------------------------- what is selected --
     def rd_selected(self, text, page, rects):
@@ -411,8 +473,7 @@ class ReadPage:
         p = f"{'p.' if eng else 'S.'}~{self.rd_printed(page, i)}"
         if own:
             return f"\\footcite[{'cf.' if eng else 'vgl.'}][{p}]{{{key}}}"
-        for a, b in (("\\", "\\textbackslash{}"), ("%", "\\%"), ("&", "\\&"), ("$", "\\$"), ("#", "\\#"), ("_", "\\_")):
-            text = text.replace(a, b)
+        text = text.translate({ord(a): b for a, b in {"\\": "\\textbackslash{}", "~": "\\textasciitilde{}", "^": "\\textasciicircum{}", **{c: "\\" + c for c in "%&$#_{}"}}.items()})
         return f"\\enquote{{{text}}}\\footcite[{p}]{{{key}}}"
 
     def rd_mark(self, kind):
@@ -433,7 +494,7 @@ class ReadPage:
     # ------------------------------------------------------------- the panel --
     def rd_panel(self, show=None):
         self.rd_askrow.set_visible(self.rd_tab == "claude" and bool(self.rd))
-        if self.rd_tab == "source" and self.typing() and not show:
+        if self.rd_tab in ("source", "marks") and self.typing() and not show and self.get_focus().is_ancestor(self.rd_right):
             return
         clear(self.rd_right)
         {"marks": self.rd_marks, "claude": self.rd_talk, "source": self.rd_source}[self.rd_tab](*([show] if self.rd_tab == "marks" else []))
@@ -446,6 +507,9 @@ class ReadPage:
         every.connect("toggled", lambda c: (setattr(self, "rd_every", c.get_active()), self.rd_panel()))
         row.append(every)
         self.rd_right.append(row)
+        if total if self.rd_every else here:
+            row.append(Gtk.Box(hexpand=True))
+            row.append(button("copy", lambda: self.rd_copy(self.rd_excerpt()), "all highlights you see here with their pages and notes, as Markdown: your excerpt of the source", "chip"))
         docs = {i: ms for i, ms in self.ab["marks"].items() if ms} if self.rd_every else {self.rd["id"]: here} if here else {}
         names = {f["id"]: f["name"] for f in self.ab["files"]}
         for i, ms in docs.items():
@@ -459,6 +523,20 @@ class ReadPage:
                     GLib.timeout_add(80, lambda w=w: (self.rd_scroll_to(w), False)[1])
         if not docs:
             self.rd_right.append(label("Highlights are for PDFs. A note you change with edit." if self.rd and self.rd["kind"] != "pdf" else "Nothing yet. Drag over text on the page: a highlight is a quote, something for your argument, a method, or unclear. Each can have a note.", "dim", wrap=True))
+
+    def rd_excerpt(self):
+        """The highlights that are listed, as Markdown: by document and page, each with what it is for."""
+        docs = {i: ms for i, ms in self.ab["marks"].items() if ms and (self.rd_every or (self.rd and i == self.rd["id"]))}
+        names, bib = {f["id"]: f["name"] for f in self.ab["files"]}, {e["key"]: e for e in self.ab["bib"]}
+        out = []
+        for i, ms in docs.items():
+            r = self.ab["reading"].get(i) or {}
+            e = bib.get(r.get("key"))
+            out += [f"## {names.get(i, i)}", ""] + ([f"{e['author']} ({e['year']}): {e['title']} [{e['key']}]", ""] if e else []) + ([r["note"], ""] if r.get("note") else [])
+            for m in sorted(ms, key=lambda m: (m["page"], m["rects"][0][1] if m["rects"] else 0)):
+                out += [f"- **p. {self.rd_printed(m['page'], i)}, {self.ab['mark_kinds'][m['kind']]}**: “{' '.join(m['text'].split())}”"] + ([f"  - {m['note']}"] if m["note"] else [])
+            out.append("")
+        return "\n".join(out).strip() + "\n"
 
     def rd_scroll_to(self, w):
         ok, r = w.compute_bounds(self.rd_right)
@@ -488,8 +566,10 @@ class ReadPage:
         t = label(m["text"] if len(m["text"]) < 320 else m["text"][:300] + "…", "dim", wrap=True)
         t.set_tooltip_text(m["text"][:1500])
         v.append(t)
-        note = Gtk.Entry(text=m["note"], placeholder_text="a note (Enter)")
-        note.connect("activate", lambda e: (self.set_focus(None), self.ab_do("marknote", doc=i, id=m["id"], note=e.get_text().strip())))
+        key = ("mark", i, m["id"])
+        note = Gtk.Entry(text=self.rd_words.get(key, m["note"]), placeholder_text="a note")
+        note.connect("activate", lambda _e: self.set_focus(None))  # leaving it saves it
+        self.rd_leave(note, key, note.get_text)
         v.append(note)
         return v
 
@@ -504,8 +584,9 @@ class ReadPage:
         note = text_view()
         note.set_vexpand(False)
         note.set_size_request(-1, 110)
-        note.get_buffer().set_text(r.get("note") or "")
-        self.rd_right.append(self.panel("what you take from it", note, button("save", lambda: (self.set_focus(None), self.ab_do("reading", id=i, note=tv_text(note).strip())))))
+        note.get_buffer().set_text(self.rd_words.get(("note", i, ""), r.get("note") or ""))
+        self.rd_leave(note, ("note", i, ""), lambda: tv_text(note))
+        self.rd_right.append(self.panel("what you take from it", note, label("Saved when you leave the field.", "dim")))
         keys = Gtk.DropDown.new_from_strings(["…"])
         set_strings(keys, [""] + [e["key"] for e in self.ab["bib"]], ["not in the .bib yet"] + [f"{e['key']}: {e['author'].split(',')[0]} {e['year']}" for e in self.ab["bib"]])
         if r.get("key") in keys._items:
@@ -623,10 +704,12 @@ class ReadPage:
             v.goto(v.now + 1)
         elif kv in (Gdk.KEY_Page_Up, Gdk.KEY_p):
             v.goto(v.now - 1)
+        elif kv in (Gdk.KEY_Home, Gdk.KEY_End):
+            v.goto(1 if kv == Gdk.KEY_Home else len(v.pages))
         elif kv in (Gdk.KEY_space, Gdk.KEY_Down, Gdk.KEY_Up, Gdk.KEY_j, Gdk.KEY_k) and not ctrl:
             v.v.set_value(v.v.get_value() + {Gdk.KEY_space: v.area.get_height() * 0.85, Gdk.KEY_Down: 70, Gdk.KEY_j: 70}.get(kv, -70))
-        elif kv in (Gdk.KEY_plus, Gdk.KEY_equal, Gdk.KEY_minus) or (ctrl and kv == Gdk.KEY_0):
-            v.zoom_by(0 if kv == Gdk.KEY_0 else 1 / 1.15 if kv == Gdk.KEY_minus else 1.15)
+        elif kv in (Gdk.KEY_plus, Gdk.KEY_equal, Gdk.KEY_minus, Gdk.KEY_0):
+            v.fit() if kv == Gdk.KEY_0 else v.zoom_by(1 / 1.15 if kv == Gdk.KEY_minus else 1.15)
         elif kv in (Gdk.KEY_1, Gdk.KEY_2, Gdk.KEY_3, Gdk.KEY_4) and not ctrl and self.rd_sel:
             self.rd_mark(list(self.ab["mark_kinds"])[kv - Gdk.KEY_1])
         else:

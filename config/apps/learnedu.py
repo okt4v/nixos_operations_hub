@@ -6,10 +6,11 @@ import json
 import os
 import subprocess
 import time
+import unicodedata
 
 from gi.repository import GLib, Gtk, Pango
 
-from hubgtk import button, clear, hbox, label, vbox
+from hubgtk import button, clear, hbox, label, padded, vbox
 from learnhomework import open_url
 from learnkit import ell, json_async, learn_async, pick, picked, pill, scrolled, set_strings, step_async
 
@@ -217,7 +218,7 @@ class EduPage:
             r.append(v)
             if c["new"]:
                 r.append(pill(f"{c['new']} new", "acc"))
-            row.set_child(r)
+            row.set_child(padded(r, 6))
             self.ed_list.append(row)
             if c["id"] == self.ed_cid:
                 chosen = row
@@ -247,13 +248,16 @@ class EduPage:
     def ed_fill_right(self):
         clear(self.ed_head)
         clear(self.ed_body)
-        words = self.ed_search.get_text().lower().split()
+        one = lambda s_: unicodedata.normalize("NFC", s_).lower()  # noqa: E731  # teachers' files often have ü as u and two dots
+        words = one(self.ed_search.get_text()).split()
         if words:
             hits = [(c, s, m) for c in self.ed["courses"] for s in c["sections"] for m in s["mods"]
-                    if all(w in f"{c['name']} {s['name']} {m['name']} {m['text']} {' '.join(f['name'] for f in m['files'])}".lower() for w in words)]
+                    if (text := one(f"{c['name']} {s['name']} {m['name']} {m['text']} {' '.join(f['name'] for f in m['files'])}")) and all(w in text for w in words)]
             self.ed_head.append(label(f"{len(hits)} found", "title"))
             for c, s, m in hits[:60]:
                 self.ed_body.append(self.panel(f"{c['name']} › {s['name']}", self.ed_mod(m, c["subject"])))
+            if not hits or len(hits) > 60:
+                self.ed_body.append(label("Names, texts and file names are searched, in the courses that were read (an older one is read when you open it)." if not hits else "The first 60: another word finds fewer.", "dim", wrap=True))
             return
         c = self.ed_course()
         if not c:
@@ -278,12 +282,27 @@ class EduPage:
             self.ed_body.append(label("There is nothing in this course yet.", "dim"))
 
     def ed_text(self, text):
-        lb = label(text, "dim", wrap=True)
+        """A teacher's text: a long one begins, and opens in place."""
+        rows = text.split("\n")
+        start = "\n".join(rows[:7])
+        start = start if len(start) < 500 else start[:440].rsplit(" ", 1)[0]
+        lb = label(text if len(start) > len(text) - 80 else start.rstrip() + " …", "dim", wrap=True)
         lb.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
-        lb.set_lines(6)
-        lb.set_ellipsize(Pango.EllipsizeMode.END)
-        lb.set_tooltip_text(text[:1500] if len(text) > 300 else None)
-        return lb
+        if len(start) > len(text) - 80:
+            return lb
+        v = vbox(4, hexpand=True)
+        v.append(lb)
+
+        def flip():
+            whole = b.get_label() == "less"
+            lb.set_text(start.rstrip() + " …" if whole else text)
+            lb.set_selectable(not whole)
+            b.set_label("all of it" if whole else "less")
+
+        b = button("all of it", flip, None, "chip")
+        b.set_halign(Gtk.Align.START)
+        v.append(b)
+        return v
 
     def ed_mod(self, m, subject):
         """One thing of a course: its name and text, its files."""
