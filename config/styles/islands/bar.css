@@ -1,0 +1,80 @@
+/* islands: the bar's three parts float over the wallpaper, each on its own ground.
+   The islands' corners: bar_round in ./style; the pills' (look corners) come from `theme`. */
+* {
+    font-size: 13px;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    margin: 0;
+    color: @fg;
+    min-height: 0;
+    transition: background-color 120ms, color 120ms;
+}
+
+window#waybar { background: transparent; }
+
+.modules-left, .modules-center, .modules-right {
+    background-color: @barbg;
+    box-shadow: inset 0 0 0 1px @line;
+}
+/* the first and last thing of an island keep off its round ends */
+.modules-left > widget:first-child > *, .modules-right > widget:first-child > * { margin-left: 4px; }
+.modules-left > widget:last-child > *, .modules-right > widget:last-child > * { margin-right: 4px; }
+
+#image.hub { padding: 0 6px 0 8px; }
+
+#workspaces { margin: 0 2px; }
+#workspaces button { padding: 0 10px; margin: 4px 1px; background: transparent; }
+#workspaces button label { color: @sub; }
+#workspaces button.visible label { color: @fg; }
+#workspaces button.empty label { color: @mute; }
+#workspaces button:hover { background: @surf2; box-shadow: none; }
+#workspaces button.focused { background: @acc; }
+#workspaces button.focused label { color: @bg; font-weight: 700; }
+#workspaces button.urgent { background: alpha(@crit, 0.2); }
+#workspaces button.urgent label { color: @crit; }
+
+#clock { padding: 0 4px; font-weight: 600; }
+#clock.time { padding-left: 16px; }
+#clock.date { color: @sub; font-weight: 400; padding-right: 16px; }
+#clock.date:hover { color: @fg; }
+
+/* text modules: quiet; colour only where something is up */
+#custom-agenda, #custom-media, #cpu, #memory, #temperature, #pulseaudio, #bluetooth, #network, #custom-energy,
+#custom-power-profile, #custom-dwt, #custom-hosts, #custom-mail, #custom-load, #custom-trayarrow, #custom-notifs {
+    color: @sub;
+    padding: 0 8px;
+}
+#custom-agenda:hover, #custom-media:hover, #cpu:hover, #memory:hover, #pulseaudio:hover, #bluetooth:hover, #network:hover,
+#custom-energy:hover, #custom-power-profile:hover, #custom-dwt:hover, #custom-hosts:hover, #custom-mail:hover,
+#custom-load:hover, #custom-trayarrow:hover, #custom-notifs:hover { color: @fg; }
+#custom-media.paused, #bluetooth.off, #bluetooth.disabled { color: @mute; }
+
+#mode, #custom-mode, #custom-focus, #custom-session, #custom-learn, #custom-drafts, #custom-exam, #custom-upd, #custom-health,
+#custom-vpn, #custom-vault, #custom-awake { padding: 0 8px; font-weight: 600; }
+#mode, #custom-focus, #custom-exam, #custom-vault.open, #custom-awake, #custom-notifs.dnd,
+#custom-mode.game, #custom-mode.battery, #custom-mode.exam, #network.linked,
+#cpu.warning, #memory.warning, #temperature.warning, #custom-energy.warning, #custom-load.warn { color: @warn; }
+#custom-health, #custom-exam.low, #custom-mode.hack, #network.disconnected, #privacy-item,
+#cpu.critical, #memory.critical, #temperature.critical, #custom-energy.critical, #custom-load.crit { color: @crit; }
+#custom-mode, #custom-upd, #custom-notifs.some { color: @acc; }
+#custom-vpn.on { color: @ok; }
+/* nothing to say: no room either */
+#custom-mode.none, #custom-health.ok, #custom-focus.off, #custom-session.off, #custom-learn.off, #custom-drafts.off,
+#custom-exam.off, #custom-vpn.off, #custom-vault.closed { padding: 0; }
+#privacy { padding: 0 4px; }
+#privacy-item { padding: 0 4px; }
+
+/* buttons */
+#custom-status, #custom-quick { color: @fg; background: @surf2; padding: 0 12px; margin: 4px 4px; }
+#custom-status:hover, #custom-quick:hover { background: @surf3; }
+#custom-status.warn { color: @warn; }
+#custom-status.crit { color: @bg; background: @crit; }
+#custom-computer, #custom-rec { color: @bg; background: @crit; padding: 0 10px; margin: 4px 2px; font-weight: 700; }
+
+#tray { padding: 0 8px; }
+#tray > .passive { -gtk-icon-effect: dim; }
+#tray > .needs-attention { -gtk-icon-effect: highlight; }
+
+tooltip { background: @surf; border: 1px solid @line; border-radius: 8px; }
+tooltip label { color: @fg; padding: 6px 8px; }

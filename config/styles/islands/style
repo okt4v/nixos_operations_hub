@@ -1,0 +1,37 @@
+# A floating bar in three islands, layered surfaces instead of lines, wider gaps, thin window borders
+# Read by `theme` after the palette (see ../classic/style for what each value is).
+bar=float
+bar_height=32
+bar_margin="8 8 0"
+bar_round=".modules-left, .modules-center, .modules-right"
+gaps_inner=8
+gaps_outer=0
+titles=off
+border=2
+surfaces=on          # surf surf2 surf3 as grounds, sub (readable everywhere) as secondary text
+shadow="28 00000070 00000038"
+fuzzel_main="width=44
+lines=12
+line-height=26
+horizontal-pad=20
+vertical-pad=16
+inner-pad=12
+prompt=\"  \""
+fuzzel_radius=4
+fuzzel_colors="border=${line}ff
+selection=${surf3}ff
+selection-text=${fg}ff
+prompt=${sub}ff
+placeholder=${sub}ff"
+mako_box="width=360
+height=160"
+mako_pad="outer-margin=8
+padding=14,16"
+mako_colors="border-color=#$line
+background-color=#$surf$hexa
+progress-color=over #$surf3"
+lock_extra="font-size=36
+indicator-radius=150
+indicator-thickness=4
+ring-color=${surf3}ff
+effect-blur=14x5"

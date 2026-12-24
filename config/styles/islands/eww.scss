@@ -1,0 +1,150 @@
+// islands: surfaces instead of lines. $bg the panel, $surf a card on it, $surf2 a control, $surf3 its hover;
+// $sub secondary text; $acc only for what is on and the one thing to press. Spacing in steps of 4.
+// Type: 28 the clock, 15 titles, 13 text, 12 secondary, 11 labels. $r: a card's corner, $ri: a control's.
+$r: $radius * 1.5;
+$ri: $radius;
+$full: if($radius == 0px, 0px, 999px);
+
+* { all: unset; font-family: $font; font-size: 13px; color: $fg; }
+.dim { color: $sub; }
+.bad { color: $crit; }
+.up { color: $ok; } .down { color: $crit; } .warn { color: $warn; } .acc { color: $acc; }
+.b { font-weight: 700; }
+.mono, .num { font-family: $mono; }
+.small { font-size: 12px; }
+.icon { font-family: "Symbols Nerd Font", $mono; font-size: 16px; }
+tooltip { background-color: $surf; border: 1px solid $line; border-radius: $ri; }
+tooltip label { padding: 6px 8px; }
+
+// the dashboard
+.dash { margin: 0; }
+.band { padding: 0 16px; }
+.panel { background-color: rgba($bg, min($glass, 0.88)); border-radius: $r; padding: 4px 8px 12px 8px; margin: 4px 0; }
+.title { color: $sub; font-weight: 700; font-size: 11px; padding: 8px 8px 4px 8px; }
+.body { padding: 0 8px; }
+.panel .btn { padding: 0 8px; }
+.btn { padding: 4px 12px; background-color: $surf2; border-radius: $ri; }
+.btn:hover { background-color: $surf3; }
+
+// levels
+.osd { background-color: rgba($bg, $glass); border: 1px solid $line; border-radius: $radius * 2; padding: 16px 20px; }
+.osd .oicon { color: $fg; font-size: 20px; }
+.osd.off .oicon, .osd.off .num { color: $sub; }
+progressbar trough, scale trough { background-color: $surf3; min-height: 6px; border-radius: $full; }
+progressbar progress, scale highlight { background-color: $acc; min-height: 6px; border-radius: $full; }
+progressbar.over progress, scale.over highlight { background-color: $warn; }
+scale.off highlight { background-color: $sub; }
+scale slider { background-color: $fg; min-width: 16px; min-height: 16px; border-radius: 999px; margin: -5px 0; }
+scale:hover slider { box-shadow: 0 0 0 4px rgba($fg, 0.12); }
+
+// popups
+.popup { background-color: rgba($bg, $glass); border: 1px solid $line; border-radius: $r; }
+.popup .body { padding: 0; }
+.popup .head { color: $sub; font-weight: 700; font-size: 12px; padding: 0 4px; }
+.popup .summary { font-weight: 700; }
+.qhead { padding: 16px 16px 8px 20px; }
+.qbody { padding: 8px 16px 16px 16px; }
+.qtime { font-size: 28px; font-weight: 700; }
+.qdate { font-size: 13px; }
+.qbat { padding: 6px 12px; border-radius: $full; background-color: $surf2; margin-right: 4px; }
+.qbat:hover { background-color: $surf3; }
+.qbat.low label { color: $crit; }
+.hbtn, .mbtn { padding: 8px; border-radius: $full; min-width: 16px; }
+.hbtn label { color: $sub; }
+.hbtn:hover, .mbtn:hover { background-color: $surf2; }
+.hbtn:hover label { color: $fg; }
+
+// cards and the controls on them
+.card { background-color: $surf; border-radius: $r; padding: 12px; }
+.rowcard:hover { background-color: $surf2; }
+.tile { background-color: $surf2; border-radius: $r; }
+.tile:hover { background-color: $surf3; }
+.tile.on { background-color: $acc; }
+.tile.on label { color: $bg; }
+.tmain { padding: 12px 4px 12px 14px; }
+.tile .ticon { font-size: 20px; min-width: 22px; }
+.tlabel { font-weight: 700; }
+.popup.qpanel .qhead > .tlabel { font-size: 15px; }
+.tsub { font-size: 12px; color: $sub; }
+.tile.on .tsub { color: mix($bg, $acc, 88%); }
+.tmore { padding: 0 8px; border-radius: 0 $r $r 0; }
+.tmore label { color: $sub; font-size: 14px; }
+.tmore:hover label { color: $fg; }
+.tile.on .tmore label { color: $bg; }
+.tile .tmore:hover { background-color: rgba($fg, 0.08); }
+.slider .tmore { padding: 0; border-radius: $full; }
+.mini { padding: 10px 0 8px 0; border-radius: $r; background-color: $surf2; }
+.mini:hover { background-color: $surf3; }
+.mini.on { background-color: $acc; }
+.mini.on label { color: $bg; }
+.mini.tool { background-color: $surf; }
+.mini.tool:hover { background-color: $surf2; }
+.mlabel { font-size: 11px; color: $sub; }
+.mini:hover .mlabel { color: $fg; }
+.mini.alert label { color: $crit; }
+.tile:active, .mini:active, .pill:active, .pbtn:active, .segb:active { background-color: $surf; }
+.tile.on:active, .mini.on:active { background-color: mix($acc, $bg, 80%); }
+.slider { min-height: 32px; }
+.sicon { padding: 4px 0; border-radius: $full; }
+button.sicon:hover { background-color: $surf3; }
+.sicon.off label { color: $crit; }
+.num { font-size: 12px; color: $sub; }
+.seg { background-color: $surf; border-radius: $r; padding: 4px; }
+.segb { padding: 8px 4px; border-radius: $ri; }
+.segb label { color: $sub; }
+.segb:hover label { color: $fg; }
+.segb.on { background-color: $surf3; }
+.segb.on label { color: $fg; font-weight: 700; }
+
+// lists: networks, devices, outputs
+.list { padding: 4px 0; }
+.item { padding: 8px 12px; border-radius: $ri; }
+.item:hover { background-color: $surf2; }
+.item.on label { color: $acc; }
+.item .dim { font-size: 12px; }
+.rescan { padding: 0 8px; border-radius: $ri; }
+.rescan:hover { background-color: $surf2; }
+
+// media, update, notifications
+.media .micon { font-size: 22px; color: $sub; padding: 0 4px; }
+.mbtn.play { background-color: $fg; }
+.mbtn.play label { color: $bg; }
+.popup .upd { padding: 10px 14px; border-radius: $r; background-color: $acc; }
+.popup .upd label { color: $bg; font-weight: 700; }
+.problems { background-color: mix($crit, $bg, 14%); border-radius: $r; padding: 10px 12px; }
+.pill { padding: 4px 12px; border-radius: $full; background-color: $surf2; font-size: 12px; }
+.pill:hover { background-color: $surf3; }
+.pill.on { background-color: $acc; color: $bg; }
+.empty { padding: 20px 0; }
+.empty .big { font-size: 28px; }
+.popup .group { padding: 8px 4px 0 4px; }
+.popup .group .app { color: $sub; font-weight: 700; font-size: 12px; }
+.popup .note { padding: 12px 14px; border-radius: $r; background-color: $surf; }
+.popup .note:hover { background-color: $surf2; }
+.nbody { color: $sub; font-size: 12px; }
+.badge { background-color: $surf3; color: $fg; font-size: 11px; font-weight: 700; padding: 0 7px; margin-left: 8px; border-radius: $full; }
+.popup .x { padding: 0 6px; color: $sub; font-size: 12px; }
+.popup .x label { color: $sub; font-size: 12px; }
+.popup .x:hover, .popup .x:hover label { color: $fg; }
+.popup .x.on { color: $acc; }
+
+// power
+.qfoot { padding: 12px 16px 16px 16px; }
+.pbtn { padding: 10px 0; border-radius: $r; background-color: $surf2; }
+.pbtn:hover { background-color: $surf3; }
+.pbtn.off:hover, .pbtn.armed { background-color: $crit; }
+.pbtn.off:hover label, .pbtn.armed label { color: $bg; font-weight: 700; }
+
+// the calendar and the overview
+.popup calendar { padding: 0; }
+.popup calendar:selected { background-color: $acc; color: $bg; border-radius: $ri; }
+.popup calendar.header { color: $fg; font-weight: 700; }
+.popup calendar.button { color: $sub; }
+.popup calendar.button:hover { color: $fg; }
+.popup calendar:indeterminate { color: $mute; }
+.popup calendar.highlight { color: $sub; font-size: 11px; }
+.wday { padding: 8px 0; background-color: $surf2; border-radius: $ri; }
+.overview .card { padding: 8px; border: 2px solid transparent; }
+.overview .card:hover, .overview .card:focus { background-color: $surf2; }
+.overview .card.on { border-color: $acc; }
+.overview .ws { background-color: $surf3; color: $fg; padding: 0 8px; border-radius: $ri; font-weight: 700; }

@@ -1,0 +1,119 @@
+/* islands: the hub's GTK apps (hubgtk.py fills in ${name}: the palette's bg fg sel acc ok warn crit; mute: secondary
+   text that reads on every ground; surf surf2 surf3: a card, a control on it, its hover; tile line side; small big: the
+   radius, capped; onsel: dim text on a selected row). Type: 26 title, 20 numbers, 14 names, 13 text, 12 secondary, 11 labels.
+   Accent only for what is on, what is focused and the one thing to press. */
+window, .main { background-color: ${bg}; color: ${fg}; font-family: "${font}"; }
+label { color: ${fg}; }
+.head { color: ${fg}; font-weight: 700; margin-top: 8px; }
+.dim, .dim label { color: ${mute}; }
+.up:not(button):not(arrow) { color: ${ok}; } .down:not(button):not(arrow) { color: ${crit}; } .warn { color: ${warn}; } .acc { color: ${acc}; }
+.b { font-weight: bold; }
+.mono, .mono label { font-family: "${mono}"; }
+
+/* controls */
+button, dropdown > button, menubutton > button, spinbutton, entry { background: ${surf2}; color: ${fg}; border: 1px solid transparent;
+  box-shadow: none; border-radius: ${small}; transition: background-color 120ms, border-color 120ms; }
+button { padding: 5px 12px; }
+button:hover { background: ${surf3}; }
+button:active { background: ${line}; }
+button:focus-visible, row:focus-visible, dropdown > button:focus-visible { outline: 2px solid ${acc}; outline-offset: 1px; }
+button.on, button:checked { background: ${accsoft}; color: ${fg}; border-color: ${accline}; }
+button.go { background: ${acc}; color: ${bg}; font-weight: 700; }
+button.go label, button.go image { color: ${bg}; }
+button.go:hover { background: ${acchover}; }
+button.flat { background: transparent; font-weight: normal; }
+button.flat:hover { background: ${surf2}; }
+button.small { min-height: 20px; min-width: 20px; padding: 0 8px; font-size: 12px; }
+button.chip, menubutton.chip > button { border-radius: ${full}; padding: 3px 12px; min-height: 0; font-size: 12px; }
+button:disabled, entry:disabled { opacity: 0.45; }
+spinbutton > button { background: transparent; border-radius: 0; }
+entry { background: ${surf}; border-color: ${line}; min-height: 32px; }
+entry:focus-within { border-color: ${acc}; }
+entry text { color: ${fg}; caret-color: ${acc}; }
+entry text > placeholder { color: ${mute}; }
+selection { background: ${acc}; color: ${bg}; }
+switch { background: ${surf3}; border: 1px solid ${edge}; border-radius: 999px; min-width: 40px; min-height: 20px; }
+switch > slider { background: ${mute}; border: none; border-radius: 999px; min-width: 16px; min-height: 16px; margin: 1px; box-shadow: none; }
+switch:hover > slider { background: ${fg}; }
+switch:checked { background: ${acc}; border-color: ${acc}; }
+switch:checked > slider { background: ${bg}; }
+switch:focus-visible { outline: 2px solid ${acc}; outline-offset: 1px; }
+check { background: ${surf}; border: 1px solid ${edge}; border-radius: ${tiny}; }
+check:hover { border-color: ${mute}; }
+check:checked { background: ${acc}; border-color: ${acc}; color: ${bg}; }
+scale trough { background: ${surf3}; border: none; min-height: 6px; border-radius: 999px; }
+scale highlight { background: ${acc}; border: none; margin: 0; min-width: 0; min-height: 0; border-radius: 999px; }
+scale slider { background: ${fg}; border: none; border-radius: 999px; min-width: 16px; min-height: 16px; margin: -5px; box-shadow: 0 0 0 3px ${surf}; }
+scale:hover slider { background: ${acc}; }
+scale value { color: ${mute}; }
+scale marks { color: ${edge}; }
+levelbar trough, progressbar trough { background: ${surf3}; border: none; min-height: 6px; border-radius: 999px; }
+levelbar block.filled, progressbar progress { background: ${acc}; border: none; border-radius: 999px; min-height: 6px; }
+levelbar block.empty { background: transparent; border: none; }
+stackswitcher button { padding: 4px 14px; }
+link, label link { color: ${acc}; }
+scrollbar { background: transparent; border: none; }
+scrollbar slider { background: ${surf3}; border-radius: 999px; min-width: 6px; }
+scrollbar slider:hover { background: ${mute}; }
+
+/* lists */
+row { padding: 4px 6px; border-radius: ${small}; }
+row:hover { background: ${surf2}; }
+row:selected { background: ${accsoft}; }
+row:selected label { color: ${fg}; }
+row:selected .dim, row:selected .meta { color: ${onsel}; }
+list { background: transparent; }
+paned > separator { background: transparent; min-width: 12px; border: none; }
+
+/* the sidebar */
+.side { background: ${side}; border-right: none; padding: 12px 8px; }
+.side list { background: transparent; }
+.side row { padding: 8px 10px; border-radius: ${small}; margin: 1px 2px; outline-color: ${acc}; }
+.side row:hover { background: ${surf2}; }
+.side row:selected { background: ${accsoft}; }
+.side row:selected label { color: ${fg}; font-weight: 700; }
+.side row:selected .glyph { color: ${acc}; }
+.side row:selected label.pill.acc, .side row:selected label.pill.warn { color: ${bg}; }
+.side .glyph { font-family: "${mono}"; min-width: 22px; color: ${mute}; }
+.navgroup { color: ${mute}; font-size: 11px; font-weight: 700; letter-spacing: 1px; padding: 16px 12px 4px 12px; }
+.navkey { color: ${mute}; font-size: 11px; font-family: "${mono}"; opacity: 0.75; }
+.brand { font-weight: 800; color: ${fg}; font-size: 15px; letter-spacing: 1.5px; padding: 4px 12px 4px 8px; }
+.brandsub { color: ${mute}; font-size: 12px; padding: 0 12px 8px 12px; }
+
+/* text */
+.title { font-size: 26px; font-weight: 800; letter-spacing: -0.4px; }
+.subtitle { color: ${mute}; }
+.section { color: ${mute}; font-size: 12px; font-weight: 700; letter-spacing: 0.8px; margin-top: 8px; }
+.status { color: ${mute}; padding: 4px 8px; }
+
+/* cards */
+.tile, .panel2, .planrow, .panel { background: ${tile}; border: 1px solid ${tile}; border-radius: ${big}; }
+.tile { padding: 12px 14px; }
+.tile .k { color: ${mute}; font-size: 11px; font-weight: 700; letter-spacing: 0.8px; }
+.tile .v { font-size: 20px; font-weight: 800; font-family: "${mono}"; }
+.tile .s { color: ${mute}; font-size: 12px; }
+button.tile:hover { background: ${surf2}; border-color: ${surf2}; }
+button.tile.on { background: ${accsoft}; border-color: ${acc}; }
+.panel2 { padding: 16px; }
+.panel { padding-bottom: 8px; }
+.panel .title { background: transparent; color: ${mute}; font-size: 12px; font-weight: 700; letter-spacing: 0; padding: 8px 12px 0 12px; }
+.panel .rows { padding: 4px 12px 0 12px; }
+.planrow { padding: 8px 12px; }
+.planrow:hover { border-color: ${line}; }
+.planrow button { padding: 2px 10px; min-height: 0; }
+.pill { border-radius: ${full}; padding: 2px 10px; background: ${surf3}; font-size: 11px; font-weight: 700; }
+.pill.acc { background: ${acc}; color: ${bg}; }
+.pill.down { background: ${crit}; color: ${bg}; }
+.pill.warn { background: ${warn}; color: ${bg}; }
+.pill.up { background: ${ok}; color: ${bg}; }
+.thumb { padding: 2px; border: 2px solid transparent; }
+.thumb.on { border-color: ${acc}; }
+.bubble { border-radius: ${big}; padding: 10px 14px; }
+.bubble.me { background: ${acc}; } .bubble.me label { color: ${bg}; }
+.bubble.ai { background: ${tile}; border: 1px solid ${line}; }
+
+popover { font-family: "${font}"; }
+popover > contents { background: ${surf}; color: ${fg}; border: 1px solid ${line}; border-radius: ${big}; padding: 6px; }
+popover > arrow { background: ${surf}; border: 1px solid ${line}; }
+tooltip { background: ${surf}; color: ${fg}; border: 1px solid ${line}; border-radius: ${small}; }
+tooltip label { padding: 2px 4px; }
