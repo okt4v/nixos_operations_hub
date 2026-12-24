@@ -95,7 +95,7 @@ json() {
     '{items: ($items | map(. + {held: (.app as $a | $held | index($a) != null)})), total: ($items | map(.count) | add // 0), $dnd, $until, $muted, $held}'
 }
 update() { # the open panel and the bar
-  eww active-windows 2>/dev/null | grep -q '^quick' && eww update notifs="$(json)"
+  popup is quick && timeout 3 eww update notifs="$(json)" >/dev/null 2>&1
   pkill -RTMIN+10 waybar 2>/dev/null; pkill -RTMIN+11 waybar 2>/dev/null || true
 }
 hide() { [ $# -gt 0 ] || return 0; printf '%s\n' "$@" >>"$hidden"; for i in "$@"; do makoctl dismiss -n "$i" 2>/dev/null; done; }

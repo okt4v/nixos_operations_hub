@@ -333,10 +333,10 @@ data() {
   F=$(shown "$n")
   case $n in
     agenda)
-      khal list now "$(opt agenda days)d" --day-format '#{name}, {date}' --format '{start-time}|{end-time}|{title}|{location}|{calendar}' 2>/dev/null |
+      khal list now "$(opt agenda days)d" --day-format '#{name}, {date}' --format $'{start-time}\x1f{end-time}\x1f{title}\x1f{location}\x1f{calendar}' 2>/dev/null |
         head -n "$(($(opt agenda max) + $(opt agenda days)))" |
         jq -Rn --arg F "$F" '{rows: [inputs | if startswith("#") then {f: true, c: [{t: .[1:], c: "acc b"}]}
-          else (split("|") | {time: {t: .[0], c: "acc"}, end: {t: .[1], c: "dim"},
+          else (split("\u001f") | {time: {t: .[0], c: "acc"}, end: {t: .[1], c: "dim"},
             title: {t: (.[2] | if length > 44 then .[:43] + "…" else . end)}, location: {t: (.[3] // ""), c: "dim"}, calendar: {t: (.[4] // ""), c: "dim"}}) as $e
             | {c: [$F | split(" ")[] | $e[.]]} end], empty: "nothing scheduled"}' ;;
     tasks)
@@ -393,7 +393,7 @@ data() {
     markets)
       mkt json 2>/dev/null | jq -c '{rows: map({c: .}), empty: "no quotes (offline?)"}' || echo '{"rows":[]}' ;;
     weather)
-      weather 2>/dev/null | head -n "$(($(opt weather days) + 1))" | jq -Rn --arg F "$F" '[inputs] as $l | ($F | split(" ")) as $f
+      weather "$(opt weather days)" 2>/dev/null | jq -Rn --arg F "$F" '[inputs] as $l | ($F | split(" ")) as $f
         | {rows: ((if $f | index("now") then [{f: true, c: [{t: ($l[0] // ""), c: "acc"}]}] else [] end)
             + (if $f | index("forecast") then [$l[1:][] | {c: [splits("  +") | {t: .}]}] else [] end)), empty: "no weather (offline?)"}' ;;
     music)

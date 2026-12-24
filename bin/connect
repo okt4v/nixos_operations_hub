@@ -20,6 +20,7 @@
 set -u
 btctl() { [ -S /run/dbus/system_bus_socket ] && bluetoothctl "$@"; } # without a system bus (bin/sandbox) bluetoothctl aborts and dumps core
 devices() { btctl devices "$@" 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g'; } # it colours some lines even into a pipe
+eww() { timeout 5 eww "$@"; } # its daemon stalls at times: neither a click nor `connect watch` may hang on it
 saved=${XDG_RUNTIME_DIR:-/tmp}/hub-connect # the open list: kind, then its JSON (with the ids)
 
 iwd() { busctl --system --json=short "$@" 2>/dev/null; }
@@ -98,7 +99,10 @@ case ${1:-} in
   json) json "${2:-}" ;;
   wifi | bt | audio)
     if [ "$(eww get quick_list 2>/dev/null)" = "$1" ]; then eww update quick_list= quick_items='[]' quick_apps='[]'; exit 0; fi
+    # the list opens at once, what is in it follows (a dozen networks take a second to ask for)
+    eww update quick_list="$1" quick_items='[]' quick_apps='[]' quick_scan=true
     show "$1"
+    [ "$1" = wifi ] || eww update quick_scan=false
     if [ "$1" = wifi ]; then setsid -f "$(readlink -f "$0")" scan wifi >/dev/null 2>&1; fi # again after a fresh scan
     ;;
   refresh) # the open list, looked for again (in the background: eww ends a click after its timeout)

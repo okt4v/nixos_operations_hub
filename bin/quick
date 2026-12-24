@@ -9,9 +9,14 @@
 #   quick load      the bar's cpu drawer: an icon, the temperature or memory when high
 #   quick awake     "awake" in the bar while the screen is kept on
 #   quick kept      does anything keep the screen on (stay awake, mode meet|present)? exit code, for swayidle
+#   quick health    what needs attention, for the bar: one problem in words, several as a count,
+#                   the list on pointing (from `health`; a click opens the panel, which lists them)
 #   quick bar       "quick" in the bar (without look compact)
 #   quick do wifi|bt|night|dnd|mute|mic|awake|dwt|profile <name>|vol <0-150>|bright <1-100>|micvol <0-100>
 #   quick do play|next|prev     quick do power lock|suspend|logout|reboot|poweroff
+#                   (the last three end your work: the first click asks, a second within 5 s does it)
+#   quick do fix <n>            the command that problem n of the panel names, in a terminal
+#   quick do tool shot|text|color|rec   screenshot of an area, the text in one, a colour, a recording (shot, grab, rec)
 #   quick do warm <n>           the night light's warmth slider: 8000 - n kelvin (right = warmer)
 #   quick profile   the power profile (power-saver, balanced, performance), read from the kernel
 # The bar's status button asks every minute; what changes it (keys, the panel, a notification)
@@ -61,6 +66,17 @@ cached() { # cached <name> <seconds> <command...>: what changes seldom, at most 
   [ -n "$(find "$c" -newermt "-$2 seconds" 2>/dev/null)" ] || "${@:3}" >"$c" 2>/dev/null
   cat "$c" 2>/dev/null
 }
+# what `health` says, for the panel: the last answer at once, a new one in the background when it is
+# over a minute old (it asks journals, homelab services: seconds). {t: text, cmd: the command it names}
+problems() {
+  local c=${XDG_RUNTIME_DIR:-/tmp}/hub-quick-health
+  # shellcheck disable=SC2016 # expanded by that shell
+  [ -n "$(find "$c" -mmin -1 2>/dev/null)" ] ||
+    setsid -f sh -c 'exec 9>"$1.lock"; flock -n 9 || exit 0; timeout 60 health >"$1.new" 2>/dev/null; mv "$1.new" "$1"' _ "$c" </dev/null >/dev/null 2>&1
+  jq -Rnc '[inputs | select(. != "") | . as $l
+    | ([capture("(?<c>(hub [a-z-]+|journalctl [a-z0-9 -]+|coredumpctl list|swaymsg exec [a-z ]+))").c][0] // (if test("failed unit") then "systemctl --failed; systemctl --user --failed" elif startswith("down:") then "probe" elif startswith("disk ") then "df -h / /home" else "health" end)) as $cmd
+    | {t: ($l | sub(": (hub|journalctl|coredumpctl|swaymsg) .*$"; "") | sub(" \\(hub [a-z-]+\\)$"; "")), cmd: $cmd}] | to_entries | map(.value + {i: .key})' "$c" 2>/dev/null || echo '[]'
+}
 json() { # every part at once, each into its own file (one after another took 0.4 s)
   local d; d=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/hub-quick.XXXXXX")
   part() { local n=$1; shift; "$@" >"$d/$n" 2>/dev/null & }
@@ -82,6 +98,7 @@ json() { # every part at once, each into its own file (one after another took 0.
   part upd cached upd 60 upd json
   part look look json
   part next next_event
+  part problems problems
   wait
   r() { cat "$d/$1" 2>/dev/null; }
   jq -nc --argjson wifi "$(r wifi)" --argjson bt "$(r bt)" \
@@ -99,8 +116,8 @@ json() { # every part at once, each into its own file (one after another took 0.
     --argjson upd "$(r upd | grep . || echo '{"text":""}')" \
     --argjson look "$(r look | grep . || echo '{}')" \
     --argjson warm "$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/hub/night" 2>/dev/null || echo 4000)" \
-    --arg next "$(r next)" \
-    '{$wifi, $bt, $vol, $muted, $mic, $micvol, $bright, $ssid, $btn, $battery, $time, $date, $profile, $night, $nightok, $dnd, $awake, dwt: ($inputs | any(. == "enabled")), pad: ($inputs | length > 0), $upd, $look, $warm, $next,
+    --arg next "$(r next)" --argjson problems "$(r problems | grep . || echo '[]')" \
+    '{$wifi, $bt, $vol, $muted, $mic, $micvol, $bright, $ssid, $btn, $battery, $time, $date, $profile, $night, $nightok, $dnd, $awake, dwt: ($inputs | any(. == "enabled")), pad: ($inputs | length > 0), $upd, $look, $warm, $next, $problems,
       media: ($media | split("\t") | {status: (.[0] // ""), title: (.[1] // ""), artist: (.[2] // "")})}'
   rm -rf "$d"
 }
@@ -114,13 +131,13 @@ status() { # icons from a Nerd Font (the fonts fall back to one)
   if bt_on; then
     if bt_linked; then t+="  󰂱"; else t+="  󰂯"; fi
   fi
-  if muted; then t+="  󰝟"; else t+="  󰕾 $(vol)"; fi
+  if muted; then t+="  󰝟"; else t+="  󰕾  $(vol)%"; fi
   bat=$(find /sys/class/power_supply -maxdepth 1 -name 'BAT*' 2>/dev/null | sort | head -1)
   if [ -n "$bat" ]; then
     cap=$(cat "$bat/capacity") st=$(cat "$bat/status")
-    if [ "$st" != Discharging ]; then t+="  󰂄 $cap%"
+    if [ "$st" != Discharging ]; then t+="  󰂄  $cap%"
     else
-      t+="  $(if [ "$cap" -ge 60 ]; then echo 󰁹; elif [ "$cap" -ge 20 ]; then echo 󰁾; else echo 󰂃; fi) $cap%"
+      t+="  $(if [ "$cap" -ge 60 ]; then echo 󰁹; elif [ "$cap" -ge 20 ]; then echo 󰁾; else echo 󰂃; fi)  $cap%"
       [ "$cap" -gt 20 ] || class=warn
       [ "$cap" -gt 10 ] || class=crit
     fi
@@ -130,7 +147,7 @@ status() { # icons from a Nerd Font (the fonts fall back to one)
     performance) t+="  󰓅" ;;
   esac
   if timeout 1 makoctl mode 2>/dev/null | grep -qx dnd; then t+="  󰂛"
-  elif ! grep -qx 'notifs=off' "${XDG_CONFIG_HOME:-$HOME/.config}/pal/look" 2>/dev/null && n=$(timeout 2 notifs count) && [ "$n" -gt 0 ]; then t+="  󰂚 $n"; fi
+  elif ! grep -qx 'notifs=off' "${XDG_CONFIG_HOME:-$HOME/.config}/pal/look" 2>/dev/null && n=$(timeout 2 notifs count) && [ "$n" -gt 0 ]; then t+="  󰂚  $n"; fi
   jq -nc --arg t "$t" --arg c "$class" '{text: $t, class: $c}'
 }
 
@@ -142,9 +159,14 @@ case ${1:-} in
     temp=$(($(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null || echo 0) / 1000))
     mem=$(awk '/^MemTotal/ { t = $2 } /^MemAvailable/ { a = $2 } END { print int((t - a) * 100 / t) }' /proc/meminfo)
     chip=$'\uf2db' # a Nerd Font icon
-    if [ "$temp" -ge 80 ]; then t="$chip $temp°C" c=crit; elif [ "$mem" -ge 90 ]; then t="$chip mem $mem%" c=warn; else t=$chip c=ok; fi
+    if [ "$temp" -ge 80 ]; then t="$chip  $temp°C" c=crit; elif [ "$mem" -ge 90 ]; then t="$chip  mem $mem%" c=warn; else t=$chip c=ok; fi
     jq -nc --arg t "$t" --arg c "$c" '{text: $t, class: $c}'
     ;;
+  health)
+    health | jq -Rnc '[inputs | select(. != "")] as $p | ($p | length) as $n
+      | {text: (if $n == 0 then "" elif $n == 1 then "󰀦  " + ($p[0] | sub(": (hub|journalctl|coredumpctl|swaymsg) .*$"; "") | if length > 30 then .[:29] + "…" else . end) else "󰀦  \($n) problems" end),
+         class: (if $n == 0 then "ok" else "bad" end),
+         tooltip: (if $n == 0 then "" else ($p | map("• " + .) | join("\n")) + "\n\nclick: the side panel, right click: in a terminal" end)}' ;;
   awake) pgrep -f "$inhibitor" >/dev/null && echo awake || echo ;;
   kept) busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager BlockInhibited 2>/dev/null | grep -qw idle ;;
   bar) if [ "$(look get quick)" = on ]; then echo quick; else echo; fi ;;
@@ -165,7 +187,35 @@ case ${1:-} in
         [ "$(cat "$tok")" = $$ ] && night warm "$(( (8000 - ${3%.*}) / 100 * 100 ))" >/dev/null 2>&1
         exit 0 ;;
       next | prev) playerctl "${2/prev/previous}" ;;
-      power) popup shut quick; exec menu power "$3" ;;
+      power)
+        case $3 in
+          logout | reboot | poweroff) # one slip of the finger must not end the session
+            arm=${XDG_RUNTIME_DIR:-/tmp}/hub-quick-arm
+            if [ "$(cat "$arm" 2>/dev/null)" != "$3" ] || [ -z "$(find "$arm" -newermt '-5 seconds' 2>/dev/null)" ]; then
+              echo "$3" >"$arm"
+              timeout 2 eww update quick_arm="$3" >/dev/null 2>&1
+              # shellcheck disable=SC2016 # expanded by that shell
+              setsid -f sh -c 'sleep 5; [ -z "$(find "$1" -newermt "-4 seconds" 2>/dev/null)" ] && timeout 2 eww update quick_arm=' _ "$arm" >/dev/null 2>&1
+              exit 0
+            fi
+            rm -f "$arm" ;;
+        esac
+        popup shut quick; exec menu power "$3" ;;
+      tool)
+        popup shut quick
+        case $3 in shot) c="shot region" ;; text) c="shot text" ;; color) c="grab color" ;; rec) c="rec region" ;; *) exit 1 ;; esac
+        # on its own: eww ends a click after its timeout, and drawing an area may take longer
+        # shellcheck disable=SC2086 # the words of the command
+        setsid -f sh -c 'sleep 0.3; exec "$@"' _ $c </dev/null >/dev/null 2>&1
+        exit 0 ;;
+      fix)
+        n=${3//[^0-9]/}
+        cmd=$(problems | jq -r --argjson n "${n:-0}" '.[$n].cmd // empty')
+        [ -n "$cmd" ] || exit 0
+        popup shut quick
+        # shellcheck disable=SC2016 # expanded by that shell
+        setsid -f kitty --app-id settings-term --hold sh -c 'printf "%s\n\n" "$1"; eval "$1"' _ "$cmd" </dev/null >/dev/null 2>&1
+        exit 0 ;;
       profile) energy "${3/power-saver/saver}" >/dev/null 2>&1 || powerprofilesctl set "$3" ;;
       vol | bright | micvol) # sliders: osd applies only the newest of a drag; the panel's number follows at once
         level() { case $1 in micvol) echo mic ;; *) echo "$1" ;; esac; } # the panel's key -> osd's name
@@ -181,7 +231,7 @@ case ${1:-} in
         # shellcheck disable=SC2016 # expanded by that bash
         setsid -f bash -c 'sleep 0.8; tell "$1"' _ "$2" >/dev/null 2>&1
         exit 0 ;;
-      *) echo "quick: do wifi|bt|night|dnd|mute|mic|awake|dwt|play|next|prev|power <what>|profile <name>|vol <n>|bright <n>|micvol <n>|warm <n>" >&2; exit 1 ;;
+      *) echo "quick: do wifi|bt|night|dnd|mute|mic|awake|dwt|play|next|prev|power <what>|fix <n>|tool shot|text|color|rec|profile <name>|vol <n>|bright <n>|micvol <n>|warm <n>" >&2; exit 1 ;;
     esac
     pkill -RTMIN+11 waybar 2>/dev/null # the bar first: the panel's state takes a moment
     eww update quick="$(json)"
@@ -194,5 +244,5 @@ case ${1:-} in
       timeout 5 eww update quick="$(json)" notifs="$(notifs json)"
     fi
     ;;
-  *) sed -n '2,17p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
+  *) sed -n '2,/^set/{/^#/p}' "$0" | sed 's/^# \?//' >&2; exit 1 ;;
 esac
