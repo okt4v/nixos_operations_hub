@@ -16,7 +16,7 @@ day() { # day <yyyy-mm-dd>: that day's agenda, and the day marked in the month
   a=$(timeout 10 khal list --format $'{start-time}\x1f{title}' --day-format '' "$(date -d "$1" +%d.%m.%Y)" 1d 2>/dev/null | rows) || true
   eww update cal_name="$(date -d "$1" '+%A %-d %B')" cal_agenda="${a:-[]}" cal_today="$([ "$(date -d "$1" +%F)" = "$(date +%F)" ] && echo true || echo false)"
 }
-mark() { eww update cal_d="$(date +%-d)" cal_m="$(date +%-m)" cal_y="$(date +%Y)"; } # today, in the month shown
+mark() { touch "${XDG_RUNTIME_DIR:-/tmp}/hub-calendar-today"; eww update cal_d="$(date +%-d)" cal_m="$(date +%-m)" cal_y="$(date +%Y)"; } # today, in the month shown
 week() { # the seven days after today: what has a time, or begins that day (a holiday of two weeks once)
   local a
   a=$(timeout 10 khal list --once --notstarted --format $'{start-date-long}\x1f{start-time}\x1f{title}' --day-format '' "$(date -d tomorrow +%d.%m.%Y)" 7d 2>/dev/null |
@@ -29,7 +29,17 @@ sky() {
 }
 
 case ${1:-} in
-  day) day "$(printf '%04d-%02d-%02d' "$4" $(($3 + 1)) "$2")" ;;
+  day) # one click on a day of the month before tells eww of two days (the month, then the day): the later one
+    # counts, by its process number, as the two start at once in any order; and "today" sets off some of its own
+    tok=${XDG_RUNTIME_DIR:-/tmp}/hub-calendar
+    [ -z "$(find "$tok-today" -newermt '-1 second' 2>/dev/null)" ] || exit 0
+    exec 9>"$tok.lock"; flock 9
+    [ -z "$(find "$tok" -newermt '-1 second' 2>/dev/null)" ] || [ "$(cat "$tok")" -lt $$ ] || exit 0
+    echo "$$" >"$tok"
+    exec 9>&-
+    sleep 0.15
+    [ "$(cat "$tok")" = $$ ] || exit 0
+    day "$(printf '%04d-%02d-%02d' "$4" $(($3 + 1)) "$2")" ;;
   today) mark; day today ;;
   bar)
     timeout 10 khal list now 1d --format '{start-time} {title}' --day-format '' 2>/dev/null |
