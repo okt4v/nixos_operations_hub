@@ -282,19 +282,20 @@ class EduPage:
             self.ed_body.append(label("There is nothing in this course yet.", "dim"))
 
     def ed_text(self, text):
-        lb = label(text, "dim", wrap=True)
+        """A teacher's text: a long one begins, and opens in place."""
+        rows = text.split("\n")
+        start = "\n".join(rows[:7])
+        start = start if len(start) < 500 else start[:440].rsplit(" ", 1)[0]
+        lb = label(text if len(start) > len(text) - 80 else start.rstrip() + " …", "dim", wrap=True)
         lb.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
-        if len(text) < 500 and text.count("\n") < 7:
+        if len(start) > len(text) - 80:
             return lb
-        lb.set_lines(6)
-        lb.set_ellipsize(Pango.EllipsizeMode.END)
         v = vbox(4, hexpand=True)
         v.append(lb)
 
         def flip():
-            whole = lb.get_ellipsize() == Pango.EllipsizeMode.NONE
-            lb.set_ellipsize(Pango.EllipsizeMode.END if whole else Pango.EllipsizeMode.NONE)
-            lb.set_lines(6 if whole else -1)
+            whole = b.get_label() == "less"
+            lb.set_text(start.rstrip() + " …" if whole else text)
             lb.set_selectable(not whole)
             b.set_label("all of it" if whole else "less")
 
