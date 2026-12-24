@@ -18,9 +18,9 @@ json() { # rows of four (eww renders no loop inside a loop: the row has four fix
          g: "\(.rect.x),\(.rect.y) \(.rect.width)x\(.rect.height)"}]' |
     while read -r all; do
       # pictures of the windows on screen (the others are not drawn, so they have none)
-      jq -r '.[] | select(.visible) | "\(.id)\t\(.g)"' <<<"$all" | while IFS=$'\t' read -r id g; do
-        grim -s 0.3 -g "$g" "$shots/$id.png" 2>/dev/null || true
-      done
+      jq -r '.[] | select(.visible) | "\(.id)\t\(.g)"' <<<"$all" | { while IFS=$'\t' read -r id g; do
+        grim -s 0.3 -g "$g" "$shots/$id.png" 2>/dev/null & # all at once: one after another the window waited for each
+      done; wait; }
       jq -c --arg dir "$shots" '[to_entries[] | .value + {k: (.key + 1), shot: (if .value.visible then "\($dir)/\(.value.id).png" else "" end)}]
         | [range(0; length; 4) as $i | .[$i:$i + 4] | . + [range(4 - length) | {id: -1}]]' <<<"$all"
     done

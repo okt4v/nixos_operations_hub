@@ -338,7 +338,8 @@ data() {
         jq -Rn --arg F "$F" '{rows: [inputs | if startswith("#") then {f: true, c: [{t: .[1:], c: "acc b"}]}
           else (split("\u001f") | {time: {t: .[0], c: "acc"}, end: {t: .[1], c: "dim"},
             title: {t: (.[2] | if length > 44 then .[:43] + "…" else . end)}, location: {t: (.[3] // ""), c: "dim"}, calendar: {t: (.[4] // ""), c: "dim"}}) as $e
-            | {c: [$F | split(" ")[] | $e[.]]} end], empty: "nothing scheduled"}' ;;
+            | {c: [$F | split(" ")[] | $e[.]]} end]
+            | if length > 0 and .[-1].f then .[:-1] else . end, empty: "nothing scheduled"}' ;; # no day without its events at the end
     tasks)
       task rc.verbose=nothing rc.json.array=on status:pending -WAITING export 2>/dev/null |
         jq --arg F "$F" --argjson max "$(opt tasks max)" --arg soon "$(date -u -d '+3 days' +%Y%m%dT%H%M%SZ)" --arg eod "$(date -u -d 'tomorrow 00:00' +%Y%m%dT%H%M%SZ)" '
