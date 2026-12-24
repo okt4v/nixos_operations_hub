@@ -58,10 +58,10 @@ class PlanPage:
         self.head(d["today"], "plan")
         monday = dt.date.fromisoformat(d["monday"])
         nav = hbox(4)
-        nav.append(button("‹", lambda: self.show_week(monday - dt.timedelta(days=7)), "the week before", "chip"))
+        nav.append(button("‹", lambda: self.show_week(monday, -7), "the week before", "chip"))
         nav.append(button("this week", lambda: self.show_week(None), None, "chip on" if d["today"][:10] >= d["monday"] and
                           d["today"] < (monday + dt.timedelta(days=7)).isoformat() else "chip"))
-        nav.append(button("›", lambda: self.show_week(monday + dt.timedelta(days=7)), "the week after", "chip"))
+        nav.append(button("›", lambda: self.show_week(monday, 7), "the week after", "chip"))
         nav.append(Gtk.Box(hexpand=True))
         for kind, word in (("lesson", "school"), ("event", "calendar"), ("session", "study"), ("reminder", "reminder")):
             nav.append(label(f"▌{word}", f"kind-{kind}"))
@@ -144,13 +144,22 @@ class PlanPage:
         b.set_tooltip_text(tip + "\nclick to change it")
         return b
 
-    def show_week(self, monday):
-        self.week_of = monday.isoformat() if monday else ""
-        self.load()
+    @staticmethod
+    def step(asked, monday, days):
+        """The week to ask for: from the one asked for last, so quick clicks add up while the first answer is on its way."""
+        if not monday:
+            return ""
+        return ((dt.date.fromisoformat(asked[:10]) if asked else monday) + dt.timedelta(days=days)).isoformat()
 
-    def show_past(self, monday):
-        self.went_of = monday.isoformat() if monday else ""
-        self.load()
+    def show_week(self, monday, days=0):
+        self.week_of = self.step(self.week_of, monday, days)
+        self.load(keep=True)
+
+    def show_past(self, monday, days=0):
+        self.went_of = self.step(self.went_of, monday, days)
+        if self.went_of > (dt.date.today() - dt.timedelta(days=7)).isoformat():  # never past this week
+            self.went_of = ""
+        self.load(keep=True)
 
     def open_editor(self, title):
         clear(self.editor)
@@ -296,9 +305,9 @@ class PlanPage:
         this = dt.date.today() < monday + dt.timedelta(days=7)
         self.subtitle.set_text(f"{day_name(d['monday'])} to {day_name(d['days'][-1])}, week {monday.isocalendar().week}   ·   how it went")
         nav = hbox(4)
-        nav.append(button("‹", lambda: self.show_past(monday - dt.timedelta(days=7)), "the week before", "chip"))
+        nav.append(button("‹", lambda: self.show_past(monday, -7), "the week before", "chip"))
         nav.append(button("this week", lambda: self.show_past(None), None, "chip on" if this else "chip"))
-        after = button("›", lambda: self.show_past(monday + dt.timedelta(days=7)), "the week after", "chip")
+        after = button("›", lambda: self.show_past(monday, 7), "the week after", "chip")
         after.set_sensitive(not this)
         nav.append(after)
         box.append(nav)

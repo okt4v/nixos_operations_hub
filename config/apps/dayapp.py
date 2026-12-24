@@ -183,11 +183,11 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
         d = GLib.DateTime.new_from_iso8601(f"{day}T12:00:00Z", None) if day else None
         self.subtitle.set_text("   ·   ".join(x for x in (d.format("%A, %-d %B") if d else "", HINT[page]) if x))
 
-    def load(self, quiet=False):
+    def load(self, quiet=False, keep=False):
         page = self.page
         box = self.body[page]
         if not quiet:
-            if page != "now":
+            if page != "now" and not keep:
                 clear(box)
                 box.append(label("…", "dim"))
             self.say("")

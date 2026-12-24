@@ -580,7 +580,7 @@ class TidyPages:
             for g in titles[:SHOWN]:
                 self.up_list.append(self.upkeep_row(g, [("join", lambda g=g: self.join([g]), "keep the first, with everything you wrote")], "same title"))
         if not self.up_list.get_first_child():
-            self.up_list.append(label("nothing here", "dim"))
+            self.up_list.append(label({"gone": "No link is known to be gone.", "unreadable": "Every page could be read.", "double": "Nothing is saved twice.", "trash": "The trash is empty."}[what], "dim"))
 
     def upkeep_row(self, links, acts, sub):
         row = hbox(10)
