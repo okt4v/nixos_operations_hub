@@ -20,8 +20,6 @@ alias tfwr-saves="cd ~/.local/share/Steam/steamapps/compatdata/2060160/pfx/drive
 
 # NixOS specific
 alias nrs="hub switch"
-alias excalidraw-start="sudo systemctl start docker-excalidraw && echo 'Excalidraw: http://localhost:3002'"
-alias excalidraw-stop="sudo systemctl stop docker-excalidraw"
 
 # mkcd <dir>: create and enter
 mkcd() { mkdir -p "$1" && builtin cd "$1" }

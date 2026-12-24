@@ -12,16 +12,6 @@
   virtualisation.docker.enableOnBoot = false;
   users.users.${config.hub.user.name}.extraGroups = [ "docker" ];
 
-  # Excalidraw on demand: `excalidraw-start` / `excalidraw-stop`.
-  virtualisation.oci-containers = {
-    backend = "docker";
-    containers.excalidraw = {
-      image = "excalidraw/excalidraw:latest";
-      ports = [ "127.0.0.1:3002:80" ]; # this machine only: docker opens its ports past the firewall
-      autoStart = false;
-    };
-  };
-
   # Local dev servers reachable from the LAN (phone testing).
   networking.firewall.allowedTCPPorts = [
     8000
