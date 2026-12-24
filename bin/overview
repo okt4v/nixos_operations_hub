@@ -7,6 +7,7 @@
 #   overview go <id>  focus window <id> and close
 #   overview key <n>  focus the window numbered n (the keys, config/sway/keybindings.conf)
 set -eu
+eww() { timeout 5 eww "$@"; } # its daemon stalls at times; `timeout` runs the program, not this function
 shots=${XDG_RUNTIME_DIR:-/tmp}/hub-overview
 
 json() { # rows of four (eww renders no loop inside a loop: the row has four fixed places)
@@ -17,15 +18,15 @@ json() { # rows of four (eww renders no loop inside a loop: the row has four fix
          g: "\(.rect.x),\(.rect.y) \(.rect.width)x\(.rect.height)"}]' |
     while read -r all; do
       # pictures of the windows on screen (the others are not drawn, so they have none)
-      jq -r '.[] | select(.visible) | "\(.id)\t\(.g)"' <<<"$all" | while IFS=$'\t' read -r id g; do
-        grim -s 0.3 -g "$g" "$shots/$id.png" 2>/dev/null || true
-      done
+      jq -r '.[] | select(.visible) | "\(.id)\t\(.g)"' <<<"$all" | { while IFS=$'\t' read -r id g; do
+        grim -s 0.3 -g "$g" "$shots/$id.png" 2>/dev/null & # all at once: one after another the window waited for each
+      done; wait; }
       jq -c --arg dir "$shots" '[to_entries[] | .value + {k: (.key + 1), shot: (if .value.visible then "\($dir)/\(.value.id).png" else "" end)}]
         | [range(0; length; 4) as $i | .[$i:$i + 4] | . + [range(4 - length) | {id: -1}]]' <<<"$all"
     done
 }
 
-close() { eww close overview >/dev/null 2>&1 || true; swaymsg mode default >/dev/null; }
+close() { eww close overview >/dev/null 2>&1 || true; swaymsg mode default >/dev/null; popup sync; } # a side panel left open gets its Escape back
 
 case ${1:-} in
   json) json ;;
@@ -39,7 +40,7 @@ case ${1:-} in
     if eww active-windows 2>/dev/null | grep -q '^overview'; then close; exit 0; fi
     popup daemon # one daemon, answering
     eww update overview="$(json)"
-    eww --no-daemonize open overview --screen "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused).name')"
+    eww --no-daemonize open overview --screen "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused).name')" >/dev/null
     swaymsg mode overview >/dev/null # Escape closes (config/sway/keybindings.conf)
     ;;
   *) sed -n '2,8p' "$0" | sed 's/^# \?//' >&2; exit 1 ;;

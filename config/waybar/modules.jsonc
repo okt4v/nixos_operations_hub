@@ -50,7 +50,7 @@
         "on-click": "learn app planner"
     },
     "custom/agenda": {
-        "exec": "khal list now 1d --format '{start-time} {title}' --day-format '' 2>/dev/null | head -1",
+        "exec": "calendar bar",
         "interval": 300,
         "max-length": 40,
         "on-click": "pad agenda",
@@ -73,17 +73,18 @@
     },
     // tailnet machines; empty while tailscale is down
     "custom/hosts": {
-        "exec": "hp --bar",
+        "exec": "hp bar",
+        "return-type": "json",
         "interval": 30,
-        "on-click": "hp",
-        "tooltip": false
+        "on-click": "hp"
     },
     "custom/health": {
-        "exec": "health --bar",
+        "exec": "quick health",
         "return-type": "json",
         "interval": 60,
         "signal": 17,
-        "on-click": "kitty --hold health"
+        "on-click": "quick",
+        "on-click-right": "kitty --app-id settings-term --hold health"
     },
     "privacy": {
         "icon-size": 12,
@@ -190,10 +191,10 @@
         "tooltip": false
     },
     "custom/hosts#down": {
-        "exec": "hp --bar | awk -F'[ /]' '$2 != $3'",
-        "interval": 30,
-        "on-click": "hp",
-        "tooltip": false
+        "exec": "hp bar | jq -c 'if .class == \"off\" then . else {text: \"\"} end'", // only while one is off
+        "return-type": "json",
+        "interval": 60,
+        "on-click": "hp"
     },
     "custom/upd": {
         "exec": "upd bar",
@@ -201,7 +202,7 @@
         "interval": 300,
         "signal": 12,
         "on-click": "upd run",
-        "on-click-right": "settings page system; settings",
+        "on-click-right": "settings page updates; settings",
         "tooltip": false
     },
     "custom/media": {
