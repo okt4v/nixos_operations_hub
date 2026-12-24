@@ -252,7 +252,7 @@ class TidyPages:
         right.append(o)
         cols.append(left)
         cols.append(right)
-        return cols
+        return scrolled(cols)  # a low window scrolls, and its wrapped lines do not set how small the window can be
 
     def load_add(self):
         clear(self.ad_browsers)
