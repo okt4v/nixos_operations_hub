@@ -29,11 +29,11 @@ from bkmarkertidy import TidyPages  # noqa: E402
 from bkmarker import work  # noqa: E402
 from bkmarker.store import Store  # noqa: E402
 from bkmarker.urls import extract  # noqa: E402
-from hubgtk import Sidebar, button, clear, fit, hbox, label, start_css, vbox  # noqa: E402
+from hubgtk import ell, Sidebar, button, clear, fit, hbox, label, start_css, vbox  # noqa: E402
 from learnkit import scrolled, section, tile  # noqa: E402
 
 # id, glyph, name, the group it starts, what it is for
-PAGES = [("home", "⌂", "Home", "library", ""), ("links", "☰", "Links", "", "Enter opens · s star · l later · c category · t tags · n notes · Ctrl+click: several"),
+PAGES = [("home", "⌂", "Home", "library", ""), ("links", "☰", "Links", "", "Enter opens · S star · L later · C category · T tags · N notes · Ctrl+click: several"),
          ("videos", "▶", "Videos", "", "found by what is said in them, too"), ("later", "◷", "Read later", "", "what you kept for a quiet moment; the key L or the button “later” takes a link off again"),
          ("ask", "◐", "Ask", "find", "Claude answers from what you saved"), ("discover", "✦", "Discover", "", "pages you do not have yet"),
          ("add", "+", "Add", "keep", "save, import, take with you"), ("sort", "▤", "Sort", "", "categories and tags"),
@@ -329,12 +329,11 @@ class Window(ListPage, TidyPages, Gtk.ApplicationWindow):
             p.add_css_class("panel2")
             h = hbox(6)
             h.append(section({"new": "just saved", "later": "for later", "lately": "opened lately", "old": "saved and forgotten"}[key]))
+            ell(h.get_first_child(), 30)  # gives way in a narrow window, and pushes the button to the right
             if key == "later":
-                h.append(Gtk.Box(hexpand=True))
                 self.hm_all = button("all", lambda: self.go("later"), "the Read later page", "chip")
                 h.append(self.hm_all)
             if key == "old":
-                h.append(Gtk.Box(hexpand=True))
                 h.append(button("others", lambda: (setattr(self, "dice", random.random()), self.load_home()), "another handful you never opened", "chip"))
             p.append(h)
             self.hm[key] = vbox(1)
