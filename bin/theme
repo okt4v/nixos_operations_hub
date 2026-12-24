@@ -131,7 +131,7 @@ gen() { # gen <name>: write every app's colour and font file for one palette
     mixc "$bg" "$fg" 10; surf2=$REPLY
     mixc "$bg" "$fg" 17; surf3=$REPLY
     mixc "$bg" "$fg" 12; line=$REPLY
-    legible "$mute" "$surf2" "$fg" 450; sub=$REPLY
+    legible "$mute" "$surf2" "$fg" 470; sub=$REPLY
   }
   local bar_height bar_margin bar_round gaps_inner gaps_outer titles border shadow surfaces='' \
     fuzzel_main fuzzel_radius fuzzel_colors mako_box mako_pad mako_colors lock_extra outer=$((corners > 0 ? corners + 4 : 0))
