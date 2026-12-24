@@ -25,6 +25,8 @@ fi
 # and timers are gone), so the bar must not go on naming it; a button brings it back
 if [ "${1:-}" = --login ]; then
   [ -n "$cur" ] || exit 0
+  # logged out, not rebooted: travel's VPN is still forced (modules/network.nix), so the mode is still on
+  if [ "$cur" = travel ] && [ -e /run/net-trust-forced ]; then exit 0; fi
   : >"$state"
   pkill -RTMIN+8 waybar 2>/dev/null || true
   a=$(notify-send -a mode -t 60000 -A on="Switch it on again" "Mode $cur ended" "it was on when you logged out" 2>/dev/null) || exit 0
