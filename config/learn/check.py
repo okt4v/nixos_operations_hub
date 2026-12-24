@@ -455,6 +455,26 @@ same("up to another block, by id", [b["id"] for b in json.load(open(L.plan_path(
 code, out, err = learn("go", "9")
 same("a block that is not there", (code, "Traceback" in err), (1, False))
 
+# L44: days as they are typed: a date without a year is the next one, over New Year too
+base = dt.date(2026, 12, 24)  # a Thursday
+same("days as you type them", [str(L.parse_day(x, base)) for x in ("14.1.", "14.01", "24.12.", "fri", "Do", "morgen", "29.2.", "2027-01-14", "31.2.", "bald")],
+     ["2027-01-14", "2027-01-14", "2026-12-24", "2026-12-25", "2026-12-31", "2026-12-25", "2028-02-29", "2027-01-14", "None", "None"])
+
+# L45: homework that was only said in class: in the list and the plan, ticked like the others, a WebUntis tick leaves it, removed again
+put(L.plan_path(), "[]")
+code, out, err = learn("homework", "add", "morgen", "mathe", "S. 45,", "3a–d")
+h = next((x for x in planner.homework() if x["src"] == "yours"), {})
+same("homework by hand", (code, h.get("text"), h.get("subject"), 0 < h.get("days", 0) <= 2), (0, "S. 45, 3a–d", "mathe", True))
+same("it is in the plan", [b.get("hw") for b in L.plan()], [h["id"]])
+planner.tick([h["id"]], True)
+put(f"{home.name}/.cache/learn/untis.json", json.dumps({"homework": [{"id": "u1", "name": "E", "long": "Englisch", "due": base.isoformat(), "given": "", "done": False, "text": "x", "remark": "", "files": []}]}))
+planner.tick(["u1"], True)
+same("another tick leaves its own", next(x["done"] for x in planner.homework() if x["id"] == h["id"]), True)
+os.unlink(f"{home.name}/.cache/learn/untis.json")
+planner.drop_homework(h["id"])
+same("and removed", [x for x in planner.homework() if x["src"] == "yours"], [])
+code, out, err = learn("homework", "add", "gestern", "mathe", "x")
+same("a day that is none is refused", (code, "Traceback" in err), (1, False))
 __import__("check_material").run(same)  # books, PDFs, tables
 
 print(f"{fails} failed" if fails else "learn: all good")

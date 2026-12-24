@@ -16,7 +16,8 @@ School:
   learn follow <subject>|all|undo <subject>   the topic list from what class really does (eduvidual, homework, books), with where class is
   learn prepare [subject|test]       what the next test covers: its files and book pages, then cards and a practice test from them
   learn prepare chat [test]          prepare for it in a conversation: Claude finds the material (opens files and book pages), explains, quizzes you
-  learn homework [done|todo <n>]     what is to do (WebUntis and eduvidual); done also ticks it in today's plan
+  learn homework [done|todo|rm <n>]  what is to do (WebUntis, eduvidual, yours); done also ticks it in today's plan
+  learn homework add <day> <subject> <what>   one that was only said in class (day: 14.1., fri, morgen)
   learn edu [find|get|text <words>|sync|login|logout]   eduvidual: your courses, their material, assignments.
                              get: fetches a file and prints its path (learn cards "$(learn edu get integral skript)" mathe/integralrechnung)
   learn matura               the subjects you plan to take, whether the rules allow it, the days that count (the window: Matura)
@@ -1264,9 +1265,9 @@ def test_cmd(args, opt=None):
         o = {k[2:]: v for k, v in (opt or {}).items()}
         day = None
         if o.get("date", "").strip():
-            day = L.parse_date(o["date"])
+            day = L.parse_day(o["date"])
             if not day:
-                die(f"not a date: {o['date']} (2027-01-14 or 14.01.2027)")
+                die(f"not a date: {o['date']} (2027-01-14, 14.1. or fri)")
         subject = o.get("subject")
         if subject and subject.strip():
             subject = where_arg(subject.strip(), need_topic=False)[0]
@@ -1276,9 +1277,9 @@ def test_cmd(args, opt=None):
         if len(args) < (2 if args[0] == "rm" else 3):
             die("learn test rm <key>   or   learn test move <key> <YYYY-MM-DD>   (key: 2026-12-15|Mathe SA)")
         if args[0] == "move":
-            day = L.parse_date(args[2])
+            day = L.parse_day(args[2])
             if not day:
-                die(f"not a date: {args[2]} (2027-01-14 or 14.01.2027)")
+                die(f"not a date: {args[2]} (2027-01-14, 14.1. or fri)")
             good, msg = L.move_test(args[1], day)
         else:
             good, msg = L.remove_test(args[1])
@@ -1295,9 +1296,9 @@ def test_cmd(args, opt=None):
         return
     if len(args) < 3:
         die('learn test add <YYYY-MM-DD> <subject> ["topics, comma-separated"] [SA|Test|PÜ]')
-    date = L.parse_date(args[1])
+    date = L.parse_day(args[1])
     if not date:
-        die(f"not a date: {args[1]} (2027-01-14 or 14.01.2027)")
+        die(f"not a date: {args[1]} (2027-01-14, 14.1. or fri)")
     s_ = where_arg(args[2], need_topic=False)[0]
     good, msg = L.add_test(date.isoformat(), s_, args[3] if len(args) > 3 else "", args[4] if len(args) > 4 else "SA")
     print(msg) if good else die(msg)

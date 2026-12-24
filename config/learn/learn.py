@@ -1404,6 +1404,32 @@ def parse_date(s):
     return None
 
 
+WEEKDAYS = (("mon", "montag", "mo"), ("tue", "dienstag", "di"), ("wed", "mittwoch", "mi"), ("thu", "donnerstag", "do"),
+            ("fri", "freitag", "fr"), ("sat", "samstag", "sa"), ("sun", "sonntag", "so"))
+
+
+def parse_day(s, base=None):
+    """A day as you type it: what parse_date reads, 14.1. (the next one: in December that is next year's), today, morgen, fri, Freitag."""
+    s, base = s.strip().lower(), base or dt.date.today()
+    if d := parse_date(s):
+        return d
+    near = {"today": 0, "heute": 0, "tomorrow": 1, "morgen": 1, "übermorgen": 2, "uebermorgen": 2}
+    if s in near:
+        return base + dt.timedelta(days=near[s])
+    for i, (en, de, short) in enumerate(WEEKDAYS):
+        if s.startswith(en) or s in (de, short):
+            return base + dt.timedelta(days=(i - base.weekday() - 1) % 7 + 1)
+    if m := re.fullmatch(r"(\d{1,2})\.\s*(\d{1,2})\.?", s):
+        for y in range(base.year, base.year + 9):  # 29.2. may be some years away
+            try:
+                d = dt.date(y, int(m.group(2)), int(m.group(1)))
+            except ValueError:
+                continue
+            if d >= base:
+                return d
+    return None
+
+
 def matura_days():
     try:
         return (dt.date.fromisoformat(conf()["matura"]) - dt.date.today()).days
