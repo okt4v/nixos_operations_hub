@@ -101,6 +101,7 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
         self.side = Sidebar("DAY", PAGES, self.go, {p: f"^{n}" for n, p in enumerate(IDS, 1)})
         self.side_info = label("", "brandsub", wrap=True)
         self.side.top.append(self.side_info)
+        self.side.set_hexpand(False)  # folded, the logo in it asks for room, and the bar took a share of the window's
         root.append(self.side)
         on_width(self, lambda w: self.side.thin(w < 1000))
 
@@ -167,10 +168,10 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
         if page != self.page:
             self.stack.set_visible_child_name(page)
             self.load()
-            if page == "now":
-                self.quick.grab_focus()
         else:
             self.load()
+        if page == "now":  # also as the window opens: what you type goes into the line
+            self.quick.grab_focus()
 
     def say(self, text):
         self.status.set_text(text)
@@ -226,8 +227,8 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
 
     def save(self, page, data, then):
         """`day save <page>`, the data on stdin; then(what it printed). The window stays when it fails."""
+        focus = self.get_focus()  # before the window goes grey: that takes the focus away, and the next line typed went nowhere
         self.set_sensitive(False)
-        focus = self.get_focus()
         proc = Gio.Subprocess.new([DAY, "save", page], Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE)
 
         def done(p, res):

@@ -188,7 +188,9 @@ class NowPage:
         kind = pill(CARD.get(c["kind"], c["kind"]), "acc" if c["kind"] in ("running", "session") else "")
         kind.set_halign(Gtk.Align.START)
         words.append(kind)
-        words.append(ell(label(c["title"], "hero"), 60))
+        title = ell(label(c["title"], "hero", wrap=True), 60)
+        title.set_lines(2)
+        words.append(title)
         words.append(label(c["sub"], "dim", wrap=True))
         top.append(words)
         for text, cb, cls in self.card_buttons(d):

@@ -71,6 +71,7 @@ class Window(ListPage, TidyPages, Gtk.ApplicationWindow):
         dd.set_selected(ids.index(os.environ.get("BKMARKER_MODEL", "")) if os.environ.get("BKMARKER_MODEL", "") in ids else 0)
         dd.connect("notify::selected", self.on_model)
         self.side.foot.append(dd)
+        self.side.set_hexpand(False)  # folded, the logo in it asks for room, and the bar took a share of the window's
         root.append(self.side)
 
         main = vbox(10, hexpand=True)
