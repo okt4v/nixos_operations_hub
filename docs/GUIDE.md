@@ -727,7 +727,7 @@ change colour with the desktop. The status line shows folder and branch (`±3` c
 the context is, the 5-hour limit with the time until it resets, and the week's; narrow windows drop the least important.
 "cache cold, 120k to reload": you were away so long that the next message pays for the whole conversation again; `/clear`
 (new topic) or `/compact` first is cheaper. Both are set once in `~/.claude/settings.json`:
-`"theme": "custom:hub", "statusLine": {"type": "command", "command": "aiuse statusline", "refreshInterval": 60}`.
+`"theme": "custom:hub", "model": "sonnet", "statusLine": {"type": "command", "command": "aiuse statusline", "refreshInterval": 60}`.
 
 **Claude Code's plugins** save usage and add skills. On a new machine, once:
 `claude plugin marketplace add ~/tec/nix/config/claude`, `claude plugin marketplace add DietrichGebert/ponytail`, then
@@ -736,7 +736,6 @@ the context is, the 5-hour limit with the time until it resets, and the week's; 
 
 | Part | What it does |
 |---|---|
-| model picker (`hub`) | In a chat set to Opus, Haiku reads your message first: everyday work runs on Sonnet, hard work on Opus. It moves up to Opus once if a later message needs it, never down (each switch reads the whole chat again). While on Sonnet a line under the prompt says so; the status line still names the chat's own model. `/route opus`, `/route sonnet` decide yourself, `/route auto` gives it back |
 | `rtk` (`hub`) | Shortens what commands print before Claude reads it. `rtk gain` shows what it saved |
 | Explore on Haiku | Big searches and long files are read by a small model that reports back (`.claude/agents/Explore.md`) |
 | `/hub:grill-me` | Claude asks you about a plan until nothing is open, before any code |

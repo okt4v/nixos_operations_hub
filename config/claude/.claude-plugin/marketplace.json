@@ -1,7 +1,13 @@
 {
   "name": "ophub",
-  "owner": { "name": "ophub" },
+  "owner": {
+    "name": "ophub"
+  },
   "plugins": [
-    { "name": "hub", "source": "./hub", "description": "Picks the model per chat, shortens command output (rtk), and a few skills" }
+    {
+      "name": "hub",
+      "source": "./hub",
+      "description": "Shortens command output (rtk), and a few skills"
+    }
   ]
 }

@@ -1,11 +1,14 @@
 {
-  "modules": ["./register.ts"],
   "hooks": {
     "PreToolUse": [
       {
         "matcher": "Bash",
         "hooks": [
-          { "type": "command", "command": "if command -v rtk >/dev/null 2>&1; then exec rtk hook claude; fi", "timeout": 5 }
+          {
+            "type": "command",
+            "command": "if command -v rtk >/dev/null 2>&1; then exec rtk hook claude; fi",
+            "timeout": 5
+          }
         ]
       }
     ],
@@ -13,7 +16,11 @@
       {
         "matcher": "startup|clear|compact",
         "hooks": [
-          { "type": "command", "command": "[ \"$CLAUDE_CODE_ENTRYPOINT\" != cli ] || cat \"${CLAUDE_PLUGIN_ROOT}/hooks/context.md\"", "timeout": 5 }
+          {
+            "type": "command",
+            "command": "[ \"$CLAUDE_CODE_ENTRYPOINT\" != cli ] || cat \"${CLAUDE_PLUGIN_ROOT}/hooks/context.md\"",
+            "timeout": 5
+          }
         ]
       }
     ]
