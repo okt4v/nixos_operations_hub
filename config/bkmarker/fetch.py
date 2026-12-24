@@ -16,7 +16,7 @@ import time
 import urllib.parse
 from html.parser import HTMLParser
 
-from bkmarker.urls import github_repo, quote, youtube_id
+from bkmarker.urls import github_repo, is_local, quote, youtube_id
 
 BODY = 20_000  # characters of page text kept per link
 TRANSCRIPT = 100_000  # about two hours of speech
@@ -41,7 +41,7 @@ class Reply:
         name = m.group(1) if m else "utf-8"
         try:
             return self.body.decode(name if isinstance(name, str) else name.decode(), "replace")
-        except LookupError:
+        except (LookupError, UnicodeError):  # no such charset, or one of Python's that is none (idna, undefined)
             return self.body.decode("utf-8", "replace")
 
     def json(self):
@@ -100,7 +100,7 @@ class _Page(HTMLParser):
     def __init__(self):
         super().__init__()
         self.meta, self.title, self.icon = {}, "", ""
-        self.all, self.main = [], []
+        self.all, self.main, self.lost = [], [], []
         self.skip, self.in_main, self.in_title = [], 0, False
 
     def handle_starttag(self, tag, attrs):
@@ -114,7 +114,8 @@ class _Page(HTMLParser):
         elif tag == "title" and not self.skip:
             self.in_title = not self.title
         elif tag in self.SKIP:
-            self.skip.append(tag)
+            if len(self.skip) < 50:  # deeper is no page but an attack on whoever looks for the end
+                self.skip.append(tag)
         elif tag in self.MAIN:
             self.in_main += 1
 
@@ -134,6 +135,8 @@ class _Page(HTMLParser):
             self.all.append(data)
             if self.in_main:
                 self.main.append(data)
+        elif data.strip() and not {"script", "style", "template", "svg"} & set(self.skip):
+            self.lost.append(data)
 
 
 def squeeze(s):
@@ -146,16 +149,26 @@ def read_html(text):
     p.feed(text[:2_000_000])
     p.close()
     main, all_ = squeeze(" ".join(p.main)), squeeze(" ".join(p.all))
+    if p.skip and len(all_) < 200:  # a <nav> or <button> nobody closed swallowed the page: better with its menu than empty
+        all_ = squeeze(" ".join([*p.all, *p.lost]))
     return {"title": squeeze(p.title or p.meta.get("og:title", ""))[:300], "body": (main if len(main) > 400 else all_)[:BODY], "icon": p.icon,
             "description": squeeze(p.meta.get("citation_abstract") or p.meta.get("description") or p.meta.get("og:description", ""))[:2000]}
 
 
 def read_markdown(md):
-    """A README's words: no images, badges, link targets or tags, which they like to begin with."""
-    md = re.sub(r"<!--.*?-->", " ", md[:200_000], flags=re.S)
-    md = re.sub(r"!\[[^\]]*\](\([^)]*\)|\[[^\]]*\])?", " ", md)
-    md = re.sub(r"\]\([^)]*\)", " ", md)
-    md = re.sub(r"</?[a-zA-Z][^>]*>", " ", md)
+    """A README's words: no images, badges, link targets or tags, which they like to begin with. Every pattern has an end not
+    far away: without one, 200 KB of "<!--" took 40 seconds."""
+    out, rest = [], md[:200_000]
+    while rest:
+        text, comment, rest = rest.partition("<!--")
+        out.append(text)
+        if comment:
+            _gone, end, after = rest.partition("-->")
+            rest = after if end else ""  # never closed: nothing of it is shown
+    md = " ".join(out)
+    md = re.sub(r"!\[[^\]]{0,500}\](\([^)]{0,2000}\)|\[[^\]]{0,500}\])?", " ", md)
+    md = re.sub(r"\]\([^)]{0,2000}\)", " ", md)
+    md = re.sub(r"</?[a-zA-Z][^>]{0,2000}>", " ", md)
     return squeeze(html.unescape(re.sub(r"[\[\]*`#|]", " ", md)))[:BODY]
 
 
@@ -190,12 +203,18 @@ def page(url):
     if "text/plain" in r.kind or "markdown" in r.kind:
         return d | {"body": read_markdown(r.text())}
     got = read_html(r.text())
-    return d | got | {"icon": urllib.parse.urljoin(url, got["icon"]) if got["icon"] else ""}
+    try:
+        icon_url = urllib.parse.urljoin(url, got["icon"]) if got["icon"] else ""
+    except ValueError:  # http://[… : the page is fine without its icon
+        icon_url = ""
+    return d | got | {"icon": icon_url}
 
 
 def archived(link):
     """The newest good copy the Wayback Machine has. Its own "newest" is often the same refusal we got, so ask which one is good
-    first; id_: the page as it was, without the machine's frame."""
+    first; id_: the page as it was, without the machine's frame. An address of your own network is nobody else's business."""
+    if is_local(link["url"]):
+        return {"status": "failed", "http": link["http_status"]}
     with archive:
         j = http(f"https://archive.org/wayback/available?url={quote(link['url'])}", seconds=40).json()
         when = (((j if isinstance(j, dict) else {}).get("archived_snapshots") or {}).get("closest") or {}).get("timestamp", "")
@@ -389,7 +408,8 @@ def icon(data, link, hint=""):
     """The site's icon, if there is none yet (data: the library's folder)."""
     path = icon_path(data, link["host"])
     if not os.path.exists(path) or (hint and not os.path.getsize(path)):
-        picture(path, hint, f"https://{link['host']}/favicon.ico")
+        scheme = "http" if link.get("url", "").startswith("http://") else "https"  # a box at home has no https
+        picture(path, hint, f"{scheme}://{link['host']}/favicon.ico")
 
 
 def thumb(data, vid):
