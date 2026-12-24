@@ -1,0 +1,6 @@
+# Paper: a light one for daylight, ink on warm white with a blue accent
+palette=paper
+wall=wall.svg
+ui=IBM Plex Sans
+mono=IBM Plex Mono
+look="style=islands blur=on shadows=on dim=off corners=8 term=100 compact=on"

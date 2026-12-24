@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""themes-app: hub Themes, Super+Shift+T. A theme is a palette with its wallpaper, fonts, effects
-(terminal see-through, blur, corners, ...) and desktop parts (the wallpaper widgets, the bar's look),
-chosen with one click.
+"""themes-app: hub Themes, Super+Shift+T. A theme is a style (the shape of bar, popups and
+apps), a palette, wallpaper, fonts, effects (terminal see-through, blur, corners, ...) and desktop parts
+(the wallpaper widgets, the bar's look), chosen with one click; "back" undoes the last choice.
 
-It shows `theme json edit` and every click runs `theme use|set|save|copy|drop ...` or `look term
+It shows `theme json edit` and every click runs `theme use|back|set|save|copy|drop ...` or `look term
 <percent>`, the same as the command line; then it reads the state again. Themes: config/themes/<name>/theme
 (in the repo), your own in ~/.config/pal/themes/ (editing one of the repo's makes it yours; deleting
-yours brings the original back). Each card shows the wallpaper with a small terminal in the theme's
-colours, as see-through as the theme makes it. The editor is a second page: Escape goes back, then closes.
+yours brings the original back). Each card draws a small desktop over the wallpaper: the
+style's bar, a terminal as see-through as the theme makes it, an app, with the theme's corners and colours. The editor is a second page: Escape goes back, then closes.
 """
 
 import json
@@ -21,7 +21,7 @@ gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 
 from hubgtk import (  # noqa: E402
-    button, clear, close_on_escape, ell, fit, hbox, label, pill, run_async, scrolled, section, slider, start_css, tool, vbox)
+    button, clear, close_on_escape, ell, fit, hbox, label, on_width, pill, rounding, run_async, scrolled, section, slider, start_css, tool, vbox)
 
 THEME = tool("theme")
 LOOK = tool("look")
@@ -52,6 +52,8 @@ DESKTOP = [
     ("wsicons", "app icons on the bar's workspaces", None),
     ("logo", "the ophub logo at the bar's left end", None),
     ("media", "what plays, in the bar and the panel", None),
+    ("onebar", "the full bar on one screen, a small one on the others", None),
+    ("toolkit", "GTK and Qt apps in the palette's colours", None),
 ]
 
 
@@ -62,54 +64,120 @@ def rgb(h):
 
 def own_css(p):
     return f"""
-    .card {{ padding: 6px; }}
     .name {{ font-weight: 800; font-size: 15px; color: {p['fg']}; }}
-    .shot {{ border-radius: 8px; }}
+    .shot {{ border-radius: {rounding(p, 8)}; }}
+    button.card {{ padding: 6px; }}
+    button.style {{ padding: 8px 12px; }}
     """
 
 
-def preview(t, width=None):
-    """The wallpaper, and over it a small terminal in the theme's colours at its opacity."""
-    ov = Gtk.Overlay()
-    pic = Gtk.Picture.new_for_filename(t["thumb"]) if t.get("thumb") else Gtk.Picture()
-    pic.set_content_fit(Gtk.ContentFit.COVER)
-    pic.set_size_request(width or 288, int((width or 288) * 9 / 16))
-    pic.add_css_class("shot")
-    ov.set_child(pic)
-    c = t["colours"]
-    ansi = t["ansi"] or [c["sel"], c["crit"], c["ok"], c["warn"], c["acc"], c["acc"], c["acc"], c["fg"], c["mute"]]
-    term = t["look"].get("term", "90")
-    alpha = int(term) / 100 if term.isdigit() else .9
+def ground(c, t):
+    return tuple(a + (b - a) * t for a, b in zip(rgb(c["bg"]), rgb(c["fg"])))
 
-    def draw(_a, cr, w, h):
-        x, y, ww, hh, r = w * .09, h * .2, w * .62, h * .66, 7
-        cr.new_sub_path()
-        cr.arc(x + ww - r, y + r, r, -math.pi / 2, 0)
-        cr.arc(x + ww - r, y + hh - r, r, 0, math.pi / 2)
-        cr.arc(x + r, y + hh - r, r, math.pi / 2, math.pi)
-        cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
-        cr.close_path()
-        cr.set_source_rgba(*rgb(c["bg"]), alpha)
-        cr.fill_preserve()
-        cr.set_source_rgba(*rgb(c["acc"]), .9)
-        cr.set_line_width(1.5)
-        cr.stroke()
-        step, ch = hh / (len(CODE) + 2), ww / 46
-        for i, (ind, parts) in enumerate(CODE):
-            px = x + 10 + ind * 2 * ch
-            py = y + step * (i + 1.2)
-            for col, n in parts:
-                hexc = c["fg"] if col is None else (ansi[col] if col < len(ansi) else c["mute"])
-                cr.set_source_rgb(*rgb(hexc))
-                cr.rectangle(px, py, n * ch, step * .45)
-                cr.fill()
-                px += (n + 1) * ch
-        cr.set_source_rgb(*rgb(c["acc"]))
-        cr.rectangle(x + 10, y + step * (len(CODE) + 1.2), ch, step * .6)
+
+def rounded(cr, x, y, w, h, r):
+    r = max(0, min(r, w / 2, h / 2))
+    cr.new_sub_path()
+    cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+    cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+    cr.close_path()
+
+
+def draw_desktop(cr, w, h, t, style):
+    """A small screen of the theme: its style's bar, a terminal at its opacity and an app window, with its corners."""
+    c, look = t["colours"], t["look"]
+    ansi = t["ansi"] or [c["sel"], c["crit"], c["ok"], c["warn"], c["acc"], c["acc"], c["acc"], c["fg"], c["mute"]]
+    term, corners = look.get("term", "90"), look.get("corners", "8")
+    alpha = int(term) / 100 if term.isdigit() else .9
+    k = w / 288  # drawn for a card 288 wide
+    r = (int(corners) if corners.isdigit() else 8) * .55 * k
+    glass = .82 if look.get("blur", "on") == "on" else 1
+    floats, titles = style.get("bar") == "float", style.get("titles", True)
+    gap = (5 if floats else 2) * k
+    acc, fg, mute = rgb(c["acc"]), rgb(c["fg"]), rgb(c["mute"])
+
+    def box(x, y, ww, hh, rad, col, a=1.0):
+        rounded(cr, x, y, ww, hh, rad)
+        cr.set_source_rgba(*col, a)
         cr.fill()
 
+    # the bar
+    top, bh = (gap if floats else 0), (11 if floats else 8) * k
+    if floats:
+        for x, ww in ((gap, 74 * k), (w / 2 - 26 * k, 52 * k), (w - gap - 58 * k, 58 * k)):
+            box(x, top, ww, bh, r * 1.3, rgb(c["bg"]), glass)
+    else:
+        box(0, 0, w, bh, 0, rgb(c["bg"]), glass)
+        box(0, bh, w, max(1, .6 * k), 0, rgb(c["sel"]))
+    mid, pad = top + bh / 2, gap + (4 * k if floats else 0)
+    box(pad, mid - 3 * k, 11 * k, 6 * k, min(r, 3 * k), acc, 1 if floats else .35)
+    for i in range(3):
+        box(pad + (15 + 9 * i) * k, mid - 1 * k, 5 * k, 2 * k, k, mute)
+    box(w / 2 - 17 * k, mid - 1.2 * k, 12 * k, 2.4 * k, k, fg)
+    box(w / 2 - 1 * k, mid - 1.2 * k, 18 * k, 2.4 * k, k, mute)
+    box(w - pad - 34 * k, mid - 3.5 * k, 32 * k, 7 * k, min(r, 3.5 * k), ground(c, .12))
+    box(w - pad - 29 * k, mid - 1 * k, 22 * k, 2 * k, k, fg)
+
+    # two windows: the terminal with the focus, an app beside it
+    y0 = top + bh + (gap if floats else 2 * k)
+    hh, tw = h - y0 - gap, (w - 3 * gap) * .6
+    th = 0 if titles is False else 7 * k
+    for x, ww, focus in ((gap, tw, True), (2 * gap + tw, w - 3 * gap - tw, False)):
+        rounded(cr, x, y0, ww, hh, r)
+        cr.save()
+        cr.clip()
+        cr.set_source_rgba(*rgb(c["bg"]), alpha if focus else 1)
+        cr.paint()
+        if th:
+            cr.set_source_rgb(*(acc if focus else rgb(c["sel"])))
+            cr.rectangle(x, y0, ww, th)
+            cr.fill()
+        cr.restore()
+        rounded(cr, x, y0, ww, hh, r)
+        cr.set_source_rgb(*(acc if focus else rgb(c["sel"])))
+        cr.set_line_width(1.2 * k)
+        cr.stroke()
+
+    x, y = gap, y0 + th
+    step, ch = (hh - th) / (len(CODE) + 2.4), tw / 46
+    for i, (ind, parts) in enumerate(CODE):
+        px, py = x + 8 * k + ind * 2 * ch, y + step * (i + .8)
+        for col, n in parts:
+            box(px, py, n * ch, step * .4, step * .12, rgb(c["fg"] if col is None else ansi[col] if col < len(ansi) else c["mute"]))
+            px += (n + 1) * ch
+    box(x + 8 * k, y + step * (len(CODE) + .7), ch, step * .6, 0, acc)
+
+    # the app: a title, a card, a button in the accent
+    ax, ay, aw = 2 * gap + tw + 8 * k, y0 + th + 9 * k, w - 3 * gap - tw - 16 * k
+    box(ax, ay, aw * .5, 5 * k, k, fg)
+    box(ax, ay + 9 * k, aw * .75, 2.5 * k, k, mute)
+    card = hh - th - 9 * k - 22 * k - 20 * k
+    box(ax, ay + 18 * k, aw, card, r, ground(c, .06))
+    if not floats:
+        rounded(cr, ax, ay + 18 * k, aw, card, r)
+        cr.set_source_rgb(*ground(c, .14))
+        cr.set_line_width(.8 * k)
+        cr.stroke()
+    for i, n in enumerate((.7, .5, .6)):
+        if (12 + i * 9) * k < card:
+            box(ax + 6 * k, ay + (25 + i * 9) * k, 3 * k, 3 * k, 1.5 * k, rgb(c[("ok", "warn", "crit")[i]]))
+            box(ax + 13 * k, ay + (25 + i * 9) * k, (aw - 18 * k) * n, 3 * k, k, mute)
+    box(ax, ay + card + 23 * k, 34 * k, 10 * k, r, acc)
+
+
+def preview(t, style, width=288):
+    """The wallpaper, and over it a small desktop in the theme's colours and style."""
+    ov = Gtk.Overlay(overflow=Gtk.Overflow.HIDDEN)
+    ov.add_css_class("shot")
+    pic = Gtk.Picture.new_for_filename(t["thumb"]) if t.get("thumb") else Gtk.Picture()
+    pic.set_content_fit(Gtk.ContentFit.COVER)
+    pic.set_can_shrink(True)
+    pic.set_size_request(width, int(width * 9 / 16))
+    ov.set_child(pic)
     da = Gtk.DrawingArea()
-    da.set_draw_func(draw)
+    da.set_draw_func(lambda _a, cr, w, h: draw_desktop(cr, w, h, t, style))
     ov.add_overlay(da)
     frame = Gtk.AspectFrame(ratio=16 / 9, obey_child=False)
     frame.set_child(ov)
@@ -137,7 +205,8 @@ def swatch(colours):
 class Window(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="Themes")
-        fit(self, 780, 860)
+        fit(self, 1060, 860)
+        self.show, self.cols = "all", 0  # the filter; how many cards fit beside each other
         self.s = {}
         self.busy = 0
         self.draft = None   # the theme being edited: {how: edit|new|copy, from, name, desc, palette, wall, ui, mono, widgets, look}
@@ -145,7 +214,7 @@ class Window(Gtk.ApplicationWindow):
         outer = vbox(10)
         outer.add_css_class("main")
         for side in ("top", "bottom", "start", "end"):
-            getattr(outer, f"set_margin_{side}")(14)
+            getattr(outer, f"set_margin_{side}")(16)
         self.set_child(outer)
         head = vbox(2)
         self.title = label("Themes", "title")
@@ -165,6 +234,17 @@ class Window(Gtk.ApplicationWindow):
         self.say("reading the themes…")
         self.show_list()
         self.load()
+        on_width(self, self.sized)
+
+    def sized(self, w):
+        cols = 3 if w >= 940 else 2 if w >= 560 else 1
+        if cols != self.cols:
+            self.cols = cols
+            if self.s:
+                self.build()
+
+    def style(self, name):
+        return next((x for x in self.s.get("styles", []) if x["name"] == name), {})
 
     # ---- state and actions ----
     def load(self):
@@ -217,36 +297,57 @@ class Window(Gtk.ApplicationWindow):
     def show_list(self):
         self.draft = None
         self.title.set_text("Themes")
-        self.sub.set_text("a palette with its wallpaper, fonts, effects and desktop; a click sets all of it")
+        self.sub.set_text("style, colours, wallpaper, fonts and effects in one: a click sets all of it, back undoes it")
         self.stack.set_visible_child_name("list")
 
     # ---- the list ----
     def build(self):
         b = self.body
         clear(b)
-        top = hbox(8)
-        top.append(section("themes"))
+        themes = self.s.get("themes", [])
+        kinds = [("all", "all", lambda t: True), ("dark", "dark", lambda t: t["kind"] == "dark"),
+                 ("light", "light", lambda t: t["kind"] == "light"), ("yours", "yours", lambda t: t["own"])]
+        kinds += [(f"style {x['name']}", x["name"], lambda t, n=x["name"]: t["style"] == n) for x in self.s.get("styles", [])]
+        kinds = [(k, text, sum(map(test, themes)), test) for k, text, test in kinds]
+        if not any(k == self.show and n for k, _t, n, _f in kinds):
+            self.show = "all"
+        top = hbox(6)
+        for k, text, n, _test in kinds:
+            if n:
+                tip = "every theme" if k == "all" else f"only the themes of the style {text}" if k.startswith("style ") else f"only {text}"
+                top.append(button(f"{text}  {n}", lambda k=k: self.pick(k), tip, ("on " if k == self.show else "") + "chip"))
         top.append(Gtk.Box(hexpand=True))
-        top.append(button("+ new theme from what you see", self.new_theme,
-                          "a theme of your own, starting from the current palette, wallpaper, fonts and effects", "chip"))
+        back = self.s.get("now", {}).get("back")
+        if back:
+            top.append(button(f"↶ back to {back}", lambda: self.act([THEME, "back"], what=f"back to {back}…"),
+                              "everything as it was before the last theme: style, palette, wallpaper, fonts, effects, widgets; "
+                              "once more comes here again (theme back)", "chip"))
+        top.append(button("+ new theme", self.new_theme,
+                          "a theme of your own, starting from what you see now: style, palette, wallpaper, fonts, effects", "chip"))
         b.append(top)
-        flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=2, min_children_per_line=2,
-                           column_spacing=10, row_spacing=10, homogeneous=True)
-        for t in self.s.get("themes", []):
-            flow.append(self.card(t))
-        b.append(flow)
+        test = next(f for k, _t, _n, f in kinds if k == self.show)
+        shown = [t for t in themes if test(t)]
+        cols = self.cols or 2
+        grid = Gtk.Grid(column_spacing=16, row_spacing=20, column_homogeneous=True)
+        for i in range(max(len(shown), cols)):  # an empty place keeps the cards of a short row their size
+            grid.attach(self.card(shown[i]) if i < len(shown) else Gtk.Box(), i % cols, i // cols, 1, 1)
+        b.append(grid)
         b.append(self.now())
         if self.draft:
             self.build_editor()
 
+    def pick(self, k):
+        self.show = k
+        self.build()
+
     def card(self, t):
         box = vbox(6)
-        btn = Gtk.Button(tooltip_text=f"use {t['name']}: palette {t['palette']}, its wallpaper, fonts and effects (theme use {t['name']})")
+        btn = Gtk.Button(tooltip_text=f"use {t['name']}: the style {t['style']}, palette {t['palette']}, its wallpaper, fonts and effects (theme use {t['name']})")
         btn.add_css_class("tile")
         btn.add_css_class("card")
         if t["current"]:
             btn.add_css_class("on")
-        btn.set_child(preview(t))
+        btn.set_child(preview(t, self.style(t["style"])))
         btn.connect("clicked", lambda *_: self.act([THEME, "use", t["name"]], what=f"switching to {t['name']}…"))
         box.append(btn)
         row = hbox(6)
@@ -275,7 +376,7 @@ class Window(Gtk.ApplicationWindow):
 
     def facts(self, t):
         lk = t["look"]
-        facts = [f"palette {t['palette']}"]
+        facts = [t["style"], t["palette"]]
         if t["ui"] or t["mono"]:
             facts.append(" / ".join(dict.fromkeys(f for f in (t["ui"], t["mono"]) if f)))
         if "term" in lk:
@@ -300,7 +401,7 @@ class Window(Gtk.ApplicationWindow):
         name = self.s.get("theme") or ""
         cur = any(t["current"] for t in self.s.get("themes", []))
         info.append(label(f"theme {name}" if name and cur else "no theme (changed by hand)", "b"))
-        info.append(label(f"palette {n.get('palette')} · wallpaper {n.get('wall') or 'none'}", "dim", wrap=True))
+        info.append(label(f"style {n.get('style')} · palette {n.get('palette')} · wallpaper {n.get('wall') or 'none'}", "dim", wrap=True))
         info.append(label(f"fonts {n.get('ui')} / {n.get('mono')}", "dim", wrap=True))
         row.append(info)
         box.append(row)
@@ -318,7 +419,7 @@ class Window(Gtk.ApplicationWindow):
         more.append(button("palette, wallpaper, fonts one by one", lambda: run_async([tool("settings"), "page", "look"], lambda *_: run_async([tool("settings")])),
                            "the look tab of the settings window; then + new theme saves it"))
         box.append(more)
-        box.append(label("same as: theme use, theme set, theme save, theme copy, theme drop, look term", "dim"))
+        box.append(label("same as: theme use, back, set, save, copy, drop; look style, look term", "dim"))
         return box
 
     # ---- the editor ----
@@ -331,7 +432,7 @@ class Window(Gtk.ApplicationWindow):
             # a picture in the theme's own folder (midnight's wall.svg)
             "ownwall": (t["wall"], t["thumb"]) if t and t["wall"] and t["wall"] not in walls else None,
             "ui": t["ui"] if t else n.get("ui"), "mono": t["mono"] if t else n.get("mono"),
-            "widgets": (t.get("widgets") or KEEP) if t else KEEP, "look": dict(t["look"]) if t else {},
+            "widgets": (t.get("widgets") or KEEP) if t else KEEP, "look": {**(dict(t["look"]) if t else {}), "style": t["style"] if t else n.get("style", "classic")},
         }
         self.title.set_text({"edit": f"edit {name}", "new": "new theme", "copy": f"new theme from {t['name'] if t else ''}"}[how])
         self.sub.set_text("pick what the theme sets; “as is” leaves that part alone. Escape goes back without saving")
@@ -404,7 +505,7 @@ class Window(Gtk.ApplicationWindow):
         """A slider moved: the draft and the preview follow, the rest of the page stays (a rebuild would end the drag)."""
         self.draft["look"][key] = str(v)
         clear(self.pv)
-        self.pv.append(preview(self.draft_preview(), 300))
+        self.pv.append(preview(self.draft_preview(), self.style(self.draft["look"]["style"]), 340))
 
     def group(self, page, title, sub=None):
         head = hbox(10)
@@ -433,7 +534,7 @@ class Window(Gtk.ApplicationWindow):
         clear(e)
         top = hbox(12)
         self.pv = vbox(0)
-        self.pv.append(preview(self.draft_preview(), 300))
+        self.pv.append(preview(self.draft_preview(), self.style(self.draft["look"]["style"]), 340))
         top.append(self.pv)
         names = vbox(6, hexpand=True)
         if d["how"] != "edit":
@@ -453,6 +554,21 @@ class Window(Gtk.ApplicationWindow):
             names.append(fb)
         top.append(names)
         e.append(top)
+
+        p = self.group(e, "style", "the shape of everything: bar, popups, apps, gaps, borders")
+        row = hbox(8, homogeneous=True)
+        for x in self.s.get("styles", []):
+            b = Gtk.Button(tooltip_text=f"look style {x['name']}")
+            b.add_css_class("style")
+            what = vbox(2)
+            what.append(label(x["name"], "b"))
+            what.append(label(x["desc"], "dim", wrap=True))
+            b.set_child(what)
+            if x["name"] == d["look"]["style"]:
+                b.add_css_class("on")
+            b.connect("clicked", lambda *_, n=x["name"]: self.set_draft("style", n, look=True))
+            row.append(b)
+        p.append(row)
 
         p = self.group(e, "palette", "the colours of every app")
         flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=3, column_spacing=4, row_spacing=4)
@@ -532,7 +648,7 @@ class Window(Gtk.ApplicationWindow):
             self.say("a theme needs a name")
             return
         pairs = ["desc", d["desc"].strip() or name, "palette", d["palette"], "ui", d["ui"] or "", "mono", d["mono"] or "",
-                 "widgets", d["widgets"]]
+                 "widgets", d["widgets"], "style", d["look"]["style"]]
         if d["wall"] is not None:
             pairs += ["wall", d["wall"]]
         for key in [k for k, _t, _x in EFFECTS + DESKTOP] + ["corners", "term"]:

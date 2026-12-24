@@ -1,0 +1,6 @@
+# Moss: forest green and lichen, height lines, easy on the eyes at night
+palette=moss
+wall=wall.svg
+ui=Inter
+mono=JetBrains Mono
+look="style=islands blur=on shadows=on dim=off corners=6 term=90 compact=on"

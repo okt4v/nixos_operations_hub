@@ -1,0 +1,6 @@
+# Tide: the midnight colours, floating bar and islands, swells under a moon, Inter
+palette=midnight
+wall=wall.svg
+ui=Inter
+mono=JetBrains Mono
+look="style=islands blur=on shadows=on dim=off corners=10 term=88 compact=on"

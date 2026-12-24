@@ -1,0 +1,6 @@
+# Fjord: cool nord blues, hazy ridges, wide round corners, Inter
+palette=nord
+wall=wall.svg
+ui=Inter
+mono=JetBrains Mono
+look="style=islands blur=on shadows=on dim=off corners=12 term=86 compact=on"

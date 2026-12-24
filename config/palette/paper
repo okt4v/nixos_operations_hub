@@ -1,0 +1,13 @@
+# Paper: warm white and ink with a deep blue accent, for daylight. Edit a value, then run `theme apply`.
+kind=light
+bg=f7f4ee
+fg=23262e
+sel=dfdacf
+mute=66645f
+acc=2f55b8
+ok=2b7547
+warn=8f5a00
+crit=b8322a
+# the 16 terminal colours (black red green yellow blue magenta cyan white, then bright)
+ansi="23262e b8322a 2b7547 8f5a00 2f55b8 8a3d92 13707f d2ccbf 66645f d1453b 3a8f5a a86c0a 4a70d4 a454ad 23889a 3a3e49"
+nvim=pal

@@ -1,0 +1,6 @@
+# Dusk: muted rose and plum for the evening, the sun behind dunes, IBM Plex
+palette=rose-pine
+wall=wall.svg
+ui=IBM Plex Sans
+mono=IBM Plex Mono
+look="style=islands blur=on shadows=on dim=on corners=12 term=88 compact=on"

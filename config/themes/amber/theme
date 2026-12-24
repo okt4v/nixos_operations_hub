@@ -1,0 +1,6 @@
+# Amber: black and amber on islands, a hub with its spokes, IBM Plex
+palette=dark
+wall=wall.svg
+ui=IBM Plex Sans
+mono=IBM Plex Mono
+look="style=islands blur=on shadows=on dim=off corners=8 term=92 compact=on"

@@ -517,7 +517,7 @@ twall() {
       case $w in
         *.svg) magick -background none "svg:$d/$w" -resize '3840x2160^' "$out" ;;
         *) cp "$d/$w" "$out" ;;
-      esac
+      esac || { rm -f "$out"; echo "theme: the wallpaper of $t could not be drawn; the palette's own instead" >&2; return 0; }
     fi
     echo "$out"
   elif [ -f "$walls/$w" ]; then echo "$walls/$w"
@@ -526,6 +526,8 @@ twall() {
 }
 thumb() { # thumb <image>: a 480x270 copy, made once (named by the path: a palette's wall.png all have one name)
   local t
+  # a shipped theme brings its own (drawing an svg takes seconds)
+  case $1 in "$tsrc"/*/wall.svg | "$dir"/themes/*/wall.svg) t=${1%/*}/thumb.jpg; [ ! -s "$t" ] || { echo "$t"; return 0; } ;; esac
   t=$thumbs/theme-$(printf %s "$1" | md5sum | cut -c1-16).png
   [ -s "$t" ] && [ "$t" -nt "$1" ] || {
     mkdir -p "$thumbs"

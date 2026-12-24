@@ -1,0 +1,14 @@
+# Moss: dark forest green with a lichen accent, low blue for the evening. Edit a value, then run `theme apply`.
+kind=dark
+bg=111713
+fg=dbe3d8
+sel=26332a
+mute=869686
+acc=a5cc82
+ok=7fd1a0
+warn=e6c173
+crit=ec8272
+# the 16 terminal colours (black red green yellow blue magenta cyan white, then bright)
+ansi="1d2820 ec8272 a5cc82 e6c173 86b3d1 c9a3cf 7fc9b8 cbd5c8 536356 f59b8d bfe09f f2d492 a6cbe4 dcbbe1 9fdccd eef4ec"
+# the editor's colour scheme: pal = built from these colours (config/nvim/colors/pal.lua)
+nvim=pal
