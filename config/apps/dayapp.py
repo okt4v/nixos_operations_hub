@@ -546,7 +546,7 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
         tiles = hbox(10, homogeneous=True)
         tiles.append(tile("counted", human(t["total"]), self.span))
         for c in ("study", "code", "distraction"):
-            tiles.append(tile(c, human(t["cats"][c]), f"{round(100 * t['cats'][c] / t['total'])}% of it" if t["total"] else "", COLOUR[c]))
+            tiles.append(tile(c, human(t["cats"][c]), f"{round(100 * t['cats'][c] / t['total'])}% of it" if t["total"] else "", COLOUR[c] if t["cats"][c] >= 60 else "dim"))
         tiles.append(tile("screen", human(t["screen"]["total"]), f"{t['screen']['switches']} app changes"))
         box.append(tiles)
         cols = hbox(12, homogeneous=True)
@@ -583,7 +583,9 @@ class Window(NowPage, PlanPage, Gtk.ApplicationWindow):
                                 "what counts as study, code, talk, distraction (config/day/rules)"))
 
     def screen(self, box, t):
-        p = self.panel("screen time", label(f"{human(t['total'])}  ·  longest stay {human(t['longest'][0])} {t['longest'][1]}".rstrip(), "dim"))
+        p = self.panel("screen time", label(f"{human(t['total'])}  ·  longest stay {human(t['longest'][0])} {t['longest'][1]}" if t["total"] else "", "dim"))
+        if not any(t["hours"]):
+            p.append(label("nothing counted yet", "dim"))
         if any(t["hours"]):
             top = max(t["hours"])
             chart = hbox(3)

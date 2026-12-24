@@ -342,10 +342,12 @@ class Window(ListPage, TidyPages, Gtk.ApplicationWindow):
             cols.append(p)
         self.dice = time.strftime("%F")  # the same ones all day
         box.append(cols)
-        box.append(section("categories"))
+        self.hm_cats_head = section("categories")
+        box.append(self.hm_cats_head)
         self.hm_cats = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=14, column_spacing=4, row_spacing=4)
         box.append(self.hm_cats)
-        box.append(section("tags"))
+        self.hm_tags_head = section("tags")
+        box.append(self.hm_tags_head)
         self.hm_tags = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=14, column_spacing=4, row_spacing=4)
         box.append(self.hm_tags)
         return scrolled(box)
@@ -368,6 +370,10 @@ class Window(ListPage, TidyPages, Gtk.ApplicationWindow):
                               ("for later", c["later"], "waiting" if c["later"] else "nothing kept", lambda: self.go("later")), ("favourites", c["starred"], "marked with ★", lambda: self.open_search("is:star")),
                               ("unread", c["unread"], "never opened", lambda: self.open_search("is:unread")), ("to sort", c["unsorted"], "without a category", lambda: self.go("sort"))):
             b = Gtk.Button(child=tile(k, str(v), sub))
+            for n, lb in enumerate(b.get_child()):  # half a screen is enough: the small lines give way
+                if n != 1:
+                    lb.set_wrap(False)
+                    lb.set_ellipsize(3)
             b.get_child().remove_css_class("tile")
             b.add_css_class("tile")
             b.connect("clicked", lambda _b, do=do: do())
@@ -382,13 +388,16 @@ class Window(ListPage, TidyPages, Gtk.ApplicationWindow):
         self.hm_all.set_label(f"all {c['later']}")
         self.hm_all.set_visible(c["later"] > HOME_ROWS)
         self.hm_cols["later"].set_visible(c["later"] > 0)  # an empty column says nothing; the tile above has the way there
+        self.hm_cols["old"].set_visible(c["total"] > 0)
         self.hm_cols["lately"].set_visible(not c["later"] and len(rows["lately"]) > 2)
         for key, got in rows.items():
             clear(self.hm[key])
             for r in got:
                 self.hm[key].append(mini(r, self.show_link, f"{ago(r['added_at'] if key == 'new' else r['opened_at'])}  ·  {r['category'] or r['host']}" if key in ("new", "lately") else None))
             if not got and key in ("new", "old"):
-                self.hm[key].append(label({"new": "Nothing yet: Add brings your bookmarks in.", "old": "You opened everything."}[key], "dim", wrap=True))
+                self.hm[key].append(label({"new": "Nothing yet. Paste an address above, or bring in what your browser has: Add, on the left (Ctrl+7).", "old": "You opened everything."}[key], "dim", wrap=True))
+        self.hm_cats_head.set_visible(bool(self.store.categories()))
+        self.hm_tags_head.set_visible(bool(self.store.tags()))
         self.hm_cats.remove_all()
         for name, n in self.store.categories():
             self.hm_cats.append(button(f"{name}  {n}", lambda name=name: self.open_cat(name), None, "chip"))
