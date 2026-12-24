@@ -82,7 +82,7 @@ const math=el=>window.renderMathInElement&&renderMathInElement(el,{delimiters:[{
 const pending=()=>{try{return JSON.parse(localStorage.getItem(K)||"[]")}catch(e){return[]}};
 const setPending=p=>{try{localStorage.setItem(K,JSON.stringify(p))}catch(e){}};
 const fold=s=>s.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/\s+/g,"");
-function typedMark(a,right){const opts=right.split(/\s*[;/]\s*/).filter(Boolean);a=a.trim().replace(/\s+/g," ");
+function typedMark(a,right){const opts=[right.trim(),...right.split(/\s*[;/]\s*/).filter(o=>o&&!(/^\d+$/.test(o)&&right.includes("/")))];a=a.trim().replace(/\s+/g," ");
  if(opts.some(o=>o===a))return 3;if(opts.some(o=>fold(o)===fold(a)))return 2;return 1}
 // one request at a time; what was sent is removed by what it is, never by count (grades given meanwhile stay)
 async function sync(){if(busy)return true;busy=true;

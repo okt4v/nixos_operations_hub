@@ -152,17 +152,18 @@ def do_plan(args):
     hw = None
     with L.change_plan() as blocks:
         # a block by its number, or by its id (b3), which stays the same when another change moves it
-        i = next((k for k, b in enumerate(blocks) if len(args) > 1 and b["id"] == args[1]), None)
-        if i is None and len(args) > 1 and args[1].isdigit() and 1 <= int(args[1]) <= len(blocks):
-            i = int(args[1]) - 1
+        def at(x):
+            return next((k for k, b in enumerate(blocks) if b["id"] == x), int(x) - 1 if x.isdigit() and 1 <= int(x) <= len(blocks) else None)
+
+        i = at(args[1]) if len(args) > 1 else None
         if i is None:
             die(f"learn plan {cmd} <block number 1-{len(blocks)}, or its id>")
         if cmd in ("skip", "done", "todo"):
             blocks[i]["state"] = {"skip": "skipped", "done": "done", "todo": "todo"}[cmd]
             if cmd == "done":
                 L.log("events", {"kind": "block", "subject": blocks[i]["subject"], "topic": blocks[i]["topic"], "why": blocks[i].get("why", "")})
-        elif cmd == "up" and len(args) > 2 and args[2].isdigit() and 1 <= int(args[2]) <= i:  # learn plan up <n> <m>: to where m is
-            blocks.insert(int(args[2]) - 1, blocks.pop(i))
+        elif cmd == "up" and len(args) > 2 and (to := at(args[2])) is not None and to < i:  # learn plan up <n> <m>: to where m is
+            blocks.insert(to, blocks.pop(i))
         elif cmd in ("up", "down"):
             js = range(i - 1, -1, -1) if cmd == "up" else range(i + 1, len(blocks))
             j = next((j for j in js if blocks[j]["state"] == "todo"), None)  # past the done ones: a swap with those changes nothing
@@ -179,8 +180,10 @@ def do_plan(args):
 
 def go(args):
     blocks = L.plan()
-    if args and args[0].isdigit():
-        b = blocks[int(args[0]) - 1]
+    if args:
+        b = next((x for x in blocks if args[0] in (x["id"], str(x["n"]))), None)
+        if not b:
+            die(f"learn go <block number 1-{len(blocks)}>")
     else:
         b = next((x for x in blocks if x["state"] == "todo"), None)
         if not b:

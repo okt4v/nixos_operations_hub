@@ -420,6 +420,41 @@ web.rate_batch([{"id": "ph1", "undo": T0, "t": L.NOW}])
 same("taken back on the phone", [r for r in L.read_log("reviews") if r["id"] == "ph1"], [])
 web.rate_batch([g])
 same("and stays so when the grade comes again", [r for r in L.read_log("reviews") if r["id"] == "ph1"], [])
+# L39: a slash can be part of the answer (km/h, 1/2), not only between two right ones
+import more as M  # noqa: E402
+
+same("a slash in a typed answer", [M.typed_mark(a, r) for a, r in (("km/h", "km/h"), ("1/2", "1/2"), ("begin", "begin / start"), ("franzosisch", "Französisch"), ("m/s", "km/h"))],
+     [3, 3, 3, 2, 1])
+
+# L40: a review from a device whose clock runs ahead breaks nothing
+same("a clock that runs ahead", L.retrievability(-0.2, 0.01), 1.0)
+
+# L41: the plan takes no topic that is only a drill, a score without a topic, or a subject you do not have yet
+for s_, t_ in (("quant", "interview"), ("mathe", ""), ("biologie", "zelle")):
+    L.log("events", {"kind": "drill" if s_ == "quant" else "exam-result", "subject": s_, "topic": t_, "score": 5}, L.NOW - 3 * L.DAY)
+put(f"{tmp.name}/quant/topics.md", "- Wahrscheinlichkeit\n")
+put(f"{tmp.name}/biologie/topics.md", "- Zelle\n")
+put(f"{tmp.name}/learn.conf", "ai = claude\nlater.biologie = 2099-09-01\ngoal = 600\nmatura = 2020-05-03\n")
+got = [(b["kind"], b["subject"], b["topic"]) for b in L.make_plan()]
+same("weak spots are topics", [b for b in got if b[0] in ("weak", "recheck") and b[1:] in (("quant", "interview"), ("mathe", ""), ("biologie", "zelle"))], [])
+same("no Matura topics once it is over", [b for b in got if b[0] == "matura"], [])
+put(f"{tmp.name}/learn.conf", "ai = claude\n")
+
+# L42: marks count for their school year (September to August)
+y = L.school_year()
+L.log("marks", {"subject": "chemie", "grade": 5, "what": "alt", "weight": 1}, dt.datetime(y.year, 6, 1).timestamp())
+L.log("marks", {"subject": "chemie", "grade": 1, "what": "neu", "weight": 1})
+same("last year's marks are not in the average", (L.marks()["chemie"]["avg"], L.marks(every=True)["chemie"]["avg"]), (1.0, 3.0))
+same("the school year begins in September", [L.school_year(dt.date(*d)) for d in ((2026, 12, 31), (2027, 1, 1), (2027, 8, 31), (2027, 9, 1))],
+     [dt.date(2026, 9, 1)] * 3 + [dt.date(2027, 9, 1)])
+
+# L43: a block is moved by its id, whatever its place is by then
+put(L.plan_path(), json.dumps([{"kind": "new", "subject": "mathe", "topic": f"t{i}", "min": 25, "why": "", "id": f"b{i}", "state": "todo"} for i in range(1, 5)]))
+learn("plan", "up", "b4", "b2")
+same("up to another block, by id", [b["id"] for b in json.load(open(L.plan_path()))], ["b1", "b4", "b2", "b3"])
+code, out, err = learn("go", "9")
+same("a block that is not there", (code, "Traceback" in err), (1, False))
+
 __import__("check_material").run(same)  # books, PDFs, tables
 
 print(f"{fails} failed" if fails else "learn: all good")
