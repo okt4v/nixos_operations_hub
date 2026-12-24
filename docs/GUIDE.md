@@ -222,7 +222,7 @@ The repo lives at `~/tec/nix`.
   (`Super+Shift+C` for sway), done. No rebuild. Exception: `config/kanata` needs `hub switch`.
 - **Everything else** (`modules/`, `home/`, `hosts/`): edit, then `hub switch`.
   `hub test` activates until the next reboot only; `hub rollback` returns to the previous generation.
-- `hub diff` shows which packages a switch would change. `hub check` evaluates all hosts, lints the scripts and Python and runs the `day`, `bkmarker` and `learn` tests. `hub test-apps` opens every app window on a hidden screen and fails on a crash; `hub test-apps data` does it for every page of every app in `hub sandbox` (a headless sway with a copy of your real home and this repo, never your logins, driven with clicks and keys: `hub sandbox base` once, then `hub sandbox <name> start|shot|click|key|type|stop`; its header says more) and also fails on a Gtk warning. `bin/check-tools` (part of `hub check`) tests triage, cap, review, restore, restore-test, focus and the clipboard guards with invented data, and fails when a key binding in `config/sway/keybindings.conf` has no description: the comment line directly above it is the description that `keys` and the docs show. `hub health` also names programs that crashed three times in a week; `health seen` forgets the ones so far. Boot does not wait for the network. Docker starts at the first `docker` command, not at boot. Ports 8000 and 8080 (dev servers, for your phone) are closed on wifi that is not in `hub.net.trusted`. Mullvad is on only while you turn it on (`vpn`) or in `mode travel`, which forces it with lockdown; leaving `travel` turns it off. Tailscale works beside it: tailnet addresses and Tailscale's DNS go around the VPN (`modules/network.nix`).
+- `hub diff` shows which packages a switch would change. `hub check` evaluates all hosts, lints the scripts and Python and runs the `day`, `bkmarker` and `learn` tests. `hub test-apps` opens every app window on a hidden screen and fails on a crash; `hub test-apps data` does it for every page of every app in `hub sandbox` (a headless sway with a copy of your real home and this repo, never your logins, driven with clicks and keys: `hub sandbox base` once, then `hub sandbox <name> start|shot|click|key|type|stop`; its header says more) and also fails on a Gtk warning. `bin/check-tools` (part of `hub check`) tests triage, cap, review, restore, restore-test, focus and the clipboard guards with invented data, and fails when a key binding in `config/sway/keybindings.conf` has no description: the comment line directly above it is the description that `keys` and the docs show. `hub health` also names programs that crashed three times in a week; `health seen` forgets the ones so far; it says "all well" when there is nothing. Boot does not wait for the network. Docker starts at the first `docker` command, not at boot. Ports 8000 and 8080 (dev servers, for your phone) are closed on wifi that is not in `hub.net.trusted`. Mullvad is on only while you turn it on (`vpn`) or in `mode travel`, which forces it with lockdown; leaving `travel` turns it off. Tailscale works beside it: tailnet addresses and Tailscale's DNS go around the VPN (`modules/network.nix`).
 - **Tests** (local, need KVM): `hub test-install [whole|dual|replace|tui|fresh|desk]` installs with the real
   installer in a VM (`tui` through its menus by keystroke; `desk` a full desktop in two stages, base then first boot); `whole` also hibernates and resumes the installed system; `hub test-tools` runs `hub selftest`
   inside a dev-hub VM (a failure is named again in the summary); `hub test-configs` evaluates every configuration the installer can write.
@@ -247,7 +247,7 @@ The repo lives at `~/tec/nix`.
 - **Package updates:** a weekly timer builds the newest packages on the branch `upd` and notifies
   you; `upd log` (the update terminal too) lists them with old and new versions; `hub update` (or
   *install package updates* in the settings window) installs them and commits and pushes the new
-  `flake.lock`, so the repo says what runs. Firmware
+  `flake.lock`, so the repo says what runs; say no and it tells you how to drop the new lock again. Firmware
   updates show there too (feature `firmware`).
 - `hub gc` deletes old generations (keeps 5). `hub search <words>` searches nixpkgs. `, <program>` runs a program once without installing it.
 - `hub vm [host]` boots a host's config in a throwaway VM window (password `test`). `Super+Shift+Escape` gives your shortcuts back to the host.
@@ -535,7 +535,8 @@ boot, sway and X apps alike. The installer writes it for you.
 
 `mode <name>` enters a mode, `mode -` leaves it, `mode` alone asks (the current mode is listed
 first, then **none**, which leaves it; the settings window's mode row has **none** too). The bar
-shows the current one. Entering a mode first runs the previous mode's clean-up.
+shows the current one. Entering a mode first runs the previous mode's clean-up. A mode ends with the
+session: after the next login a notification says which one was on and offers it again.
 
 | Mode | For |
 |---|---|
@@ -548,7 +549,7 @@ shows the current one. Entering a mode first runs the previous mode's clean-up.
 | `meet` / `present` | Nothing pops up, the screen stays on |
 | `game` | Full power, no interruptions |
 | `battery` | Stretch a charge |
-| `travel` | Untrusted networks: VPN forced, no local sharing, quick lock |
+| `travel` | Untrusted networks: VPN forced and kept until you leave the mode, no local sharing, power saver |
 
 A mode is one file, `config/mode/<name>.sh`, with an `up()` and a `down()` function. Add a file to add a mode.
 
@@ -557,7 +558,7 @@ A mode is one file, `config/mode/<name>.sh`, with an `up()` and a `down()` funct
 - `hub new <template> <name>` creates `<name>` in the folder you are in, with its own devshell and direnv, and always asks whether it gets a git repository (Enter: yes). `pj` lists the projects in `~/dev/<status>/`, so make code projects in `~/dev/active`.
   Templates: `py`, `quant`, `dsa` (coding problems with tests, `solve`), `node`, `c`, `go`, `rust`, `pen`; `tex` and `typst` make documents in `~/doc` instead (see *Documents*).
   Libraries belong in the project's `flake.nix`, never in the system.
-- `pj [query]` opens or resumes the project's tmux session (nvim plus a shell) and starts time tracking.
+- `pj [query]` opens or resumes the project's tmux session (nvim plus a shell) and starts time tracking. tmux saves its windows every 10 minutes while it is open and brings them back after a reboot.
 - In tmux, `Alt+h/j/k/l` moves between panes. In nvim `Alt+j/k` move lines instead; `Ctrl+h/j/k/l` moves between splits and panes, from the shell too (`prefix Ctrl+l` clears the screen).
 - Word keys work the same in and out of tmux (Claude Code, zsh, nvim, bash/python prompts): `Ctrl+Backspace` deletes the word before the cursor, `Ctrl+Delete` the one after, `Ctrl+←/→` jump by word.
 - `pj -s [plan|wip|paused|done]` sets the status of the project you are in; `pj -l` lists all. Done projects sort last.
