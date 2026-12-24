@@ -1,5 +1,4 @@
-# travel — untrusted networks: VPN forced, no local sharing, save power,
-# lock quickly.
+# travel — untrusted networks: VPN forced, no local sharing, save power.
 up() {
   sudo net-trust untrusted
   pp power-saver
