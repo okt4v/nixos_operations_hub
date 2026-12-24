@@ -1192,7 +1192,7 @@ class BooksPage:
     def show_released(self):
         d = self.bk["data"] or {}
         rel = bool(d.get("released"))
-        set_text(self.bk_release, "Resume" if rel else "")
+        set_text(self.bk_release, "Resume" if rel and self.get_width() >= 1150 else "")
         set_icon(self.bk_release, "play" if rel else "eject")
         self.bk_release.set_tooltip_text(
             "Take the book back from the browser: learn opens it again (close it there first: only one place can have it) "
@@ -1500,6 +1500,7 @@ class BooksPage:
         """A narrow window: the buttons above the page without their words (their tooltips say them)."""
         for b in (self.bk_read, self.bk_edit, self.bk_tr):
             b.get_child().text_label.set_visible(w >= 1150)
+        self.show_released()
 
     def bk_narrow(self, on):
         """Little room: the tools lie in a row under the page instead of beside it."""

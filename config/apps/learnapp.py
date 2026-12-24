@@ -483,6 +483,8 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
             lost.append("the image boxes")
         if self.ab_unsaved():
             lost.append(self.ab_unsaved())
+        if (self.mt_oral or {}).get("notes", "").strip():
+            lost.append("your notes for the oral exam")
         if self.practice_unsaved():
             lost.append(self.practice_unsaved())
         if self.chat_busy or self.dr_busy or self.jobs or any(x["asking"] for x in self.ts_talks.values()):
