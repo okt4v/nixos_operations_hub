@@ -420,13 +420,13 @@ def paper():
     if lost := sorted(cited - keys - {"*"}):
         say(False, f"cited, but not in the .bib: {', '.join(lost[:6])}")
     if idle := sorted(keys - cited) if "*" not in cited else []:
-        say(None, f"{len(idle)} sources in the .bib are never cited", ", ".join(idle[:20]))
+        say(None, f"{len(idle)} source{'s' if len(idle) != 1 else ''} in the .bib {'are' if len(idle) != 1 else 'is'} never cited", ", ".join(idle[:20]))
     if "\\begin{figure}" in body and "\\listoffigures" not in body:
         say(False, "figures, but no list of figures")
     if "\\begin{table}" in body and "\\listoftables" not in body:
         say(False, "tables, but no list of tables")
     if left:
-        say(False, f"{len(left)} places still say TODO or VERIFY", "\n".join(f"{at}: {t[:90]}" for at, t in left[:8]))
+        say(False, f"{len(left)} place{'s' if len(left) != 1 else ''} still say{'' if len(left) != 1 else 's'} TODO or VERIFY", "\n".join(f"{at}: {t[:90]}" for at, t in left[:8]))
     lang = (load().get("form") or {}).get("language", "").lower()
     b = re.search(r"\\usepackage\[([^\]]*)\]\{babel\}", src)
     last = b.group(1).split(",")[-1].strip() if b else ""
@@ -437,7 +437,8 @@ def paper():
         out["pdf"] = pdf
         size = os.path.getsize(pdf) / 1e6
         say(size <= 30 and len(os.path.basename(pdf)) <= 96, f"the PDF has {size:.1f} MB (the portal takes 30, and a name of up to 96 characters)")
-        say(os.path.getmtime(pdf) >= edited, "the PDF is as new as the text")
+        new = os.path.getmtime(pdf) >= edited
+        say(new, "the PDF is as new as the text" if new else "the PDF is older than the text: build it again")
         if shutil.which("pdftotext"):
             got = subprocess.run(["pdftotext", pdf, "-"], capture_output=True, text=True, errors="replace")
             say(got.returncode == 0 and len(got.stdout.strip()) > 500, "the PDF's text can be read (no scan, not encrypted)")

@@ -150,6 +150,8 @@ class DraftPage:
             s_, t_ = picked(sub), picked(top)
             if not s_ or not t_:
                 return self.say("which topic?")
+            for r in rows:  # one still open for a change: as it is written now, not as it was
+                r["commit"]()
             keep.set_sensitive(False)
             step_async(["keep"], {"cards": [r["line"] for r in rows if r["on"].get_active()], "subject": s_, "topic": t_, "heading": d["heading"]},
                        lambda r: (self.say(f"{r['n']} cards kept: they come up in Review" + (f"; {r['skipped']} you had already" if r.get("skipped") else "")),
@@ -199,15 +201,20 @@ class DraftPage:
             kind.set_text(k)
             kind.set_visible(bool(k))
 
+        def commit(*_):
+            text = " ".join(entry.get_text().split())
+            if entry.get_visible() and text and text != r["line"]:
+                r["line"] = text
+                r["have"] = False  # another card now: keeping it says whether you have it
+                if changed:
+                    changed(r)
+
         def edit(*_):
             on = not entry.get_visible()
             if on:
                 entry.set_text(r["line"])
-            elif entry.get_text().strip() and " ".join(entry.get_text().split()) != r["line"]:
-                r["line"] = " ".join(entry.get_text().split())
-                r["have"] = False  # another card now: keeping it says whether you have it
-                if changed:
-                    changed(r)
+            else:
+                commit()
             entry.set_visible(on)
             front.set_visible(not on)
             show()
@@ -217,7 +224,10 @@ class DraftPage:
 
         entry.connect("activate", edit)
         row.append(button("✎", edit, "change it (Enter saves)"))
-        r["entry"], r["edit"], r["have"] = entry, edit, have
+        left = Gtk.EventControllerFocus()  # leaving the field keeps what is in it, as Enter does
+        left.connect("leave", commit)
+        entry.add_controller(left)
+        r["entry"], r["edit"], r["commit"], r["have"] = entry, edit, commit, have
         show()
         if have:
             r["on"].set_active(False)

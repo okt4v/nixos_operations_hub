@@ -251,7 +251,7 @@ def sources_of_the_paper(same, tmp):
         say = {c["say"]: c for c in p["checks"]}
         same("a chapter in a file of its own counts", ([c["name"] for c in p["chapters"]], p["edited"]), (["Eins", "Zwei"], 3000.0))
         same("its TODO is found", next((c["why"] for s, c in say.items() if "TODO" in s), "")[:16], "zwei.tex, line 1")
-        same("a PDF older than a chapter is old", say["the PDF is as new as the text"]["ok"], False)
+        same("a PDF older than a chapter is old", any("older than the text" in s for s in say), True)
     finally:
         aba.folder = real
 

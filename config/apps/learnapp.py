@@ -163,6 +163,7 @@ def app_css(p):
     .editor, .editor text {{ background: {tile_bg}; color: {p['fg']}; caret-color: {p['acc']}; }}
     .md .h1 {{ font-size: 24px; font-weight: 800; margin-top: 8px; }} .md .h2 {{ font-size: 19px; font-weight: 800; margin-top: 14px; }}
     .md .h3 {{ font-size: 16px; font-weight: 700; margin-top: 8px; color: {p['acc']}; }} .md .h4 {{ font-weight: 700; margin-top: 4px; }}
+    .md label {{ line-height: 1.4; }} .md .code label, .mdtable label {{ line-height: 1.25; }}
     .md link, .md label link {{ color: {p['acc']}; }}
     .md .code {{ background: {p['bg']}; border: 1px solid {line}; border-radius: 10px; }} .md .code label {{ padding: 10px 12px; }}
     .md .quoted {{ border-left: 3px solid {p['acc']}; padding-left: 12px; }} .md separator {{ background: {line}; min-height: 1px; }}
@@ -478,6 +479,8 @@ class Window(BooksPage, PracticePage, ExamPage, PlannerPage, UntisPage, Homework
         lost = [what for w, what in fields if (tv_text(w) if isinstance(w, Gtk.TextView) else w.get_text()).strip()]
         if self.im_boxes:
             lost.append("the image boxes")
+        if self.ab_unsaved():
+            lost.append(self.ab_unsaved())
         if self.practice_unsaved():
             lost.append(self.practice_unsaved())
         if self.chat_busy or self.dr_busy or self.jobs or any(x["asking"] for x in self.ts_talks.values()):

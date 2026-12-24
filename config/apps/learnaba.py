@@ -41,12 +41,14 @@ class AbaPage(ReadPage, DataPage):
     ab_saving = None
     ab_again = False  # draw it anew also when nothing changed
     ab_chat = None
+    ab_open = False  # of the uses of AI only those that do not say yet what you did
 
     def page_aba(self):
         self.ab_fields, self.ab_typed = {}, {}  # not saved yet; written since the window opened
+        self.ab_kept = {}  # what is half typed in the other fields: the page is drawn anew after each change
         outer = vbox(10)
         bar = hbox(10)
-        tabs, self.ab_tabs = tabbar(TABS, self.ab_tab, lambda tid: (self.ab_flush(), setattr(self, "ab_tab", tid), self.fill_aba()))
+        tabs, self.ab_tabs = tabbar(TABS, self.ab_tab, lambda tid: (self.ab_flush(), self.rd_flush(), setattr(self, "ab_tab", tid), self.fill_aba()))
         bar.append(tabs)
         bar.append(Gtk.Box(hexpand=True))
         bar.append(button("ABA portal", lambda: open_url("https://aba.bildung.gv.at"), "submit the topic and the paper there"))
@@ -59,7 +61,7 @@ class AbaPage(ReadPage, DataPage):
         self.ab_own = {"read": self.rd_box(), "data": self.tb_box(), "claude": self.ab_chat_page()}  # tabs that fill the page themselves
         for b in self.ab_own.values():
             outer.append(b)
-        self.connect("close-request", lambda *_: (self.ab_flush(True), False)[1])
+        self.connect("close-request", lambda *_: (self.ab_flush(True), self.rd_flush(True), False)[2])
         return outer
 
     def load_aba(self):
@@ -75,6 +77,33 @@ class AbaPage(ReadPage, DataPage):
                 refill(self.ab_scroll, self.fill_aba)
 
         json_async(["aba"], done)
+
+    def ab_keep(self, w, key):
+        """An entry whose text outlives a redraw, until ab_did(key)."""
+        start = w.get_text()
+        if key in self.ab_kept:
+            w.set_text(self.ab_kept[key])
+
+        def changed(e):
+            if e.get_text() == start:
+                self.ab_kept.pop(key, None)
+            else:
+                self.ab_kept[key] = e.get_text()
+
+        w.connect("changed", changed)
+        return w
+
+    def ab_did(self, *keys):
+        """It is saved: what was typed there is not kept any more. As the `then` of ab_do."""
+        def then(_r=None):
+            for k in keys:
+                if self.ab_kept.pop(k, None) is not None:
+                    self.ab_again = True
+        return then
+
+    def ab_unsaved(self):
+        """For Escape: what closing the window would lose here."""
+        return "something you were writing on ABA" if any(t.strip() for k, t in self.ab_kept.items() if k != "day") else ""
 
     def ab_show(self, path):
         show_file(path)
@@ -166,9 +195,9 @@ class AbaPage(ReadPage, DataPage):
         if v["on"] and v["changes"]:
             row = hbox(8)
             old = v["days"] is None or v["days"] > 7
-            row.append(label(f"{v['changes']} files changed since the last saved version" + (f" ({'today' if not v['days'] else str(v['days']) + ' days ago'})" if v["days"] is not None else ""), "warn" if old else "dim"))
-            msg = Gtk.Entry(placeholder_text="what is new in it (optional)", hexpand=True)
-            save = lambda *_: self.ab_work("saving a version…", "version", lambda _r: self.say("saved in git, on this computer"), msg=msg.get_text())  # noqa: E731
+            row.append(label(f"{v['changes']} file{'s' if v['changes'] != 1 else ''} changed since the last saved version" + (f" ({'today' if not v['days'] else str(v['days']) + ' days ago'})" if v["days"] is not None else ""), "warn" if old else "dim"))
+            msg = self.ab_keep(Gtk.Entry(placeholder_text="what is new in it (optional)", hexpand=True), "msg")
+            save = lambda *_: self.ab_work("saving a version…", "version", lambda _r: (self.ab_did("msg")(), self.say("saved in git, on this computer")), msg=msg.get_text())  # noqa: E731
             msg.connect("activate", save)
             row.append(msg)
             b = button("save a version", save, "git commit of the whole folder (not what .gitignore names); nothing is uploaded")
@@ -188,8 +217,8 @@ class AbaPage(ReadPage, DataPage):
                 kids.append(h)
             kids.append(self.ab_step(s_))
         new = hbox(6)
-        say, by = Gtk.Entry(placeholder_text="a step of your own", hexpand=True), Gtk.Entry(placeholder_text="14.02.2027", width_chars=10)
-        add = lambda *_: self.ab_do("step", say=say.get_text(), by=by.get_text().strip())  # noqa: E731
+        say, by = self.ab_keep(Gtk.Entry(placeholder_text="a step of your own", hexpand=True), "say"), self.ab_keep(Gtk.Entry(placeholder_text="14.02.2027", width_chars=10), "by")
+        add = lambda *_: self.ab_do("step", self.ab_did("say", "by"), say=say.get_text(), by=by.get_text().strip())  # noqa: E731
         say.connect("activate", add)
         by.connect("activate", add)
         for w in (say, by, button("add", add)):
@@ -259,18 +288,22 @@ class AbaPage(ReadPage, DataPage):
     def ab_topic(self):
         o, f, fb = self.ab, self.ab["form"], self.ab.get("feedback") or {}
         self.ab_body.append(label("The fields of the ABA portal (the Erwartungshorizont), with their limits. Write them here in your own words, then copy each into the portal. It is saved as you write.", "dim", wrap=True))
-        row = hbox(10)
+        row = Gtk.Box(spacing=10, homogeneous=True)
         for i, name in o["facts"]:
             e = Gtk.Entry(text=f.get(i, ""), placeholder_text=name, hexpand=True, tooltip_text=name)
             e.connect("changed", lambda e, i=i: self.ab_later(i, e.get_text()))
-            row.append(e)
+            v = vbox(4, hexpand=True)  # its name stays when something is in it
+            v.append(label(name, "dim"))
+            v.append(e)
+            row.append(v)
         self.ab_body.append(row)
         bar = hbox(8)
         ask = button("what is missing?", lambda: self.ab_work("Claude is reading your topic…", "formcheck", lambda _r: self.say("look at the fields")),
                      "Claude asks and points at gaps, it writes nothing for you; the AI log gets a line", "go")
         ask.set_sensitive(not self.ab_busy)
         bar.append(ask)
-        bar.append(label(self.ab_busy, "acc"))
+        missing = [name for i, name, most, must, _h in o["fields"] if (must and not f.get(i, "").strip()) or (most and len(f.get(i, "")) > most)]
+        bar.append(label(self.ab_busy or (f"empty or too long: {', '.join(missing)}" if missing else "every compulsory field is filled in, and none is too long"), "acc" if self.ab_busy else "dim", wrap=True))
         self.ab_body.append(bar)
         if fb.get("say") and not self.ab_busy:
             self.ab_body.append(self.panel(f"Claude on {day_of(fb['at'])}", rich(fb["say"])))
@@ -336,9 +369,11 @@ class AbaPage(ReadPage, DataPage):
         form = hbox(6)
         kinds = list(o["kinds"])
         kind = Gtk.DropDown.new_from_strings([o["kinds"][k] for k in kinds])
-        day = Gtk.Entry(text=f"{dt.date.today():%d.%m.%Y}", width_chars=10)
-        text = Gtk.Entry(hexpand=True, placeholder_text="what you did or agreed, with what, what comes next")
-        add = lambda *_: self.ab_do("log", lambda _r: self.say("in the protocol"), kind=kinds[kind.get_selected()], day=day.get_text().strip(), text=text.get_text())  # noqa: E731
+        kind.set_selected(kinds.index(self.ab_kind) if self.ab_kind in kinds else 0)
+        kind.connect("notify::selected", lambda dd, _p: setattr(self, "ab_kind", kinds[dd.get_selected()]))
+        day = self.ab_keep(Gtk.Entry(text=f"{dt.date.today():%d.%m.%Y}", max_width_chars=11, width_chars=11), "day")
+        text = self.ab_keep(Gtk.Entry(hexpand=True, placeholder_text="what you did or agreed, with what, what comes next"), "log")
+        add = lambda *_: self.ab_do("log", lambda _r: (self.ab_did("log", "day")(), self.say("in the protocol")), kind=kinds[kind.get_selected()], day=day.get_text().strip(), text=text.get_text())  # noqa: E731
         text.connect("activate", add)
         for w in (day, kind, text, button("add", add, None, "go")):
             form.append(w)
@@ -360,15 +395,21 @@ class AbaPage(ReadPage, DataPage):
             lb = label(text, wrap=True)
             lb.set_selectable(True)
             self.ab_body.append(self.panel("the next meeting", lb, button("copy", lambda: self.rd_copy(text), None, "go")))
-        what, tool = Gtk.Entry(hexpand=True, placeholder_text="what for: finding sources, checking grammar…"), Gtk.Entry(placeholder_text="tool: ChatGPT, DeepL…", width_chars=18)
-        put = lambda *_: self.ab_do("ai", lambda _r: self.say("in AI_LOG.md"), what=what.get_text(), tool=tool.get_text().strip() or "not said")  # noqa: E731
+        what = self.ab_keep(Gtk.Entry(hexpand=True, placeholder_text="what for: finding sources, checking grammar…"), "what")
+        tool = self.ab_keep(Gtk.Entry(placeholder_text="tool: ChatGPT, DeepL…", width_chars=18), "tool")
+        put = lambda *_: self.ab_do("ai", lambda _r: (self.ab_did("what", "tool")(), self.say("in AI_LOG.md")), what=what.get_text(), tool=tool.get_text().strip() or "not said")  # noqa: E731
         what.connect("activate", put)
         tool.connect("activate", put)
         af = hbox(6)
         for w in (tool, what, button("add", put, None, "go")):
             af.append(w)
         rows = []
+        n_open = o["ai_open"]
+        only = Gtk.CheckButton(label=f"only those that do not say yet what you did yourself ({n_open})", active=self.ab_open and n_open > 0)
+        only.connect("toggled", lambda c: (setattr(self, "ab_open", c.get_active()), refill(self.ab_scroll, self.fill_aba)))
         for x in o["ai"]:
+            if x["mine"] and only.get_active():
+                continue
             v = vbox(3)
             v.add_css_class("planrow")
             h = hbox(8)
@@ -379,14 +420,15 @@ class AbaPage(ReadPage, DataPage):
             if x["mine"]:
                 v.append(rich("You: " + x["mine"], "up"))
             else:
-                e = Gtk.Entry(placeholder_text="what did you do yourself, how did you check it? (Enter)")
-                e.connect("activate", lambda e, x=x: e.get_text().strip() and self.ab_do("aifill", raw=x["raw"], mine=e.get_text().strip()))
+                e = self.ab_keep(Gtk.Entry(placeholder_text="what did you do yourself, how did you check it? (Enter)"), "ai:" + x["raw"])
+                e.connect("activate", lambda e, x=x: e.get_text().strip() and self.ab_do("aifill", self.ab_did("ai:" + x["raw"]), raw=x["raw"], mine=e.get_text().strip()))
                 v.append(e)
             rows.append(v)
         self.ab_body.append(self.panel(f"use of AI · {len(o['ai'])}", label("Compulsory: every tool, and what is your own work. It is the table in AI_LOG.md; what Claude does on this page writes itself down, the conversations are kept in ai-logs/ for the appendix.",
-                                                                       "dim", wrap=True), af, *rows))
+                                                                       "dim", wrap=True), af, *([only] if n_open else []), *rows))
 
     ab_agenda = False
+    ab_kind = ""  # what kind of line you add to the protocol
 
     def ab_meeting(self):
         """What to talk about, from what is written down already: no AI."""
@@ -466,8 +508,8 @@ class AbaPage(ReadPage, DataPage):
         r = hbox(8)
         dd = Gtk.DropDown.new_from_strings([n for _s, n in READ])
         dd.set_selected([s_ for s_, _n in READ].index(x["state"]))
-        note = Gtk.Entry(text=x["note"], placeholder_text="what you take from it (Enter)", width_chars=34)
-        save = lambda *_: GLib.idle_add(lambda: (self.ab_do("reading", id=x["id"], state=READ[dd.get_selected()][0], note=note.get_text().strip()), False)[1])  # noqa: E731
+        note = self.ab_keep(Gtk.Entry(text=x["note"], placeholder_text="what you take from it (Enter)", width_chars=34), "lit:" + x["id"])
+        save = lambda *_: GLib.idle_add(lambda: (self.ab_do("reading", self.ab_did("lit:" + x["id"]), id=x["id"], state=READ[dd.get_selected()][0], note=note.get_text().strip()), False)[1])  # noqa: E731
         dd.connect("notify::selected", save)
         note.connect("activate", save)
         r.append(dd)
