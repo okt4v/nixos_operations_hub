@@ -409,6 +409,11 @@ class Window(Gtk.ApplicationWindow):
         p.append(self.row("hub Themes", "pick a whole theme, change one, or keep this setup as yours (Super+Shift+T)",
                           button("open", lambda: self.spawn(tool("theme"), "app"), "theme app", "go")))
 
+        p = self.group("style", "the shape of the bar, popups, apps and gaps, in any palette")
+        for name, text in (("islands", "a floating bar, layered surfaces, wider gaps"), ("classic", "a flat bar, thin lines, title bars")):
+            on = s["look"].get("style") == name
+            p.append(self.row(name, text, button("in use" if on else "use", lambda n=name: self.act("look", "style", n), f"look style {name}", "on" if on else None)))
+
         p = self.group("palette", "the colours of every app at once (Super+T: dark, light)")
         flow = self.flow(2 if self.wide else 3)
         for pal in s["palettes"]:
