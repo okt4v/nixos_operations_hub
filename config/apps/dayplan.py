@@ -148,6 +148,10 @@ class PlanPage:
         self.week_of = monday.isoformat() if monday else ""
         self.load()
 
+    def show_past(self, monday):
+        self.went_of = monday.isoformat() if monday else ""
+        self.load()
+
     def open_editor(self, title):
         clear(self.editor)
         self.editor.set_visible(True)
@@ -288,7 +292,16 @@ class PlanPage:
     # ---- how the week went ----
     def fill_week(self, box, d):
         self.head(d["monday"], "week")
-        self.subtitle.set_text(f"the week of {day_name(d['monday'])}   ·   how it went")
+        monday = dt.date.fromisoformat(d["monday"])
+        this = dt.date.today() < monday + dt.timedelta(days=7)
+        self.subtitle.set_text(f"{day_name(d['monday'])} to {day_name(d['days'][-1])}, week {monday.isocalendar().week}   ·   how it went")
+        nav = hbox(4)
+        nav.append(button("‹", lambda: self.show_past(monday - dt.timedelta(days=7)), "the week before", "chip"))
+        nav.append(button("this week", lambda: self.show_past(None), None, "chip on" if this else "chip"))
+        after = button("›", lambda: self.show_past(monday + dt.timedelta(days=7)), "the week after", "chip")
+        after.set_sensitive(not this)
+        nav.append(after)
+        box.append(nav)
         p = self.panel("study sessions")
         most = max((s["planned"] for s in d["subjects"]), default=0)
         for s in d["subjects"]:
@@ -329,6 +342,6 @@ class PlanPage:
             for t in d["tests"]:
                 p.append(self.line(self.days(t["days"]), t["title"], "down" if t["days"] <= 3 else "warn"))
             box.append(p)
-        next_monday = dt.date.fromisoformat(d["monday"]) + dt.timedelta(days=7)
+        next_monday = dt.date.today() + dt.timedelta(days=7 - dt.date.today().weekday())
         self.foot.append(button("Plan next week", lambda: (setattr(self, "week_of", next_monday.isoformat()), self.go("plan")),
                                 "sessions marked every week are there already", "go"))

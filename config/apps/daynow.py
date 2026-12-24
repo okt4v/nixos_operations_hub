@@ -17,13 +17,34 @@ STRIP = {"study": "ok", "code": "acc", "talk": "warn", "distraction": "crit", "o
 
 
 def strip_area(slots):
-    """The day so far as a row of blocks, a colour per kind (hours.strip: half hours); pointing says what each was."""
-    pal = palette()
-    da = Gtk.DrawingArea(content_height=14, hexpand=True)
-    da.set_tooltip_text(f"today from {slots[0]['at']} to now, by half hours: green study, accent code, amber talk, red distraction, grey other")
+    """The day so far as a row of blocks, a colour per kind (hours.strip: half hours), the hours under it; pointing says
+    what a block was."""
+    da = Gtk.DrawingArea(content_height=30, hexpand=True)
+
+    def tip(_a, x, _y, _kb, t):
+        s = slots[max(0, min(len(slots) - 1, int(x * len(slots) / max(1, da.get_width()))))]
+        t.set_text(f"{s['at']}, half an hour: " + (f"mostly {s['cat']}, {max(1, round(s['s'] / 60))} min counted" if s["cat"] else "away, or hardly anything"))
+        return True
+
+    da.set_has_tooltip(True)
+    da.connect("query-tooltip", tip)
 
     def draw(_a, cr, w, h):
-        n = len(slots)
+        pal = palette()
+        n, all_, h = len(slots), h, 14
+        cr.select_font_face(pal["mono"])
+        cr.set_font_size(10)
+        cr.set_source_rgb(*(int(pal["mute"].lstrip("#")[j:j + 2], 16) / 255 for j in (0, 2, 4)))
+        end = w - cr.text_extents("now").x_advance
+        cr.move_to(end, all_ - 3)
+        cr.show_text("now")
+        free = 0
+        for i, s in enumerate(slots):
+            x = i * w / n
+            if (i == 0 or s["at"].endswith(":00")) and x >= free and x + 40 < end:
+                cr.move_to(x, all_ - 3)
+                cr.show_text(s["at"])
+                free = x + 48
         gap = 2 if w / n > 6 else 0
         for i, s in enumerate(slots):
             x0, x1 = i * w / n, (i + 1) * w / n - gap
@@ -35,6 +56,17 @@ def strip_area(slots):
     da.set_draw_func(draw)
     return da
 
+
+def legend(slots):
+    """What the colours of strip_area mean: only the kinds there are."""
+    row = hbox(10)
+    row.append(label("WHERE TODAY WENT", "section", hexpand=True))
+    for cat in STRIP:
+        if any(s["cat"] == cat for s in slots):
+            row.append(label(f"● {cat}", f"cat-{cat}", "legend"))
+    return row
+
+
 QUICK = "mathe 16:00 45  ·  englisch fri 17:00 weekly  ·  remind 18:00 call mum  ·  habit read  ·  t buy paper fri"
 APPS = (("Study", ("learn", "app"), "lessons, cards, tests (Super+Ctrl+L)"),
         ("Links", ("bkmarker", "app"), "bkmarker (Super+Ctrl+B)"),
@@ -44,7 +76,7 @@ APPS = (("Study", ("learn", "app"), "lessons, cards, tests (Super+Ctrl+L)"),
         ("Widgets", ("widgets", "app"), "the dashboard on the wallpaper"),
         ("Settings", ("settings",), "Super+Shift+W"),
         ("Guide", ("docs",), "how everything works"))
-CARD = {"running": "running", "lesson": "lesson", "session": "now", "break": "break", "free": "free", "done": "evening"}
+CARD = {"running": "running", "lesson": "lesson", "session": "now", "break": "break", "free": "free", "event": "on now", "done": "evening"}
 
 
 def order(start):
@@ -68,10 +100,12 @@ def allday(t):
     return [e["title"].strip() for e in t["events"] if not e["start"]]
 
 
-def menu(text, items, tip=None):
+def menu(text, items, tip=None, cls="small"):
     """A small button with a few actions under it: [(text, callback)]. What deletes goes here, never on one click."""
     mb = Gtk.MenuButton(child=label(text), tooltip_text=tip)  # a child, not a label: no arrow beside it
-    mb.add_css_class("small")
+    mb.add_css_class(cls)
+    if cls == "chip":  # among other chips: in the middle, like them
+        mb.get_child().set_xalign(0.5)
     pop = Gtk.Popover()
     box = vbox(2)
     for t, cb in items:
@@ -123,6 +157,7 @@ class NowPage:
             self.build_hero(d)
         if self.changed("rate", d["rate"]):
             clear(self.n_rate)
+            self.n_rate.set_visible(bool(d["rate"]))
             if r := d["rate"]:
                 p = self.panel(None)
                 row = hbox(6)
@@ -168,11 +203,8 @@ class NowPage:
             row.append(ell(label(n["text"]), 60))
             p.append(row)
         if d.get("strip"):
-            row = hbox(8)
-            row.append(label(d["strip"][0]["at"], "dim mono"))
-            row.append(strip_area(d["strip"]))
-            row.append(label("now", "dim mono"))
-            p.append(row)
+            p.append(legend(d["strip"]))
+            p.append(strip_area(d["strip"]))
         self.n_hero.append(p)
 
     def card_buttons(self, d):
@@ -182,7 +214,7 @@ class NowPage:
         if c["kind"] == "session":
             what = {"id": c["id"], "date": c["date"]}
             return [("Skip", lambda: self.plan({"op": "skip", **what}), None), ("Start", lambda: self.start_session(what), "go")]
-        if c["kind"] == "lesson":
+        if c["kind"] in ("lesson", "event"):
             return []
         return [(f"Focus {m}", lambda m=m: self.plan({"op": "start", "subject": "focus", "minutes": m}), None) for m in (25, 50)] + [
             ("Plan my day", lambda: self.plan_day(d["day"]), "go")]
@@ -235,8 +267,6 @@ class NowPage:
                 p.append(self.small_row(self.days(h["days"]), h["text"], "down" if h["days"] <= 1 else "dim"))
             right.append(p)
 
-        below = hbox(12, homogeneous=True)
-        box.append(below)
         tm = d["tomorrow"]
         p = self.panel("tomorrow", button("plan", lambda: self.plan_day(tm["date"]), "what to study tomorrow, in its free time", "chip"))
         if names := allday(tm):
@@ -247,12 +277,12 @@ class NowPage:
             p.append(self.small_row(start, f"{text}  {topic}".strip(), f"kind-{kind}"))
         if p.get_first_child() is p.get_last_child():  # the heading only
             p.append(label("nothing yet", "dim"))
-        below.append(p)
+        left.append(p)
         if d["tasks"]:
             p = self.panel("open tasks")
             for t in d["tasks"][:5]:
                 p.append(ell(label(t["text"]), 40))
-            below.append(p)
+            left.append(p)
         hb = self.panel("habits")
         for h in d["habits"]:
             row = hbox(4)
@@ -264,12 +294,12 @@ class NowPage:
             hb.append(row)
         if not d["habits"]:
             hb.append(label('none yet: type "habit read" in the line above', "dim", wrap=True))
-        below.append(hb)
+        right.append(hb)
 
         apps = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=12, column_spacing=4, row_spacing=4)
         for name, cmd, tip in APPS:
             apps.append(button(name, lambda c=cmd: run_async([tool(c[0]), *c[1:]]), tip, "chip"))
-        apps.append(menu("mode", [(m, lambda m=m: run_async([tool("mode"), m])) for m in d["modes"]], "switch to a mode"))
+        apps.append(menu("mode", [(m, lambda m=m: run_async([tool("mode"), m])) for m in d["modes"]], "switch to a mode", "chip"))
         box.append(apps)
 
     def small_row(self, when, text, cls):

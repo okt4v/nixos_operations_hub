@@ -105,6 +105,7 @@ class ListPage:
         name = ["", *SORTS][self.sort.get_selected()]
         self.show_rows(self.store.search(q, vec, name), top)
         self.found.set_label(f"{len(self.rows)} {'found' if text else 'links' if self.section != 'videos' else 'videos'}")
+        self.found.set_visible(bool(self.rows or text))
         self.found.other = None
         if self.others_at:
             GLib.source_remove(self.others_at)
@@ -149,7 +150,7 @@ class ListPage:
         if not rows:
             self.empty_text.set_text("Nothing fits." if self.q.get_text() or self.cat is not None else
                                      {"links": "No links yet.\nCopy one and press Ctrl+V, or import your bookmarks (Add).", "videos": "No videos yet.\nCopy a YouTube link and press Ctrl+V.",
-                                      "later": "Nothing to read later.\nPress l on a link to put it here."}[self.section])
+                                      "later": "Nothing kept for later.\nOn any link, the button “later” or the key L puts it here."}[self.section])
             return self.pick(None)
         ids = [r["id"] for r in rows]
         if len(several) > 1 and len(left := [i for i, x in enumerate(ids) if x in several]) > 1:
