@@ -6,6 +6,13 @@
 
 {
   home.activation.palette = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    [ ! -x "${osConfig.hub.dir}/bin/theme" ] || run "${osConfig.hub.dir}/bin/theme" gen
+    hubPal() { # at every boot this holds up the login (0.7 s): only when something it reads has changed
+      local hub=${osConfig.hub.dir} pal="$HOME/.config/pal"
+      [ -x "$hub/bin/theme" ] || return 0
+      if [ -e "$pal/.generated" ] && [ -e "$pal/current" ] && [ -z "$(find "$hub/bin" "$hub/config" "$hub/logo" \
+        "$pal/font" "$pal/look" "$pal/palettes" -name __pycache__ -prune -o -newer "$pal/.generated" -print -quit 2>/dev/null)" ]; then return 0; fi
+      run "$hub/bin/theme" gen && run touch "$pal/.generated"
+    }
+    hubPal
   '';
 }

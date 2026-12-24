@@ -17,7 +17,7 @@
     backend = "docker";
     containers.excalidraw = {
       image = "excalidraw/excalidraw:latest";
-      ports = [ "3002:80" ];
+      ports = [ "127.0.0.1:3002:80" ]; # this machine only: docker opens its ports past the firewall
       autoStart = false;
     };
   };
