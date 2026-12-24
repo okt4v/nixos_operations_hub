@@ -10,6 +10,7 @@
 #   day close             the evening: what got done, what moves to tomorrow, the inbox, one line
 #                         (also hub shutdown); written into ~/doc/notes/daily/<day>.md
 #   day show              today in the terminal
+#   day undo              take back the last change to the plan (within 15 minutes; Ctrl+Z in the window)
 #   day time [today|yesterday|week|<date>]   study, code, talk, distraction, other
 #   day screen [today|yesterday|week|month|<date>]   screen time: apps, programs in terminals, websites,
 #                         what played (also in the background) and how long things ran

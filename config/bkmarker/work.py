@@ -20,7 +20,7 @@ import time
 
 from bkmarker import fetch as F
 from bkmarker.store import MODEL, UNINDEXED, VIDEO
-from bkmarker.urls import youtube_id
+from bkmarker.urls import is_local, youtube_id
 
 MODEL_URL = f"https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/resolve/main/{MODEL}.gguf"
 MODEL_SHA = "d4e388894e09cf3816e8b0896d81d265b55e7a9fff9ab03fe8bf4ef5e11295ac"
@@ -278,6 +278,8 @@ def check(store):
                 if f.exception():
                     continue
                 gone, status, no_server = f.result()
+                if no_server and is_local(jobs[f]["url"]):  # the machine at home is off, the page is not gone
+                    continue
                 if no_server and not F.online():
                     pool.shutdown(cancel_futures=True)
                     store.set_meta("check", f"the network went away after {n} links")

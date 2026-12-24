@@ -362,10 +362,62 @@ pauses = P.Screen()
 same("break nudge", [pauses.add(True, 1500), pauses.add(False, 200), pauses.add(True, 1500), pauses.add(True, 1500)], [False, False, False, True])
 
 # one khal for a week: days by their headings, all-day ones without a time
-W.run = lambda *a: (True, "07.12.2026\n|| Holiday\n14:00|15:00|Physio\na second line of it\n09.12.2026\n19:00|03:00|Late | one\n")
+W.run = lambda *a: (True, "07.12.2026\n||07.12.2026|07.12.2026| Holiday\n14:00|15:00|07.12.2026|07.12.2026|Physio\n14:00|15:00|07.12.2026|07.12.2026|Physio\n"
+                        "a second line of it\n09.12.2026\n19:00|03:00|09.12.2026|10.12.2026|Late | one\n"
+                        "10.12.2026\n19:00|03:00|09.12.2026|10.12.2026|Late | one\n10:00|15:00|10.12.2026|12.12.2026|Trip\n"
+                        "11.12.2026\n10:00|15:00|10.12.2026|12.12.2026|Trip\n12.12.2026\n10:00|15:00|10.12.2026|12.12.2026|Trip\n"
+                        "02:00|03:00|12.12.2026|12.12.2026|Bar\n20:00|00:00|12.12.2026|13.12.2026|Film\n13.12.2026\n20:00|00:00|12.12.2026|13.12.2026|Film\n")
 ev = P.events(mon, mon + dt.timedelta(days=6))
 same("events of a week", (len(ev), ev["2026-12-07"], ev["2026-12-08"], ev["2026-12-09"][0]["title"]),
      (7, [{"start": "", "end": "", "title": " Holiday"}, {"start": "14:00", "end": "15:00", "title": "Physio"}], [], "Late | one"))
+
+rows = {k[-2:]: [(e["start"], e["end"], e["title"]) for e in v] for k, v in ev.items()}
+same("over midnight: only with its evening", (rows["09"], rows["13"]), ([("19:00", "03:00", "Late | one")], []))
+same("over days: from, all day, until", (rows["10"], rows["11"], rows["12"]),
+     ([("10:00", "05:00", "Trip")], [("", "", "Trip"), ("02:00", "03:00", "Bar")], [("05:00", "15:00", "Trip"), ("20:00", "00:00", "Film")]))
+same("free around them", [P.free({"sessions": [], "run": None}, dt.date(2026, 12, n), at("2026-12-07T08:00"), [], ev[f"2026-12-{n:02d}"]) for n in (10, 12)],
+     [[], [(900, 1200)]])
+same("a gap ends with the day", P.gaps([(1300, 1400)], 1280, 1290), [])
+
+# taking back
+with P.change() as d:
+    keep = json.dumps(d["sessions"], sort_keys=True)
+D.save_plan({"op": "add", "rows": [{"date": "2026-12-20", "start": "10:00", "min": 30, "subject": "undo"}]})
+same("taken back", (D.save_plan({"op": "undo"}), json.dumps(P.read()["sessions"], sort_keys=True) == keep), ("taken back: added", True))
+for name, when_ in (("once only", None), ("not much later", dt.datetime.now() + dt.timedelta(hours=1))):
+    if when_:
+        D.save_plan({"op": "add", "rows": [{"date": "2026-12-20", "start": "10:00", "min": 30, "subject": "undo"}]})
+    try:
+        P.take_back(when_)
+        same(f"taken back {name}", False, True)
+    except ValueError as e:
+        same(f"taken back {name}", str(e), "nothing to take back")
+P.take_back()
+
+# reminders: one that is over is no reminder, and 00:10 is late at night
+for bad in ("remind today 09:00 x", "remind 2026-12-01 09:00 x", "remind 99999999999h x"):
+    try:
+        P.parse(bad, now)
+        same(f"'{bad}' refused", False, True)
+    except ValueError:
+        same(f"'{bad}' refused", True, True)
+night = P.parse("remind 20m daily pills", at("2026-12-07T23:50"))[1]
+same("daily after midnight", (night["date"], night["time"]), ("2026-12-07", "00:10"))
+with P.change() as d:
+    d["reminders"] = []
+    P.remind(d, **night)
+asked.clear()
+P.tick(at("2026-12-08T00:05"))
+P.tick(at("2026-12-08T00:11"))
+P.tick(at("2026-12-08T05:01"))
+same("comes at 00:10, not at 05:00", asked, ["Reminder"])
+with P.change() as d:
+    d["reminders"] = []
+same("one odd tab does not hide the others", S.tabs_of({"windows": [{"tabs": [{"entries": [{"title": t, "url": u}]} for t, u in (("a", "https://a.com"), ("b", "http://[x"))]}]}),
+     {"a": "a.com", "b": "other pages"})
+busy_day = {"lessons": [], "sessions": [], "events": [{"start": "14:00", "end": "15:30", "title": "Physio"}, {"start": "", "end": "", "title": "Holiday"}]}
+same("an appointment is what is on", [D.card(at(f"2026-12-07T{t}"), busy_day, None, 0)["title"] for t in ("13:00", "14:30", "16:00")],
+     ["Free until 14:00", "Physio", "Nothing planned from here on"])
 
 # fit: the first free time before the date, after school; none when the days are full
 fit_day = dt.date(2026, 12, 9)  # a Wednesday, nothing in the cache

@@ -110,7 +110,8 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | have my study time planned | *Plan* › `plan` under a day, or *plan my day* on *Now*: untick what you do not want, *Add them* |
 | be reminded of something | `remind 20m tea`, `remind fri 17:30 leave`, `remind 07:00 daily vitamins`; `remind list`, `remind rm <n>` |
 | keep a habit | type `habit read` on *Now*, tick it each day; *Week* shows the streaks |
-| start the day | it opens by itself at the first use of a day; `Super+Ctrl+T` or `day morning`. Pick today's things (no limit): they are at the top of the *tasks* widget |
+| take back a change to my plan | `Ctrl+Z` in the day window, or `day undo`: the last session, reminder, habit or plan you added, moved, skipped or deleted, for 15 minutes |
+| start the day | a notification offers it at the first use of a day; or `Super+Ctrl+T` › *Morning*, `day morning`. Pick today's things (no limit): they are at the top of the *tasks* widget |
 | close the day | it opens when you choose *Wind down*; `hub shutdown` or `day close`: done, tomorrow (its deadline moves to tomorrow) or later (a week from now), the inbox (a line made a task is due by the day at its end, else in a week), one line into today's note |
 | get mail and chats in batches, not one by one | the side panel, the app's *later*: its notifications wait there, and one summary comes at 12:00, 17:00 and 20:00 (`notifs digest at …`) |
 | see whether my battery is wearing out | `energy health`: capacity month by month and the points lost since the first (it starts counting once the feature `power` runs) |
@@ -624,7 +625,8 @@ command or subcommand completes as soon as its header says so. `ls` is plain lsd
 `day` (`Super+Ctrl+T`) is the window that guides through the day. A day runs from 05:00 to 05:00, so a late
 night still belongs to the day before. Its pages are down the left side, `Ctrl+1` to `Ctrl+6` (`Ctrl+Page Up/Down`
 the one beside); `Ctrl+F` is the line on *Now*. Escape first leaves a field, then closes the form under the week, and
-closes the window last; typed text in *Morning* or *Evening* it names first (a second Escape closes).
+closes the window last; typed text in *Morning* or *Evening* it names first (a second Escape closes), and that text waits
+while you look at another page. `Ctrl+Z` takes back the last change to the plan. *Week* goes back to earlier weeks with `‹`.
 
 - **Now** is what it opens: on top what to do now (the lesson, the running or next session, "free until
   16:00") with a button for it and what comes next; the line to type into, which says what it understood
@@ -1079,10 +1081,10 @@ Its pages are `Ctrl+1` … `Ctrl+9`:
 
 | Page | What is on it |
 |---|---|
-| Home | one field that searches, or saves a link you paste; what you saved last, what waits for later, and a handful you saved and never opened (others every day); your categories and the twelve most used tags |
+| Home | one field that searches, or saves a link you paste; what you saved last, what waits for later (or, when nothing does, what you opened lately), and a handful you saved and never opened (others every day); your categories and the twelve most used tags |
 | Links | categories on the left, the list, and the link you picked on the right: open, favourite, later, category (with a guess when enough of the links most like it agree), tags, notes (saved by themselves), what it is, the saved text, *more like this*. *find more* looks for similar ones on GitHub or the web. Drag a link onto a category to file it. **Several at once**: `Ctrl`+click, `Shift`+click or `Shift`+`↑` `↓`, `Ctrl+A` for all that are shown; then file, tag, mark, open, copy or throw them away together. A search shows under each link the place in your note or the page that has the words, and says *Nothing fits* when no word is there and nothing is close in meaning. The tags of the link are buttons: a click lists the links with it (`tag:x`) |
 | Videos | YouTube links with their pictures; what is said in them is found, too |
-| Read later | what you put there with `l` |
+| Read later | what you put there with the button *later* or the key `l` |
 | Ask | ask in your own words ("what do I have for…"): Claude answers from your links and names them |
 | Discover | Claude searches the web for pages you do not have yet; *save* keeps one |
 | Add | paste any text with links in it; import from a browser on this machine, a file (a browser's export, a copy from here, any text) or GitHub stars; export as HTML (for a browser) or JSON (a copy) into `~/dl` |
@@ -1101,6 +1103,8 @@ In a terminal: `bkmarker <words>`, `bkmarker open <number>`, `bkmarker add`, `bk
   once). *Read their archived copies* asks archive.org for the
   addresses. Only *Ask*, *ask Claude*, *let Claude propose* and *Discover* send something to Claude. The first three: the links in question,
   with a part of their text. *Discover*: what you look for, and the addresses of up to 40 links of yours close to it, so that it leaves them out; it searches the web.
+- Addresses at home (`localhost:8096`, `192.168.…`, `nas.local`) can be saved too. They are never sent to archive.org, and one that does not
+  answer is not called gone: you may only be elsewhere.
 - GitHub allows 60 questions an hour; after `gh auth login` it is 5000, and *GitHub stars* can import your own without a name.
 - Everything is in `~/.local/share/bkmarker`. The snapshots of `/home` have it; a copy on another disk or machine only once a backup
   is on (`backupExternal`, `backupHomelab`, `backupCloud`, see *Safety*), or when you export one (*Add*, *a copy (JSON)*).

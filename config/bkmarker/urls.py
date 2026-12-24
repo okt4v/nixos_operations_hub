@@ -1,5 +1,6 @@
 """Addresses: one form per page (so nothing is saved twice), URLs found in text, YouTube and GitHub links."""
 
+import ipaddress
 import re
 import urllib.parse
 
@@ -51,9 +52,24 @@ def host_of(url):
     return h.removeprefix("www.")
 
 
+def is_local(url):
+    """An address of this machine or the network at home (also Tailscale's), or one with a password in it: not to be told to others,
+    and no answer from it says only that the machine is off."""
+    auth = re.split(r"[/?#]", re.sub(r"^\w+://", "", url))[0]
+    host = auth.rpartition("@")[2]
+    host = host[1:].partition("]")[0] if host.startswith("[") else host.partition(":")[0]
+    try:
+        ip = ipaddress.ip_address(host)
+        return "@" in auth or not ip.is_global
+    except ValueError:
+        return "@" in auth or "." not in host or host.endswith((".local", ".lan", ".home", ".internal", ".home.arpa", ".localhost", ".ts.net"))
+
+
 def same_key(url):
-    """Equal for addresses that are almost surely the same page: http or https, www or not, /index.html, capitals."""
-    return re.sub(r"/(index\.(html?|php))?$", "", re.sub(r"^https?://(www\.)?", "", url.lower()))
+    """Equal for addresses that are almost surely the same page: http or https, www or not, /index.html, capitals (not those after
+    the ?: there they are part of an id)."""
+    page, mark, query = re.sub(r"^https?://(www\.)?", "", url, flags=re.I).partition("?")
+    return re.sub(r"/(index\.(html?|php))?$", "", page.lower()) + mark + query
 
 
 def extract(text):
@@ -68,7 +84,8 @@ def extract(text):
             else:
                 break
         n = normalize(raw if raw.lower().startswith("http") else "https://" + raw)
-        if n and "." in n:
+        # http://word is an example in a text; with a port, or localhost, it is a page at home
+        if n and ("." in n or re.match(r"https?://(localhost|\[[0-9a-f:]+\]|[\w-]+:\d+)([:/?#]|$)", n)):
             out[n] = True
     return list(out)
 

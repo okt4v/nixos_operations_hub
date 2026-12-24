@@ -78,10 +78,14 @@ def like(v):
     return re.sub(r"([%_\\])", r"\\\1", v)
 
 
+FLAGS = ("star", "later", "unread", "dead", "failed", "video")
+
+
 def parse(text):
     """A search box's text: words, and filters like tag:x site:y cat:"two words" is:star|later|unread|dead|failed."""
     q = {"text": ""}
     words = []
+    text = text.replace("\0", " ")  # SQLite takes it for the end
     for key, quoted, val, word in re.findall(r'\b(tag|site|cat|is|dead):(?:"([^"]*)"?|(\S+))|(\S+)', text):
         v = (quoted or val).strip()
         if word or not v:
@@ -89,7 +93,9 @@ def parse(text):
         elif key == "dead":
             q["dead"] = v != "no"
         elif key == "is":
-            q[{"starred": "star", "broken": "dead"}.get(v, v)] = True
+            v = {"starred": "star", "favourite": "star", "broken": "dead", "gone": "dead", "unopened": "unread"}.get(v.lower(), v.lower())
+            if v in FLAGS:  # half typed or no such thing: not a filter
+                q[v] = True
         else:
             q[key] = v
     q["text"] = " ".join(words)

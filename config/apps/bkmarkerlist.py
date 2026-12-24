@@ -105,6 +105,7 @@ class ListPage:
         name = ["", *SORTS][self.sort.get_selected()]
         self.show_rows(self.store.search(q, vec, name), top)
         self.found.set_label(f"{len(self.rows)} {'found' if text else 'links' if self.section != 'videos' else 'videos'}")
+        self.found.set_visible(bool(self.rows or text))
         self.found.other = None
         if self.others_at:
             GLib.source_remove(self.others_at)
@@ -149,7 +150,7 @@ class ListPage:
         if not rows:
             self.empty_text.set_text("Nothing fits." if self.q.get_text() or self.cat is not None else
                                      {"links": "No links yet.\nCopy one and press Ctrl+V, or import your bookmarks (Add).", "videos": "No videos yet.\nCopy a YouTube link and press Ctrl+V.",
-                                      "later": "Nothing to read later.\nPress l on a link to put it here."}[self.section])
+                                      "later": "Nothing kept for later.\nOn any link, the button “later” or the key L puts it here."}[self.section])
             return self.pick(None)
         ids = [r["id"] for r in rows]
         if len(several) > 1 and len(left := [i for i, x in enumerate(ids) if x in several]) > 1:
@@ -175,7 +176,7 @@ class ListPage:
         if scroll:
             view = self.gv if self.section == "videos" else self.lv
             GLib.idle_add(lambda: (view.get_model() and i < len(self.rows) and view.scroll_to(i, Gtk.ListScrollFlags.FOCUS if view.get_focus_child() else Gtk.ListScrollFlags.NONE, None), False)[1])
-        if not self.cur or self.cur["id"] != self.rows[i]["id"]:
+        if not self.cur or self.shown != self.rows[i]["id"]:  # cur may be chosen before its fields are on the right
             self.pick(self.rows[i]["id"])
         elif not self.editing() and any(self.cur.get(k) != v for k, v in self.rows[i].items() if k != "hit"):  # nothing new: do not build it again
             self.pick(self.cur["id"])
@@ -490,7 +491,7 @@ class ListPage:
 
     def flush(self):
         """Save what was written in the fields of the link."""
-        if not self.cur:
+        if not self.cur or self.shown != self.cur["id"]:  # the fields are another link's: never write them into this one
             return
         new = {"title": " ".join(self.d_title.get_text().split()), "tags": self.d_tags.get_text(), "notes": tv_text(self.d_notes).strip()}
         if new == self.was:
@@ -502,14 +503,15 @@ class ListPage:
         self.say("saved")
         GLib.idle_add(lambda: (self.changed(), False)[1])
 
-    was = {}
+    was, shown = {}, None  # what the fields on the right held when they were filled, and whose they are
 
     def pick(self, i):
         """Show a link on the right."""
-        other = not self.cur or self.cur["id"] != i
+        other = self.shown != i
         if other:
             self.flush()
         r = self.cur = self.store.get(i) if i else None
+        self.shown = i if r else None
         self.detail.set_visible(bool(r))
         if not r:
             return
@@ -639,7 +641,7 @@ class ListPage:
         rows = self.undo.pop()
         self.store.put_back(rows)
         if self.on_browse() and len(rows) == 1:
-            self.cur = self.store.get(rows[0]["id"])  # picked again, where it was
+            self.cur, self.shown = self.store.get(rows[0]["id"]), None  # picked again, where it was, with the fields as they are now
         self.changed(f"taken back: {len(rows)} links" if len(rows) > 1 else "taken back")
 
     def summarize(self):

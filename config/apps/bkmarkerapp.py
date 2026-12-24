@@ -29,16 +29,17 @@ from bkmarkertidy import TidyPages  # noqa: E402
 from bkmarker import work  # noqa: E402
 from bkmarker.store import Store  # noqa: E402
 from bkmarker.urls import extract  # noqa: E402
-from hubgtk import Sidebar, button, clear, fit, hbox, label, start_css, vbox  # noqa: E402
+from hubgtk import ell, Sidebar, button, clear, fit, hbox, label, start_css, vbox  # noqa: E402
 from learnkit import scrolled, section, tile  # noqa: E402
 
 # id, glyph, name, the group it starts, what it is for
-PAGES = [("home", "⌂", "Home", "library", ""), ("links", "☰", "Links", "", "Enter opens · s star · l later · c category · t tags · n notes · Ctrl+click: several"),
-         ("videos", "▶", "Videos", "", "found by what is said in them, too"), ("later", "◷", "Read later", "", "l takes a link off again"),
+PAGES = [("home", "⌂", "Home", "library", ""), ("links", "☰", "Links", "", "Enter opens · S star · L later · C category · T tags · N notes · Ctrl+click: several"),
+         ("videos", "▶", "Videos", "", "found by what is said in them, too"), ("later", "◷", "Read later", "", "what you kept for a quiet moment; the key L or the button “later” takes a link off again"),
          ("ask", "◐", "Ask", "find", "Claude answers from what you saved"), ("discover", "✦", "Discover", "", "pages you do not have yet"),
          ("add", "+", "Add", "keep", "save, import, take with you"), ("sort", "▤", "Sort", "", "categories and tags"),
          ("upkeep", "✓", "Upkeep", "", "what is gone, unreadable, double")]
 IDS = [p[0] for p in PAGES]
+HOME_ROWS = 6
 MODELS = [("Claude's default", ""), ("Fable", "fable"), ("Opus", "opus"), ("Sonnet", "sonnet"), ("Haiku", "haiku")]
 MODEL_FILE = os.path.expanduser("~/.cache/bkmarker/model")
 
@@ -70,6 +71,7 @@ class Window(ListPage, TidyPages, Gtk.ApplicationWindow):
         dd.set_selected(ids.index(os.environ.get("BKMARKER_MODEL", "")) if os.environ.get("BKMARKER_MODEL", "") in ids else 0)
         dd.connect("notify::selected", self.on_model)
         self.side.foot.append(dd)
+        self.side.set_hexpand(False)  # folded, the logo in it asks for room, and the bar took a share of the window's
         root.append(self.side)
 
         main = vbox(10, hexpand=True)
@@ -320,29 +322,34 @@ class Window(ListPage, TidyPages, Gtk.ApplicationWindow):
         box.append(self.hm_q)
         self.hm_tiles = hbox(10, homogeneous=True)
         box.append(self.hm_tiles)
-        cols = hbox(14, homogeneous=True, vexpand=True)
-        self.hm = {}
-        for key in ("new", "later", "old"):
-            p = vbox(4)
+        cols = hbox(14, homogeneous=True)
+        self.hm, self.hm_cols = {}, {}
+        for key in ("new", "later", "lately", "old"):
+            p = self.hm_cols[key] = vbox(4)
             p.add_css_class("panel2")
             h = hbox(6)
-            h.append(section({"new": "just saved", "later": "for later", "old": "saved and forgotten"}[key]))
+            h.append(section({"new": "just saved", "later": "for later", "lately": "opened lately", "old": "saved and forgotten"}[key]))
+            ell(h.get_first_child(), 30)  # gives way in a narrow window, and pushes the button to the right
+            if key == "later":
+                self.hm_all = button("all", lambda: self.go("later"), "the Read later page", "chip")
+                h.append(self.hm_all)
             if key == "old":
-                h.append(Gtk.Box(hexpand=True))
                 h.append(button("others", lambda: (setattr(self, "dice", random.random()), self.load_home()), "another handful you never opened", "chip"))
             p.append(h)
             self.hm[key] = vbox(1)
-            p.append(scrolled(self.hm[key]))
+            p.append(self.hm[key])
             cols.append(p)
         self.dice = time.strftime("%F")  # the same ones all day
         box.append(cols)
-        box.append(section("categories"))
+        self.hm_cats_head = section("categories")
+        box.append(self.hm_cats_head)
         self.hm_cats = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=14, column_spacing=4, row_spacing=4)
         box.append(self.hm_cats)
-        box.append(section("tags"))
+        self.hm_tags_head = section("tags")
+        box.append(self.hm_tags_head)
         self.hm_tags = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=14, column_spacing=4, row_spacing=4)
         box.append(self.hm_tags)
-        return box
+        return scrolled(box)
 
     def home_enter(self, e):
         t = e.get_text().strip()
@@ -358,24 +365,38 @@ class Window(ListPage, TidyPages, Gtk.ApplicationWindow):
         c = self.store.counts()
         clear(self.hm_tiles)
         week = self.store.one("SELECT COUNT(*) FROM links WHERE deleted_at=0 AND added_at>?", time.time() - 7 * 86400)
-        opened = c["total"] - c["unread"]
         for k, v, sub, do in (("links", c["total"] - c["videos"], f"{week} new this week", lambda: self.go("links")), ("videos", c["videos"], "with what is said in them", lambda: self.go("videos")),
-                              ("for later", c["later"], "waiting", lambda: self.go("later")), ("favourites", c["starred"], "s on a link", lambda: self.open_search("is:star")),
-                              ("opened", opened, f"of {c['total']}", lambda: self.open_search("is:unread")), ("to sort", c["unsorted"], "without a category", lambda: self.go("sort"))):
+                              ("for later", c["later"], "waiting" if c["later"] else "nothing kept", lambda: self.go("later")), ("favourites", c["starred"], "marked with ★", lambda: self.open_search("is:star")),
+                              ("unread", c["unread"], "never opened", lambda: self.open_search("is:unread")), ("to sort", c["unsorted"], "without a category", lambda: self.go("sort"))):
             b = Gtk.Button(child=tile(k, str(v), sub))
+            for n, lb in enumerate(b.get_child()):  # half a screen is enough: the small lines give way
+                if n != 1:
+                    lb.set_wrap(False)
+                    lb.set_ellipsize(3)
             b.get_child().remove_css_class("tile")
             b.add_css_class("tile")
             b.connect("clicked", lambda _b, do=do: do())
+            if k == "for later" or k == "favourites":
+                b.set_tooltip_text({"for later": "On any link: the button “later”, or the key L", "favourites": "On any link: the button ★, or the key S"}[k])
             self.hm_tiles.append(b)
         old = self.store.rows("WHERE deleted_at=0 AND opened=0 AND dead=0 AND later=0 ORDER BY id")
-        rows = {"new": self.store.rows("WHERE deleted_at=0 ORDER BY added_at DESC, id DESC LIMIT 12"), "later": self.store.rows("WHERE deleted_at=0 AND later=1 ORDER BY added_at LIMIT 12"),
-                "old": random.Random(self.dice).sample(old, min(8, len(old)))}
+        rows = {"new": self.store.rows("WHERE deleted_at=0 ORDER BY added_at DESC, id DESC LIMIT ?", HOME_ROWS),
+                "later": self.store.rows("WHERE deleted_at=0 AND later=1 ORDER BY added_at LIMIT ?", HOME_ROWS),
+                "lately": self.store.rows("WHERE deleted_at=0 AND opened>0 ORDER BY opened_at DESC LIMIT ?", HOME_ROWS),
+                "old": random.Random(self.dice).sample(old, min(HOME_ROWS, len(old)))}
+        self.hm_all.set_label(f"all {c['later']}")
+        self.hm_all.set_visible(c["later"] > HOME_ROWS)
+        self.hm_cols["later"].set_visible(c["later"] > 0)  # an empty column says nothing; the tile above has the way there
+        self.hm_cols["old"].set_visible(c["total"] > 0)
+        self.hm_cols["lately"].set_visible(not c["later"] and len(rows["lately"]) > 2)
         for key, got in rows.items():
             clear(self.hm[key])
             for r in got:
-                self.hm[key].append(mini(r, self.show_link, f"{ago(r['added_at'])}  ·  {r['category'] or r['host']}" if key == "new" else None))
-            if not got:
-                self.hm[key].append(label({"new": "Nothing yet: Add brings your bookmarks in.", "later": "Press l on a link to keep it here.", "old": "You opened everything."}[key], "dim", wrap=True))
+                self.hm[key].append(mini(r, self.show_link, f"{ago(r['added_at'] if key == 'new' else r['opened_at'])}  ·  {r['category'] or r['host']}" if key in ("new", "lately") else None))
+            if not got and key in ("new", "old"):
+                self.hm[key].append(label({"new": "Nothing yet. Paste an address above, or bring in what your browser has: Add, on the left (Ctrl+7).", "old": "You opened everything."}[key], "dim", wrap=True))
+        self.hm_cats_head.set_visible(bool(self.store.categories()))
+        self.hm_tags_head.set_visible(bool(self.store.tags()))
         self.hm_cats.remove_all()
         for name, n in self.store.categories():
             self.hm_cats.append(button(f"{name}  {n}", lambda name=name: self.open_cat(name), None, "chip"))
