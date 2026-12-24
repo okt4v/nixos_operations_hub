@@ -20,6 +20,12 @@ def run(same):
     session_ran_out(same, B)
     search_all(same, pdfs, tmp)
     find_in_book(same, B)
+    broken_marks(same, B)
+    released_meanwhile(same, B)
+    page_without_picture(same, B)
+    sources_of_the_paper(same, tmp)
+    word_text(same, tmp)
+    phone_page(same)
 
 
 def marks_while_syncing(same, B):
@@ -155,3 +161,147 @@ def find_in_book(same, B):
     same("a word in a book is found", (hit.get("n"), got["pages"]), (2, 2))
     same("where it stands", bool(hit) and 50 < hit["boxes"][0][0] < 130, True)  # page units: half the pixels
     same("nothing where nothing is", B.find("two", "Integral")["hits"], [])
+
+
+def broken_marks(same, B):
+    """A marks file that cannot be read is kept beside, not written over by the next mark."""
+    import contextlib
+    import io
+
+    path = B.marks_path("two")
+    with open(path, "w") as f:
+        f.write('{"para": {"twopg1": ')
+    with contextlib.redirect_stderr(io.StringIO()):
+        B.set_mark("two", 1, "sketch", [{"type": "path", "path": "M1,1L5,5"}])
+    kept = [n for n in os.listdir(B.BOOKS) if n.startswith("two.json.broken")]
+    same("a broken marks file is kept", (len(kept), len(B.load_marks("two")["para"])), (1, 1))
+
+
+def released_meanwhile(same, B):
+    """Opening a book takes seconds; one released meanwhile stays released, and another book's change is not undone."""
+    reg = B.registry()
+    reg["slow"] = {"kind": "d4s", "title": "Langsam", "code": "x", "id": "1"}
+    reg["other"] = {"kind": "d4s", "title": "Anderes", "base": "https://example.invalid/o/", "pages": 1, "subject": ""}
+    B.save_registry(reg)
+
+    def launch(_web, _code):
+        now = B.registry()
+        now["other"]["subject"] = "chemie"
+        now["slow"]["released"] = True
+        B.save_registry(now)
+        return "https://example.invalid/slow/", "IDRViewer"
+
+    real = B.launch, B.viewer_info
+    B.launch, B.viewer_info = launch, lambda url, _page: {"base": url, "pages": 7}
+    try:
+        B.ensure_open("slow", web=object())
+    finally:
+        B.launch, B.viewer_info = real
+    now = B.registry()
+    same("changes made while a book opens stay", (now["other"]["subject"], now["slow"].get("released"), now["slow"]["pages"]), ("chemie", True, 7))
+
+
+def page_without_picture(same, B):
+    """A picture that did not load is no reason to keep the page without it for ever."""
+    reg = B.registry()
+    reg["pics"] = {"kind": "d4s", "title": "Bilder", "base": "https://example.invalid/pics/", "para_id": "pics", "pages": 2, "layout": "flat"}
+    B.save_registry(reg)
+
+    class Web:
+        def req(self, url, data=None, headers=None, follow=True, raw=False):
+            if url.endswith(".svg"):
+                return 200, url, b'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="9" height="9"><image xlink:href="1.png"/></svg>'
+            return 503, url, b""
+
+    try:
+        B.fetch_page("pics", 1, Web())
+        said = False
+    except SystemExit:
+        said = True
+    same("a page whose picture is missing is not kept", (said, os.path.exists(os.path.join(B.book_dir("pics"), "1.svg"))), (True, False))
+
+
+def sources_of_the_paper(same, tmp):
+    """The .bib and the .tex files of a paper."""
+    import aba
+
+    got = aba.entries("""@book{a2020,
+  title = {{Schulden in {{Griechenland}}, neu verhandelt}},
+  author = "Müller, Anna and Ünal, Can",
+  note = {year = 1999, nothing},
+  year = 2020
+}
+@article{b, title={Kurz}, date={2021-05-01}, author={{OECD, Paris}}}
+""")
+    same("a .bib entry's fields", [(e["title"], e["author"], e["year"]) for e in got],
+         [("Schulden in Griechenland, neu verhandelt", "Müller, Anna and Ünal, Can", "2020"), ("Kurz", "OECD, Paris", "2021")])
+    same("a row of the AI log without its last |", aba.cells("| a | b \\| c | d | e"), ["a", "b | c", "d", "e"])
+    d = os.path.join(tmp, "aba")
+    os.makedirs(os.path.join(d, "paper"))
+    real = aba.folder
+    aba.folder = lambda: os.path.realpath(d)
+    try:
+        for name, text in (("paper.tex", "\\documentclass{article}\\begin{document}\\section{Eins}\\input{zwei}\\end{document}"), ("zwei.tex", "\\section{Zwei} Text TODO mehr"),
+                           ("paper.pdf", "x")):
+            with open(os.path.join(d, "paper", name), "w") as f:
+                f.write(text)
+        for name, t in (("paper.tex", 1000), ("paper.pdf", 2000), ("zwei.tex", 3000)):
+            os.utime(os.path.join(d, "paper", name), (t, t))
+        p = aba.paper()
+        say = {c["say"]: c for c in p["checks"]}
+        same("a chapter in a file of its own counts", ([c["name"] for c in p["chapters"]], p["edited"]), (["Eins", "Zwei"], 3000.0))
+        same("its TODO is found", next((c["why"] for s, c in say.items() if "TODO" in s), "")[:16], "zwei.tex, line 1")
+        same("a PDF older than a chapter is old", say["the PDF is as new as the text"]["ok"], False)
+    finally:
+        aba.folder = real
+
+
+def word_text(same, tmp):
+    """A tab in a Word file is a tab, not a new line; a long file name still fits."""
+    import zipfile
+
+    import edu
+
+    path = os.path.join(tmp, "blatt.docx")
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("word/document.xml", "<w:p><w:t>Name:</w:t><w:tab/><w:t>Anna</w:t></w:p><w:p><w:t>B</w:t></w:p>")
+    with open(edu.readable(path)) as f:
+        same("tabs of a Word file", f.read(), "Name:\tAnna\nB\n")
+    name = edu.short_name("ä" * 200 + ".pdf")
+    same("a long file name", (len(name.encode()) <= 180, name.endswith("ä.pdf")), (True, True))
+
+
+def phone_page(same):
+    """The phone page's server: who may ask, and for what."""
+    import http.client
+    import http.server
+    import threading
+
+    import learn as L
+    import web
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), web.H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    os.makedirs(L.ROOT, exist_ok=True)
+    for name in ("geheim.conf", "bild.png"):
+        with open(os.path.join(L.ROOT, name), "w") as f:
+            f.write("x")
+
+    def ask(method, path, body=None, **head):
+        c = http.client.HTTPConnection("127.0.0.1", srv.server_port, timeout=5)
+        c.request(method, path, body, {k.replace("_", "-"): v for k, v in head.items()})
+        return c.getresponse().status
+
+    here = f"127.0.0.1:{srv.server_port}"
+    real, web.TOKEN = web.TOKEN, "t0ken"
+    try:
+        same("the phone page wants its token", [ask("GET", "/"), ask("GET", "/?k=%C3%A4"), ask("GET", "/", Cookie="lk=t0kenx"), ask("GET", "/?k=t0ken"), ask("GET", "/", Cookie="a=b; lk=t0ken")], [403, 403, 403, 200, 200])
+        web.TOKEN = ""
+        same("it hands out pictures only", [ask("GET", "/img?p=geheim.conf"), ask("GET", "/img?p=../../etc/passwd"), ask("GET", "/img?p=bild.png")], [404, 404, 200])
+        same("another website cannot send grades", [ask("POST", "/api/rate-batch", '{"items": []}', Origin=o) for o in ("https://evil.example", "http://" + here)], [403, 200])
+        same("a length that is none", ask("POST", "/api/rate-batch", None, Content_Length="-5"), 413)
+    finally:
+        web.TOKEN = real
+        srv.shutdown()
+        for name in ("geheim.conf", "bild.png"):
+            os.unlink(os.path.join(L.ROOT, name))
