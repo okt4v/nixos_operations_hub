@@ -94,7 +94,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | see what a command takes | type it and press Tab: subcommands with what they do, then names (`hub feature on <Tab>`, `look blur <Tab>`, `theme <Tab>`). The header of `bin/<command>` is the full help |
 | add a symbol to the markets watchlist | `hub mkt watch add AAPL` (checked with Yahoo first); `hub mkt watch rm AAPL`, `hub mkt watch` lists it, `hub mkt watch edit` opens `config/market/watchlist`. Symbols as on finance.yahoo.com: `VWCE.DE`, `BTC-EUR`, `EURUSD=X`, `^GSPC` |
 | choose what the markets widget shows | the widgets app (`Super+Ctrl+W`), *markets*: 1d 1w 1m 3m 6m ytd 1y, day range, 52-week position, sparkline; or `hub mkt cols` |
-| start a project | `hub new <template> <name>` (templates: c dsa go node pen py quant rust tex typst; `hub new` alone asks) creates `<name>` in the folder you are in, with its devshell, and asks whether it gets git. In `~/dev/active` it is a project `pj` knows. Then, inside it, `pj -s wip`: the *projects* widget shows wip, plan and paused projects |
+| start a project | `hub new <template> <name>` (templates: c dsa go ndless node pen py quant rust tex typst; `hub new` alone asks) creates `<name>` in the folder you are in, with its devshell, and asks whether it gets git. In `~/dev/active` it is a project `pj` knows. Then, inside it, `pj -s wip`: the *projects* widget shows wip, plan and paused projects |
 | write a paper or a school document | `hub new typst <name>`, then the kind: *paper* (title page, contents, citations from `refs.bib`), *protokoll* (a lab report: question, hypothesis, materials, steps, a table of measurements, evaluation, error analysis), *handout* (one page in two columns for a presentation) or *aba* (the abschließende Arbeit: cover page, abstract, contents, figures, sources, the declaration). Your name and school come from WebUntis, the class from `class = 7A` in `~/doc/learn/learn.conf`. In nvim `\ll` compiles it continuously and opens the PDF in zathura, which redraws as you type (`\lv` shows it again, `\le` the errors), as `\ll` does for LaTeX; nvim checks and formats it (tinymist). LaTeX: `hub new tex` |
 | check grammar in an essay | in nvim, Markdown, Typst and LaTeX are checked on every save (LanguageTool, on this machine): grammar, commas, style, German by default. `<leader>ca` on a mark: fix it, add the word to your dictionary, or switch that rule off (kept for good). `<leader>ul` switches German, English, French; a file can set its own (`<!-- LTeX: language=en-GB -->`) |
 | write Typst faster | snippets in nvim, typed then Tab: `frac`, `mi`/`mb` (maths), `ali` (aligned equations), `ce` (a chemical reaction), `eq` (equilibrium), `un` (a number with its unit), `mtab` (table of measurements), `csvt` (a table from a CSV), `fig` (figure with source), `cite`, `fn`, `steps`, `cols`, `box`, `int`, `der`, `lim`, `sum`, `vec`, `pb` (`config/nvim/snippets/typst.json`) |
@@ -140,6 +140,8 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | find a word in a school book | *Books*, ☰ › *Find*: the hits are marked on the page (the first search of a book reads its pages once, about 15 s); or `learn book find <book> <words>` |
 | bring in my browser's bookmarks | the bkmarker window, *Add* (`Ctrl+7`): the browser's name; or `bkmarker import zen` |
 | move files to or from my calculator | plug it in, *hub Nspire* in the launcher, *Files*; or `nspire put a.tns`, `nspire get /a.tns`. See *Calculator* |
+| write a program in C or C++ for my calculator | `hub new ndless <name>`, then in it `make send`. See *Calculator*, *Ndless* |
+| put a program from the internet on my calculator | unzip it, then its `.tns` files with *hub Nspire* › *Files*. See *Calculator*, *Ndless* |
 | put a Python script on my calculator | *hub Nspire* › *Scripts*; or `nspire make a.py --send` |
 | study today | `Super+Ctrl+L` (the learn window) or `learn`: today's plan; `learn go` starts the next block. See *Learning* |
 | use my phone as touchpad or keyboard, send files to it | the KDE Connect app, paired once, both on the same wifi; from here `kdeconnect-cli -n <phone> --share <file>` or the tray icon |
@@ -578,7 +580,7 @@ A mode is one file, `config/mode/<name>.sh`, with an `up()` and a `down()` funct
 ## Projects
 
 - `hub new <template> <name>` creates `<name>` in the folder you are in, with its own devshell and direnv, and always asks whether it gets a git repository (Enter: yes). `pj` lists the projects in `~/dev/<status>/`, so make code projects in `~/dev/active`.
-  Templates: `py`, `quant`, `dsa` (coding problems with tests, `solve`), `node`, `c`, `go`, `rust`, `pen`; `tex` and `typst` make documents in `~/doc` instead (see *Documents*).
+  Templates: `py`, `quant`, `dsa` (coding problems with tests, `solve`), `node`, `c`, `go`, `rust`, `ndless` (C and C++ for the TI-Nspire), `pen`; `tex` and `typst` make documents in `~/doc` instead (see *Documents*).
   Libraries belong in the project's `flake.nix`, never in the system.
 - `pj [query]` opens or resumes the project's tmux session (nvim plus a shell) and starts time tracking. tmux saves its windows every 10 minutes while it is open and brings them back after a reboot.
 - In tmux, `Alt+h/j/k/l` moves between panes. In nvim `Alt+j/k` move lines instead; `Ctrl+h/j/k/l` moves between splits and panes, from the shell too (`prefix Ctrl+l` clears the screen).
@@ -1166,6 +1168,12 @@ the launcher (`nspire app [page]`); plug the calculator in with a USB data cable
 - **An OS** (`nspire os <file>`) is installed only after you confirmed the charge and typed the version. You get the file from TI's page (a button opens it) and put it
   into `~/doc/nspire/os`. Nothing is ever suggested or downloaded. An older version is usually refused, so an update cannot be undone. This, too, has never been tried on a real calculator.
 - **The emulator** Firebird needs boot files read out of your own calculator with Ndless, which runs on OS 6.2.0.333 and 6.4.0.74, not on 6.3.
+  For a CX II that alone is not enough: it also takes decryption keys (hackspire.org, *Emulators*).
+- **Ndless** runs programs written in C on the calculator, from the internet or your own. It has to be running: after every restart open
+  `ndless/ndless_installer_4.5.5-6.2.0-6.4.0` on the calculator again. *Programs from the internet*: unzip, read the readme, upload the `.tns` files
+  (*Files*, or `nspire put`), open them on the calculator. It has to say CX II, or be new enough: old ones may only show a wrong picture or crash. A crash restarts the
+  calculator, so save first and have a backup. *Your own*: `hub new ndless <name>` makes a project with the Ndless project's SDK (C, C++, SDL, freetype, zlib, gdb) and an example
+  that fills the screen until `esc`; `make` builds `<name>.tns`, `make send` also puts it on the calculator (`make send TO=/games`). Every `.c`, `.cpp` and `.S` file in the project is compiled.
 - Not possible here: opening or editing `.tns` documents, the apps of TI's Student Software, sensors, more than one calculator at a time.
 
 ## Documents

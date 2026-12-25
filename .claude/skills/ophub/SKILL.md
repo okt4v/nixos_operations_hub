@@ -59,7 +59,7 @@ A NixOS distribution as a flake. **First check which machine you are on:**
   `bin/bkmarker`; data in `~/.local/share/bkmarker`; `bkmarker test` checks it, `BKMARKER_DIR` points it at a trial copy.
   `day` (the day manager: study sessions in a week plan, reminders and habits (`sessions.py`, data in `~/.local/share/hub/day/plan.json`), today's things (no limit), evening close, hours, screen time, wind-down; window `config/apps/day*.py`) is Python in `config/day/` behind `bin/day`; `day test`
   checks it; after a change restart its watcher: `swaymsg exec day watch`.
-  `nspire` (the TI-Nspire CX II over USB, feature `nspire`) is Python in `config/nspire/` behind `bin/nspire`; `nspire test` checks it; Claude never installs an OS on the real calculator.
+  `nspire` (the TI-Nspire CX II over USB, feature `nspire`) is Python in `config/nspire/` behind `bin/nspire`; `nspire test` checks it; Claude never installs an OS on the real calculator. C programs for it: `hub new ndless`.
   The phone link (feature `phone`) is KDE Connect, patched in `modules/phone.nix`, with our own RemoteDesktop portal for sway
   (`modules/phone-input.py`); on untrusted wifi `net-trust` (`modules/network.nix`) blocks its ports; it forces Mullvad only in `mode travel`, and Tailscale traffic is let past Mullvad there.
   The settings, themes, widgets, learn, bkmarker, day and nspire windows are GTK 4 apps in Python (`config/apps/`), not eww.

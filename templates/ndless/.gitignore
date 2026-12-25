@@ -1,0 +1,7 @@
+.direnv
+result
+*.o
+*.d
+*.elf
+*.zehn
+*.tns
