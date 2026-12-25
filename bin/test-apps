@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# test-apps [data] — open each app window (settings, themes, widgets, learn, bkmarker, day) on a
+# test-apps [data] — open each app window (settings, themes, widgets, learn, bkmarker, day, nspire) on a
 # headless sway and fail if one ends or prints a traceback. Your screen and data are not touched.
 #   test-apps         an empty home, 6 s per app; logs and screenshots in a new folder under $TMPDIR
 #   test-apps data    the sandbox (bin/sandbox) with a copy of your real home: every page of every
-#                     app (learn <page>, bkmarker <page>, day <page>, every settings tab, themes, widgets),
+#                     app (learn <page>, bkmarker <page>, day <page>, nspire <page>, every settings tab, themes, widgets),
 #                     failing on a traceback or a Gtk-CRITICAL / Gtk-WARNING that is not one of the
 #                     known portal and accessibility ones. Needs bwrap and the repo's apps on PATH.
 set -eu
@@ -59,6 +59,9 @@ PY
   for p in $(pages learnapp.py PAGES) test; do one "learn $p" learn-app "$p"; done # test: a page behind the Planner, the next test
   for p in $(pages bkmarkerapp.py PAGES); do one "bkmarker $p" bkmarker-app "$p"; done
   for p in $(pages dayapp.py PAGES); do one "day $p" day-app "$p"; done
+  for p in $(pages nspireapp.py PAGES); do
+    one "nspire $p" env NSPIRE_FAKE=/tmp/nspire nspire-app "$p"
+  done
   for p in $(pages settings.py TABS); do
     # shellcheck disable=SC2016
     "$sb" "$name" x sh -c 'mkdir -p ~/.local/state/hub && echo "$1" >~/.local/state/hub/settings-page' sh "$p"
@@ -69,7 +72,7 @@ PY
   exit "$fail"
 fi
 
-for app in settings themes widgets learn bkmarker day; do
+for app in settings themes widgets learn bkmarker day nspire; do
   run=$(mktemp -d /tmp/ta.XXXX) # short: a socket's path has a limit
   mkdir -m 700 "$run/home" "$run/run"
   cat >"$run/sway.conf" <<END
@@ -78,6 +81,7 @@ exec sh -c '$app-app >$out/$app.log 2>&1 & p=\$!; sleep 6; kill -0 \$p 2>/dev/nu
 END
   env -u WAYLAND_DISPLAY -u DISPLAY -u SWAYSOCK -u XDG_CONFIG_HOME -u XDG_STATE_HOME -u XDG_CACHE_HOME -u XDG_DATA_HOME \
     HOME="$run/home" XDG_RUNTIME_DIR="$run/run" LEARN_DIR="$run/home/learn" BKMARKER_DIR="$run/home/bkmarker" \
+    NSPIRE_FAKE="$run/home/nspire" \
     PATH="$hub/bin:$PATH" WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=gles2 \
     timeout 40 dbus-run-session sway -c "$run/sway.conf" >"$out/$app.sway.log" 2>&1 || true
   if [ -e "$run/alive" ] && ! grep -q Traceback "$out/$app.log"; then

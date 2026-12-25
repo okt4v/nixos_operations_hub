@@ -1,0 +1,18 @@
+--- a/src/services/file.c
++++ b/src/services/file.c
+@@ -116,8 +116,14 @@
+ 		if ( (ret = data_read(handle, buffer, len+1, &len)) )
+ 			goto end;
+ 
++		/* a packet without data */
++		if (len < 2) {
++			ret = -NSPIRE_ERR_INVALPKT;
++			goto end;
++		}
++
+ 		if (size) {
+-			size_t to_copy = len - 1;
++			size_t to_copy = len - 1 < size ? len - 1 : size;
+ 			memcpy(ptr, buffer + 1, to_copy);
+ 			size -= to_copy;
+ 

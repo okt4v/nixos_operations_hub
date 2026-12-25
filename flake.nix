@@ -92,7 +92,7 @@
           '';
 
       checks.x86_64-linux.python =
-        pkgs.runCommand "check-python" { nativeBuildInputs = [ pkgs.python3 pkgs.ruff pkgs.taskwarrior3 ]; }
+        pkgs.runCommand "check-python" { nativeBuildInputs = [ pkgs.python3 pkgs.ruff pkgs.taskwarrior3 (pkgs.callPackage ./pkgs/luna.nix { }) ]; }
           ''
             export HOME=$TMPDIR/home
             mkdir -p $HOME repo
@@ -101,6 +101,7 @@
             python3 -B repo/config/day/day.py test
             python3 -B repo/config/bkmarker/cli.py test
             python3 -B repo/config/learn/check.py
+            python3 -B repo/config/nspire/cli.py test
             touch $out
           '';
     };

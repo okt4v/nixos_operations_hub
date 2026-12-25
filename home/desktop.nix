@@ -11,6 +11,7 @@
 let
   live = path: config.lib.file.mkOutOfStoreSymlink "${osConfig.hub.dir}/${path}";
   pal = "${config.xdg.configHome}/pal/current";
+  nspire = osConfig.hub.features.nspire or false;
   # the settings and widgets apps (config/apps): GTK 4 from Python; their source stays live in the repo
   hubApp =
     name: file:
@@ -141,6 +142,16 @@ in
       exec = "docs";
       icon = "docs";
       categories = [ "Documentation" ];
+    };
+  }
+  // lib.optionalAttrs nspire {
+    "hub.nspire" = {
+      name = "Nspire";
+      genericName = "TI-Nspire calculator: files, screenshots, scripts";
+      comment = "Move files to and from the calculator, back it up, take its screenshot, send Python (nspire app)";
+      exec = "nspire-app";
+      icon = "nspire";
+      categories = [ "Education" ];
     };
   };
 
@@ -403,5 +414,6 @@ in
     wl-mirror # `mode present`
     tesseract # `grab text`
     zbar # `grab qr`
-  ];
+  ]
+  ++ lib.optional nspire (hubApp "nspire-app" "nspireapp.py"); # the calculator (nspire app)
 }

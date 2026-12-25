@@ -24,6 +24,7 @@
   calendar = true; # iCloud calendar sync; needs secret `icloud`
   browser = true; # Zen (and Firefox, an app) with extensions and privacy settings from this repo
   computeruse = true; # Claude can see and use the screen once you press Super+Shift+Escape (`computer`)
+  nspire = true; # TI-Nspire CX II calculator: files, screenshots, scripts, backup (`nspire`, hub Nspire)
   ai = false; # local LLM (ollama); several GB
   freeai = true; # OmniRoute on 127.0.0.1:20128 (started when asked, stops when idle): free AI tiers for learn's easy tasks
   backupExternal = false; # restic to a USB drive labelled `bak`

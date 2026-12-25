@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# nspire — your TI-Nspire CX II over USB: files, screenshots, scripts, backup (feature `nspire`).
+#   nspire app [page]     the window (hub Nspire): calculator files screenshots scripts tools
+#   nspire info           OS version, storage, battery          nspire backup   save every file in ~/doc/nspire/backup
+#   nspire ls [folder]    what is on it
+#   nspire get <path>... [--to <folder>] [--replace]    download
+#   nspire put <file>... [--to <folder>] [--replace]    upload .tns documents
+#   nspire mv <from> <to>       move or rename              nspire cp <from> <to>    copy a file
+#   nspire rm <path>...         delete (asks first)         nspire mkdir <folder>    make a folder
+#   nspire shot [file]          a screenshot, in ~/doc/nspire/screenshots
+#   nspire make <a.py|a.lua>... [-o <out.tns>] [--send] [--to <folder>]    a script as a .tns document
+#   nspire exit-test            leave Press-to-Test (deletes what was made in it)
+#   nspire os [file]            the OS files in ~/doc/nspire/os; with a file: install it (you confirm it by its version)
+#   nspire test                 checks the program with a pretend calculator
+#   All take --json. NSPIRE_FAKE=<folder> uses a folder as the calculator. The program: config/nspire/cli.py
+set -eu
+hub=$(dirname "$(dirname "$(readlink -f "$0")")")
+py=$(command -v nspire-python || command -v python3) || { echo "nspire: python3 is missing" >&2; exit 1; }
+exec "$py" "$hub/config/nspire/cli.py" "$@"

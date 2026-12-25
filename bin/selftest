@@ -205,6 +205,8 @@ on mail && has email aerc
 on minutes && has minutes whisper-cli ffmpeg pw-record
 on minutes && has dictate whisper-cli wtype pw-record
 on lab && has lab virsh
+ok "nspire test" nspire test
+on nspire && has nspire nspire-python nspire-app luna firebird-emu wl-copy systemd-inhibit
 on ai && has ask ollama
 app inkscape && has fig inkscape
 app spotify && has "pad music" spotify

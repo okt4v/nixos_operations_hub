@@ -51,7 +51,8 @@ in
   ++ on (full && f.phone) ./phone.nix
   ++ on (full && f.mail) ./mail.nix
   ++ on (full && f.freeai) ./free-ai.nix
-  ++ on (full && f.computeruse) ./computer-use.nix;
+  ++ on (full && f.computeruse) ./computer-use.nix
+  ++ on (full && f.nspire) ./nspire.nix;
 
   hub.features = f;
   hub.cal.enable = f.calendar;

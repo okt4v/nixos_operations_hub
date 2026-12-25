@@ -260,7 +260,7 @@ disk:
 health *args:
     @bin/health {{ args }}
 
-# evaluate everything, lint scripts and Python, run the day and bkmarker tests
+# evaluate everything, lint scripts and Python, run the tests of day, bkmarker, learn and nspire
 [group('system')]
 check:
     nix flake check
@@ -357,6 +357,11 @@ learn *args:
 [group('day')]
 bkmarker *args:
     @bin/bkmarker {{ args }}
+
+# your TI-Nspire CX II: files, screenshots, scripts, backup; app opens the window (`nspire --help`)
+[group('day')]
+nspire *args:
+    @bin/nspire {{ args }}
 
 # quotes for the watchlist; `hub mkt watch add|rm <symbol>` changes it, `hub mkt cols` the columns, `hub mkt hist <symbol>` parquet history
 [group('day')]

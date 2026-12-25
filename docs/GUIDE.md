@@ -139,6 +139,8 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | find a page I saved | `Super+Ctrl+B` and type what it was about; `bkmarker <words>` in a terminal; *bookmarks* in the menu (`Super+Shift+Space`) opens one straight away. See *Bookmarks* |
 | find a word in a school book | *Books*, ☰ › *Find*: the hits are marked on the page (the first search of a book reads its pages once, about 15 s); or `learn book find <book> <words>` |
 | bring in my browser's bookmarks | the bkmarker window, *Add* (`Ctrl+7`): the browser's name; or `bkmarker import zen` |
+| move files to or from my calculator | plug it in, *hub Nspire* in the launcher, *Files*; or `nspire put a.tns`, `nspire get /a.tns`. See *Calculator* |
+| put a Python script on my calculator | *hub Nspire* › *Scripts*; or `nspire make a.py --send` |
 | study today | `Super+Ctrl+L` (the learn window) or `learn`: today's plan; `learn go` starts the next block. See *Learning* |
 | use my phone as touchpad or keyboard, send files to it | the KDE Connect app, paired once, both on the same wifi; from here `kdeconnect-cli -n <phone> --share <file>` or the tray icon |
 | review my cards | `learn review`, the *Review* tab, or click `cards N` in the bar. The phone page: `learn deploy <user@server>` |
@@ -231,7 +233,7 @@ The repo lives at `~/tec/nix`.
   (`Super+Shift+C` for sway), done. No rebuild. Exception: `config/kanata` needs `hub switch`.
 - **Everything else** (`modules/`, `home/`, `hosts/`): edit, then `hub switch`.
   `hub test` activates until the next reboot only; `hub rollback` returns to the previous generation.
-- `hub diff` shows which packages a switch would change. `hub check` evaluates all hosts, lints the scripts and Python and runs the `day`, `bkmarker` and `learn` tests. `hub test-apps` opens every app window on a hidden screen and fails on a crash; `hub test-apps data` does it for every page of every app in `hub sandbox` (a headless sway with a copy of your real home and this repo, never your logins, driven with clicks and keys: `hub sandbox base` once, then `hub sandbox <name> start|shot|click|key|type|stop`; its header says more) and also fails on a Gtk warning. `bin/check-tools` (part of `hub check`) tests triage, cap, review, restore, restore-test, focus and the clipboard guards with invented data, and fails when a key binding in `config/sway/keybindings.conf` has no description: the comment line directly above it is the description that `keys` and the docs show. `hub health` also names programs that crashed three times in a week; `health seen` forgets the ones so far; it says "all well" when there is nothing. Boot does not wait for the network. Docker starts at the first `docker` command, not at boot. Ports 8000 and 8080 (dev servers, for your phone) are closed on wifi that is not in `hub.net.trusted`. Mullvad is on only while you turn it on (`vpn`) or in `mode travel`, which forces it with lockdown; leaving `travel` turns it off. Tailscale works beside it: tailnet addresses and Tailscale's DNS go around the VPN (`modules/network.nix`).
+- `hub diff` shows which packages a switch would change. `hub check` evaluates all hosts, lints the scripts and Python and runs the `day`, `bkmarker`, `learn` and `nspire` tests. `hub test-apps` opens every app window on a hidden screen and fails on a crash; `hub test-apps data` does it for every page of every app in `hub sandbox` (a headless sway with a copy of your real home and this repo, never your logins, driven with clicks and keys: `hub sandbox base` once, then `hub sandbox <name> start|shot|click|key|type|stop`; its header says more) and also fails on a Gtk warning. `bin/check-tools` (part of `hub check`) tests triage, cap, review, restore, restore-test, focus and the clipboard guards with invented data, and fails when a key binding in `config/sway/keybindings.conf` has no description: the comment line directly above it is the description that `keys` and the docs show. `hub health` also names programs that crashed three times in a week; `health seen` forgets the ones so far; it says "all well" when there is nothing. Boot does not wait for the network. Docker starts at the first `docker` command, not at boot. Ports 8000 and 8080 (dev servers, for your phone) are closed on wifi that is not in `hub.net.trusted`. Mullvad is on only while you turn it on (`vpn`) or in `mode travel`, which forces it with lockdown; leaving `travel` turns it off. Tailscale works beside it: tailnet addresses and Tailscale's DNS go around the VPN (`modules/network.nix`).
 - **Tests** (local, need KVM): `hub test-install [whole|dual|replace|tui|fresh|desk]` installs with the real
   installer in a VM (`tui` through its menus by keystroke; `desk` a full desktop in two stages, base then first boot); `whole` also hibernates and resumes the installed system; `hub test-tools` runs `hub selftest`
   inside a dev-hub VM (a failure is named again in the summary); `hub test-configs` evaluates every configuration the installer can write.
@@ -320,6 +322,7 @@ Everything optional is a flag in `hosts/<host>/features.nix`, one per line.
 | `ai` | Local LLM |
 | `freeai` | OmniRoute, a local gateway to the free tiers of AI providers, for `learn` (see *Which AI answers*) |
 | `computeruse` | Claude Code can see the screen and use mouse and keyboard, only while you allow it: **Super+Shift+Escape** (again: stop; ends after 30 min; `● claude` in the bar, a click stops; an orange ring follows Claude's pointer and fades when it is done). Then ask Claude for what you want done. It stops when you touch mouse or keyboard; `computer log` shows what it did. Log in again after the first switch, so programs offer their buttons by name |
+| `nspire` | hub Nspire: a TI-Nspire CX II calculator over USB: files, backup, screenshots, Python scripts (see *Calculator*); the emulator Firebird |
 | `backupExternal`, `backupHomelab`, `backupCloud` | The three backup targets |
 | `freshRoot` | `/` is wiped at every boot (see Safety) |
 | `secureBoot` | Secure Boot and TPM unlock (read INSTALL.md section 5 first) |
@@ -1144,6 +1147,26 @@ In a terminal: `bkmarker <words>`, `bkmarker open <number>`, `bkmarker add`, `bk
 - GitHub allows 60 questions an hour; after `gh auth login` it is 5000, and *GitHub stars* can import your own without a name.
 - Everything is in `~/.local/share/bkmarker`. The snapshots of `/home` have it; a copy on another disk or machine only once a backup
   is on (`backupExternal`, `backupHomelab`, `backupCloud`, see *Safety*), or when you export one (*Add*, *a copy (JSON)*).
+
+## Calculator
+
+`nspire` (feature `nspire`) does for a TI-Nspire CX II what TI's own programs, which do not run on Linux, do elsewhere. **The window** is *hub Nspire* in
+the launcher (`nspire app [page]`); plug the calculator in with a USB data cable and it notices by itself.
+
+| Page | What is on it |
+|---|---|
+| Calculator | OS version, free space, and *Back up everything* (`nspire backup`): every file in a new folder in `~/doc/nspire/backup` |
+| Files | upload (also by dropping files on the window), download, rename, delete, new folder. Nothing is overwritten or deleted without asking. In a terminal `nspire ls`, `get`, `put`, `mv`, `cp`, `rm`, `mkdir` |
+| Screenshots | the calculator's screen as a PNG in `~/doc/nspire/screenshots` (`nspire shot`) |
+| Scripts | `.py` files (several make one document) or a `.lua` file as a `.tns` document, and send it (`nspire make a.py --send`) |
+| Tools | leave Press-to-Test, install an OS, start the emulator |
+
+- **Leaving Press-to-Test** (`nspire exit-test`) sends TI's document "Exit Test Mode". The calculator restarts and what was made in the mode is deleted. It has
+  not been tried on a real calculator: do not count on it before an exam. A second calculator with a cable always works.
+- **An OS** (`nspire os <file>`) is installed only after you confirmed the charge and typed the version. You get the file from TI's page (a button opens it) and put it
+  into `~/doc/nspire/os`. Nothing is ever suggested or downloaded. An older version is usually refused, so an update cannot be undone. This, too, has never been tried on a real calculator.
+- **The emulator** Firebird needs boot files read out of your own calculator with Ndless, which runs on OS 6.2.0.333 and 6.4.0.74, not on 6.3.
+- Not possible here: opening or editing `.tns` documents, the apps of TI's Student Software, sensors, more than one calculator at a time.
 
 ## Documents
 

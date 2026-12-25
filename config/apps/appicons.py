@@ -22,7 +22,7 @@ from bkmarker.store import DATA  # noqa: E402
 
 HOST = re.compile(r"^(?=.{4,253}$)([a-z0-9-]+\.)+[a-z]{2,}$")
 # what config/day/screen.py calls the hub's own windows and the shell, and their icons
-OURS = {"dayapp.py": "hub-day", "learnapp.py": "hub-learn", "bkmarkerapp.py": "hub-bkmarker", "settings.py": "hub-settings",
+OURS = {"dayapp.py": "hub-day", "learnapp.py": "hub-learn", "bkmarkerapp.py": "hub-bkmarker", "nspireapp.py": "hub-nspire", "settings.py": "hub-settings",
         "widgets.py": "hub-widgets", "shell": "utilities-terminal", "zsh": "utilities-terminal", "bash": "utilities-terminal"}
 # programs that many launcher entries start: they name no app
 NOT_AN_APP = {"sh", "bash", "env", "flatpak", "python3", "python", "kitty", "xdg-open", "nix", "steam-run"}
