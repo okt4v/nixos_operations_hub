@@ -78,7 +78,7 @@ in
       icon = "hub-${e.icon}";
       terminal = false;
     }
-  ) {
+  ) ({
     "hub.settings" = {
       name = "Settings";
       genericName = "Look, apps, system, desktop, help";
@@ -153,7 +153,7 @@ in
       icon = "nspire";
       categories = [ "Education" ];
     };
-  };
+  });
 
   xdg.configFile = {
     "sway".source = live "config/sway";

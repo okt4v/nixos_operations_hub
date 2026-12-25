@@ -377,7 +377,7 @@ the middle. Before the desktop it is fixed in black and amber (`pkgs/ophub-logo.
 spinner (feature `splash`), on the installer's boot menu, as the icon `ophub` (`/etc/os-release`'s
 `LOGO`); the login says "ophub NixOS".
 **Every hub app is in the launcher** (`Super+Space`, type `hub`): hub Settings, hub Themes, hub Widgets, hub Learn,
-hub bkmarker, hub Day, hub Screen Time, hub Docs, each with its own icon from the same family (a dark
+hub bkmarker, hub Day, hub Screen Time, hub Docs, hub Nspire (feature `nspire`), each with its own icon from the same family (a dark
 tile, the sign in light grey, one part amber; `logo/apps/`).
 
 **Switches** (`look`, or click them in the settings window, pages *effects* and *bar and panel*): each part
