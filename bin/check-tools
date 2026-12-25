@@ -150,12 +150,27 @@ printf '#!/bin/sh\nexit 1\n' >"$t/stub/fuzzel"
 "$hub/bin/menu" clipboard >/dev/null 2>&1
 expect "menu clipboard: Escape does not touch the clipboard" "$(calls | grep -c '^wl-copy')" 0
 
+# --- ai: every model is complete, OpenCode gets the chosen one, a missing name stops
+expect "ai: every model has what the script reads" "$(jq '[.[] | select((.name and .repo and .file and .context and .output and (.args | type == "array")) | not)] | length' "$hub/config/ai/models.json")" 0
+m=$(jq -r 'keys_unsorted[0]' "$hub/config/ai/models.json")
+mkdir -p "$t/home/.cache/hub/models"
+: >"$t/home/.cache/hub/models/$(jq -r '.[keys_unsorted[0]].file' "$hub/config/ai/models.json")"
+printf '#!/bin/sh\ncase "$*" in */v1/models) echo "{\\"data\\":[{\\"id\\":\\"%s\\"}]}" ;; esac\n' "$m" >"$t/stub/curl"
+printf '#!/bin/sh\necho "opencode $* $OPENCODE_CONFIG_CONTENT" >>"$T/calls"\n' >"$t/stub/opencode"
+chmod +x "$t/stub/curl" "$t/stub/opencode"
+reset
+XDG_CACHE_HOME=$t/home/.cache "$hub/bin/ai" >/dev/null 2>&1
+expect "ai: OpenCode starts with the running model" "$(calls | sed -n 's/^opencode --standalone //p' | jq -r .model)" "local/$m"
+XDG_CACHE_HOME=$t/home/.cache "$hub/bin/ai" nosuch >/dev/null 2>&1 && fail "ai: an unknown model passes" || pass "ai: an unknown model stops"
+rm "$t/stub/curl" "$t/stub/opencode"
+
 # Tab completion reads the usage lines of the scripts (config/zsh/complete.py)
 comp() { python3 -I "$hub/config/zsh/complete.py" "$@" 2>/dev/null | cut -d: -f1 | tr '\n' ' '; }
 expect "complete: look's switches" "$(comp look | grep -c '\bblur\b')" 1
 expect "complete: look <switch> on|off" "$(comp look blur)" "on off "
 expect "complete: hub recipe, then its script" "$(comp hub feature)" "list on off "
 expect "complete: a placeholder after the last word" "$(comp day remind)" "list rm "
+expect "complete: ai up, then the models" "$(comp ai up | grep -c "$m")" 1
 expect "complete: a command without arguments offers nothing" "$(comp status)" ""
 expect "complete: a whole word typed offers only itself" "$(HUB_CUR="test" comp hub)" "test "
 expect "complete: a recipe without parameters takes nothing" "$(comp hub status)" ""

@@ -169,6 +169,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | enter my school marks | the *Grades* page, or `learn marks add mathe 2 "SA 1" 2` (1-5, what, how much it counts); `learn marks need mathe 2` says what the next one needs |
 | look at a page of my school book with Claude | *Books*, the page (or two), C, write the question, *Ask* (tick *mark it on the page* to have it marked); A selects one part to ask about; `learn book ask mathematik 43 "Hinweis zu 2.91"` |
 | draw in my book | *Books*, *Edit* (Ctrl+E): pen, highlighter, box, text, note; it shows in digi4school too |
+| code with an AI that runs on this machine | `hub ai` in the project's folder; `hub ai stop` afterwards |
 | ask any AI about school | just ask Claude Code or OpenCode: they read `learn brief` (tests, lessons, homework), and enter a lesson you tell them about |
 | see how much AI I have used, and my limits | `aiuse`, or the *AI* widget on the wallpaper (`widgets on ai`) |
 | use free AI where it is good enough | see *Which AI answers* under *Learning* |
@@ -1227,6 +1228,10 @@ of unplugging a notification offers the power saver, and on the charger balanced
 - `hub deploy <host>` rebuilds a remote host from here; `hub install <host> <ip>` installs one. `hub iso` (or `bin/build-iso` on a machine without NixOS) builds the installer into `iso/`, `hub flash` writes it to a USB stick; on boot it starts `hub-install`, a menu-driven installer (whole disk, free space or one partition next to Windows; see docs/INSTALL.md). `hub test-install [whole|dual|replace|tui|fresh|desk]` installs a test host with it in a VM (~10 min; `dual` into free space next to a fake Windows, `replace` over one of its partitions, `tui` through the menus by keystroke, `fresh` with the freshRoot feature, `desk` a full desktop in two stages). `hub test-tools` boots dev-hub in a VM and runs `hub selftest` in it. `hub test-configs` evaluates every configuration the installer can write (each feature alone, all of them with every app, dual boot, other keyboards and time zones) and every host.
 - `hub net` shows wifi, address, VPN and tailnet state.
 - Wifi connected but nothing loads: `wifiwatch now` shows whether the router, the internet and DNS answer and whether packets still leave; `wifiwatch` lists the stalls the watcher logged (feature `wifiwatch`).
+- `hub ai` opens OpenCode in the current folder with a coding model that runs on this machine (nothing leaves it). The first
+  time it downloads the model (about 22 GB). `hub ai stop` frees the memory (about 14 GB); `hub ai list`, `up`,
+  `get`, `log` do the rest. Another model: add an entry in `config/ai/models.json` (name, Hugging Face `repo` and GGUF
+  `file`, context, llama-server's `args`), then `hub ai <its name>`; no rebuild. OpenCode itself is an app: `hub apps on opencode`.
 - `ask <question>` queries the local model (feature `ai`); it reads stdin too: `git diff | ask "review this"`.
 
 ## Home directory

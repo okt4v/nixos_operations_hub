@@ -374,6 +374,12 @@ lab *args:
 agent name *cmd:
     @cd "{{ invocation_directory() }}" && {{ justfile_directory() }}/bin/agent "$@"
 
+# OpenCode in this folder with a local model: hub ai [model], hub ai up|stop|list|get|log
+[group('projects')]
+[positional-arguments]
+ai *args:
+    @cd "{{ invocation_directory() }}" && {{ justfile_directory() }}/bin/ai "$@"
+
 # project services from devenv.nix in the current directory: hub svc up|down
 [group('projects')]
 svc action="up":

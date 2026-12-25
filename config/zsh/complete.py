@@ -17,6 +17,7 @@ spaced ` | ` starts another form that replaces the line from its last word on
 """
 
 import glob
+import json
 import os
 import re
 import subprocess
@@ -394,6 +395,9 @@ def value(cmd, name, lines, words):
         return [(s + ("/" if n == "subject/topic" else ""), "") for s in subs]
     if cmd in ("feature", "apps") and n == "name":
         return flags("features.nix" if cmd == "feature" else "apps.nix")
+    if cmd == "ai" and n == "model":
+        models = json.loads((REPO / "config/ai/models.json").read_text())
+        return [(m, v["name"]) for m, v in models.items()]
     if cmd == "look" and n in ("name", "switch"):
         return look_switches(lines)
     if cmd == "theme" and n == "name":

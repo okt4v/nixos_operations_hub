@@ -1,0 +1,10 @@
+{
+  "ornith": {
+    "name": "Ornith 1.5 35B abliterated",
+    "repo": "mradermacher/Huihui-Ornith-1.5-35B-A3B-abliterated-i1-GGUF",
+    "file": "Huihui-Ornith-1.5-35B-A3B-abliterated.i1-Q4_K_M.gguf",
+    "context": 131072,
+    "output": 8192,
+    "args": ["-ngl", "99", "-ncmoe", "20", "--temp", "0.6", "--top-p", "0.95", "--top-k", "20"]
+  }
+}

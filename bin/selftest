@@ -180,6 +180,8 @@ has settings magick
 has learn-aba pdftoppm pdftotext pdfinfo pdftohtml git latexmk
 has learn-books magick age age-keygen
 ok bkmarker bkmarker test
+ok "ai list" ai list
+has ai jq curl nix systemd-run
 has bkmarker curl llama-server setpriv yt-dlp pdftotext fuzzel wl-paste notify-send bkmarker-app
 has widgets eww jq swaymsg
 has settings eww jq

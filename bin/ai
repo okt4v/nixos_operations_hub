@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# ai — coding models on this machine (llama.cpp on the GPU), used by OpenCode.
+#   ai [<model>]       OpenCode in this folder with a local model (downloads and starts it when needed)
+#   ai up [<model>]    only start the model: http://127.0.0.1:8080/v1, for any program
+#   ai stop            stop it and free the memory
+#   ai list            the models: downloaded, running
+#   ai get <model>     only download it
+#   ai log             what the running model's server says
+# Without a name: the one that runs, else the first in config/ai/models.json. A new model is an
+# entry there: `args` are llama-server's (`-ncmoe` higher when the GPU runs out of memory).
+# One model runs at a time. The files are in ~/.cache/hub/models: no snapshots, no backup.
+set -eu
+
+hub=$(dirname "$(dirname "$(readlink -f "$0")")")
+conf=$hub/config/ai/models.json
+dir=${XDG_CACHE_HOME:-$HOME/.cache}/hub/models
+url=http://127.0.0.1:8080
+unit="hub-ai"
+
+die() { echo "ai: $*" >&2; exit 1; }
+get() { jq -r --arg m "$model" ".[\$m].$1" "$conf"; }
+active() { systemctl --user is-active --quiet "$unit"; }
+# the model that is loaded and answers, or nothing
+running() {
+  curl -sf -m 2 "$url/health" >/dev/null 2>&1 || return 0
+  curl -sf -m 2 "$url/v1/models" 2>/dev/null | jq -r '.data[0].id // empty' 2>/dev/null || true
+}
+pick() {
+  model=${1:-}
+  if [ -z "$model" ] && active; then model=$(running); fi
+  [ -n "$model" ] || model=$(jq -r 'keys_unsorted[0]' "$conf")
+  jq -e --arg m "$model" 'has($m)' "$conf" >/dev/null || die "no model '$model' (ai list)"
+}
+
+download() {
+  local file repo want
+  file=$(get file) repo=$(get repo)
+  [ ! -f "$dir/$file" ] || return 0
+  mkdir -p "$dir"
+  want=$(curl -fsS "https://huggingface.co/api/models/$repo/tree/main?recursive=true" |
+    jq -r --arg f "$file" '.[] | select(.path == $f) | .lfs.oid')
+  [ -n "$want" ] || die "$repo has no file $file"
+  echo "downloading $file (goes on where it stopped)"
+  curl -fL --retry 5 -C - -o "$dir/$file.part" "https://huggingface.co/$repo/resolve/main/$file"
+  echo "checking it"
+  if ! echo "$want  $dir/$file.part" | sha256sum -c --quiet -; then
+    rm -f "$dir/$file.part"
+    die "the download was damaged and is deleted; try again"
+  fi
+  mv "$dir/$file.part" "$dir/$file"
+}
+
+up() {
+  local args
+  if active && [ "$(running)" = "$model" ]; then return 0; fi
+  download
+  systemctl --user stop "$unit" 2>/dev/null || true
+  systemctl --user reset-failed "$unit" 2>/dev/null || true
+  ! curl -s -m 2 -o /dev/null "$url" || die "another program uses port 8080"
+  mapfile -t args < <(get 'args[]')
+  # shortcut: nix shell fetches the Vulkan build (12 MB) again after a `hub gc`; make it a package if that is ever offline
+  systemd-run --user --quiet --collect --unit="$unit" --setenv=PATH="$PATH" \
+    nix shell nixpkgs#llama-cpp-vulkan -c llama-server -m "$dir/$(get file)" --alias "$model" \
+    --host 127.0.0.1 --port 8080 -c "$(get context)" -np 1 -cram 1024 "${args[@]}"
+  echo "loading $model"
+  until [ "$(running)" = "$model" ]; do
+    active || { journalctl --user -u "$unit" -n 15 --no-pager -o cat >&2; die "$model did not start (memory full? close some apps)"; }
+    sleep 1
+  done
+}
+
+case ${1:-} in
+  up) pick "${2:-}"; up; echo "$model runs on $url/v1 (ai stop frees the memory)" ;;
+  stop) systemctl --user stop "$unit" 2>/dev/null || true; echo "stopped" ;;
+  list)
+    now=""; ! active || now=$(running)
+    jq -r 'to_entries[] | [.key, .value.file, .value.name] | @tsv' "$conf" | while IFS=$'\t' read -r m file name; do
+      state="not downloaded"
+      [ ! -f "$dir/$file" ] || state=downloaded
+      [ "$m" != "$now" ] || state=running
+      printf '%-12s %-15s %s\n' "$m" "$state" "$name"
+    done
+    ;;
+  get) [ -n "${2:-}" ] || die "which one? (ai list)"; pick "$2"; download; echo "$model is here" ;;
+  log) exec journalctl --user -u "$unit" -n 50 -f -o cat ;;
+  -h | --help | help) sed -n '2,/^set -eu/{/^#/s/^# \{0,1\}//p}' "$0" ;;
+  *)
+    pick "${1:-}"
+    command -v opencode >/dev/null || die "opencode is missing (hub apps on opencode, hub switch)"
+    up
+    OPENCODE_CONFIG_CONTENT=$(jq -c --arg m "$model" --arg url "$url/v1" '{
+      model: "local/\($m)",
+      provider: { local: {
+        npm: "@ai-sdk/openai-compatible", name: "Local (this machine)",
+        options: { baseURL: $url, timeout: false, headerTimeout: false },
+        models: { ($m): (.[$m] | { name, tool_call: true, reasoning: true, limit: { context, output } }) }
+      } }
+    }' "$conf")
+    export OPENCODE_CONFIG_CONTENT
+    # its own server: the shared background one does not read this variable
+    opencode --standalone || true
+    echo "$model still runs; ai stop frees the memory"
+    ;;
+esac
