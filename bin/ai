@@ -8,6 +8,8 @@
 #   ai log             what the running model's server says
 # Without a name: the one that runs, else the first in config/ai/models.json. A new model is an
 # entry there: `args` are llama-server's (`-ncmoe` higher when the GPU runs out of memory).
+# In OpenCode the model can hand hard work to Claude (config/ai/claude_mcp.py: claude_ask reads, claude_do
+# edits); you are asked before each call, and it counts towards your Claude limits.
 # One model runs at a time. The files are in ~/.cache/hub/models: no snapshots, no backup.
 set -eu
 
@@ -88,14 +90,18 @@ case ${1:-} in
     pick "${1:-}"
     command -v opencode >/dev/null || die "opencode is missing (hub apps on opencode, hub switch)"
     up
-    OPENCODE_CONFIG_CONTENT=$(jq -c --arg m "$model" --arg url "$url/v1" '{
+    OPENCODE_CONFIG_CONTENT=$(jq -c --arg m "$model" --arg url "$url/v1" --arg mcp "$hub/config/ai/claude_mcp.py" \
+      --argjson claude "$(command -v claude >/dev/null && echo true || echo false)" '{
       model: "local/\($m)",
       provider: { local: {
         npm: "@ai-sdk/openai-compatible", name: "Local (this machine)",
         options: { baseURL: $url, timeout: false, headerTimeout: false },
         models: { ($m): (.[$m] | { name, tool_call: true, reasoning: true, limit: { context, output } }) }
       } }
-    }' "$conf")
+    } + if $claude then {
+      mcp: { servers: { claude: { type: "local", command: ["python3", $mcp], codemode: false } } },
+      permissions: [ { action: "claude_*", resource: "*", effect: "ask" } ]
+    } else {} end' "$conf")
     export OPENCODE_CONFIG_CONTENT
     # its own server: the shared background one does not read this variable
     opencode --standalone || true

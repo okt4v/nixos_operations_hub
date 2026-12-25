@@ -1232,6 +1232,8 @@ of unplugging a notification offers the power saver, and on the charger balanced
   time it downloads the model (about 22 GB). `hub ai stop` frees the memory (about 14 GB); `hub ai list`, `up`,
   `get`, `log` do the rest. Another model: add an entry in `config/ai/models.json` (name, Hugging Face `repo` and GGUF
   `file`, context, llama-server's `args`), then `hub ai <its name>`; no rebuild. OpenCode itself is an app: `hub apps on opencode`.
+  The model can ask Claude for help: say "ask Claude why …" (`claude_ask`, reads the project) or "let Claude do …" (`claude_do`,
+  also edits its files, no commands). OpenCode asks you before each call; Claude then sees files of the project, and it counts towards your Claude limits.
 - `ask <question>` queries the local model (feature `ai`); it reads stdin too: `git diff | ask "review this"`.
 
 ## Home directory

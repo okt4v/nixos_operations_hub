@@ -163,6 +163,15 @@ XDG_CACHE_HOME=$t/home/.cache "$hub/bin/ai" >/dev/null 2>&1
 expect "ai: OpenCode starts with the running model" "$(calls | sed -n 's/^opencode --standalone //p' | jq -r .model)" "local/$m"
 XDG_CACHE_HOME=$t/home/.cache "$hub/bin/ai" nosuch >/dev/null 2>&1 && fail "ai: an unknown model passes" || pass "ai: an unknown model stops"
 rm "$t/stub/curl" "$t/stub/opencode"
+printf '#!/bin/sh\necho "claude $*" >>"$T/calls"; echo "answer to $(cat)"\n' >"$t/stub/claude"
+chmod +x "$t/stub/claude"
+reset
+mcp() { printf '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"%s","arguments":{"task":"%s"}}}\n' "$1" "$2"; sleep 1; }
+expect "ai: Claude's answer reaches the local model" "$(mcp ask why | python3 "$hub/config/ai/claude_mcp.py" | jq -r '.result.content[0].text')" "answer to why"
+expect "ai: claude_ask cannot edit" "$(calls | grep -c 'Edit\|Write\|acceptEdits')" 0
+mcp "do" it | python3 "$hub/config/ai/claude_mcp.py" >/dev/null
+expect "ai: Claude always runs restricted" "$(calls | grep -c -- '--restricted')" 2
+rm "$t/stub/claude"
 
 # Tab completion reads the usage lines of the scripts (config/zsh/complete.py)
 comp() { python3 -I "$hub/config/zsh/complete.py" "$@" 2>/dev/null | cut -d: -f1 | tr '\n' ' '; }
