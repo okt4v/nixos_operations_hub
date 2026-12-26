@@ -5,13 +5,15 @@ NAME = PROGRAM
 TO = /
 CFLAGS = -Wall -Wextra -marm -Os
 LDFLAGS =
+# drawn for the CX II's screen; an old program with SCREEN_BASE_ADDRESS needs this line empty
+ZEHNFLAGS = --uses-lcd-blit true
 
 SRC = $(shell find . -name .direnv -prune -o \( -name '*.c' -o -name '*.cpp' -o -name '*.S' \) -print)
 OBJ = $(addsuffix .o,$(basename $(SRC)))
 
 $(NAME).tns: $(OBJ)
 	nspire-ld $^ -o $(NAME).elf $(LDFLAGS)
-	genzehn --input $(NAME).elf --output $(NAME).zehn --name "$(NAME)"
+	genzehn --input $(NAME).elf --output $(NAME).zehn --name "$(NAME)" $(ZEHNFLAGS)
 	make-prg $(NAME).zehn $@
 
 %.o: %.c
