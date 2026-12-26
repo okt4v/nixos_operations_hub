@@ -186,10 +186,17 @@ return {
 
       -- clangd: let it query the Nix gcc-wrapper so it inherits libstdc++/glibc
       -- headers plus the -isystem paths Nix injects via NIX_CFLAGS_COMPILE
-      -- (glfw, libGL). Requires nvim launched from a dir where direnv has
-      -- loaded the nix shell (so NIX_CFLAGS_COMPILE is in clangd's env).
+      -- (glfw, libGL). direnv puts the project's nix shell into clangd's env,
+      -- also when nvim was started elsewhere (pj, a launcher); a project
+      -- without an allowed .envrc just gets a plain clangd.
       vim.lsp.config("clangd", {
-        cmd = { "clangd", "--query-driver=/nix/store/*/bin/*g++*,/nix/store/*/bin/*gcc*" },
+        cmd = function(dispatchers, config)
+          return vim.lsp.rpc.start({
+            "bash", "-c",
+            [[eval "$(direnv export bash 2>/dev/null)"
+              exec clangd '--query-driver=/nix/store/*/bin/*g++*,/nix/store/*/bin/*gcc*']],
+          }, dispatchers, { cwd = config.root_dir })
+        end,
       })
 
       -- Enable all servers (gdscript connects to a running Godot on port 6005)

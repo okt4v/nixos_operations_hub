@@ -1,0 +1,4 @@
+# the checker in the editor (clangd) asks the calculator's compiler for its headers
+CompileFlags:
+  Compiler: nspire-g++
+  Add: -D_TINSPIRE

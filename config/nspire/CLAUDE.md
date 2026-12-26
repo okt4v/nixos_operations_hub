@@ -20,4 +20,5 @@
   Tried 2026-12-26: the example and the SDK's samples compile, `make send` into `NSPIRE_FAKE`; the example runs in Firebird on OS 6.4.0.74, never run on the calculator.
   `make emu` sends `ln st`/`ln s` to Firebird's remote debugger (127.0.0.1:3334, on by default); it cannot report a failed transfer, Firebird's status bar does.
   `--uses-lcd-blit true` in its Makefile: without it a program that never calls `lcd_blit` (only dialogs) starts in Ndless's compatibility mode and its dialogs stay black.
+  `.clangd` names `nspire-g++` so the editor finds the SDK's headers; nvim's clangd gets the devshell through direnv (`config/nvim/lua/plugins/lsp.lua`).
 - The emulator in `~/doc/nspire/emu` has Ndless r2023 with its auto-start (`persistent_6.2.0-6.4.0.tns`); `before-ndless/flash.bin` is the state before. A snapshot belongs to the flash file it was made with.
