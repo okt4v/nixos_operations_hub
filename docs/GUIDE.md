@@ -140,7 +140,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | find a word in a school book | *Books*, ☰ › *Find*: the hits are marked on the page (the first search of a book reads its pages once, about 15 s); or `learn book find <book> <words>` |
 | bring in my browser's bookmarks | the bkmarker window, *Add* (`Ctrl+7`): the browser's name; or `bkmarker import zen` |
 | move files to or from my calculator | plug it in, *hub Nspire* in the launcher, *Files*; or `nspire put a.tns`, `nspire get /a.tns`. See *Calculator* |
-| write a program in C or C++ for my calculator | `hub new ndless <name>`, then in it `make emu` (tries it in the emulator) or `make send` (the real one). See *Calculator*, *Ndless* |
+| write a program in C++ or C for my calculator | `hub new ndless <name>`, then in it `make emu` (tries it in the emulator) or `make send` (the real one). See *Calculator*, *Ndless* |
 | put a program from the internet on my calculator | unzip it, then its `.tns` files with *hub Nspire* › *Files*. See *Calculator*, *Ndless* |
 | put a Python script on my calculator | *hub Nspire* › *Scripts*; or `nspire make a.py --send` |
 | study today | `Super+Ctrl+L` (the learn window) or `learn`: today's plan; `learn go` starts the next block. See *Learning* |
@@ -580,7 +580,7 @@ A mode is one file, `config/mode/<name>.sh`, with an `up()` and a `down()` funct
 ## Projects
 
 - `hub new <template> <name>` creates `<name>` in the folder you are in, with its own devshell and direnv, and always asks whether it gets a git repository (Enter: yes). `pj` lists the projects in `~/dev/<status>/`, so make code projects in `~/dev/active`.
-  Templates: `py`, `quant`, `dsa` (coding problems with tests, `solve`), `node`, `c`, `go`, `rust`, `ndless` (C and C++ for the TI-Nspire), `pen`; `tex` and `typst` make documents in `~/doc` instead (see *Documents*).
+  Templates: `py`, `quant`, `dsa` (coding problems with tests, `solve`), `node`, `c`, `go`, `rust`, `ndless` (C++ and C for the TI-Nspire), `pen`; `tex` and `typst` make documents in `~/doc` instead (see *Documents*).
   Libraries belong in the project's `flake.nix`, never in the system.
 - `pj [query]` opens or resumes the project's tmux session (nvim plus a shell) and starts time tracking. tmux saves its windows every 10 minutes while it is open and brings them back after a reboot.
 - In tmux, `Alt+h/j/k/l` moves between panes. In nvim `Alt+j/k` move lines instead; `Ctrl+h/j/k/l` moves between splits and panes, from the shell too (`prefix Ctrl+l` clears the screen).
@@ -1176,7 +1176,7 @@ the launcher (`nspire app [page]`); plug the calculator in with a USB data cable
 - **Ndless** runs programs written in C on the calculator, from the internet or your own. It has to be running: after every restart open
   `ndless/ndless_installer_4.5.5-6.2.0-6.4.0` on the calculator again. *Programs from the internet*: unzip, read the readme, upload the `.tns` files
   (*Files*, or `nspire put`), open them on the calculator. It has to say CX II, or be new enough: old ones may only show a wrong picture or crash. A crash restarts the
-  calculator, so save first and have a backup. *Your own*: `hub new ndless <name>` makes a project with the Ndless project's SDK (C, C++, SDL, freetype, zlib, gdb) and an example
+  calculator, so save first and have a backup. *Your own*: `hub new ndless <name>` makes a project with the Ndless project's SDK (C++, C, SDL, freetype, zlib, gdb) and an example in C++ (`main.cpp`)
   that fills the screen until `esc`; `make` builds `<name>.tns`, `make emu` also puts it into the running Firebird (folder `/programs`, which must exist there; leave a running program first), where *Open* starts it,
   `make send` puts it on the real calculator (`make send TO=/games`). Every `.c`, `.cpp` and `.S` file in the project is compiled.
 - Not possible here: opening or editing `.tns` documents, the apps of TI's Student Software, sensors, more than one calculator at a time.
