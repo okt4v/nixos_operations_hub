@@ -1171,7 +1171,7 @@ the launcher (`nspire app [page]`); plug the calculator in with a USB data cable
   For a CX II that alone is not enough: it also takes decryption keys (hackspire.org, *Emulators*).
   Click on the calculator's screen and it clicks there, about half a second later; hold the button to only bring the pointer to the mouse.
   Menus have no pointer on this calculator, so a click does nothing there: press the entry's number, or the pad's edges and its middle.
-  What you put on it is gone when Firebird closes, unless you save it: *Flash* › *Save changes*.
+  What you put on it is gone when Firebird closes, unless you save it: *Flash* › *Save*.
   The pad at the top of the Keypad panel is the touchpad: its middle selects, its edges are the arrows, dragging moves the pointer.
 - **Ndless** runs programs written in C on the calculator, from the internet or your own. It has to be running: after every restart open
   `ndless/ndless_installer_4.5.5-6.2.0-6.4.0` on the calculator again. *Programs from the internet*: unzip, read the readme, upload the `.tns` files
