@@ -1,0 +1,257 @@
+--- a/core/emu.cpp
++++ b/core/emu.cpp
+@@ -10,6 +10,7 @@
+ #include <zlib.h>
+ 
+ #include "emu.h"
++#include "keypad.h"
+ #include "translate.h"
+ #include "debug.h"
+ #include "mmu.h"
+@@ -130,6 +131,8 @@
+     if(c != -1)
+         serial_byte_in((char) c);
+ 
++    pointer_tick();
++
+     gdbstub_recv();
+ 
+     rdebug_recv();
+--- a/core/keypad.cpp
++++ b/core/keypad.cpp
+@@ -1,6 +1,8 @@
+ #include <assert.h>
+ #include <string.h>
+ 
++#include <algorithm>
++#include <cstdlib>
+ #include <mutex>
+ 
+ #include "emu.h"
+@@ -9,6 +11,7 @@
+ #include "schedule.h"
+ #include "interrupt.h"
+ #include "mem.h"
++#include "lcd.h"
+ 
+ /* 900E0000: Keypad controller */
+ keypad_state keypad;
+@@ -480,3 +483,124 @@
+     keypad.kpc.gpio_int_active |= 0x800;
+     keypad_int_check();
+ }
++
++/* The OS only knows a touchpad, which moves its pointer relatively and with
++ * acceleration. So: put a finger down, slide, look where the pointer is now,
++ * repeat until it is there. */
++static struct {
++    enum { IDLE, LAND, SLIDE, LIFT, AIM, PRESS } state;
++    int x, y; // target
++    bool click, fresh; // fresh: target not looked at yet
++    int wait, tries;
++    int last_x, last_y; // pointer before the last slide
++    float finger_x, finger_y;
++} pointer;
++
++void pointer_goto(int x, int y, bool click)
++{
++    std::lock_guard<std::recursive_mutex> lg(keypad_mut);
++    // The OS keeps the tip this far from the border
++    pointer.x = std::min(std::max(x, 1), 317);
++    pointer.y = std::min(std::max(y, 1), 237);
++    pointer.click = click;
++    pointer.fresh = true;
++    pointer.tries = 0;
++    if(pointer.state == pointer.IDLE)
++    {
++        pointer.state = pointer.LAND;
++        pointer.wait = 0;
++    }
++}
++
++void pointer_tick()
++{
++    std::lock_guard<std::recursive_mutex> lg(keypad_mut);
++    if(pointer.state == pointer.IDLE)
++        return;
++
++    int x, y;
++    bool visible = lcd_cx_cursor(&x, &y);
++    // A slide is done as soon as the pointer moved
++    if(pointer.state == pointer.SLIDE && (x != pointer.last_x || y != pointer.last_y))
++        pointer.wait = 0;
++    if(pointer.wait-- > 0)
++        return;
++
++    switch(pointer.state)
++    {
++    case pointer.LAND: // where the finger lands does not matter
++        pointer.finger_x = pointer.finger_y = 0.5f;
++        touchpad_set_state(0.5f, 0.5f, true, false);
++        pointer.state = pointer.SLIDE;
++        pointer.last_x = x;
++        pointer.last_y = y;
++        pointer.wait = 6;
++        return;
++    case pointer.SLIDE:
++    {
++        pointer.fresh = false;
++        int dx = pointer.x - x, dy = pointer.y - y;
++        bool there = visible && std::abs(dx) <= 1 && std::abs(dy) <= 1;
++        if(there || ++pointer.tries > 40)
++        {
++            // The pointer can't be moved everywhere: never press at the wrong place
++            pointer.click = pointer.click && there;
++            pointer.state = pointer.LIFT;
++            touchpad_set_state(0, 0, false, false);
++            pointer.wait = 6;
++            return;
++        }
++
++        auto slide = [](int d) {
++            float s = d / 600.0f; // about right for long ways, short ones are slower
++            return d == 0 ? 0 : d > 0 ? std::min(std::max(s, 0.007f), 0.4f) : std::max(std::min(s, -0.007f), -0.4f);
++        };
++        float sx = slide(dx), sy = slide(dy);
++        if(!visible) // a hidden pointer ignores a jump, a few small steps wake it
++        {
++            sx = 0.02f;
++            sy = 0;
++        }
++        pointer.finger_x += sx;
++        pointer.finger_y += sy;
++        if(pointer.finger_x < 0.02f || pointer.finger_x > 0.98f || pointer.finger_y < 0.02f || pointer.finger_y > 0.98f)
++        {
++            // No room left: lift the finger and start again in the middle
++            pointer.state = pointer.LAND;
++            touchpad_set_state(0, 0, false, false);
++            pointer.wait = 6;
++            return;
++        }
++        pointer.last_x = x;
++        pointer.last_y = y;
++        touchpad_set_state(pointer.finger_x, pointer.finger_y, true, false);
++        pointer.wait = visible ? 12 : 2;
++        return;
++    }
++    case pointer.LIFT:
++        if(pointer.fresh) // the mouse moved on
++        {
++            pointer.state = pointer.LAND;
++            return;
++        }
++        if(!pointer.click)
++        {
++            pointer.state = pointer.IDLE;
++            return;
++        }
++        // Pressing the edge of the touchpad is an arrow key, so press the middle
++        touchpad_set_state(0.5f, 0.5f, true, false);
++        pointer.state = pointer.AIM;
++        pointer.wait = 5;
++        return;
++    case pointer.AIM:
++        touchpad_set_state(0.5f, 0.5f, true, true);
++        pointer.state = pointer.PRESS;
++        pointer.wait = 10;
++        return;
++    default:
++        touchpad_set_state(0, 0, false, false);
++        pointer.state = pointer.fresh ? pointer.LAND : pointer.IDLE;
++        pointer.wait = 6;
++    }
++}
+--- a/core/keypad.h
++++ b/core/keypad.h
+@@ -72,6 +72,10 @@
+ void touchpad_cx_write(uint32_t addr, uint32_t value);
+ void touchpad_set_state(float x, float y, bool contact, bool down);
+ 
++/* Slide the OS's pointer to a pixel of the screen, then press if wanted. */
++void pointer_goto(int x, int y, bool click);
++void pointer_tick(void); // every (virtual) 10ms
++
+ #define TOUCHPAD_X_MAX 0x0918
+ #define TOUCHPAD_Y_MAX 0x069B
+ void touchpad_gpio_reset(void);
+--- a/core/lcd.c
++++ b/core/lcd.c
+@@ -197,6 +197,14 @@
+         }
+ }
+ 
++int lcd_cx_cursor(int *x, int *y)
++{
++    *x = lcd.cursor_xy >> 16 & 0xFFF;
++    // The LCD is mounted sideways: the image goes up from here, its tip is the last row
++    *y = 239 - (int)(lcd.cursor_xy & 0xFFF) - ((32 << (lcd.cursor_config & 1)) - 1 - (lcd.cursor_clip & 0x3F));
++    return lcd.cursor_control & 1;
++}
++
+ /* Draw the current screen into a 16bpp bitmap. */
+ void lcd_cx_draw_frame(uint16_t *buffer) {
+     uint32_t mode = lcd.control >> 1 & 7;
+--- a/core/lcd.h
++++ b/core/lcd.h
+@@ -31,6 +31,9 @@
+ void lcd_draw_frame(uint8_t *buffer);
+ void lcd_cx_draw_frame(uint16_t *buffer);
+ 
++/* Pixel the hardware cursor's tip points at, returns whether it is visible. */
++int lcd_cx_cursor(int *x, int *y);
++
+ void lcd_reset(void);
+ typedef struct emu_snapshot emu_snapshot;
+ bool lcd_suspend(emu_snapshot *snapshot);
+--- a/lcdwidget.cpp
++++ b/lcdwidget.cpp
+@@ -1,7 +1,6 @@
+ #include "lcdwidget.h"
+ #include "core/keypad.h"
+ #include "qtkeypadbridge.h"
+-#include "qmlbridge.h"
+ #include "qtframebuffer.h"
+ 
+ LCDWidget::LCDWidget(QWidget *parent, Qt::WindowFlags f)
+@@ -14,26 +13,31 @@
+     refresh_timer.setInterval(1000 / 30); // 30 fps
+ }
+ 
++/* Hold the left button: the pointer comes to the mouse. Let go: it clicks there. */
++static void pointerToMouse(const QWidget *w, const QMouseEvent *event, bool click)
++{
++    // The picture is scaled to fit and centered, see paintFramebuffer
++    const qreal scale = qMin(w->width() / 320.0, w->height() / 240.0);
++    pointer_goto((event->x() - (w->width() - 320 * scale) / 2) / scale,
++                 (event->y() - (w->height() - 240 * scale) / 2) / scale, click);
++}
++
+ void LCDWidget::mousePressEvent(QMouseEvent *event)
+ {
+-    the_qml_bridge->setTouchpadState((qreal)event->x() / width(), (qreal)event->y() / height(), true, event->button() == Qt::RightButton);
++    if(event->button() == Qt::LeftButton)
++        pointerToMouse(this, event, false);
+ }
+ 
+ void LCDWidget::mouseReleaseEvent(QMouseEvent *event)
+ {
+-    if(event->button() == Qt::RightButton)
+-        keypad.touchpad_down = keypad.touchpad_contact = false;
+-    else
+-        keypad.touchpad_contact = false;
+-
+-    the_qml_bridge->touchpadStateChanged();
+-    keypad.kpc.gpio_int_active |= 0x800;
+-    keypad_int_check();
++    if(event->button() == Qt::LeftButton)
++        pointerToMouse(this, event, true);
+ }
+ 
+ void LCDWidget::mouseMoveEvent(QMouseEvent *event)
+ {
+-    the_qml_bridge->setTouchpadState((qreal)event->x() / width(), (qreal)event->y() / height(), keypad.touchpad_contact, keypad.touchpad_down);
++    if(event->buttons() & Qt::LeftButton)
++        pointerToMouse(this, event, false);
+ }
+ 
+ void LCDWidget::showEvent(QShowEvent *e)

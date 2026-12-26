@@ -15,5 +15,6 @@
 - Tried on the real CX II-T (OS 6.3.0.119, 2026-12-25): info, ls, get, put, replace, mv, cp, rm, mkdir, backup, shot, make --send. Never tried: `exit-test`, `os`.
 - Ndless (needed to read out the boot files for Firebird) supports 6.2.0.333 and 6.4.0.74 on the CX II, not 6.3.
 - Firebird 1.6 is patched in `modules/nspire.nix` (byte order of the CX II's hardware flags): without it the touchpad is dead and the debugger prints `FIXME: TPAD read 040c`. The OS picks its touchpad driver while booting, so a snapshot made with the unpatched one needs a restart of the emulation.
+- `pkgs/firebird-emu-pointer.patch` is ours: a click on Firebird's screen slides the OS's pointer there (`pointer_tick` in core/keypad.cpp steers by the LCD's hardware cursor) and presses. If the pointer cannot get there it does not press. Tried on OS 6.2.0.333.
 - `templates/ndless` (`hub new ndless`): the SDK is the project's nightly `.deb`, pinned in `ndless-sdk.nix` there, so a deleted download only breaks new projects, never the system. When it is gone: new `version` and `hash`.
   Tried 2026-12-26: the example and the SDK's samples compile, `make send` into `NSPIRE_FAKE`; never run on the calculator.
