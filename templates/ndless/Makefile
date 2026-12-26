@@ -1,5 +1,6 @@
 # make         PROGRAM.tns from every .c, .cpp and .S file here
-# make send    also puts it on the calculator (TO=/games for another folder, which must exist)
+# make emu     also puts it into the running emulator (Firebird), there in /programs
+# make send    also puts it on the real calculator (TO=/games for another folder, which must exist)
 NAME = PROGRAM
 TO = /
 CFLAGS = -Wall -Wextra -marm -Os
@@ -24,6 +25,9 @@ $(NAME).tns: $(OBJ)
 send: $(NAME).tns
 	nspire put $< --to $(TO) --replace
 
+emu: $(NAME).tns # 3334 is Firebird's port for remote debugging, on by default
+	@bash -c 'printf "ln st /programs\nln s %s\n" "$(abspath $<)" >/dev/tcp/127.0.0.1/3334' || { echo "Firebird is not running"; exit 1; }
+
 clean:
 	rm -f $(OBJ) $(OBJ:.o=.d) $(NAME).elf $(NAME).zehn $(NAME).tns
-.PHONY: send clean
+.PHONY: emu send clean

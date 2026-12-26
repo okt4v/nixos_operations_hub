@@ -17,4 +17,6 @@
 - Firebird 1.6 is patched in `modules/nspire.nix` (byte order of the CX II's hardware flags): without it the touchpad is dead and the debugger prints `FIXME: TPAD read 040c`. The OS picks its touchpad driver while booting, so a snapshot made with the unpatched one needs a restart of the emulation.
 - `pkgs/firebird-emu-pointer.patch` is ours: a click on Firebird's screen slides the OS's pointer there (`pointer_tick` in core/keypad.cpp steers by the LCD's hardware cursor) and presses. If the pointer cannot get there it does not press. Tried on OS 6.2.0.333 and 6.4.0.74.
 - `templates/ndless` (`hub new ndless`): the SDK is the project's nightly `.deb`, pinned in `ndless-sdk.nix` there, so a deleted download only breaks new projects, never the system. When it is gone: new `version` and `hash`.
-  Tried 2026-12-26: the example and the SDK's samples compile, `make send` into `NSPIRE_FAKE`; never run on the calculator.
+  Tried 2026-12-26: the example and the SDK's samples compile, `make send` into `NSPIRE_FAKE`; the example runs in Firebird on OS 6.4.0.74, never run on the calculator.
+  `make emu` sends `ln st`/`ln s` to Firebird's remote debugger (127.0.0.1:3334, on by default); it cannot report a failed transfer, Firebird's status bar does.
+- The emulator in `~/doc/nspire/emu` has Ndless r2023 with its auto-start (`persistent_6.2.0-6.4.0.tns`); `before-ndless/flash.bin` is the state before. A snapshot belongs to the flash file it was made with.

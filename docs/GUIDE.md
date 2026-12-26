@@ -140,7 +140,7 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | find a word in a school book | *Books*, ☰ › *Find*: the hits are marked on the page (the first search of a book reads its pages once, about 15 s); or `learn book find <book> <words>` |
 | bring in my browser's bookmarks | the bkmarker window, *Add* (`Ctrl+7`): the browser's name; or `bkmarker import zen` |
 | move files to or from my calculator | plug it in, *hub Nspire* in the launcher, *Files*; or `nspire put a.tns`, `nspire get /a.tns`. See *Calculator* |
-| write a program in C or C++ for my calculator | `hub new ndless <name>`, then in it `make send`. See *Calculator*, *Ndless* |
+| write a program in C or C++ for my calculator | `hub new ndless <name>`, then in it `make emu` (tries it in the emulator) or `make send` (the real one). See *Calculator*, *Ndless* |
 | put a program from the internet on my calculator | unzip it, then its `.tns` files with *hub Nspire* › *Files*. See *Calculator*, *Ndless* |
 | put a Python script on my calculator | *hub Nspire* › *Scripts*; or `nspire make a.py --send` |
 | study today | `Super+Ctrl+L` (the learn window) or `learn`: today's plan; `learn go` starts the next block. See *Learning* |
@@ -1171,12 +1171,14 @@ the launcher (`nspire app [page]`); plug the calculator in with a USB data cable
   For a CX II that alone is not enough: it also takes decryption keys (hackspire.org, *Emulators*).
   Click on the calculator's screen and it clicks there, about half a second later; hold the button to only bring the pointer to the mouse.
   Menus have no pointer on this calculator, so a click does nothing there: press the entry's number, or the pad's edges and its middle.
+  What you put on it is gone when Firebird closes, unless you save it: *Flash* › *Save changes*.
   The pad at the top of the Keypad panel is the touchpad: its middle selects, its edges are the arrows, dragging moves the pointer.
 - **Ndless** runs programs written in C on the calculator, from the internet or your own. It has to be running: after every restart open
   `ndless/ndless_installer_4.5.5-6.2.0-6.4.0` on the calculator again. *Programs from the internet*: unzip, read the readme, upload the `.tns` files
   (*Files*, or `nspire put`), open them on the calculator. It has to say CX II, or be new enough: old ones may only show a wrong picture or crash. A crash restarts the
   calculator, so save first and have a backup. *Your own*: `hub new ndless <name>` makes a project with the Ndless project's SDK (C, C++, SDL, freetype, zlib, gdb) and an example
-  that fills the screen until `esc`; `make` builds `<name>.tns`, `make send` also puts it on the calculator (`make send TO=/games`). Every `.c`, `.cpp` and `.S` file in the project is compiled.
+  that fills the screen until `esc`; `make` builds `<name>.tns`, `make emu` also puts it into the running Firebird (folder `/programs`, which must exist there; leave a running program first), where *Open* starts it,
+  `make send` puts it on the real calculator (`make send TO=/games`). Every `.c`, `.cpp` and `.S` file in the project is compiled.
 - Not possible here: opening or editing `.tns` documents, the apps of TI's Student Software, sensors, more than one calculator at a time.
 
 ## Documents
