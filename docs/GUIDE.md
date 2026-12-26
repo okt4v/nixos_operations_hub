@@ -1177,7 +1177,7 @@ the launcher (`nspire app [page]`); plug the calculator in with a USB data cable
   `ndless/ndless_installer_4.5.5-6.2.0-6.4.0` on the calculator again. *Programs from the internet*: unzip, read the readme, upload the `.tns` files
   (*Files*, or `nspire put`), open them on the calculator. It has to say CX II, or be new enough: old ones may only show a wrong picture or crash. A crash restarts the
   calculator, so save first and have a backup. *Your own*: `hub new ndless <name>` makes a project with the Ndless project's SDK (C++, C, SDL, freetype, zlib, gdb) and an example in C++ (`main.cpp`)
-  that fills the screen until `esc`; `make` builds `<name>.tns`, `make emu` also puts it into the running Firebird (folder `/programs`, which must exist there; leave a running program first), where *Open* starts it,
+  that fills the screen until `esc`; `make` builds `<name>.tns`, `make emu` also puts it into the running Firebird (folder `/programs`, which must exist there; leave a running program first), where *Open* starts it (nothing arrives: `F10` in Firebird, then again),
   `make send` puts it on the real calculator (`make send TO=/games`). Every `.c`, `.cpp` and `.S` file in the project is compiled.
 - Not possible here: opening or editing `.tns` documents, the apps of TI's Student Software, sensors, more than one calculator at a time.
 
