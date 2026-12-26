@@ -12,6 +12,15 @@ in
       exec ${pkgs.python3}/bin/python3 "$@"
     '')
     (pkgs.callPackage ../pkgs/luna.nix { }) # scripts to .tns documents
-    pkgs.firebird-emu # the calculator on the screen; needs boot files from your own one
+    # the calculator on the screen; needs boot files from your own one
+    (pkgs.firebird-emu.overrideAttrs (old: {
+      # 1.6 reads the CX II's hardware flags in the wrong byte order and so emulates
+      # the wrong touchpad. Fixed upstream after 1.6: once this fails, drop it.
+      postPatch = (old.postPatch or "") + ''
+        substituteInPlace core/flash.cpp --replace-fail \
+          '(d[3] << 24) | (d[2] << 16) | (d[1] << 8) | d[0]' \
+          '(d[0] << 24) | (d[1] << 16) | (d[2] << 8) | d[3]'
+      '';
+    }))
   ];
 }

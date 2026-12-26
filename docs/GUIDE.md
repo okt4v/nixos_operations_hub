@@ -1169,6 +1169,7 @@ the launcher (`nspire app [page]`); plug the calculator in with a USB data cable
   into `~/doc/nspire/os`. Nothing is ever suggested or downloaded. An older version is usually refused, so an update cannot be undone. This, too, has never been tried on a real calculator.
 - **The emulator** Firebird needs boot files read out of your own calculator with Ndless, which runs on OS 6.2.0.333 and 6.4.0.74, not on 6.3.
   For a CX II that alone is not enough: it also takes decryption keys (hackspire.org, *Emulators*).
+  Its touchpad is the pad at the top of the Keypad panel: click its middle to select, its edges for the arrows, drag to move the pointer.
 - **Ndless** runs programs written in C on the calculator, from the internet or your own. It has to be running: after every restart open
   `ndless/ndless_installer_4.5.5-6.2.0-6.4.0` on the calculator again. *Programs from the internet*: unzip, read the readme, upload the `.tns` files
   (*Files*, or `nspire put`), open them on the calculator. It has to say CX II, or be new enough: old ones may only show a wrong picture or crash. A crash restarts the
