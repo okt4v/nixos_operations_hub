@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# mdview — a Markdown file in a bare window with zathura's keys, drawn again on every save.
+#   mdview <file> [<line>]   open it (at what is written on that line; an open window goes there)
+#   Keys: j k d u Space gg G move, / n N search, Tab the headings, + - = zoom, Ctrl+O back
+#   after a link, r read again, q close. In nvim: \ll and \lv. The window: config/apps/mdview.py
+set -eu
+[ $# -gt 0 ] || { echo "usage: mdview <file> [<line>]" >&2; exit 1; }
+[ -f "$1" ] || { echo "mdview: no file $1" >&2; exit 1; }
+exec mdview-app "$@"

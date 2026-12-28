@@ -180,8 +180,8 @@ friendly-snippets adds `if`, `let`, `with`, `inherit`, `pkg`, `mkd`, `meta`, `fe
 
 | Key | Action |
 |-----|--------|
-| `\ll` | Start / stop compiling; the PDF opens in zathura and redraws on every change |
-| `\lv` | Show the PDF (LaTeX: forward search to the cursor's line) |
+| `\ll` | Start / stop compiling; the PDF opens in zathura and redraws on every change. Markdown: open the live view (`mdview`), redrawn on every save |
+| `\lv` | Show the PDF (LaTeX, Markdown: at the cursor's line) |
 | `\le` | Show errors (quickfix) |
 | `\lk` | Stop compiling |
 | `\lc` | LaTeX: clean auxiliary files |
@@ -189,7 +189,7 @@ friendly-snippets adds `if`, `let`, `with`, `inherit`, `pkg`, `mkd`, `meta`, `fe
 | `<leader>mp` | Markdown: browser preview that scrolls along |
 | `<leader>um` | Markdown: rendered in the buffer on/off |
 
-LaTeX is vimtex (latexmk; `zathura_simple`, as zathura's window search needs X11). Typst is `typst watch` (`lua/config/docview.lua`): a `main.typ` in the folder or above it (inside the git project) is the document, so `\ll` in a chapter compiles the paper; its PDF lands beside it. Markdown goes through pandoc to Typst (no LaTeX, under a second, maths and tables work) on every save; that PDF lives in `~/.cache/nvim/docview`, so notes folders stay clean. Typst writes no SyncTeX, so there is no forward search for it.
+LaTeX is vimtex (latexmk; `zathura_simple`, as zathura's window search needs X11). Typst is `typst watch` (`lua/config/docview.lua`): a `main.typ` in the folder or above it (inside the git project) is the document, so `\ll` in a chapter compiles the paper; its PDF lands beside it. Markdown opens in `mdview`, a viewer with zathura's keys that watches the file itself, so there is nothing to stop; only `\lx` makes a PDF (pandoc through Typst, no LaTeX). Typst writes no SyncTeX, so there is no forward search for it.
 
 Prose files (Markdown, Typst, LaTeX, commit messages) wrap at words, `j`/`k` move by screen line, and spelling checks German and English (`z=` suggestions, `zg` adds a word).
 

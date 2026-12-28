@@ -47,6 +47,7 @@ from learnbooks import BooksPage  # noqa: E402
 from learncharts import P, chart, draw_bars, draw_ring, mix, rgb, text_at  # noqa: E402
 from learnkit import (Tiles, LEARN, SPACE, complaint, edit_file, edit_term, edited, ell, fold, json_async, learn_async, in_space, menu_button, padded,  # noqa: E402
                       pick, picked, pill, rich, scrolled, section, set_rich, set_strings, space_flag, step_async, term, text_view, tile, topic_dropdown, tv_text, typed)
+from learnmd import md_css  # noqa: E402
 from learnaba import AbaPage  # noqa: E402
 from learndraft import DraftPage  # noqa: E402
 from learnedu import EduPage  # noqa: E402
@@ -121,7 +122,7 @@ def app_css(p):
     P.update(p)
     tile_bg, line, side = grounds(p)
     r, big = rounding(p, 9), rounding(p, 14)
-    return f"""
+    return md_css(p) + f"""
     .spaces {{ margin: 4px 4px 4px 4px; }}
     .tabs button {{ padding: 3px 10px; }}
     /* sixteen pages: all of them fit the default window */
@@ -168,14 +169,6 @@ def app_css(p):
     .ach.got {{ border-color: {p['acc']}; }}
     .ach.locked {{ opacity: 0.4; }}
     .editor, .editor text {{ background: {tile_bg}; color: {p['fg']}; caret-color: {p['acc']}; }}
-    .md .h1 {{ font-size: 24px; font-weight: 800; margin-top: 8px; }} .md .h2 {{ font-size: 19px; font-weight: 800; margin-top: 14px; }}
-    .md .h3 {{ font-size: 16px; font-weight: 700; margin-top: 8px; color: {p['acc']}; }} .md .h4 {{ font-weight: 700; margin-top: 4px; }}
-    .md label {{ line-height: 1.4; }} .md .code label, .mdtable label {{ line-height: 1.25; }}
-    .md link, .md label link {{ color: {p['acc']}; }}
-    .md .code {{ background: {p['bg']}; border: 1px solid {line}; border-radius: {r}; }} .md .code label {{ padding: 10px 12px; }}
-    .md .quoted {{ border-left: 3px solid {p['acc']}; padding-left: 12px; }} .md separator {{ background: {line}; min-height: 1px; }}
-    .mdtable {{ border: 1px solid {line}; }} .mdtable .th, .mdtable .td {{ padding: 6px 10px; border-right: 1px solid {line}; border-bottom: 1px solid {line}; }}
-    .mdtable .th {{ background: {line}; }} .mdtable .th label {{ font-weight: 700; }} .mdtable .odd {{ background: {side}; }}
     .canvas scrollbar {{ background: transparent; border: none; }} .canvas scrollbar slider {{ background: {p['mute']}; }}
     .panel2 .editor {{ border: 1px solid {line}; }} .panel2 .editor, .panel2 .editor text {{ background: {p['bg']}; }}
     .editor {{ border-radius: {r}; font-family: "{p['font']}"; font-size: 15px; }}

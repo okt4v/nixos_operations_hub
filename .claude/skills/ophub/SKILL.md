@@ -62,7 +62,7 @@ A NixOS distribution as a flake. **First check which machine you are on:**
   `nspire` (the TI-Nspire CX II over USB, feature `nspire`) is Python in `config/nspire/` behind `bin/nspire`; `nspire test` checks it; Claude never installs an OS on the real calculator. C++ and C programs for it: `hub new ndless`.
   The phone link (feature `phone`) is KDE Connect, patched in `modules/phone.nix`, with our own RemoteDesktop portal for sway
   (`modules/phone-input.py`); on untrusted wifi `net-trust` (`modules/network.nix`) blocks its ports; it forces Mullvad only in `mode travel`, and Tailscale traffic is let past Mullvad there.
-  The settings, themes, widgets, learn, bkmarker, day and nspire windows are GTK 4 apps in Python (`config/apps/`), not eww.
+  The settings, themes, widgets, learn, bkmarker, day, nspire and mdview (Markdown viewer, `mdview <file>`) windows are GTK 4 apps in Python (`config/apps/`), not eww.
   They share one kit, `hubgtk.py` (look, `Sidebar`, Escape in steps, `fit`, `page_keys`, `run_async`; open windows
   follow `theme`/`font`/`look`); they run the hub commands and read their JSON, never on the main loop.
   eww windows get no keyboard: a popup that should close on Escape/q opens and closes through

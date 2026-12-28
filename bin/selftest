@@ -185,6 +185,8 @@ has ai jq curl nix systemd-run
 has bkmarker curl llama-server setpriv yt-dlp pdftotext fuzzel wl-paste notify-send bkmarker-app
 has widgets eww jq swaymsg
 has settings eww jq
+has mdview mdview-app pandoc xdg-open
+ok "mdview check" mdview-app --check
 has pj tmux nvim zoxide fzf
 has note nvim rg fzf
 has day task khal swayidle day-app

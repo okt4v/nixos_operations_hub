@@ -12,7 +12,7 @@ vim.opt.rtp:prepend(lazypath)
 require("config.options")
 require("config.keymaps")
 require("config.autocmds")
-require("config.docview").setup() -- Typst and Markdown to PDF in zathura, like vimtex (\ll \lv \le)
+require("config.docview").setup() -- Typst in zathura and Markdown in mdview, like vimtex (\ll \lv \le)
 
 require("lazy").setup({
   spec = { { import = "plugins" } },

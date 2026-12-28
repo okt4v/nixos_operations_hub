@@ -135,6 +135,16 @@ in
       icon = "screentime";
       categories = [ "Utility" ];
     };
+    "hub.mdview" = {
+      name = "Markdown";
+      genericName = "Markdown viewer with zathura's keys";
+      comment = "Shows a Markdown file and draws it again on every save (mdview <file>)";
+      exec = "mdview %f";
+      icon = "mdview";
+      mimeType = [ "text/markdown" ];
+      noDisplay = true; # it needs a file: from the file manager, nvim or a terminal
+      categories = [ "Viewer" ];
+    };
     "hub.docs" = {
       name = "Docs";
       genericName = "The guide, every key and command";
@@ -397,6 +407,7 @@ in
     (hubApp "learn-app" "learnapp.py") # the study window (learn app, Super+Ctrl+L)
     (hubApp "bkmarker-app" "bkmarkerapp.py") # the link library (bkmarker app, Super+Ctrl+B)
     (hubApp "day-app" "dayapp.py") # the morning, the evening, the hours (day, Super+Ctrl+T)
+    (hubApp "mdview-app" "mdview.py") # the Markdown viewer (mdview <file>, \ll in nvim)
     llama-cpp # `bkmarker`: search by meaning, here on the machine
     yt-dlp # `bkmarker`: a saved video's length and transcript
     poppler-utils # `bkmarker`: the text of a saved PDF

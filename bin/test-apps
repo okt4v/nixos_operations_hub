@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-apps [data] — open each app window (settings, themes, widgets, learn, bkmarker, day, nspire) on a
+# test-apps [data] — open each app window (settings, themes, widgets, learn, bkmarker, day, nspire, mdview) on a
 # headless sway and fail if one ends or prints a traceback. Your screen and data are not touched.
 #   test-apps         an empty home, 6 s per app; logs and screenshots in a new folder under $TMPDIR
 #   test-apps data    the sandbox (bin/sandbox) with a copy of your real home: every page of every
@@ -12,8 +12,9 @@ out=$(mktemp -d -t hub-apps.XXXXXX)
 echo "logs and screenshots: $out"
 fail=0
 
-# lines of a log that are no problem: the portals and the accessibility bus do not exist in a sandbox
-known='portal|a11y|AT-SPI|atk-bridge|dbind|org\.a11y|org\.freedesktop\.(Notifications|portal)|Failed to register|GtkDialog mapped without a transient parent'
+# lines of a log that are no problem: the portals and the accessibility bus do not exist in a sandbox;
+# "min height" is a table with wrapped text in a box that scrolls sideways (learnmd.py): it is drawn right
+known='portal|a11y|AT-SPI|atk-bridge|dbind|org\.a11y|org\.freedesktop\.(Notifications|portal)|Failed to register|GtkDialog mapped without a transient parent|Widget reports min height'
 bad() { # bad <log>: the lines that count
   grep -E 'Traceback|Gtk-CRITICAL|Gtk-WARNING|GLib-.*(CRITICAL|WARNING)' "$1" | grep -vE "$known" || true
 }
@@ -69,15 +70,18 @@ PY
   done
   one "themes" themes-app
   one "widgets" widgets-app
+  one "mdview" mdview-app "$hub/docs/INSTALL.md" 60
   exit "$fail"
 fi
 
-for app in settings themes widgets learn bkmarker day nspire; do
+for app in settings themes widgets learn bkmarker day nspire mdview; do
+  arg=
+  [ "$app" != mdview ] || arg="$hub/docs/INSTALL.md 60"
   run=$(mktemp -d /tmp/ta.XXXX) # short: a socket's path has a limit
   mkdir -m 700 "$run/home" "$run/run"
   cat >"$run/sway.conf" <<END
 output HEADLESS-1 resolution 1400x900
-exec sh -c '$app-app >$out/$app.log 2>&1 & p=\$!; sleep 6; kill -0 \$p 2>/dev/null && touch $run/alive; grim $out/$app.png; kill \$p; swaymsg exit'
+exec sh -c '$app-app $arg >$out/$app.log 2>&1 & p=\$!; sleep 6; kill -0 \$p 2>/dev/null && touch $run/alive; grim $out/$app.png; kill \$p; swaymsg exit'
 END
   env -u WAYLAND_DISPLAY -u DISPLAY -u SWAYSOCK -u XDG_CONFIG_HOME -u XDG_STATE_HOME -u XDG_CACHE_HOME -u XDG_DATA_HOME \
     HOME="$run/home" XDG_RUNTIME_DIR="$run/run" LEARN_DIR="$run/home/learn" BKMARKER_DIR="$run/home/bkmarker" \

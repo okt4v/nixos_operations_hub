@@ -363,7 +363,7 @@ line-wrong-color=00000000
 separator-color=00000000
 $lock_extra
 EOT
-  # zathura (PDFs: LaTeX, Typst, Markdown from nvim): its bars and search in the palette; Ctrl+R
+  # zathura (PDFs: LaTeX, Typst from nvim): its bars and search in the palette; Ctrl+R
   # draws the pages in it too (recolor), for reading at night
   cat >"$out/zathura" <<EOT
 set font "$ui 11"

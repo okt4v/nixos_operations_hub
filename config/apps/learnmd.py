@@ -5,10 +5,11 @@ import json
 import os
 import re
 import subprocess
+from urllib.parse import unquote
 
 from gi.repository import GLib, Gtk, Pango
 
-from hubgtk import hbox, label, vbox
+from hubgtk import grounds, hbox, label, rounding, vbox
 from learncharts import P, mix
 from learnkit import rich
 
@@ -17,14 +18,65 @@ from formulas import markup  # learnkit has put config/learn on the path
 BOX = {"☒": ("☑", "up"), "☐": ("☐", "dim"), "[~]": ("◐", "warn")}
 
 
-def parse(text):
-    """pandoc's blocks, or None."""
-    text = re.sub(r"\A---\n.*?\n(---|\.\.\.)\n", "", text, count=1, flags=re.S)
+def md_css(p, zoom=1.0):
+    """The rules of what Doc makes."""
+    _tile, line, side = grounds(p)
+    r = rounding(p, 9)
+    return f"""
+    .md .h1 {{ font-size: {round(24 * zoom)}px; font-weight: 800; margin-top: 8px; }} .md .h2 {{ font-size: {round(19 * zoom)}px; font-weight: 800; margin-top: 14px; }}
+    .md .h3 {{ font-size: {round(16 * zoom)}px; font-weight: 700; margin-top: 8px; color: {p['acc']}; }} .md .h4 {{ font-weight: 700; margin-top: 4px; }}
+    .md label {{ line-height: 1.4; }} .md .code label, .mdtable label {{ line-height: 1.25; }}
+    .md link, .md label link {{ color: {p['acc']}; }}
+    .md .code {{ background: {p['bg']}; border: 1px solid {line}; border-radius: {r}; }} .md .code label {{ padding: 10px 12px; }}
+    .md .quoted {{ border-left: 3px solid {p['acc']}; padding-left: 12px; }} .md separator {{ background: {line}; min-height: 1px; }}
+    .mdtable {{ border: 1px solid {line}; }} .mdtable .th, .mdtable .td {{ padding: 6px 10px; border-right: 1px solid {line}; border-bottom: 1px solid {line}; }}
+    .mdtable .th {{ background: {line}; }} .mdtable .th label {{ font-weight: 700; }} .mdtable .odd {{ background: {side}; }}
+    """
+
+
+def parse(text, pos=False):
+    """pandoc's blocks, or None. pos: each block that has lines in the text says so (b["pos"] = first, the one after the last)."""
+    front = re.match(r"\A---\n.*?\n(---|\.\.\.)\n", text, flags=re.S)
+    if front:  # its lines stay, empty: the numbers of the rest are the file's
+        text = "\n" * front[0].count("\n") + text[front.end():]
     try:
-        p = subprocess.run(["pandoc", "-f", "gfm", "-t", "json"], input=text, capture_output=True, text=True, timeout=20)
-        return json.loads(p.stdout)["blocks"] if p.returncode == 0 else None
+        p = subprocess.run(["pandoc", "-f", "gfm+sourcepos" if pos else "gfm", "-t", "json"], input=text, capture_output=True, text=True, timeout=20)
+        if p.returncode:
+            return None
+        bs = json.loads(p.stdout)["blocks"]
+        return unwrap(bs) if pos else bs
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
         return None
+
+
+def lines(attr):
+    """(first, the one after the last) of a data-pos such as "14:1-15:1;13:1-16:1", or None."""
+    n = [int(x) for x in re.findall(r"(\d+):\d+", dict(attr[2]).get("data-pos", ""))]
+    return (min(n), max(n)) if n else None
+
+
+def unwrap(x):
+    """What sourcepos put around everything taken off again, the lines kept in the block."""
+    if isinstance(x, dict):
+        c = x.get("c")
+        got = {**x, "c": unwrap(c)} if "c" in x else x
+        attr = c[0] if x.get("t") in ("CodeBlock", "Table") else c[1] if x.get("t") == "Header" else None
+        return {**got, "pos": lines(attr)} if attr else got
+    if not isinstance(x, list):
+        return x
+    out = []
+    for i in x:
+        if isinstance(i, dict) and i.get("t") in ("Div", "Span") and ["wrapper", "1"] in i["c"][0][2]:
+            inner = unwrap(i["c"][1])
+            if i["t"] == "Div":
+                inner = [{**b, "pos": lines(i["c"][0])} for b in inner]
+                # a task's box comes as a paragraph of its own
+                if inner and out and out[-1].get("t") == "Plain" and inner[0]["t"] in ("Plain", "Para") and [y.get("c") for y in out[-1]["c"]] in (["☐"], ["☒"]):
+                    inner[0]["c"] = [*out.pop()["c"], {"t": "Space"}, *inner[0]["c"]]
+            out += inner
+        else:
+            out.append(unwrap(i))
+    return out
 
 
 def plain(xs):
@@ -38,19 +90,24 @@ def plain(xs):
 
 
 class Doc:
-    """render(text): a widget. on_link(target) is called for a link; known(name): whether `name` in backticks is a file to open. heads: [(level, title, widget)]."""
+    """render(text): a widget. on_link(target) is called for a link; known(name): whether `name` in backticks is a file to open. heads: [(level, title, widget, id)];
+    places: [(first line, the one after the last, widget)], when the text was parsed with pos."""
 
     def __init__(self, on_link, known=lambda _n: False, folder="", small=False):
         self.on_link, self.known, self.folder, self.small = on_link, known, folder, small
-        self.heads = []
+        self.heads, self.places, self.notes = [], [], []
 
-    def render(self, text):
+    def render(self, text, got=None):
         box = vbox(8 if self.small else 12, css_classes=["md"])
-        got = parse(text)
+        got = got or parse(text)
         if got is None:
             box.append(rich(text))
         else:
             self.blocks(box, got)
+            if self.notes:
+                box.append(Gtk.Separator())
+            for n, bs in enumerate(self.notes, 1):  # grows if a note has a note
+                self.blocks(box, [{**bs[0], "c": [{"t": "Str", "c": f"{n}."}, {"t": "Space"}, *bs[0]["c"]]}, *bs[1:]] if bs and bs[0]["t"] in ("Para", "Plain") else bs)
         return box
 
     # ------------------------------------------------------------- inlines --
@@ -81,6 +138,9 @@ class Doc:
                 out.append(f'<a href="{esc(c[2][0])}">[picture: {self.inline(c[1]) or esc(c[2][0])}]</a>')
             elif t in ("Span", "Cite"):
                 out.append(self.inline(c[1]))
+            elif t == "Note":
+                self.notes.append(c)
+                out.append(f"<sup>{len(self.notes)}</sup>")
             elif t == "RawInline":
                 out.append("\n" if re.fullmatch(r"<br\s*/?>", c[1].strip()) else "")
         return "".join(out)
@@ -104,6 +164,7 @@ class Doc:
     def blocks(self, box, bs):
         for b in bs:
             t, c = b["t"], b.get("c")
+            before = box.get_last_child()
             if t in ("Para", "Plain"):
                 pic = self.picture(c[0]) if len(c) == 1 and c[0]["t"] == "Image" else None
                 box.append(pic or self.words(c))
@@ -140,6 +201,9 @@ class Doc:
                     box.append(self.words(term, "b"))
                     for d in defs:
                         self.blocks(box, d)
+            made = before.get_next_sibling() if before else box.get_first_child()
+            if made and b.get("pos"):
+                self.places.append((*b["pos"], made))
 
     def items(self, rows, start):
         v = vbox(4)
@@ -193,7 +257,7 @@ class Doc:
             c = c.get_next_sibling()
 
     def picture(self, x):
-        path = os.path.join(self.folder, x["c"][2][0])
+        path = os.path.join(self.folder, unquote(x["c"][2][0]))
         if "://" in x["c"][2][0] or not os.path.isfile(path):
             return None
         p = Gtk.Picture.new_for_filename(path)

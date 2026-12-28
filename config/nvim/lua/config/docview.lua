@@ -1,18 +1,17 @@
--- Typst and Markdown as you edit them, the way vimtex does LaTeX: the same keys, the PDF in
--- zathura, which redraws it whenever it changes.
---   \ll  start / stop compiling (Typst: `typst watch`, on every change; Markdown: pandoc on save)
---   \lv  show the PDF in zathura (or bring it to the front)
+-- Typst and Markdown as you edit them, the way vimtex does LaTeX: the same keys, a window beside
+-- the editor that follows the file. Typst: its PDF in zathura; Markdown: `mdview`, a viewer with
+-- zathura's keys, which draws the file again on every save.
+--   \ll  Typst: start / stop `typst watch` (on every change); Markdown: open the viewer
+--   \lv  show it (or bring it to the front); Markdown: at the cursor's line
 --   \le  the errors (quickfix)
---   \lk  stop
---   \lx  Markdown: the PDF beside the file (the preview itself lives in ~/.cache/docview, so notes
---        folders, which learn reads, do not fill with PDFs)
+--   \lk  Typst: stop
+--   \lx  Markdown: a PDF beside the file (pandoc through Typst, no LaTeX: maths, tables, code)
 -- Typst: a main.typ in the folder or above it (within the project) is the document, so a chapter
 -- compiles the whole paper; else the file itself. Its PDF lands beside it, as with LaTeX.
--- Markdown goes through pandoc to Typst (no LaTeX, a third of a second): maths, tables, code.
--- Zathura has no forward search for these (Typst writes no SyncTeX); `<leader>mp` is the browser
+-- Zathura has no forward search for it (Typst writes no SyncTeX). `<leader>mp` is the browser
 -- preview of Markdown that scrolls along.
 local M = {}
-local docs = {} -- by document (the main file): { job, viewer, pdf, errors, kind }
+local docs = {} -- by document (the main file): { job, viewer, pdf, errors }
 
 local function notify(msg, level)
   vim.notify(msg, level or vim.log.levels.INFO, { title = "docview" })
@@ -31,12 +30,9 @@ local function target(buf)
   if ft == "typst" then
     local main = vim.fs.find("main.typ", { path = vim.fs.dirname(file), upward = true, stop = search_stop(file) })[1]
     main = main or file
-    return { kind = "typst", main = main, pdf = (main:gsub("%.typ$", "")) .. ".pdf" }
+    return { main = main, pdf = (main:gsub("%.typ$", "")) .. ".pdf" }
   end
-  local cache = vim.fn.stdpath("cache") .. "/docview"
-  vim.fn.mkdir(cache, "p")
-  local name = vim.fn.fnamemodify(file, ":t:r") .. "-" .. vim.fn.sha256(file):sub(1, 8) .. ".pdf"
-  return { kind = "markdown", main = file, pdf = cache .. "/" .. name }
+  return { main = file, pdf = vim.fn.fnamemodify(file, ":r") .. ".pdf" }
 end
 
 local function set_errors(d)
@@ -97,38 +93,36 @@ local function start_typst(d)
   })
 end
 
--- Markdown: pandoc on start and on every save
-local function compile_markdown(d, out, quiet)
-  out = out or d.pdf
+-- Markdown: one window per file, which watches the file itself (also after nvim)
+local function view_markdown(buf)
+  if vim.fn.executable("mdview-app") == 0 then
+    notify("mdview is not installed yet: hub switch", vim.log.levels.ERROR)
+    return
+  end
+  local file = vim.api.nvim_buf_get_name(buf)
+  if vim.fn.filereadable(file) == 0 then
+    notify("not saved yet: :w first")
+    return
+  end
+  vim.fn.jobstart({ "mdview", file, tostring(vim.fn.line(".")) }, { detach = true })
+end
+
+local function markdown_pdf(d)
   vim.system({
-    "pandoc", d.main, "-o", out, "--pdf-engine=typst",
+    "pandoc", d.main, "-o", d.pdf, "--pdf-engine=typst",
     "-V", "mainfont=Libertinus Serif", "-V", "codefont=JetBrains Mono",
     "-V", "papersize=a4", "-V", "margin.x=2.5cm", "-V", "margin.y=2.5cm",
   }, { cwd = vim.fs.dirname(d.main), text = true }, function(r)
     vim.schedule(function()
-      if r.code ~= 0 then
-        d.errors = { { filename = d.main, lnum = 1, text = vim.trim(r.stderr or "pandoc failed") } }
-        set_errors(d)
-        notify("pandoc: " .. vim.trim(r.stderr or ""), vim.log.levels.ERROR)
-        return
-      end
-      d.errors = {}
+      d.errors = r.code ~= 0 and { { filename = d.main, lnum = 1, text = vim.trim(r.stderr or "pandoc failed") } } or {}
       set_errors(d)
-      if out ~= d.pdf then
-        notify("written: " .. vim.fn.fnamemodify(out, ":~:."))
-      elseif not quiet and not d.viewer then
-        view(d)
+      if r.code ~= 0 then
+        notify("pandoc: " .. vim.trim(r.stderr or ""), vim.log.levels.ERROR)
+      else
+        notify("written: " .. vim.fn.fnamemodify(d.pdf, ":~:."))
       end
     end)
   end)
-end
-
-local function start_markdown(d, buf)
-  d.job = vim.api.nvim_create_autocmd("BufWritePost", {
-    buffer = buf,
-    callback = function() compile_markdown(d, nil, true) end,
-  })
-  compile_markdown(d)
 end
 
 local function running(d)
@@ -139,7 +133,7 @@ function M.stop(buf)
   local t = target(buf)
   local d = docs[t.main]
   if not running(d) then return false end
-  if d.kind == "typst" then vim.fn.jobstop(d.job) else vim.api.nvim_del_autocmd(d.job) end
+  vim.fn.jobstop(d.job)
   d.job = nil
   notify("stopped: " .. vim.fn.fnamemodify(d.main, ":t"))
   return true
@@ -150,7 +144,7 @@ function M.toggle(buf)
   local t = target(buf)
   local d = docs[t.main] or t
   docs[t.main] = d
-  if d.kind == "typst" then start_typst(d) else start_markdown(d, buf) end
+  start_typst(d)
   notify("compiling " .. vim.fn.fnamemodify(d.main, ":t") .. " → " .. vim.fn.fnamemodify(d.pdf, ":t"))
 end
 
@@ -163,22 +157,29 @@ function M.setup()
       local map = function(lhs, fn, desc)
         vim.keymap.set("n", lhs, fn, { buffer = ev.buf, desc = desc })
       end
-      map("<localleader>ll", function() M.toggle(ev.buf) end, "Compile (start/stop)")
-      map("<localleader>lv", function()
-        local t = target(ev.buf)
-        docs[t.main] = docs[t.main] or t
-        view(docs[t.main])
-      end, "View PDF")
+      local markdown = vim.bo[ev.buf].filetype == "markdown"
+      if markdown then
+        map("<localleader>ll", function() view_markdown(ev.buf) end, "Live view")
+        map("<localleader>lv", function() view_markdown(ev.buf) end, "Live view at the cursor")
+      else
+        map("<localleader>ll", function() M.toggle(ev.buf) end, "Compile (start/stop)")
+        map("<localleader>lv", function()
+          local t = target(ev.buf)
+          docs[t.main] = docs[t.main] or t
+          view(docs[t.main])
+        end, "View PDF")
+        map("<localleader>lk", function() M.stop(ev.buf) end, "Stop compiling")
+      end
       map("<localleader>le", function()
         local t = target(ev.buf)
         local d = docs[t.main]
         if d and #(d.errors or {}) > 0 then set_errors(d); vim.cmd.copen() else notify("no errors") end
       end, "Errors")
-      map("<localleader>lk", function() M.stop(ev.buf) end, "Stop compiling")
-      if vim.bo[ev.buf].filetype == "markdown" then
+      if markdown then
         map("<localleader>lx", function()
           local t = target(ev.buf)
-          compile_markdown(docs[t.main] or t, (t.main:gsub("%.md$", "")) .. ".pdf")
+          docs[t.main] = docs[t.main] or t
+          markdown_pdf(docs[t.main])
         end, "PDF beside the file")
       end
     end,
@@ -188,7 +189,7 @@ function M.setup()
     group = group,
     callback = function()
       for _, d in pairs(docs) do
-        if d.kind == "typst" and d.job then vim.fn.jobstop(d.job) end
+        if d.job then vim.fn.jobstop(d.job) end
       end
     end,
   })

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- hub Markdown: an M and an arrow down. The ophub app icons (logo/apps): a dark tile, the sign in light grey, one part amber.
+       Installed as the icon hub-mdview (pkgs/ophub-logo.nix). -->
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="#1a1a1a" stroke="#333333" stroke-width="1.5"/>
+  <path stroke="#e6e6e6" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none" d="M15 43 V21 L24.5 32 L34 21 V43"/><path stroke="#ff9900" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none" d="M46 21 V43 M40 37 L46 43 L52 37"/>
+</svg>
