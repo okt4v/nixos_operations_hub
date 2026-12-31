@@ -23,7 +23,7 @@
     hostNames = [ "100.122.115.95" ];
     publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIIyhzbkNv/TSlN8SaJ3wQmus7O7ot8aMxc6ePxuIyw7";
   };
-  hub.net.trusted = [ "Opal" ]; # wifi without the VPN
+  hub.net.trusted = [ "Opal" "amkiekeberg" ]; # wifi without the VPN
 
   # ── Wifi ─────────────────────────────────────────────────────────────────
   # rtw89 (RTL8852CE) drops/reconnects randomly with power save on. With
