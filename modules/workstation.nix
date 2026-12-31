@@ -96,7 +96,7 @@ in
       sharedDirectories.hub = {
         source = ''"$HUB_SRC"'';
         target = config.hub.dir;
-        securityModel = "none";
+        writable = true;
       };
       # swayfx needs GLES; virgl provides it inside QEMU (needs a GPU on the
       # host; hub.vmGl = false without one, as bin/test-tools does)

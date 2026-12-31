@@ -37,8 +37,8 @@ let
 in
 {
   programs.kdeconnect.enable = true;
-  # Over a portal without libei (ours) KDE Connect makes every click a left
-  # click, scrolls the wrong way round and loses emoji. And "find my device"
+  # Over a portal without libei (ours) KDE Connect scrolls the wrong way round
+  # and loses emoji. And "find my device"
   # deletes its player (and mutes again) as soon as it starts to play, and
   # knows no outputs to unmute the first time; it now rings for 7 s, muted or not.
   # The warning of --replace-warn in a build log means upstream changed the
@@ -46,7 +46,6 @@ in
   programs.kdeconnect.package = pkgs.kdePackages.kdeconnect-kde.overrideAttrs (old: {
     postPatch = (old.postPatch or "") + ''
       substituteInPlace plugins/mousepad/waylandremoteinput.cpp \
-        --replace-warn 'NotifyPointerButton(m_xdpPath, {}, BTN_LEFT, down)' 'NotifyPointerButton(m_xdpPath, {}, button, down)' \
         --replace-warn 'NotifyPointerAxis(m_xdpPath, {}, dx, dy)' 'NotifyPointerAxis(m_xdpPath, {}, dx, dy * -1)' \
         --replace-warn 'for (const QChar character : key)' 'for (const uint character : key.toUcs4())' \
         --replace-warn 'xkb_utf32_to_keysym(character.unicode())' 'xkb_utf32_to_keysym(character)'

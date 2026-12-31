@@ -2,10 +2,10 @@
   description = "NixOS operations hub";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     zen-browser = {
@@ -97,7 +97,7 @@
             export HOME=$TMPDIR/home
             mkdir -p $HOME repo
             cp -r ${./config} repo/config
-            ruff check --no-cache repo/config ${./modules}
+            ruff check --no-cache --select E4,E7,E9,F repo/config ${./modules}
             python3 -B repo/config/day/day.py test
             python3 -B repo/config/bkmarker/cli.py test
             python3 -B repo/config/learn/check.py

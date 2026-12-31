@@ -9,7 +9,7 @@
 }:
 
 let
-  # swayfx 0.6 (window animations, `look anim`): 26.05 has 0.5. nixos-unstable's recipes, built with
+  # swayfx 0.6 (window animations, `look anim`): 26.11 has 0.6.1. nixos-unstable's recipes, built with
   # this system's own libraries. 0.6.2: its fix for a workspace left see-through on a new screen.
   # ponytail: drop all of this (but the slide patches) once the nixpkgs input itself has swayfx >= 0.6.2
   unstable = "${inputs.nixpkgs-unstable}/pkgs/by-name";
@@ -28,7 +28,9 @@ let
     } $out/share/fonts/truetype/ShareTechMono-Regular.ttf
   '';
   # sway through the wrapper below, so that it gets CAP_SYS_NICE
-  session = "${pkgs.zsh}/bin/zsh -lc 'exec ${config.security.wrapperDir}/sway-priority'";
+  # a script, not a command with quotes: greetd's config parser stops at the """ that nixpkgs
+  # writes around a string with a " in it, and then there is no login at all
+  session = pkgs.writeShellScript "sway-session" "exec ${pkgs.zsh}/bin/zsh -lc 'exec ${config.security.wrapperDir}/sway-priority'";
   splash = config.hub.features.splash or false;
   # the default palette (config/palette/dark) as key = value; the console and
   # tuigreet run before anyone logs in, so they cannot follow `theme`
@@ -85,7 +87,10 @@ in
         # a workspace switch slides the old one off and the new one on (upstream only fades); the
         # clip in scenefx keeps a sliding workspace on its own screen. Animations advance with each drawn
         # frame by the time that passed, not on a timer out of step with the screens (judder)
-        patches = old.patches ++ [ ../pkgs/swayfx-workspace-slide.patch ];
+        # 0.6.2 already has the libinput patch that unstable's recipe adds to 0.6.1
+        patches =
+          lib.filter (p: (p.name or "") != "handle-libinput-config-scroll-circular.patch") old.patches
+          ++ [ ../pkgs/swayfx-workspace-slide.patch ];
         postPatch = (old.postPatch or "") + ''
           substituteInPlace sway/realtime.c \
             --replace-fail '#include <sched.h>' '#include <sched.h>
@@ -145,13 +150,13 @@ in
     enable = true;
     settings = {
       initial_session = {
-        command = session;
+        command = "${session}";
         user = config.hub.user.name;
       };
       default_session.command = lib.concatStringsSep " " (
         [ "${pkgs.tuigreet}/bin/tuigreet --time --greeting 'ophub NixOS'" ]
         ++ lib.optional splash "--remember --asterisks --theme 'border=lightyellow;title=lightyellow;prompt=lightyellow;time=lightyellow;button=lightyellow;action=gray;text=white;input=white;container=black'"
-        ++ [ "--cmd \"${session}\"" ]
+        ++ [ "--cmd ${session}" ]
       );
     };
   };
@@ -161,7 +166,6 @@ in
   # the palette's 16 colours, with its accent as bright yellow (tuigreet's frame)
   boot.plymouth.enable = splash;
   boot.consoleLogLevel = lib.mkIf splash 3;
-  boot.initrd.verbose = lib.mkIf splash false;
   boot.kernelParams = lib.optionals splash [
     "quiet"
     "splash"

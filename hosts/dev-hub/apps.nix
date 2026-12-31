@@ -9,7 +9,7 @@
   mullvad = true; # Mullvad VPN window (the VPN itself is always there)
   obsidian = true; # notes app over ~/doc/notes (mode school opens it)
   anki = true; # flashcards (`card` adds cards)
-  zotero = true; # literature manager (mode school opens it)
+  zotero = false; # literature manager (mode school opens it)
   onlyoffice = true; # Word/Excel/PowerPoint compatible office
   libreoffice = false; # office suite
   vscode = true; # VS Code

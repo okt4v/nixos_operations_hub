@@ -72,6 +72,9 @@
       max-free = 20 * 1024 * 1024 * 1024;
     };
     nixpkgs.config.allowUnfree = true;
+    # Zotero is built on Firefox ESR 140, without security fixes since 2026-10-13. The exact version is
+    # named on purpose: when it changes, look whether Zotero has moved on and this can go
+    nixpkgs.config.permittedInsecurePackages = [ "firefox-esr-140-bin-unwrapped-140.17.0esr" ];
 
     # `nh os switch` shows a package diff before activating; clean replaces nix.gc.
     programs.nh = {
@@ -92,9 +95,6 @@
     };
     boot.loader.timeout = lib.mkDefault 3; # any key holds the menu (Windows, an older generation)
     boot.loader.efi.canTouchEfiVariables = true;
-    # systemd in the initrd: needed later for TPM unlock, and it carries the
-    # console keymap so the disk passphrase is typed on hub.keyboard's layout.
-    boot.initrd.systemd.enable = true;
 
     time.timeZone = lib.mkDefault "Europe/Vienna"; # the installer may set another per host
     # English, but European where it shows: weeks start on Monday (calendars, the side panel's
