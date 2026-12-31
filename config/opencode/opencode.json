@@ -10,6 +10,16 @@
         "auto/smart": { "name": "Auto: smart" },
         "auto/fast": { "name": "Auto: fast" }
       }
+    },
+    "homelab": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Homelab (ideapadhl, slow)",
+      "options": { "baseURL": "http://100.122.115.95:8085/v1", "apiKey": "none", "timeout": false, "headerTimeout": false },
+      "models": {
+        "chat": { "name": "Chat: Gemma 4 E4B", "tool_call": true, "limit": { "context": 16384, "output": 4096 } },
+        "tasks": { "name": "Tasks: Qwen 3.6 35B", "tool_call": true, "reasoning": true, "limit": { "context": 32768, "output": 8192 } },
+        "quality": { "name": "Quality: Qwen 3.8 27B (hours)", "tool_call": true, "reasoning": true, "limit": { "context": 32768, "output": 16384 } }
+      }
     }
   },
   "model": "omniroute/auto/coding"
