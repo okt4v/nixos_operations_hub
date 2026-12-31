@@ -28,7 +28,7 @@
   ai = false; # local LLM (ollama); several GB
   freeai = true; # OmniRoute on 127.0.0.1:20128 (started when asked, stops when idle): free AI tiers for learn's easy tasks
   backupExternal = false; # restic to a USB drive labelled `bak`
-  backupHomelab = false; # daily restic to a homelab server; set hub.backup.homelab.repo first
+  backupHomelab = true; # daily restic to a homelab server; set hub.backup.homelab.repo first
   backupCloud = false; # daily restic to cloud storage; needs secrets `restic-cloud-*`
   freshRoot = false; # / is wiped at every boot; read modules/fresh-root.nix, run `hub passwd` first
   secureBoot = false; # Secure Boot + TPM unlock; see docs/INSTALL.md first

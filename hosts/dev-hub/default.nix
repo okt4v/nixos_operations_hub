@@ -1,5 +1,5 @@
 # dev-hub: ThinkPad E16 Gen 2. A host is its imports plus its hardware quirks.
-{ pkgs, ... }:
+{ config, pkgs, ... }:
 
 {
   imports = [
@@ -11,6 +11,18 @@
   hub.disk = "/dev/nvme0n1";
   hub.dualBoot = { enable = true; esp = "/dev/disk/by-uuid/C280-ABA5"; };
   hub.apps = import ./apps.nix;
+  # Daily backup to ideapadhl (homelab), over Tailscale. The key can only move files in that one folder
+  # (its /etc/nixos/laptop-backup.nix). The password (secret `restic`) is also on thinkcenterhl:
+  # /etc/secrets/dev-hub-restic.pass, for when this laptop is gone.
+  hub.backup.homelab.repo = "sftp:laptop-backup@100.122.115.95:/dev-hub";
+  sops.secrets.homelab-backup-key = { };
+  services.restic.backups.homelab.extraOptions = [
+    "sftp.args='-i ${config.sops.secrets.homelab-backup-key.path} -o IdentitiesOnly=yes -o BatchMode=yes'"
+  ];
+  programs.ssh.knownHosts.ideapadhl = {
+    hostNames = [ "100.122.115.95" ];
+    publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIIyhzbkNv/TSlN8SaJ3wQmus7O7ot8aMxc6ePxuIyw7";
+  };
   hub.net.trusted = [ "Opal" ]; # wifi without the VPN
 
   # ── Wifi ─────────────────────────────────────────────────────────────────
