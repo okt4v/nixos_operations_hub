@@ -8,7 +8,6 @@ set -u
 seen=${XDG_STATE_HOME:-$HOME/.local/state}/hub/crashes-seen
 if [ "${1:-}" = seen ]; then
   mkdir -p "$(dirname "$seen")" && date +%s >"$seen"
-  pkill -RTMIN+17 waybar 2>/dev/null
   exit 0
 fi
 
@@ -40,11 +39,11 @@ if [ -d /home/.snapshots ]; then
 fi
 
 for unit in $(timeout 5 systemctl list-unit-files 'restic-backups-*.service' --no-legend 2>/dev/null | awk '{print $1}'); do
-  ts=$(timeout 5 systemctl show "$unit" -p ExecMainExitTimestamp --value)
-  name=${unit#restic-backups-}
-  if [ -z "$ts" ]; then problems+=("backup ${name%.service}: never ran"); continue; fi
-  h=$(age_h "$(date -d "$ts" +%s)")
-  [ "$h" -lt 168 ] || problems+=("backup ${name%.service}: $((h / 24))d old")
+  name=${unit#restic-backups-} name=${name%.service}
+  # the last good run (modules/backup.nix); none yet is no problem: the timer does it, `hub status` shows it
+  ts=$(stat -c %Y "/var/lib/hub-backup/$name" 2>/dev/null) || continue
+  h=$(age_h "$ts")
+  [ "$h" -lt 168 ] || problems+=("backup $name: $((h / 24))d old")
 done
 
 # the restore test (bin/restore-test, monthly): only when a backup exists

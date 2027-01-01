@@ -63,8 +63,6 @@ window#waybar {
 tooltip { background: @bg; border: 1px solid @sel; border-radius: 8px; }
 tooltip label { color: @fg; padding: 4px; }
 
-#custom-health { color: @crit; font-weight: 600; padding: 0 6px; }
-#custom-health.ok { padding: 0; }
 #custom-focus { color: @warn; font-weight: 600; padding: 0 8px; }
 #custom-focus.off { padding: 0; }
 #custom-learn { color: @acc; padding: 0 8px; }
@@ -74,7 +72,6 @@ tooltip label { color: @fg; padding: 4px; }
 #custom-exam.low { color: @crit; }  /* less ready than learn's target (85%) */
 #custom-drafts { color: @acc; padding: 0 8px; }
 #custom-drafts.off { padding: 0; }
-#custom-agenda { color: alpha(@fg, 0.6); padding: 0 8px; }
 
 #clock {
     color: @fg;

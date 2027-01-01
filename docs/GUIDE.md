@@ -19,13 +19,12 @@ setup steps). `Ctrl+1`…`Ctrl+9` and `Ctrl+Page Up/Down` switch pages. The **fi
 shows every row that has your words (`blur`, `browser`, `night`...), from all pages, to switch right there; `Escape` empties it.
 Under each row stands what it does. An app or feature you switch waits for **Apply** (at the bottom, from then on), which runs `hub switch`.
 
-**The bar** has the workspaces, mode, focus, cards due, drafted cards that wait, the next test (from a week before; `look exams off`) and the next calendar event on the left, and only
+**The bar** has the workspaces, mode, focus, cards due, drafted cards that wait, and the next test (from a week before; `look exams off`) on the left, and only
 time and date in the middle, so the clock does not move. It keeps its right side short: one **status button** shows network, bluetooth, volume,
 battery, the power profile when it is not balanced, and unread notifications as icons (point at it
 for the details). cpu, memory and temperature fold behind the chip icon
 (point at it; it shows the temperature or memory on its own when they run high), the tray behind
-the arrow (click). The rest appears only while it matters: VPN, what is wrong (one thing in words, several as "3 problems";
-point at it for the list, click it for the side panel, right click for `hub health` in a terminal), unread mail, "2 of 4 off" (your
+the arrow (click). The rest appears only while it matters: VPN, unread mail, "2 of 4 off" (your
 machines on the tailnet: point at it for which, click to connect to one), "awake", what plays, and **update**. `look compact off` brings back the full row.
 With several screens the whole bar is on the leftmost one (arrange them with `hub mon`); the others
 get a small bar with the workspaces, the time, a recording and `● claude` (`bars` says which screen
@@ -118,14 +117,14 @@ The everyday things, each with the quickest way. In the docs page (`Super+F1`), 
 | see whether my battery is wearing out | `energy health`: capacity month by month and the points lost since the first (it starts counting once the feature `power` runs) |
 | see where my hours went | `Super+Ctrl+T` › *Time*, `day time`, `day time week`, the *time* widget. Something counted wrong: `day now`, then a line in `config/day/rules` |
 | go to bed earlier | `day wind at 22:30 23:30` (the second: before a day without school), or the settings window, *day*: then it asks. Wind down any time: `day wind now`; end it: `day wind stop` |
-| add a calendar event | in your calendar app (phone, Thunderbird): with the feature `calendar`, iCloud calendars sync here (`vdirsyncer sync`); or `khal new 2026-12-10 14:00 15:00 Dentist`. The *agenda* widget and the bar show what is next |
+| add a calendar event | in your calendar app (phone, Thunderbird): with the feature `calendar`, iCloud calendars sync here (`vdirsyncer sync`); or `khal new 2026-12-10 14:00 15:00 Dentist`. The *agenda* widget and the side panel show what is next |
 | sit a timed practice test | `mode exam 90` (minutes; `mode exam` alone: 50): notifications held, the screen does not sleep, the bar counts down, a note 5 minutes before and at the end, then the mode ends by itself. `mode -` stops early. Nothing is blocked |
 | switch to a mode (work, school, game…) | `Super+O`, or the settings window, *now* (each mode's tooltip says what it does) |
 | leave a mode (be in none) | `Super+O` → *none*, the *none* button in the settings window, or `mode -` |
 | arrange the wallpaper widgets | the widgets app (`Super+Ctrl+W`): drag them on its map of the screen, or down to *switched off*; a click shows what each shows; it says when a side of the screen gets too full (`widgets check`) |
 | change the quote on the wallpaper | click it (or `widgets quote`). How often it changes by itself: the widgets app, *quote*, or `widgets opt quote every 60` (minutes; 0 = only on a click). Your own quotes: a line in `config/quotes/quotes` |
 | connect to one of my machines | `Super+Ctrl+S` or `hub ssh`; add one with `hub ssh add <name> <user@address>` |
-| watch a homelab service | a line `name url` in `config/homelab/services`: the *services* widget and the bar's health show when it is down |
+| watch a homelab service | a line `name url` in `config/homelab/services`: the *services* widget and the side panel show when it is down |
 | change the weather location | `weather` in your user file (`users/<login>.nix`), then `hub switch` |
 | turn the widgets off for one theme | hub Themes (`Super+Shift+T`), *edit*, widgets *off*; or `theme set <theme> widgets off` |
 | change colours, wallpaper, fonts | `Super+Shift+T` (hub Themes: all of it in one click), `Super+T` (dark/light), the settings window, *theme* and *fonts* |
@@ -1224,10 +1223,11 @@ of unplugging a notification offers the power saver, and on the charger balanced
   step. The snapshots themselves are under `/home/.snapshots/<n>/snapshot/`.
 - `hub bak` runs every enabled backup now. Backups are off until you switch on `backupExternal`,
   `backupHomelab` or `backupCloud`. The cloud target reads its repository and credentials from the
-  secrets `restic-cloud-repo` and `restic-cloud-env` (see `modules/backup.nix`).
+  secrets `restic-cloud-repo` and `restic-cloud-env` (see `modules/backup.nix`). The homelab and cloud ones run
+  daily by themselves, after the next start if the machine was off, and try again every 15 minutes until one works.
 - The disk checks itself: a monthly btrfs scrub reads every block back against its checksum, and
-  smartd watches the SSD. Errors from either show in `hub health` and the bar; smartd also notifies.
-- `hub restore-test` takes a random file from the newest snapshot, restores it from each backup that can be reached and compares it with the snapshot copy. It runs by itself once a month (a timer from `modules/backup.nix`); `hub health` and the bar say so when the last run failed or none happened for 45 days.
+  smartd watches the SSD. Errors from either show in `hub health` and the side panel; smartd also notifies.
+- `hub restore-test` takes a random file from the newest snapshot, restores it from each backup that can be reached and compares it with the snapshot copy. It runs by itself once a month (a timer from `modules/backup.nix`); `hub health` and the side panel say so when the last run failed or none happened for 45 days.
 - `hub sec` edits the encrypted secrets.
 - **Fresh root** (feature `freshRoot`, off by default): `/` becomes a RAM disk that starts empty at
   every boot, so nothing undeclared piles up. `/home`, `/nix`, logs and the directories listed in
@@ -1242,7 +1242,7 @@ of unplugging a notification offers the power saver, and on the charger balanced
 - `hub lab up|down|reset <name>`, `hub lab list`: disposable VMs from base images in `~/tec/vm/<name>.qcow2`,
   on an isolated network that cannot reach the LAN. `reset` returns one to its base state.
 - `hub probe` shows which homelab services are up. List them in `config/homelab/services`
-  (a name and a URL per line). One that is down shows in the bar's health indicator and in the
+  (a name and a URL per line). One that is down shows in the side panel and in the
   `services` widget.
 - `hub ssh` (or `hp`, `Super+Ctrl+S`) picks one of your machines (the tailnet, and every host in
   `~/.ssh/config`), the last used first, and opens SSH with a resumed tmux session: you find the

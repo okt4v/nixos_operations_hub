@@ -12,6 +12,7 @@ in
 {
   services.snapper = {
     snapshotInterval = "hourly";
+    persistentTimer = true; # one right after boot when the machine was off at the full hour
     cleanupInterval = "1d";
     configs.home = {
       SUBVOLUME = "/home";

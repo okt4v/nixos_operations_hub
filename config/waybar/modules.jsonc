@@ -49,13 +49,6 @@
         "signal": 16,
         "on-click": "learn app planner"
     },
-    "custom/agenda": {
-        "exec": "calendar bar",
-        "interval": 300,
-        "max-length": 40,
-        "on-click": "pad agenda",
-        "tooltip": false
-    },
     "custom/mail": {
         "exec": "email --bar",
         "interval": 300,
@@ -77,14 +70,6 @@
         "return-type": "json",
         "interval": 30,
         "on-click": "hp"
-    },
-    "custom/health": {
-        "exec": "quick health",
-        "return-type": "json",
-        "interval": 60,
-        "signal": 17,
-        "on-click": "quick",
-        "on-click-right": "kitty --app-id settings-term --hold health"
     },
     "privacy": {
         "icon-size": 12,

@@ -9,8 +9,6 @@
 #   quick load      the bar's cpu drawer: an icon, the temperature or memory when high
 #   quick awake     "awake" in the bar while the screen is kept on
 #   quick kept      does anything keep the screen on (stay awake, mode meet|present)? exit code, for swayidle
-#   quick health    what needs attention, for the bar: one problem in words, several as a count,
-#                   the list on pointing (from `health`; a click opens the panel, which lists them)
 #   quick bar       "quick" in the bar (without look compact)
 #   quick do wifi|bt|night|dnd|mute|mic|awake|dwt|profile <name>|vol <0-150>|bright <1-100>|micvol <0-100>
 #   quick do play|next|prev     quick do power lock|suspend|logout|reboot|poweroff
@@ -163,11 +161,6 @@ case ${1:-} in
     if [ "$temp" -ge 80 ]; then t="$chip  $temp°C" c=crit; elif [ "$mem" -ge 90 ]; then t="$chip  mem $mem%" c=warn; else t=$chip c=ok; fi
     jq -nc --arg t "$t" --arg c "$c" '{text: $t, class: $c}'
     ;;
-  health)
-    health | jq -Rnc '[inputs | select(. != "")] as $p | ($p | length) as $n
-      | {text: (if $n == 0 then "" elif $n == 1 then "󰀦  " + ($p[0] | sub(": (hub|journalctl|coredumpctl|swaymsg) .*$"; "") | if length > 30 then .[:29] + "…" else . end) else "󰀦  \($n) problems" end),
-         class: (if $n == 0 then "ok" else "bad" end),
-         tooltip: (if $n == 0 then "" else ($p | map("• " + .) | join("\n")) + "\n\nclick: the side panel, right click: in a terminal" end)}' ;;
   awake) pgrep -f "$inhibitor" >/dev/null && echo awake || echo ;;
   kept) busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager BlockInhibited 2>/dev/null | grep -qw idle ;;
   bar) if [ "$(look get quick)" = on ]; then echo quick; else echo; fi ;;

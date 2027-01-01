@@ -11,10 +11,25 @@
 let
   cfg = config.hub.backup;
   home = config.hub.user.home;
+  # every target: note the last good run in /var/lib/hub-backup/<name> (systemd forgets it at a reboot;
+  # `health` and `hub status` read it). Exit 3 = saved, but some file vanished or was unreadable.
+  # The daily ones try again until the server answers (no network yet, homelab off).
+  unit = name: daily: {
+    postStart = "touch /var/lib/hub-backup/${name}";
+    serviceConfig = {
+      StateDirectory = "hub-backup";
+      SuccessExitStatus = 3;
+    }
+    // lib.optionalAttrs daily {
+      Restart = "on-failure";
+      RestartSec = "15min";
+    };
+  };
   common = {
     paths = [ home ];
     exclude = [
       "${home}/.cache"
+      "${home}/.gvfs" # a FUSE mount that root cannot read
       "${home}/dl"
       "${home}/tec/vm"
       "${home}/vlt" # the mounted vault; its ciphertext in dat/vlt IS backed up
@@ -86,6 +101,10 @@ in
         RandomizedDelaySec = "6h";
       };
     };
+
+    systemd.services.restic-backups-external = lib.mkIf cfg.external.enable (unit "external" false);
+    systemd.services.restic-backups-homelab = lib.mkIf cfg.homelab.enable (unit "homelab" true);
+    systemd.services.restic-backups-cloud = lib.mkIf cfg.cloud.enable (unit "cloud" true);
 
     services.restic.backups = {
       external = lib.mkIf cfg.external.enable (

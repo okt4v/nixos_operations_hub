@@ -235,7 +235,7 @@
     ;; one scroll for all of it: the panel is as tall as the screen allows
     (scroll :vscroll true :hscroll false :vexpand true
     (box :class "qbody" :orientation "v" :space-evenly false :spacing 12
-    ;; what needs attention (`health`: the bar's "! …"), each with the command that shows or mends it
+    ;; what needs attention (`health`), each with the command that shows or mends it
     (box :class "problems" :orientation "v" :space-evenly false :spacing 4 :visible {arraylength(quick.problems ?: "[]") > 0}
       (label :class "head" :xalign 0 :text {arraylength(quick.problems ?: "[]") == 1 ? "Needs attention" : "Needs attention  ${arraylength(quick.problems ?: '[]')}"})
       (for p in {quick.problems ?: "[]"}

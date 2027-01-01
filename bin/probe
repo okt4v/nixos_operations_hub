@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # probe [--bad] — are the homelab services up? Checks every URL in
 # config/homelab/services at once. --bad prints only the ones that are down
-# (used by `health`, so they show in the bar).
+# (used by `health`, so they show in the side panel).
 set -u
 conf=$(dirname "$(dirname "$(readlink -f "$0")")")/config/homelab/services
 check() { # check <name> <url>
